@@ -553,7 +553,7 @@ ccl_device_inline
 #endif
     Spectrum bsdf_eval(KernelGlobals kg,
                        ccl_private ShaderData *sd,
-                       const ccl_private ShaderClosure *sc,
+                       ccl_private ShaderClosure *sc,
                        const float3 wo,
                        ccl_private float *pdf)
 {

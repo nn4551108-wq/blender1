@@ -522,13 +522,12 @@ ccl_device_forceinline FresnelCoeff microfacet_fresnel(KernelGlobals kg,
 
   /* Fresnel types that support thin film. */
   kernel_assert(fresnel_type & MicrofacetFresnel::SUPPORT_THIN_FILM);
-  ccl_private FresnelThinFilm *thin_film = (ccl_private FresnelThinFilm *)fresnel_;
+  const ccl_private FresnelThinFilm *thin_film = static_cast<const ccl_private FresnelThinFilm *>(
+      fresnel_);
 
   const bool thin_film_valid = thin_film->valid();
-  if (!thin_film_valid) {
-    thin_film->weight = 0.0f;
-  }
-  const bool need_base_fresnel = thin_film->weight < 1.0f;
+  const float thin_film_weight = thin_film_valid ? thin_film->weight : 0.0f;
+  const bool need_base_fresnel = thin_film_weight < 1.0f;
 
   Spectrum F_thinfilmed = zero_spectrum();
   Spectrum F = zero_spectrum();
@@ -536,7 +535,8 @@ ccl_device_forceinline FresnelCoeff microfacet_fresnel(KernelGlobals kg,
   switch (fresnel_type) {
     case MicrofacetFresnel::CONDUCTOR: {
       kernel_assert(has_reflection && !has_transmission);
-      ccl_private FresnelConductor *fresnel = (ccl_private FresnelConductor *)fresnel_;
+      const ccl_private FresnelConductor *fresnel =
+          static_cast<const ccl_private FresnelConductor *>(fresnel_);
 
       if (thin_film_valid) {
         F_thinfilmed = fresnel_conductor_thinfilm(kg, thin_film, fresnel->ior, cos_theta_i);
@@ -548,7 +548,8 @@ ccl_device_forceinline FresnelCoeff microfacet_fresnel(KernelGlobals kg,
     }
     case MicrofacetFresnel::F82_TINT: {
       kernel_assert(has_reflection && !has_transmission);
-      ccl_private FresnelF82Tint *fresnel = (ccl_private FresnelF82Tint *)fresnel_;
+      const ccl_private FresnelF82Tint *fresnel = static_cast<const ccl_private FresnelF82Tint *>(
+          fresnel_);
 
       if (thin_film_valid) {
         F_thinfilmed = fresnel_f82_thinfilm(kg, fresnel, cos_theta_i);
@@ -559,8 +560,8 @@ ccl_device_forceinline FresnelCoeff microfacet_fresnel(KernelGlobals kg,
       break;
     }
     case MicrofacetFresnel::GENERALIZED_SCHLICK: {
-      ccl_private FresnelGeneralizedSchlick *fresnel = (ccl_private FresnelGeneralizedSchlick *)
-          fresnel_;
+      const ccl_private FresnelGeneralizedSchlick *fresnel =
+          static_cast<const ccl_private FresnelGeneralizedSchlick *>(fresnel_);
 
       if (thin_film_valid) {
         /* Iridescence doesn't combine well with the general case. We only expose it through the
@@ -600,7 +601,7 @@ ccl_device_forceinline FresnelCoeff microfacet_fresnel(KernelGlobals kg,
       if (need_base_fresnel) {
         F = make_spectrum(fresnel_dielectric(cos_theta_i, ior, r_cos_theta_t));
       }
-      coeff *= ((ccl_private FresnelDielectricTint *)fresnel_)->tint;
+      coeff *= static_cast<const ccl_private FresnelDielectricTint *>(fresnel_)->tint;
       break;
 
     default:
@@ -608,7 +609,7 @@ ccl_device_forceinline FresnelCoeff microfacet_fresnel(KernelGlobals kg,
       break;
   }
 
-  return coeff * endvalue_preserving_mix(F, F_thinfilmed, thin_film->weight);
+  return coeff * endvalue_preserving_mix(F, F_thinfilmed, thin_film_weight);
 }
 
 ccl_device_forceinline FresnelCoeff microfacet_fresnel(KernelGlobals kg,

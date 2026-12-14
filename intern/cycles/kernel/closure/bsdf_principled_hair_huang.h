@@ -371,7 +371,7 @@ ccl_device Spectrum bsdf_hair_huang_eval_r(KernelGlobals kg,
                                            const float3 wi,
                                            const float3 wo)
 {
-  ccl_private HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)sc;
+  const ccl_private HuangHairBSDF *bsdf = reinterpret_cast<const ccl_private HuangHairBSDF *>(sc);
 
   if (bsdf->extra->R <= 0.0f) {
     return zero_float3();
@@ -442,7 +442,7 @@ ccl_device Spectrum bsdf_hair_huang_eval_residual(KernelGlobals kg,
                                                   const float3 wo,
                                                   ccl_private uint *rng_quadrature)
 {
-  ccl_private HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)sc;
+  const ccl_private HuangHairBSDF *bsdf = reinterpret_cast<const ccl_private HuangHairBSDF *>(sc);
 
   if (bsdf->extra->TT <= 0.0f && bsdf->extra->TRT <= 0.0f) {
     return zero_spectrum();
@@ -630,7 +630,7 @@ ccl_device int bsdf_hair_huang_sample(const KernelGlobals kg,
                                       ccl_private float *pdf,
                                       ccl_private float2 *sampled_roughness)
 {
-  ccl_private HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)sc;
+  const ccl_private HuangHairBSDF *bsdf = reinterpret_cast<const ccl_private HuangHairBSDF *>(sc);
 
   const float roughness = bsdf->roughness;
   *sampled_roughness = make_float2(roughness, roughness);
@@ -841,11 +841,11 @@ ccl_device int bsdf_hair_huang_sample(const KernelGlobals kg,
 
 ccl_device Spectrum bsdf_hair_huang_eval(KernelGlobals kg,
                                          ccl_private ShaderData *sd,
-                                         const ccl_private ShaderClosure *sc,
+                                         ccl_private ShaderClosure *sc,
                                          const float3 wo,
                                          ccl_private float *pdf)
 {
-  ccl_private HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)sc;
+  ccl_private HuangHairBSDF *bsdf = reinterpret_cast<ccl_private HuangHairBSDF *>(sc);
 
   kernel_assert(fabsf(bsdf->h) < bsdf->extra->radius);
 
@@ -925,7 +925,7 @@ ccl_device void bsdf_hair_huang_blur(ccl_private ShaderClosure *sc, const float 
 ccl_device Spectrum bsdf_hair_huang_albedo(const ccl_private ShaderData * /*sd*/,
                                            const ccl_private ShaderClosure *sc)
 {
-  ccl_private HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)sc;
+  const ccl_private HuangHairBSDF *bsdf = reinterpret_cast<const ccl_private HuangHairBSDF *>(sc);
 
   const float3 wmi = make_float3(bsdf->h, 0.0f, cos_from_sin(bsdf->h));
   float cos_t;
