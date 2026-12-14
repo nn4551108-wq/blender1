@@ -1452,27 +1452,28 @@ void OneapiDevice::get_adjusted_global_and_local_sizes(SyclQueue *queue,
 
 /* Compute-runtime (ie. NEO) version is what gets returned by sycl/L0 on Windows
  * since Windows driver 101.3268. */
-/* IMPORTANT: ocloc 101.8424 (compute-runtime version 36246) generates
- * AoT binaries that have been manually verified compatible down to
- * driver 101.8306 by Intel, matching lowest_supported_driver_version_win.
- * If ocloc is upgraded again in future, this compatibility must be re-verified
- * or the minimum version bumped. */
-static const int lowest_supported_driver_version_win = 1018306;
+/* IMPORTANT: ocloc 101.9261 generates AoT binaries that have been verified
+ * compatible with the driver version in lowest_supported_driver_version_win,
+ * which is 101.9261. When ocloc is upgraded again in the future, the minimum
+ * version must be bumped or the compatibility must be re-verified. */
+static const int lowest_supported_driver_version_win = 1019261;
 #  ifdef _WIN32
-/* For Windows driver 101.8331, compute-runtime version is 35716.
- * And for Windows Workstation driver 32.0.101.8306 Q4.25, it is also 35716.
- * This information is returned by `ocloc query OCL_DRIVER_VERSION`. */
-static const int lowest_supported_driver_version_neo = 35716;
+/* The compute-runtime version of Windows driver 101.9261 is 40674.
+ * It can be checked by running this Blender command:
+ * `blender -b --python-expr "import _cycles;print(_cycles.system_info())"`
+ * and searching for the line with "sycl::info::device::driver_version".
+ * The version is the number after the second dot. */
+static const int lowest_supported_driver_version_neo = 40674;
 #  else
 /* For Linux, according to Blender version file
  * build_files\build_environment\cmake\versions.cmake we
- * at the moment are using Intel Graphics Compiler v2.30.1.
+ * at the moment are using Intel Graphics Compiler v2.43.9.
  * According to the Intel Linux Driver releases page:
  * https://github.com/intel/compute-runtime/releases the first driver
- * which supports this IGC version is 26.09.37435.1, which you can
+ * which supports this IGC version is 26.44.40734.8, which you can
  * confirm by checking "Additional components revisions used in build"
  * section. Thus, this version is our minimal one. */
-static const int lowest_supported_driver_version_neo = 37435;
+static const int lowest_supported_driver_version_neo = 40734;
 #  endif
 
 int parse_driver_build_version(const sycl::device &device)

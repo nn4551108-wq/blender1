@@ -1960,8 +1960,8 @@ class CyclesPreferences(bpy.types.AddonPreferences):
         hip_minimum_pro_driver_version = "24.Q4"
         hip_minimum_linux_driver_version = "24.30"
         hip_rocm_minimum_version = "6.3"
-        oneapi_minimum_windows_driver_version = "XX.X.101.8306"
-        oneapi_minimum_linux_driver_version = "XX.XX.37435.3"
+        oneapi_minimum_windows_driver_version = "XX.X.101.9261"
+        oneapi_minimum_linux_driver_version = "XX.XX.40734.8"
 
         if not found_device:
             col = box.column(align=True)
@@ -2004,13 +2004,9 @@ class CyclesPreferences(bpy.types.AddonPreferences):
                 import sys
                 if sys.platform.startswith("win"):
                     # NOTE(@sirgienko)
-                    # We need NEO driver version 35716 or higher, see oneapi/device_impl.cpp for more details.
-                    # The minimal version for Intel® Arc™ GPUs is driver 101.8331
-                    # The minimal version for Intel® Arc™ Pro GPUs is driver 101.8306
-                    # The previous driver version for Intel® Arc™ GPUs, before 101.8331, was driver 101.8250
-                    # and no intermediate versions were publicly available between 8250 and 8331 for Intel® Arc™ GPUs.
-                    # As a result, we can safely recommend users to use driver version 8306 or higher, without needing
-                    # to distinguish between Intel® Arc™ and Intel® Arc™ Pro users.
+                    # We need NEO driver version 40674 or higher, see oneapi/device_impl.cpp for more details.
+                    # The minimal Windows driver version is set above, in
+                    # oneapi_minimum_windows_driver_version.
                     col.label(
                         text=self._format_device_name(
                             rpt_("Requires Intel(R) Arc(TM) GPUs or newer Intel(R) Graphics")),
