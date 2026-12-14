@@ -465,6 +465,10 @@ class TestBlendFileOpenLinkSaveAllTestFiles(TestHelper):
                 (OSError, RuntimeError),
                 "Corrupt .blend file, unexpected data size"
             ),
+            "invalid_struct_size_view_layer.blend": (
+                (OSError, RuntimeError),
+                "Corrupt .blend file, unexpected data size"
+            ),
             # invalid_blendfiles/invalid_area_space_type.blend
             # An area space type that does not match its active space data.
             "invalid_area_space_type.blend": (
@@ -494,6 +498,12 @@ class TestBlendFileOpenLinkSaveAllTestFiles(TestHelper):
             "invalid_screen_failed_read_id_property.blend": (
                 (OSError, RuntimeError),
                 "Corrupt .blend file, failed to read a data-block"
+            ),
+            # invalid_blendfiles/invalid_scene_tool_settings_missing.blend
+            # Scene tool settings pointer that does not resolve.
+            "invalid_scene_tool_settings_missing.blend": (
+                (OSError, RuntimeError),
+                "Corrupt .blend file, missing scene tool settings"
             ),
         }
 
