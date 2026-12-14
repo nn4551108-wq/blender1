@@ -885,7 +885,7 @@ void *MetalDeviceQueue::native_queue()
   return mtlCommandQueue_;
 }
 
-void *MetalDeviceQueue::native_compute_encoder()
+id<MTLComputeCommandEncoder> MetalDeviceQueue::native_compute_encoder()
 {
   close_compute_encoder();
   close_blit_encoder();
@@ -901,7 +901,7 @@ void *MetalDeviceQueue::native_compute_encoder()
   return mtlComputeEncoder_;
 }
 
-void *MetalDeviceQueue::native_command_buffer()
+id<MTLCommandBuffer> MetalDeviceQueue::native_command_buffer()
 {
   close_compute_encoder();
   close_blit_encoder();

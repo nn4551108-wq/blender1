@@ -248,7 +248,7 @@ private:
       
       if (params.pass_depth != PASS_UNUSED) {
         const device float *depth = buffer + params.pass_depth;
-        float color = depth[0] < 1.0f ? (depth[0] * pixelScale) : 1.0f;
+        float color = min(depth[0] * pixelScale, 1.0f);
         
         depth_tex.write(float4(color, 0.0f, 0.0f, 1.0f), tid);
       }

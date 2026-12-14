@@ -312,7 +312,6 @@ option(WITH_MANIFOLD "Enable features depending on Manifold (Fast Robust Boolean
 option(WITH_OPENIMAGEDENOISE "Enable OpenImageDenoise (Cycles denoiser and the compositor Denoise node)" ON)
 
 option(WITH_DLSS "Enable NVIDIA DLSS Ray Reconstruction support" OFF)
-option(WITH_METALFX "Enable viewport denoising with MetalFX" ON)
 
 option(WITH_OPENSUBDIV "Enable OpenSubdiv for surface subdivision" ON)
 
@@ -733,6 +732,7 @@ endif()
 # Apple Metal
 if(APPLE)
   option(WITH_CYCLES_DEVICE_METAL "Enable Cycles Apple Metal compute support" ON)
+  option(WITH_METALFX "Enable viewport denoising with MetalFX" ON)
 endif()
 
 # oneAPI

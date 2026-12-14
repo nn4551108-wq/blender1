@@ -347,7 +347,11 @@ ccl_device_forceinline void film_write_denoising_features_volume(KernelGlobals k
     INTEGRATOR_STATE_WRITE(state, path, flag) &= ~PATH_RAY_DENOISING_FEATURES;
 
     /* Write view direction as normal. */
-    const float3 denoising_normal = make_float3(0.0f, 0.0f, -1.0f);
+    float3 denoising_normal = make_float3(0.0f, 0.0f, -1.0f);
+    if (kernel_data.film.denoising_pass_options_flag & DENOISING_PASS_USE_WORLD_NORMALS) {
+      const Transform cameratoworld = kernel_data.cam.cameratoworld;
+      denoising_normal = transform_direction(&cameratoworld, denoising_normal);
+    }
     film_write_pass_float3(buffer + kernel_data.film.pass_denoising_normal, denoising_normal);
   }
 

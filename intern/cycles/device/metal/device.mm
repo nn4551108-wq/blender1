@@ -12,6 +12,12 @@
 
 #endif
 
+#ifdef WITH_METALFX
+
+#  include <MetalFX/MetalFX.h>
+
+#endif
+
 #include "util/debug.h"
 #include "util/set.h"
 #include "util/system.h"
@@ -78,7 +84,9 @@ void device_metal_info(vector<DeviceInfo> &devices)
       
 #  ifdef WITH_METALFX
     if (@available(macos 26.0, *)) {
-      info.denoisers |= DENOISER_MTLFX;
+      if ([MTLFXTemporalDenoisedScalerDescriptor supportsDevice: device]) {
+        info.denoisers |= DENOISER_MTLFX;
+      }
     }
 #  endif
 

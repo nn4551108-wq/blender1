@@ -50,8 +50,8 @@ class MetalDeviceQueue : public DeviceQueue {
   void close_compute_encoder();
   
   // For MetalFX denoising
-  void *native_compute_encoder();
-  void *native_command_buffer();
+  id<MTLComputeCommandEncoder> native_compute_encoder();
+  id<MTLCommandBuffer> native_command_buffer();
   
   unique_ptr<DeviceGraphicsInterop> graphics_interop_create() override;
 

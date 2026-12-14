@@ -125,7 +125,7 @@ bool use_dlss_denoiser(Device *denoiser_device, const DenoiseParams &params)
 bool use_mtlfx_denoiser(Device *denoiser_device, const DenoiseParams &params)
 {
 #ifdef WITH_METALFX
-  return (params.type == DENOISER_MTLFX && params.use_gpu &&
+  return (params.type == DENOISER_MTLFX &&
           MetalFXDenoiser::is_device_supported(denoiser_device->info));
 #else
   (void)denoiser_device;
@@ -254,13 +254,6 @@ bool Denoiser::is_device_supported(DenoiserType type, const DeviceInfo &denoise_
 
 DenoiserType Denoiser::automatic_viewport_denoiser_type(const DeviceInfo &denoise_device_info)
 {
-// Prefer MetalFX over OIDN for automatic viewport denoising on Apple platforms.
-#ifdef WITH_METALFX
-  if (MetalFXDenoiser::is_device_supported(denoise_device_info)) {
-    return DENOISER_MTLFX;
-  }
-#endif
-  
 #ifdef WITH_OPENIMAGEDENOISE
   if (denoise_device_info.type != DEVICE_CPU &&
       OIDNDenoiserGPU::is_device_supported(denoise_device_info))

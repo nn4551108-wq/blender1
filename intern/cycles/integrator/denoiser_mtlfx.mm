@@ -126,6 +126,10 @@ bool MetalFXDenoiser::denoise_create_if_needed(DenoiseContext &context)
     
     [desc release];
     
+    if (!mtlfx_denoiser) {
+      return false;
+    }
+    
     // Create the textures needed for denoising
     MTLTextureDescriptor *tex_desc = [MTLTextureDescriptor
                                       texture2DDescriptorWithPixelFormat: MTLPixelFormatRGBA16Float
@@ -308,7 +312,7 @@ bool MetalFXDenoiser::denoise_filter_guiding_preprocess(DenoiseContext &context)
 bool MetalFXDenoiser::denoise_filter_color_postprocess(const DenoiseContext &context, const DenoisePass &pass)
 {
   if (pass.type != PASS_COMBINED) {
-    return true;
+    return DenoiserGPU::denoise_filter_color_preprocess(context, pass);
   }
   
   MetalDeviceQueue *queue = static_cast<MetalDeviceQueue *>(denoiser_queue_.get());

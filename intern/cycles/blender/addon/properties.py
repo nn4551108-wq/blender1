@@ -298,7 +298,8 @@ def enum_optix_denoiser(self, context):
     
 def enum_mtlfx_denoiser(self, context):
     import _cycles
-    if context or bool(context.preferences.addons[__package__].preferences.get_devices_for_type('METAL')):
+    if _cycles.with_metalfx and (context or bool(
+            context.preferences.addons[__package__].preferences.get_devices_for_type('METAL'))):
         return [('MTLFX', "MetalFX", n_(
             "Use MetalFX for denoising. Requires M3 or higher with macOS 26 or higher"), 16)]
     return []

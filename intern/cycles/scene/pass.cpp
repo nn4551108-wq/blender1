@@ -313,7 +313,6 @@ PassInfo Pass::get_info(const PassType type,
 
     case PASS_DENOISING_ALBEDO:
     case PASS_DENOISING_SPECULAR_ALBEDO:
-    case PASS_DENOISING_SPECULAR_HIT_DISTANCE:
     case PASS_DENOISING_NORMAL:
     case PASS_DENOISING_BACKWARD_MOTION:
     case PASS_DENOISING_SPECULAR_MOTION:
@@ -321,6 +320,7 @@ PassInfo Pass::get_info(const PassType type,
       break;
     case PASS_DENOISING_ROUGHNESS:
     case PASS_DENOISING_DEPTH:
+    case PASS_DENOISING_SPECULAR_HIT_DISTANCE:
       pass_info.num_components = 1;
       break;
     case PASS_DENOISING_PREVIOUS:

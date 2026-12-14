@@ -323,7 +323,7 @@ if(WITH_DLSS)
   endif()
 endif()
 
-if(WITH_METALFX)
+if(WITH_METALFX AND WITH_CYCLES_DEVICE_METAL)
   add_definitions(-DWITH_METALFX)
 endif()
 
