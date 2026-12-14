@@ -1573,7 +1573,9 @@ class SlotMapper {
 
 }  // namespace
 
-bool copy_animedit_keys(ed::animfilter::ChannelArena &arena, const float current_frame)
+bool copy_animedit_keys(ed::animfilter::ChannelArena &arena,
+                        const float current_frame,
+                        const ed::animfilter::ChannelVisitRule visit_rule)
 {
   using namespace ed::animfilter;
 
@@ -1586,76 +1588,79 @@ bool copy_animedit_keys(ed::animfilter::ChannelArena &arena, const float current
     return false;
   }
 
-  const ChannelVisitRule visit_rule = ChannelVisitRule::DATACHANNEL;
-  foreach_channel(*root, visit_rule, [&](AnimationChannel &channel) {
-    BLI_assert(channel.type() == AnimationChannelType::DATA);
-    DataChannel &data_channel = static_cast<DataChannel &>(channel);
-    if (data_channel.data_type() != DataChannelType::FCURVE) {
-      return;
-    }
+  foreach_channel(
+      *root, visit_rule | ChannelVisitRule::DATACHANNEL, [&](AnimationChannel &channel) {
+        BLI_assert(channel.type() == AnimationChannelType::DATA);
+        DataChannel &data_channel = static_cast<DataChannel &>(channel);
+        if (data_channel.data_type() != DataChannelType::FCURVE) {
+          return;
+        }
 
-    const FCurve *fcurve = data_channel.get_source<FCurve>();
-    if (fcurve == nullptr) {
-      BLI_assert_unreachable();
-      return;
-    }
+        const FCurve *fcurve = data_channel.get_source<FCurve>();
+        if (fcurve == nullptr) {
+          BLI_assert_unreachable();
+          return;
+        }
 
-    /* Firstly, check if F-Curve has any selected keyframes. Skip if no selected
-     * keyframes found (so no need to create unnecessary copy-buffer data). This
-     * check should also eliminate any problems associated with using
-     * sample-data. */
-    if (ANIM_fcurve_keyframes_loop(
-            nullptr,
-            /* The const-cast is because I (Sybren) want to have `fcurve` as `const` in as much of
-             * this ListBaseT iterator as possible. The code is alternating between the
-             * to-be-copied F-Curve and the copy, and I want the compiler to help distinguish
-             * those. */
-            const_cast<FCurve *>(fcurve),
-            nullptr,
-            ANIM_editkeyframes_ok(BEZT_OK_SELECTED_KEY),
-            nullptr) == 0)
-    {
-      return;
-    }
+        /* Firstly, check if F-Curve has any selected keyframes. Skip if no selected
+         * keyframes found (so no need to create unnecessary copy-buffer data). This
+         * check should also eliminate any problems associated with using
+         * sample-data. */
+        if (ANIM_fcurve_keyframes_loop(
+                nullptr,
+                /* The const-cast is because I (Sybren) want to have `fcurve` as `const` in as much
+                 * of this ListBaseT iterator as possible. The code is alternating between the
+                 * to-be-copied F-Curve and the copy, and I want the compiler to help distinguish
+                 * those. */
+                const_cast<FCurve *>(fcurve),
+                nullptr,
+                ANIM_editkeyframes_ok(BEZT_OK_SELECTED_KEY),
+                nullptr) == 0)
+        {
+          return;
+        }
 
-    Channelbag &channelbag = slot_mapper.channelbag_for_data_channel(data_channel);
+        Channelbag &channelbag = slot_mapper.channelbag_for_data_channel(data_channel);
 
-    /* Create an F-Curve on this ChannelBag. */
-    FCurve &fcurve_copy = *BKE_fcurve_create();
-    fcurve_copy.rna_path_set(fcurve->rna_path());
-    fcurve_copy.array_index = fcurve->array_index;
-    channelbag.fcurve_append(fcurve_copy);
+        /* Create an F-Curve on this ChannelBag. */
+        FCurve &fcurve_copy = *BKE_fcurve_create();
+        fcurve_copy.rna_path_set(fcurve->rna_path());
+        fcurve_copy.array_index = fcurve->array_index;
+        channelbag.fcurve_append(fcurve_copy);
 
-    if (fcurve->grp) {
-      bActionGroup &group = channelbag.channel_group_ensure(fcurve->grp->name);
-      channelbag.fcurve_assign_to_channel_group(fcurve_copy, group);
-    }
+        if (fcurve->grp) {
+          bActionGroup &group = channelbag.channel_group_ensure(fcurve->grp->name);
+          channelbag.fcurve_assign_to_channel_group(fcurve_copy, group);
+        }
 
-    /* Detect if this is a bone. We do that here rather than during pasting
-     * because ID pointers will get invalidated on undo / loading another file. */
-    if (is_animating_bone(data_channel)) {
-      keyframe_copy_buffer->bone_fcurves.add(&fcurve_copy);
-    }
+        /* Detect if this is a bone. We do that here rather than during pasting
+         * because ID pointers will get invalidated on undo / loading another file. */
+        if (is_animating_bone(data_channel)) {
+          keyframe_copy_buffer->bone_fcurves.add(&fcurve_copy);
+        }
 
-    /* Add selected keyframes to the buffer F-Curve. */
-    int bezt_index = 0;
-    BezTriple *bezt = fcurve->bezt;
-    for (; bezt_index < fcurve->totvert; bezt_index++, bezt++) {
-      /* Don't copy if only a handle is selected. */
-      if (!BEZT_ISSEL_IDX(bezt, 1)) {
-        return;
-      }
+        /* Add selected keyframes to the buffer F-Curve. */
+        int bezt_index = 0;
+        BezTriple *bezt = fcurve->bezt;
+        for (; bezt_index < fcurve->totvert; bezt_index++, bezt++) {
+          /* Don't copy if only a handle is selected. */
+          if (!BEZT_ISSEL_IDX(bezt, 1)) {
+            return;
+          }
 
-      /* Use INSERTKEY_FAST as that avoids recalculating handles. They should
-       * remain as-is in the buffer. */
-      animrig::insert_bezt_fcurve(&fcurve_copy, bezt, INSERTKEY_OVERWRITE_FULL | INSERTKEY_FAST);
+          /* Use INSERTKEY_FAST as that avoids recalculating handles. They should
+           * remain as-is in the buffer. */
+          animrig::insert_bezt_fcurve(
+              &fcurve_copy, bezt, INSERTKEY_OVERWRITE_FULL | INSERTKEY_FAST);
 
-      /* Keep track of the extremities. */
-      const float bezt_frame = bezt->vec[1][0];
-      keyframe_copy_buffer->first_frame = std::min(keyframe_copy_buffer->first_frame, bezt_frame);
-      keyframe_copy_buffer->last_frame = std::max(keyframe_copy_buffer->last_frame, bezt_frame);
-    }
-  });
+          /* Keep track of the extremities. */
+          const float bezt_frame = bezt->vec[1][0];
+          keyframe_copy_buffer->first_frame = std::min(keyframe_copy_buffer->first_frame,
+                                                       bezt_frame);
+          keyframe_copy_buffer->last_frame = std::max(keyframe_copy_buffer->last_frame,
+                                                      bezt_frame);
+        }
+      });
 
   keyframe_copy_buffer->current_frame = current_frame;
 

@@ -591,6 +591,12 @@ void ACTION_OT_view_frame(wmOperatorType *ot)
 /** \name Keyframes: Copy/Paste Operator
  * \{ */
 
+static bool copy_action_keys(ed::animfilter::ChannelArena &arena, const float current_frame)
+{
+  using namespace ed::animfilter;
+  return copy_animedit_keys(arena, current_frame, ChannelVisitRule::SELECTED);
+}
+
 /* NOTE: the backend code for this is shared with the graph editor */
 static bool copy_action_keys(bAnimContext *ac)
 {
@@ -693,7 +699,7 @@ static wmOperatorStatus actkeys_copy_exec(bContext *C, wmOperator *op)
 
     /* Unlike the old animfilter system, we don't care about editor mode and
      * just handle all key types in one place. */
-    const bool kf_ok = copy_animedit_keys(*arena, current_frame);
+    const bool kf_ok = copy_action_keys(*arena, current_frame);
 
     const bool gpf_ok = false;  // TODO
     // const bool gpf_ok = ED_gpencil_anim_copybuf_copy(&ac) ||
