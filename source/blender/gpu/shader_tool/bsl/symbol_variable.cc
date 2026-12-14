@@ -178,141 +178,26 @@ bool SymbolVariable::is_minifiable() const
   return true;
 }
 
-string SymbolIdentifierGenerator::id_from_index(int index, char prefix)
+string SymbolIdentifierGenerator::id_from_index(int index)
 {
   static constexpr int char_count = 62;
 
   static constexpr char chars[char_count + 1] =
       "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
-  int len = 0;
-  for (int i = index; i > 0; i /= char_count) {
+  int len = 1;
+  for (int i = index / char_count; i > 0; i /= char_count) {
     ++len;
   }
 
   /* Identifiers are prefixed by 'v' or 'f' depending on their kind. The prefix being a letter,
    * digits are valid at any position of the remaining suffix. */
-  string id(len + 2, '_');
-  id[1] = prefix;
-  for (int i = 2; i < id.size(); i++, index /= char_count) {
+  string id;
+  id.resize(len);
+  for (int i = 0; i < id.size(); i++, index /= char_count) {
     id[i] = chars[index % char_count];
   }
   return id;
-}
-
-bool SymbolIdentifierGenerator::is_reserved(string &str)
-{
-  /**
-   * Words that can never be used as minified identifiers (reachable names only, that is without
-   * any characters that the generator cannot produce like `#`, `.` or `_`).
-   */
-  static std::set<string> reserved_words = {
-      /* C/C++ keywords. */
-      "alignas",
-      "alignof",
-      "and",
-      "asm",
-      "auto",
-      "bool",
-      "break",
-      "case",
-      "catch",
-      "char",
-      "class",
-      "const",
-      "constexpr",
-      "continue",
-      "decltype",
-      "default",
-      "delete",
-      "do",
-      "double",
-      "else",
-      "enum",
-      "explicit",
-      "export",
-      "extern",
-      "false",
-      "float",
-      "for",
-      "friend",
-      "goto",
-      "if",
-      "inline",
-      "int",
-      "long",
-      "mutable",
-      "namespace",
-      "new",
-      "noexcept",
-      "not",
-      "nullptr",
-      "or",
-      "private",
-      "protected",
-      "public",
-      "register",
-      "return",
-      "short",
-      "signed",
-      "sizeof",
-      "static",
-      "struct",
-      "switch",
-      "template",
-      "this",
-      "thread_local",
-      "true",
-      "try",
-      "typedef",
-      "typename",
-      "union",
-      "unsigned",
-      "using",
-      "virtual",
-      "void",
-      "volatile",
-      "while",
-      "xor",
-      /* GLSL keywords. */
-      "attribute",
-      "buffer",
-      "centroid",
-      "coherent",
-      "common",
-      "discard",
-      "flat",
-      "highp",
-      "in",
-      "inout",
-      "invariant",
-      "layout",
-      "lowp",
-      "mediump",
-      "noperspective",
-      "out",
-      "patch",
-      "precision",
-      "readonly",
-      "read_write",
-      "restrict",
-      "sampler",
-      "uniform",
-      "varying",
-      "writeonly",
-      /* MSL keywords. */
-      "bfloat",
-      "constant",
-      "device",
-      "kernel",
-      "quadcast",
-      "quadgather",
-      "quadop",
-      "thread",
-      /* Shader-tool entry point. */
-      "main",
-  };
-  return reserved_words.contains(str);
 }
 
 }  // namespace bsl

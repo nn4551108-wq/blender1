@@ -119,26 +119,15 @@ struct SymbolIdentifierGenerator {
    * an object for the back-end compilers). */
   string get_next_variable_id()
   {
-    return this->next_id('v');
+    return "_v" + id_from_index(id++);
   }
   string get_next_function_id()
   {
-    return this->next_id('f');
+    return "_f" + id_from_index(id++);
   }
 
  private:
-  string next_id(char prefix)
-  {
-    string str;
-    do {
-      str = id_from_index(id++, prefix);
-    } while (is_reserved(str));
-    return str;
-  }
-
-  static string id_from_index(int index, char prefix);
-
-  static bool is_reserved(string &str);
+  static string id_from_index(int index);
 };
 
 }  // namespace bsl
