@@ -442,6 +442,7 @@ class ArmatureCreationTest(unittest.TestCase):
         self.arm.edit_bones.clear()
         self.assertEqual([], list(self.arm.edit_bones))
 
+
 class ArmatureJoinWithActionConstraintsTest(unittest.TestCase):
     arm_ob_1: bpy.types.Object
     arm_ob_2: bpy.types.Object
