@@ -1,4 +1,4 @@
 Referenced by commit 527328c6eab, Fix: GPU: Shader Tool: Address-of operator asserts in type checker
 Referenced by commit 7d316b9e12c, Fix: GPU: Shader Tool: Wrong type checking of arrays of pointers
 Referenced by commit ae3bcd4775f, Fix: GPU: Shader Tool: *this generates invalid code in resource tables
-Referenced by pull request #167261, GPU: Buffer Descriptor Arrays (Vulkan-only)
+Referenced by pull request #167261, GPU: Buffer Binding Arrays (Vulkan-only)
