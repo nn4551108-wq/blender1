@@ -862,7 +862,7 @@ void ACTION_OT_paste(wmOperatorType *ot)
  * \{ */
 
 /* 1 based to match the previously existing enum values. */
-enum class KeyInsertMode {
+enum class KeyInsertMode : uint8_t {
   /* Insert keys in all channels. */
   ALL = 1,
   /* Only insert keys in selected channels. */
