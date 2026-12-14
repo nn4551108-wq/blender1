@@ -8,3 +8,4 @@ Referenced by issue #164225, Rendering artifacts with certain textures with text
 Referenced by issue #164153, Geometry Nodes: Exponential overhead in Sample Index node in repeat zone
 Referenced by issue #164123, Nodes: renaming input after renaming parent panel toggle crashes
 Referenced by issue #162965, WIP: Buildbot: PR for testing CI/CD changes
+Referenced by pull request #162965, WIP: Buildbot: PR for testing CI/CD changes
