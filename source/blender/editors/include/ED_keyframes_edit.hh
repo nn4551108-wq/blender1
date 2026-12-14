@@ -459,7 +459,7 @@ ListBaseT<FCurveSegment> find_fcurve_segments(FCurve *fcu);
 /**
  * Removes any keys that have no impact on animation. If the FCurve is flat, this leaves it with
  * one key.
- * \see
+ * \see `delete_fcurve_without_impact` to delete those FCurves
  */
 void clean_fcurve(FCurve *fcurve, float thresh, bool cleardefault, bool only_selected_keys);
 /**
