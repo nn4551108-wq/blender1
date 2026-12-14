@@ -2890,9 +2890,13 @@ static std::optional<std::string> rna_SpaceNodeOverlay_path(const PointerRNA *pt
 
 static void rna_SpaceNodeEditor_node_tree_set(PointerRNA *ptr,
                                               const PointerRNA value,
-                                              ReportList * /*reports*/)
+                                              ReportList *reports)
 {
   SpaceNode *snode = ptr->data_as<SpaceNode>();
+  if (snode->flag & SNODE_PIN) {
+    BKE_report(reports, RPT_ERROR, "Node tree is pinned");
+    return;
+  }
   ScrArea *area = BKE_screen_find_area_from_space(reinterpret_cast<const bScreen *>(ptr->owner_id),
                                                   reinterpret_cast<const SpaceLink *>(snode));
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
