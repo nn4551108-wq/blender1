@@ -1175,6 +1175,9 @@ class SEQUENCER_MT_strip(Menu):
                 props.type = 'HARD'
                 props.only_selected = True
 
+                if strip and strip.type == 'SOUND':
+                    layout.operator("sequencer.remove_silence")
+
             layout.separator()
 
             layout.operator("sequencer.copy", text="Copy", icon='COPYDOWN')

@@ -41,6 +41,8 @@
 #include "BKE_report.hh"
 #include "BKE_sound.hh"
 
+#include "RNA_access.hh"
+#include "RNA_types.hh"
 #include "SEQ_add.hh"
 #include "SEQ_animation.hh"
 #include "SEQ_channels.hh"
@@ -4694,6 +4696,333 @@ void SEQUENCER_OT_scene_frame_range_update(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Remove Silence Operator
+ * \{ */
+
+enum eSampleType {
+  SILENT,
+  LOUD,
+};
+
+static int find_next_sample(const Vector<float> *waveform,
+                            int sample_start,
+                            eSampleType type,
+                            wmOperator *op)
+{
+  const float silence_threshold = std::pow(10.0f,
+                                           RNA_float_get(op->ptr, "silence_threshold") / 20.0f);
+
+  float length_threshold = 1;
+  if (type == SILENT) {
+    length_threshold = RNA_float_get(op->ptr, "min_silence_duration") *
+                       SOUND_WAVE_SAMPLES_PER_SECOND;
+  }
+
+  const int sample_count = waveform->size() / 3;
+
+  int i = sample_start;
+  int hit_count = 0;
+
+  while (i < sample_count) {
+    float sample = (*waveform)[i * 3 + 1]; /* +1 for max values. */
+    if ((type == SILENT && std::abs(sample) < silence_threshold) ||
+        (type == LOUD && std::abs(sample) > silence_threshold))
+    {
+      hit_count++;
+    }
+    else {
+      hit_count = 0;
+    }
+
+    if (hit_count > length_threshold) {
+      break;
+    }
+
+    i++;
+  }
+
+  return i - hit_count + 1;
+}
+
+static VectorSet<int2> silent_ranges_per_strip_get(const Scene *scene,
+                                                   const Strip *strip,
+                                                   wmOperator *op)
+{
+  const Vector<float> *waveform = BKE_sound_runtime_get_waveform(strip->sound);
+  const int sample_count = waveform->size() / 3;
+  const float samples_per_frame = SOUND_WAVE_SAMPLES_PER_SECOND / scene->frames_per_second();
+  const int padding_left = std::round(RNA_float_get(op->ptr, "padding_left") *
+                                      scene->frames_per_second());
+  const int padding_right = std::round(RNA_float_get(op->ptr, "padding_right") *
+                                       scene->frames_per_second());
+  const int min_strip_length = std::round(RNA_float_get(op->ptr, "min_strip_duration") *
+                                          scene->frames_per_second());
+  const int strip_start_frame = strip->left_handle();
+  const int strip_end_frame = strip->right_handle(scene);
+  const int end_sample = (strip_end_frame - strip->start) * samples_per_frame;
+
+  int silent_sample = 0;
+  int loud_sample = (strip_start_frame - strip->start) * samples_per_frame;
+
+  VectorSet<int2> silent_frames;
+  while (silent_sample < sample_count && loud_sample < sample_count && loud_sample <= end_sample) {
+    silent_sample = find_next_sample(waveform, loud_sample, SILENT, op);
+    loud_sample = find_next_sample(waveform, silent_sample, LOUD, op);
+    int silence_start = std::round(strip->start + silent_sample / samples_per_frame);
+    int silence_end = std::round(strip->start + (loud_sample - 1) / samples_per_frame);
+
+    if (silent_sample > 0) {
+      silence_start += padding_left;
+    }
+    if (loud_sample < sample_count) {
+      silence_end -= padding_right;
+    }
+    else {
+      /* Snap end to real strip end rather than calculated one. */
+      silence_end = strip_end_frame;
+    }
+
+    /* Prevent creating small strip fragments at start of the strip. */
+    if (silence_start - strip_start_frame < min_strip_length) {
+      silence_start = strip_start_frame;
+    }
+
+    silence_start = std::clamp(silence_start, strip_start_frame, strip_end_frame);
+    silence_end = std::clamp(silence_end, strip_start_frame, strip_end_frame);
+
+    if (silence_end - silence_start <= 0) {
+      continue;
+    }
+
+    /* Check gap between silent ranges. */
+    if (silent_frames.size() > 0 &&
+        (silence_start - silent_frames[silent_frames.size() - 1].y < min_strip_length))
+    {
+      silence_start = silent_frames[silent_frames.size() - 1].x;
+      silent_frames.pop();
+    }
+
+    silent_frames.add({silence_start, silence_end});
+  }
+
+  return silent_frames;
+}
+
+static Vector<int2> silent_ranges_get_ordered(const Scene *scene,
+                                              Vector<Strip *> sound_strips,
+                                              wmOperator *op)
+{
+  VectorSet<int2> silent_ranges;
+
+  /* Gather all the ranges for splitting. */
+  for (Strip *strip : sound_strips) {
+    silent_ranges.add_multiple(silent_ranges_per_strip_get(scene, strip, op));
+  }
+
+  Vector<int2> silent_ranges_ordered = silent_ranges.extract_vector();
+
+  /* Sort strips, to ensure, that silence ranges are ordered by time. */
+  std::sort(silent_ranges_ordered.begin(), silent_ranges_ordered.end(), [&](int2 a, int2 b) {
+    return a.y < b.y;
+  });
+
+  return silent_ranges_ordered;
+}
+
+struct RemoveSilenceResult {
+  Strip *left;
+  Strip *silent;
+  Strip *right;
+};
+
+static RemoveSilenceResult remove_silence_do_split(bContext *C, Strip *strip, int2 range)
+{
+  Main *bmain = CTX_data_main(C);
+  Scene *scene = CTX_data_sequencer_scene(C);
+  Editing *ed = seq::editing_get(scene);
+  ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
+  const char *error_msg = nullptr;
+
+  RemoveSilenceResult result{strip, nullptr, nullptr};
+
+  /* If strip starts with silence, first split can not be done. */
+  if (range.x != strip->left_handle()) {
+    result.silent = seq::edit_strip_split(
+        bmain, scene, seqbase, strip, range.x, seq::SPLIT_SOFT, false, &error_msg);
+  }
+  else {
+    result.silent = strip;
+  }
+
+  if (result.silent == nullptr) {
+    // BLI_assert_unreachable();
+    return result;
+  }
+
+  const int split_end = range.y;
+  /* If strip ends with silence, last split can not be done. */
+  if (split_end <= result.silent->right_handle(scene)) {
+    result.right = seq::edit_strip_split(
+        bmain, scene, seqbase, result.silent, split_end, seq::SPLIT_SOFT, false, &error_msg);
+  }
+
+  return result;
+}
+
+static bool strip_intersects_range(const Scene *scene, Strip *strip, int2 range)
+{
+  /* Padding of 1 is needed to avoid attempt of splitting strip right next to the range. */
+  return strip->intersects_frame(scene, range.x + 1) ||
+         strip->intersects_frame(scene, range.y - 1);
+}
+
+static wmOperatorStatus sequencer_remove_silence_exec(bContext *C, wmOperator *op)
+{
+  Main *bmain = CTX_data_main(C);
+  Scene *scene = CTX_data_sequencer_scene(C);
+  Editing *ed = seq::editing_get(scene);
+  ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
+  VectorSet<Strip *> selected_strips = selected_strips_from_context(C);
+
+  for (Strip *strip : selected_strips) {
+    /* It's easier to invalidate cache on original strips. */
+    seq::relations_invalidate_cache(scene, strip);
+  }
+
+  Vector<Strip *> strips = selected_strips.extract_vector();
+  Vector<Strip *> sound_strips = strips;
+  sound_strips.remove_if([](Strip *strip) { return strip->type != STRIP_TYPE_SOUND; });
+
+  for (Strip *strip : sound_strips) {
+    if (strip->sound == nullptr || BKE_sound_runtime_get_waveform(strip->sound) == nullptr) {
+      BKE_report(op->reports, RPT_ERROR, "Waveforms must be enabled and loaded");
+      return OPERATOR_CANCELLED;
+    }
+  }
+
+  Vector<int2> silent_ranges = silent_ranges_get_ordered(scene, sound_strips, op);
+  Vector<Strip *> strips_to_remove;
+
+  for (Strip *strip : strips) {
+    Strip *split = strip;
+    for (int2 range : silent_ranges) {
+      if (split->right_handle(scene) <= range.y) {
+        break;
+      }
+
+      if (!strip_intersects_range(scene, split, range)) {
+        continue;
+      }
+
+      RemoveSilenceResult result = remove_silence_do_split(C, split, range);
+      if (result.silent != nullptr) {
+        strips_to_remove.append(result.silent);
+      }
+
+      if (result.right != nullptr) {
+        split = result.right;
+      }
+      else {
+        break;
+      }
+    }
+  }
+
+  VectorSet<Strip *> strips_to_delete;
+  for (Strip *strip : strips_to_remove) {
+    strips_to_delete.add_new(strip);
+    /* Propagate removal to connected strips. */
+    for (Strip *connected : seq::connected_strips_get(strip)) {
+      strips_to_delete.add_new(connected);
+    }
+  }
+
+  seq::prefetch_stop(scene);
+  const int timeline_frame = scene->r.cfra;
+  seq::edit_strips_ripple_delete(scene,
+                                 seqbase,
+                                 strips_to_delete,
+                                 SEQ_RIPPLE_ALL_CHANNELS | SEQ_RIPPLE_MARKERS |
+                                     SEQ_RIPPLE_CLEAR_RANGES);
+
+  /* Ripple back the playhead. */
+  if (scene->r.cfra != timeline_frame) {
+    DEG_id_tag_update(&scene->id, ID_RECALC_FRAME_CHANGE);
+    WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+  }
+
+  vse::sync_active_scene_and_time_with_scene_strip(*C);
+
+  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
+  if (scene->adt && scene->adt->action) {
+    DEG_id_tag_update(&scene->adt->action->id, ID_RECALC_ANIMATION_NO_FLUSH);
+  }
+  DEG_relations_tag_update(bmain);
+  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(C, NC_SCENE | ND_ANIMCHAN, scene);
+  return OPERATOR_FINISHED;
+}
+
+void SEQUENCER_OT_remove_silence(wmOperatorType *ot)
+{
+  /* Identifiers. */
+  ot->name = "Remove Silence";
+  ot->idname = "SEQUENCER_OT_remove_silence";
+  ot->description = "Remove silence from selected strips";
+
+  /* Api callbacks. */
+  ot->exec = sequencer_remove_silence_exec;
+  ot->poll = sequencer_edit_poll;
+
+  /* Flags. */
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("silence_threshold", PropertySubType(PROP_UNIT_AUDIO_LEVEL))
+      .label("Silence Threshold")
+      .description("Maximum volume, that is considered as silence")
+      .default_value(-32.0f)
+      .range(-145.0f, 0.0f)
+      .soft_range(-145.0f, 0.0f)
+      .step(1)
+      .precision(3);
+
+  srna.add_float("min_silence_duration")
+      .label("Minimum Silence Duration")
+      .description("Remove silence longer than the specified time")
+      .default_value(0.1f)
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.0f, FLT_MAX)
+      .subtype(PROP_TIME_ABSOLUTE);
+
+  srna.add_float("padding_left")
+      .label("Padding Left")
+      .description("Adjust duration to the left of the detected area.")
+      .default_value(0.1f)
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.0f, FLT_MAX)
+      .subtype(PROP_TIME_ABSOLUTE);
+
+  srna.add_float("padding_right")
+      .label("Padding Right")
+      .description("Adjust duration to the right of the detected area.")
+      .default_value(0.1f)
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.0f, FLT_MAX)
+      .subtype(PROP_TIME_ABSOLUTE);
+
+  srna.add_float("min_strip_duration")
+      .label("Minimum Strip Duration")
+      .description("How short can strip be after silence is removed")
+      .default_value(0.3f)
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.0f, FLT_MAX)
+      .subtype(PROP_TIME_ABSOLUTE);
 }
 
 /** \} */
