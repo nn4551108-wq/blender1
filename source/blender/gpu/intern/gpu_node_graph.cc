@@ -131,10 +131,10 @@ static void gpu_node_links_free_unconsumed(const Span<GPUNodeLink *> links)
 {
   for (const int64_t i : links.index_range()) {
     GPUNodeLink *link = links[i];
-    if (!gpu_node_link_is_consumable(link)) {
+    if (link == nullptr) {
       continue;
     }
-    /* Guard against duplicate pointers in invalid call sites. */
+    /* Guard against duplicate pointers in invalid call sites before dereferencing. */
     bool duplicate = false;
     for (int64_t j = 0; j < i; j++) {
       if (links[j] == link) {
@@ -142,7 +142,7 @@ static void gpu_node_links_free_unconsumed(const Span<GPUNodeLink *> links)
         break;
       }
     }
-    if (duplicate) {
+    if (duplicate || !gpu_node_link_is_consumable(link)) {
       continue;
     }
     switch (link->link_type) {
@@ -1327,6 +1327,35 @@ static bool gpu_node_graph_link_impl(GPUNodeGraph &graph,
   return true;
 }
 
+static void gpu_node_stack_cleanup_on_failure(GPUNodeStack *in,
+                                              GPUNodeStack *out,
+                                              const Span<GPUNodeLink *> extra_inputs,
+                                              const Span<GPUNodeLink **> extra_outputs)
+{
+  Vector<GPUNodeLink *, 16> unconsumed_links;
+  if (in) {
+    for (int i = 0; !in[i].end; i++) {
+      if (in[i].type != GPU_NONE && in[i].link != nullptr) {
+        unconsumed_links.append(in[i].link);
+        if (gpu_node_link_is_consumable(in[i].link)) {
+          in[i].link = nullptr;
+        }
+      }
+    }
+  }
+  unconsumed_links.extend(extra_inputs);
+  gpu_node_links_free_unconsumed(unconsumed_links);
+
+  if (out) {
+    for (int i = 0; !out[i].end; i++) {
+      if (out[i].type != GPU_NONE) {
+        out[i].link = nullptr;
+      }
+    }
+  }
+  gpu_node_outputs_clear(extra_outputs);
+}
+
 static bool gpu_node_graph_stack_link_impl(GPUNodeGraph &graph,
                                            const bNode *bnode,
                                            const char *name,
@@ -1337,13 +1366,18 @@ static bool gpu_node_graph_stack_link_impl(GPUNodeGraph &graph,
                                            const Span<GPUNodeLink **> extra_outputs)
 {
   int stack_in_count = 0;
+  Vector<GPUNodeLink *, 16> all_input_links;
   if (in) {
     for (int i = 0; !in[i].end; i++) {
       if (in[i].type != GPU_NONE) {
         stack_in_count++;
+        if (in[i].link != nullptr) {
+          all_input_links.append(in[i].link);
+        }
       }
     }
   }
+  all_input_links.extend(extra_inputs);
 
   int stack_out_count = 0;
   if (out) {
@@ -1369,20 +1403,33 @@ static bool gpu_node_graph_stack_link_impl(GPUNodeGraph &graph,
             static_cast<long long>(needed_extra_outputs),
             static_cast<long long>(extra_inputs.size()),
             static_cast<long long>(extra_outputs.size()));
-    gpu_node_links_free_unconsumed(extra_inputs);
-    gpu_node_outputs_clear(extra_outputs);
+    gpu_node_stack_cleanup_on_failure(in, out, extra_inputs, extra_outputs);
     return false;
   }
 
-  if (gpu_node_links_has_duplicate_consumable(extra_inputs)) {
-    BLI_assert_msg(false, "GPU_node_graph_stack_link: duplicate consumable extra input link");
+  if (gpu_node_links_has_duplicate_consumable(all_input_links)) {
+    BLI_assert_msg(false, "GPU_node_graph_stack_link: duplicate consumable input link");
     fprintf(stderr,
-            "GPU_node_graph_stack_link: function '%s' received duplicate consumable extra input "
-            "link\n",
+            "GPU_node_graph_stack_link: function '%s' received duplicate consumable input link\n",
             name);
-    gpu_node_links_free_unconsumed(extra_inputs);
-    gpu_node_outputs_clear(extra_outputs);
+    gpu_node_stack_cleanup_on_failure(in, out, extra_inputs, extra_outputs);
     return false;
+  }
+
+  if (in) {
+    for (int i = 0; !in[i].end; i++) {
+      if (in[i].type != GPU_NONE && in[i].link != nullptr && in[i].link->socket == nullptr &&
+          !gpu_node_link_matches_param_type(*in[i].link, in[i].type))
+      {
+        BLI_assert_msg(false, "GPU_node_graph_stack_link: stack input constant/uniform type mismatch");
+        fprintf(stderr,
+                "GPU_node_graph_stack_link: function '%s' stack input %d type mismatch\n",
+                name,
+                i);
+        gpu_node_stack_cleanup_on_failure(in, out, extra_inputs, extra_outputs);
+        return false;
+      }
+    }
   }
 
   int remaining_stack_inputs = stack_in_count;
@@ -1401,8 +1448,7 @@ static bool gpu_node_graph_stack_link_impl(GPUNodeGraph &graph,
       fprintf(stderr,
               "GPU_node_graph_stack_link: function '%s' received null extra input link\n",
               name);
-      gpu_node_links_free_unconsumed(extra_inputs);
-      gpu_node_outputs_clear(extra_outputs);
+      gpu_node_stack_cleanup_on_failure(in, out, extra_inputs, extra_outputs);
       return false;
     }
     if (link->socket == nullptr &&
@@ -1413,8 +1459,7 @@ static bool gpu_node_graph_stack_link_impl(GPUNodeGraph &graph,
               "GPU_node_graph_stack_link: function '%s' extra input %lld type mismatch\n",
               name,
               static_cast<long long>(validate_extra_in_index - 1));
-      gpu_node_links_free_unconsumed(extra_inputs);
-      gpu_node_outputs_clear(extra_outputs);
+      gpu_node_stack_cleanup_on_failure(in, out, extra_inputs, extra_outputs);
       return false;
     }
   }
@@ -1500,8 +1545,7 @@ bool GPU_node_graph_stack_link(GPUNodeGraph &graph,
   GPUFunction *function = gpu_material_library_get_function(name);
   if (!function) {
     fprintf(stderr, "GPU failed to find function %s\n", name);
-    gpu_node_links_free_unconsumed(extra_inputs);
-    gpu_node_outputs_clear(extra_outputs);
+    gpu_node_stack_cleanup_on_failure(in, out, extra_inputs, extra_outputs);
     return false;
   }
 
