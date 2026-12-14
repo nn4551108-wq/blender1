@@ -44,7 +44,8 @@ class TextureMarginMap {
   /** Maps UV-edges to their corresponding UV-edge. */
   Vector<int> loop_adjacency_map_;
   /** Maps UV-edges to their corresponding face. */
-  Array<int> loop_to_face_map_;
+  RankedBitSpan loop_to_face_map_;
+  LinearAllocator<> loop_to_face_map_allocator_;
 
   int w_, h_;
   float uv_offset_[2];
@@ -316,7 +317,7 @@ class TextureMarginMap {
 
   void build_tables()
   {
-    loop_to_face_map_ = bke::mesh::build_corner_to_face_map(faces_);
+    loop_to_face_map_ = bke::mesh::build_corner_to_face_map(faces_, loop_to_face_map_allocator_);
 
     loop_adjacency_map_.resize(corner_edges_.size(), -1);
 
@@ -369,7 +370,7 @@ class TextureMarginMap {
         continue;
       }
 
-      uint32_t face = loop_to_face_map_[otherloop];
+      uint32_t face = loop_to_face_map_.rank(otherloop);
 
       if (lookup_pixel(x, y, face, &destx, &desty, &foundpoly, &found_dist)) {
         if (mindist < 0.0f || found_dist < mindist) {
@@ -445,7 +446,7 @@ class TextureMarginMap {
         bool valid = (cross > 0.0);
 
         if (valid && (found_dist < 0 || reflectLen < found_dist)) {
-          /* Stother_ab the info of the closest edge so far. */
+          /* Store the info of the closest edge so far. */
           found_dist = reflectLen;
           found_t = t;
           found_edge = i + faces_[src_poly].start();
@@ -466,7 +467,7 @@ class TextureMarginMap {
       return false;
     }
 
-    int dst_poly = loop_to_face_map_[other_edge];
+    int dst_poly = loop_to_face_map_.rank(other_edge);
 
     if (r_other_poly) {
       *r_other_poly = dst_poly;
@@ -487,7 +488,7 @@ class TextureMarginMap {
     perpendicular_other_ab.x = other_ab.y;
     perpendicular_other_ab.y = -other_ab.x;
 
-    /* The new point is dound_dist distance from other_reflect_point at a 90 degree angle to
+    /* The new point is found_dist distance from other_reflect_point at a 90 degree angle to
      * other_ab */
     float2 new_point = other_reflect_point + (found_dist / math::length(perpendicular_other_ab)) *
                                                  perpendicular_other_ab;
@@ -587,6 +588,10 @@ void RE_generate_texturemargin_adjacentfaces(ImBuf *ibuf,
   const StringRef name = uv_layer.is_empty() ? mesh->active_uv_map_name() : uv_layer;
   const bke::AttributeAccessor attributes = mesh->attributes();
   const VArraySpan<float2> uv_map = *attributes.lookup<float2>(name, bke::AttrDomain::Corner);
+
+  if (uv_map.size() == 0) {
+    return;
+  }
 
   render::texturemargin::generate_margin(ibuf,
                                          mask,

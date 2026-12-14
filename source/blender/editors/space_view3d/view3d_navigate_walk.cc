@@ -35,6 +35,7 @@
 #include "BKE_lib_id.hh"
 #include "BKE_report.hh"
 #include "BKE_screen.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "BLT_translation.hh"
 
@@ -200,8 +201,6 @@ void walk_modal_keymap(wmKeyConfig *keyconf)
        0,
        "Decrease Jump Height",
        "Decrease jump height"},
-
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_find(keyconf, "View3D Walk Modal");
@@ -593,11 +592,11 @@ static bool initWalkInfo(bContext *C, WalkInfo *walk, wmOperator *op, const int 
     g_walk.userdef_speed = U.walk_navigation.walk_speed;
   }
 
-  if (fabsf(userdef_jump_height - g_walk.userdef_jump_height) > 0.1f ||
+  if (fabsf(U.walk_navigation.jump_height - g_walk.userdef_jump_height) > 0.1f ||
       fabsf(walk->grid - g_walk.grid) > FLT_EPSILON)
   {
     g_walk.jump_height = userdef_jump_height;
-    g_walk.userdef_jump_height = userdef_jump_height;
+    g_walk.userdef_jump_height = U.walk_navigation.jump_height;
     g_walk.grid = walk->grid;
   }
 
@@ -661,7 +660,7 @@ static bool initWalkInfo(bContext *C, WalkInfo *walk, wmOperator *op, const int 
   walk->draw_handle_pixel = ED_region_draw_cb_activate(
       walk->region->runtime->type, drawWalkPixel, walk, REGION_DRAW_POST_PIXEL);
 
-  walk->rv3d->rflag |= RV3D_NAVIGATING;
+  walk->rv3d->runtime->tags |= bke::RV3D_TAG_NAVIGATING;
 
   walk->snap_context = ed::transform::snap_object_context_create();
 
@@ -714,7 +713,7 @@ static wmOperatorStatus walkEnd(bContext *C, WalkInfo *walk)
 
   ED_view3d_cameracontrol_release(walk->v3d_camera_control, walk->state == WALK_CANCEL);
 
-  rv3d->rflag &= ~RV3D_NAVIGATING;
+  rv3d->runtime->tags &= ~bke::RV3D_TAG_NAVIGATING;
 
 #ifdef WITH_INPUT_NDOF
   if (walk->ndof) {
@@ -1097,6 +1096,11 @@ static int walkApply(bContext *C, WalkInfo *walk, bool is_confirm)
 
   /* Revert mouse. */
   if (walk->is_reversed) {
+    moffset[1] = -moffset[1];
+  }
+
+  if (walk->rv3d->persp == RV3D_CAMOB && (walk->rv3d->rflag & RV3D_FLIP_X) != 0) {
+    moffset[0] = -moffset[0];
     moffset[1] = -moffset[1];
   }
 
@@ -1569,7 +1573,7 @@ static void walk_draw_status(bContext *C, wmOperator *op)
 static wmOperatorStatus walk_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   RegionView3D *rv3d = CTX_wm_region_view3d(C);
-  if (RV3D_LOCK_FLAGS(rv3d) & RV3D_LOCK_ANY_TRANSFORM) {
+  if (bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ANY_TRANSFORM) {
     return OPERATOR_CANCELLED;
   }
 

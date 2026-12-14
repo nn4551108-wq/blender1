@@ -7,6 +7,7 @@
  * \ingroup bke
  */
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,6 +16,7 @@
 #include "BLI_enum_flags.hh"
 #include "BLI_map.hh"
 #include "BLI_math_vector_types.hh"
+#include "BLI_set.hh"
 #include "BLI_string_ref.hh"
 #include "BLI_vector.hh"
 
@@ -40,6 +42,7 @@ struct Layout;
 struct Block;
 }  // namespace ui
 
+class ResourceScope;
 struct ARegion;
 struct ARegionType;
 struct AssetShelfType;
@@ -55,7 +58,6 @@ struct Menu;
 struct Panel;
 struct PanelType;
 struct PanelCategoryDyn;
-struct RegionDrawCB;
 struct Scene;
 struct ScrArea;
 struct ScrAreaMap;
@@ -77,7 +79,6 @@ struct wmNotifier;
 struct wmTimer;
 struct wmWindow;
 struct wmWindowManager;
-struct RegionDrawCB;
 struct PanelType;
 struct HeaderType;
 struct ARegionType;
@@ -98,6 +99,15 @@ struct wmSpaceTypeListenerParams {
   const Main *bmain;
 };
 
+struct ScreenBlendWriteData {
+  BlendWriter *writer;
+  /**
+   * Any allocation of data that's written to DNA has to happen via #scope. This ensures that the
+   * pointers are unique within the scope of the owning ID (the bScreen).
+   */
+  ResourceScope &scope;
+};
+
 struct SpaceType {
   /** For menus. */
   char name[BKE_ST_MAXNAME];
@@ -105,6 +115,8 @@ struct SpaceType {
   int spaceid;
   /** Icon lookup for menus. */
   int iconid;
+  /** Size of the #SpaceLink derived struct. */
+  int struct_size;
 
   /**
    * Initial allocation, after this WM will call init() too.
@@ -126,6 +138,15 @@ struct SpaceType {
 
   /** Refresh context, called after file-reads, #ED_area_tag_refresh(). */
   void (*refresh)(const bContext *C, ScrArea *area);
+
+  /** Called before the regions of this area are redrawn. */
+  void (*draw_pre)(const bContext *C, ScrArea *area);
+
+  /** Called after the regions of this area are redrawn. */
+  void (*draw_post)(const bContext *C, ScrArea *area);
+
+  /** Called just after the area switched to this space type. */
+  void (*on_show)(ScrArea *area);
 
   /** After a spacedata copy, an init should result in exact same situation. */
   SpaceLink *(*duplicate)(SpaceLink *sl);
@@ -155,7 +176,7 @@ struct SpaceType {
 
   int (*space_subtype_get)(ScrArea *area);
   void (*space_subtype_set)(ScrArea *area, int value);
-  void (*space_subtype_item_extend)(bContext *C, EnumPropertyItem **item, int *totitem);
+  void (*space_subtype_item_extend)(bContext *C, Vector<EnumPropertyItem> &items);
 
   /** Return a custom name, based on subtype or other reason. */
   StringRefNull (*space_name_get)(const ScrArea *area);
@@ -175,7 +196,7 @@ struct SpaceType {
   /**
    * Write all structs that should be saved in a .blend file.
    */
-  void (*blend_write)(BlendWriter *writer, SpaceLink *space_link);
+  void (*blend_write)(ScreenBlendWriteData &screen_writer, SpaceLink *space_link);
 
   /** Region type definitions. */
   ListBaseT<ARegionType> regiontypes;
@@ -230,12 +251,16 @@ enum class ARegionTypeFlag {
    * region.
    */
   UsePanelCategoryTabs = (1 << 1),
-
   /**
    * When using panel categories, this hides the sidebar tab where there is only one category
    * active.
    */
   HideSinglePanelCategories = (1 << 2),
+  /**
+   * Use panel categories region search, adds a button on top of the region which allows
+   * searching.
+   */
+  UsePanelCategoriesSearch = (1 << 3),
 };
 ENUM_OPERATORS(ARegionTypeFlag)
 
@@ -279,6 +304,56 @@ struct ARegionIMECursor {
   rcti rect = {0, 0, 0, 0};
   /** The size the editor draws text at, so the preview matches it. */
   int font_size = 0;
+};
+
+/** Enum for Action Zone Edges. Which edge of area is action zone. */
+enum AZEdge : int {
+  /** Region located on the left, _right_ edge is action zone.
+   * Region minimized to the top left */
+  AE_RIGHT_TO_TOPLEFT,
+  /** Region located on the right, _left_ edge is action zone.
+   * Region minimized to the top right */
+  AE_LEFT_TO_TOPRIGHT,
+  /** Region located at the bottom, _top_ edge is action zone.
+   * Region minimized to the bottom right */
+  AE_TOP_TO_BOTTOMRIGHT,
+  /** Region located at the top, _bottom_ edge is action zone.
+   * Region minimized to the top left */
+  AE_BOTTOM_TO_TOPLEFT,
+};
+
+enum AZScrollDirection {
+  AZ_SCROLL_VERT,
+  AZ_SCROLL_HOR,
+};
+
+/** For editing areas/regions. */
+struct AZone {
+  AZone *next, *prev;
+  ARegion *region;
+  int type;
+
+  union {
+    /** Region-AZone, which of the edges (only for #AZONE_REGION). */
+    AZEdge edge;
+    AZScrollDirection direction;
+  };
+  /** For drawing. */
+  short x1, y1, x2, y2;
+  /** For clip. */
+  rcti rect;
+  /** For fade in/out. */
+  float alpha;
+};
+
+/** Custom drawing callback registered for a region type, see #ED_region_draw_cb_activate. */
+struct RegionDrawCB {
+  RegionDrawCB *next, *prev;
+
+  void (*draw)(const bContext *, ARegion *, void *);
+  void *customdata;
+
+  int type;
 };
 
 struct ARegionType {
@@ -605,6 +680,9 @@ struct ARegionRuntime {
   /** Blend in/out. */
   wmTimer *regiontimer = nullptr;
 
+  /** For calling after building a blocks. */
+  Vector<std::function<void(const bContext &C, ui::Block &Block)>> post_block_layout_fns;
+
   wmDrawBuffer *draw_buffer = nullptr;
 
   /** Panel categories runtime. */
@@ -617,16 +695,24 @@ struct ARegionRuntime {
   short do_draw = 0;
 
   /** Private, cached notifier events. */
-  short do_draw_paintcursor;
+  short do_draw_cursor_overlay;
 
   /** Tag for IME cursor position refresh on next draw. */
   bool do_ime = false;
+  /**
+   * The cursor from the last draw-time IME refresh, unset when no position was reported.
+   * Used to draw the composition preview over the region, see #ED_region_do_draw.
+   */
+  std::optional<ARegionIMECursor> ime_cursor;
 
   ARegionQuadviewIndex quadview_index = ARegionQuadviewIndex::None;
 
   /** Dummy panel used in popups so they can support layout panels. */
   Panel *popup_block_panel = nullptr;
   ARegionRuntimeFlag flag = {};
+
+  std::string search_filter;
+  Set<std::string> categories_search_match;
 };
 
 }  // namespace bke
@@ -710,6 +796,10 @@ enum class MenuTypeFlag {
    * Automatically start searching in the menu when pressing a key.
    */
   SearchOnKeyPress = (1 << 1),
+  /**
+   * Don't sort menu items alphabetically when flag is set.
+   */
+  KeepOrder = (1 << 2),
 };
 ENUM_OPERATORS(MenuTypeFlag)
 
@@ -827,6 +917,8 @@ void BKE_spacetypes_free();
 
 bool BKE_regiontype_uses_categories(const ARegionType *region_type);
 bool BKE_regiontype_uses_category_tabs(const ARegionType *region_type);
+bool BKE_regiontype_uses_panel_categories_search(const ARegionType *region_type);
+bool BKE_region_panel_categories_search_filter_visible(const ARegion *region);
 
 /* Space-data. */
 
@@ -894,6 +986,17 @@ void BKE_region_callback_refresh_tag_gizmomap_set(void (*callback)(wmGizmoMap *)
 LayoutPanelState *BKE_panel_layout_panel_state_ensure(Panel *panel,
                                                       StringRef idname,
                                                       bool default_closed);
+
+/**
+ * Get the active item state for the given identifier, creating it if it doesn't exist yet.
+ * This marks the state as used, see #uiActiveItemState::last_used.
+ */
+uiActiveItemState *BKE_region_active_item_state_ensure(ARegion *region, StringRef idname);
+/**
+ * Get the active item state for the given identifier, null when it doesn't exist.
+ */
+const uiActiveItemState *BKE_region_active_item_state_find(const ARegion *region,
+                                                           StringRef idname);
 
 /**
  * Find a region of type \a region_type in provided \a regionbase.
@@ -1018,7 +1121,13 @@ void BKE_screen_header_alignment_reset(bScreen *screen);
 void BKE_screen_view3d_shading_blend_write(BlendWriter *writer, View3DShading *shading);
 void BKE_screen_view3d_shading_blend_read_data(BlendDataReader *reader, View3DShading *shading);
 
-void BKE_screen_area_map_blend_write(BlendWriter *writer, ScrAreaMap *area_map);
+/**
+ * \param scope: Must outlive the writing of the whole owning ID, as pointers allocated in it have
+ * to be unique within that ID (e.g. all global area maps of a window-manager share one scope).
+ */
+void BKE_screen_area_map_blend_write(BlendWriter *writer,
+                                     ResourceScope &scope,
+                                     ScrAreaMap *area_map);
 /**
  * \return false on error.
  */

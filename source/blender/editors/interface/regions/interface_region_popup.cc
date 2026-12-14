@@ -684,7 +684,7 @@ Block *popup_block_refresh(bContext *C, PopupBlockHandle *handle, ARegion *butre
   const BlockHandleCreateFunc handle_create_func = handle->popup_create_vars.handle_create_func;
   void *arg = handle->popup_create_vars.arg;
 
-  Block *block_old = static_cast<Block *>(region->runtime->uiblocks.first);
+  Block *block_old = region->runtime->uiblocks.first();
 
   handle->refresh = (block_old != nullptr);
 
@@ -931,6 +931,12 @@ PopupBlockHandle *popup_block_create(bContext *C,
                                      const bool can_refresh)
 {
   wmWindow *window = CTX_wm_window(C);
+
+  /* Needed for the splash popup which may be called before the DPI is set, see #161001. */
+  if (window->runtime && window->runtime->ghostwin) {
+    WM_window_dpi_set_userdef(window);
+  }
+
   Button *activebut = context_active_but_get(C);
 
   /* disable tooltips from buttons below */
@@ -946,6 +952,7 @@ PopupBlockHandle *popup_block_create(bContext *C,
   /* store context for operator */
   handle->ctx_area = CTX_wm_area(C);
   handle->ctx_region = CTX_wm_region(C);
+  handle->ctx_region_popup = CTX_wm_region_popup(C);
   handle->can_refresh = can_refresh;
 
   /* store vars to refresh popup (RGN_REFRESH_UI) */
@@ -1051,7 +1058,7 @@ void popup_block_free(bContext *C, PopupBlockHandle *handle)
   MEM_delete(handle);
 
 #ifdef WITH_INPUT_IME
-  WM_window_IME_region_refresh(CTX_wm_window(C), CTX_wm_area(C), CTX_wm_region(C));
+  WM_window_IME_region_refresh(CTX_wm_window(C), CTX_wm_area(C), CTX_wm_region(C), false);
 #endif
 }
 
@@ -1108,17 +1115,16 @@ static Block *alert_create(bContext *C, ARegion *region, void *user_data)
 
   const uiFontStyle *fstyle = UI_FSTYLE_WIDGET;
 
-  fontstyle_set(&style->widget);
+  const BLFStyle blf_style = fontstyle_blf(&style->widget);
   /* Width based on the text lengths. */
-  int text_width = BLF_width(style->widget.uifont_id, data->title.c_str(), data->title.size());
+  int text_width = BLF_width(blf_style, data->title);
 
   Vector<StringRef> messages = BLF_string_wrap(
-      fstyle->uifont_id, data->message, max_width, BLFWrapMode::Typographical);
+      fontstyle_blf(fstyle), data->message, max_width, BLFWrapMode::Typographical);
 
   for (auto &st_ref : messages) {
     const std::string &st = st_ref;
-    text_width = std::max(text_width,
-                          int(BLF_width(style->widget.uifont_id, st.c_str(), st.size())));
+    text_width = std::max(text_width, int(BLF_width(blf_style, st)));
   }
 
   int dialog_width = std::max(text_width + int(style->columnspace * 2.5), min_width);

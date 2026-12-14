@@ -15,6 +15,7 @@
 #include "BKE_camera.h"
 #include "BKE_context.hh"
 #include "BKE_screen.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "WM_api.hh"
 
@@ -41,8 +42,6 @@ void viewzoom_modal_keymap(wmKeyConfig *keyconf)
 
       {VIEWROT_MODAL_SWITCH_ROTATE, "SWITCH_TO_ROTATE", 0, "Switch to Rotate"},
       {VIEWROT_MODAL_SWITCH_MOVE, "SWITCH_TO_MOVE", 0, "Switch to Move"},
-
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_find(keyconf, "View3D Zoom Modal");
@@ -85,10 +84,10 @@ static void view_zoom_to_window_xy_camera(Scene *scene,
     float2 delta_px;
 
     /* Calculate the center of zoom with roll applied. */
-    if (rv3d->camroll != 0.0f) {
+    if (rv3d->camroll != 0.0f || (rv3d->rflag & RV3D_FLIP_X) != 0) {
       const float2 center(region->winx / 2, region->winy / 2);
 
-      const float2 pt_src_rotated = rotate_around_point_2d(
+      float2 pt_src_rotated = rotate_around_point_2d(
           pt_src, center, math::AngleRadian(-rv3d->camroll));
 
       const float2x2 rot_invert = math::from_rotation<float2x2>(math::AngleRadian(-rv3d->camroll));
@@ -106,6 +105,11 @@ static void view_zoom_to_window_xy_camera(Scene *scene,
       pt_dst = rotate_around_point_2d(pt_dst, center, math::AngleRadian(rv3d->camroll));
 
       delta_px = pt_dst - pt_src;
+
+      if ((rv3d->rflag & RV3D_FLIP_X) != 0) {
+        delta_px.x = -delta_px.x;
+      }
+
       delta_px = rot_invert * delta_px;
     }
     else {
@@ -347,7 +351,7 @@ static void viewzoom_apply_3d(ViewOpsData *vod,
   /* these limits were in old code too */
   CLAMP(vod->rv3d->dist, dist_range.min, dist_range.max);
 
-  if (RV3D_LOCK_FLAGS(vod->rv3d) & RV3D_BOXVIEW) {
+  if (bke::region_view3d_lock_flags_get(vod->rv3d) & RV3D_BOXVIEW) {
     view3d_boxview_sync(vod->area, vod->region);
   }
 
@@ -418,7 +422,7 @@ static void view_zoom_apply_step(bContext *C,
                                  const int delta,
                                  const int zoom_xy[2])
 {
-  View3D *v3d = static_cast<View3D *>(area->spacedata.first);
+  View3D *v3d = area->spacedata.first_as<View3D>();
   RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
   bool use_cam_zoom;
 
@@ -450,7 +454,7 @@ static void view_zoom_apply_step(bContext *C,
     }
   }
 
-  if (RV3D_LOCK_FLAGS(rv3d) & RV3D_BOXVIEW) {
+  if (bke::region_view3d_lock_flags_get(rv3d) & RV3D_BOXVIEW) {
     view3d_boxview_sync(area, region);
   }
 
@@ -468,7 +472,7 @@ static wmOperatorStatus viewzoom_exec(bContext *C, wmOperator *op)
   Scene *scene = CTX_data_scene(C);
   ScrArea *area = CTX_wm_area(C);
   ARegion *region = CTX_wm_region(C);
-  View3D *v3d = static_cast<View3D *>(area->spacedata.first);
+  View3D *v3d = area->spacedata.first_as<View3D>();
   RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
 
   const int delta = RNA_int_get(op->ptr, "delta");

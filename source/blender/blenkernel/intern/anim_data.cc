@@ -479,7 +479,7 @@ void BKE_animdata_merge_copy(
   STRNCPY_UTF8(dst->tmp_last_slot_identifier, src->tmp_last_slot_identifier);
 
   /* duplicate NLA data */
-  if (src->nla_tracks.first) {
+  if (src->nla_tracks.first()) {
     ListBaseT<NlaTrack> tracks = {nullptr, nullptr};
 
     BKE_nla_tracks_copy(bmain, &tracks, &src->nla_tracks, 0);
@@ -487,7 +487,7 @@ void BKE_animdata_merge_copy(
   }
 
   /* duplicate drivers (F-Curves) */
-  if (src->drivers.first) {
+  if (src->drivers.first()) {
     ListBaseT<FCurve> drivers = {nullptr, nullptr};
 
     BKE_fcurves_copy(&drivers, &src->drivers);
@@ -671,7 +671,7 @@ void BKE_animdata_copy_by_basepath(Main &bmain,
   }
 
   /* Copy drivers in the animation data. */
-  if (src_adt->drivers.first) {
+  if (src_adt->drivers.first()) {
     for (const AnimationBasePathChange &basepath_change : basepaths) {
       if (animdata_copy_drivers_by_basepath(
               *src_adt, *dst_adt, basepath_change.src_basepath, basepath_change.dst_basepath))
@@ -961,14 +961,16 @@ static bool driver_target_path_fix(ID &owner_id,
       }
     }
 
-    if (owner_id.id_type() == ID_OB && target->pchan_name[0] && prefix.find("bones")) {
+    if (owner_id.id_type() == ID_OB && target->pchan_name[0] &&
+        prefix.find("bones") != StringRefBase::not_found)
+    {
       /* If the target is a bone we can assume that the infix will be surrounded with square
        * brackets and escaped. */
       BLI_assert(old_infix.size() >= 4);
       const std::string old_bone_name = infix_to_name(old_infix);
       if (old_bone_name == StringRef(target->pchan_name)) {
         const std::string new_bone_name = infix_to_name(new_infix);
-        BLI_strncpy(target->pchan_name, new_bone_name.data(), MAXBONENAME);
+        STRNCPY(target->pchan_name, new_bone_name.data());
         is_changed = true;
       }
     }
@@ -1064,7 +1066,7 @@ static bool fcurves_path_remove_from_listbase(const char *prefix, ListBaseT<FCur
   }
 
   /* we need to check every curve... */
-  for (fcu = static_cast<FCurve *>(curves->first); fcu; fcu = fcn) {
+  for (fcu = curves->first(); fcu; fcu = fcn) {
     fcn = fcu->next;
     const StringRefNull rna_path = fcu->rna_path();
     if (rna_path.startswith(prefix)) {
@@ -1331,8 +1333,8 @@ void BKE_animdata_blend_read_data(BlendDataReader *reader, ID *id)
    */
   /* TODO: it's not really nice that anyone should be able to save the file in this
    *       state, but it's going to be too hard to enforce this single case. */
-  BLO_read_struct(reader, NlaTrack, &adt->act_track);
-  BLO_read_struct(reader, NlaStrip, &adt->actstrip);
+  BLO_read_struct_multi_users(reader, NlaTrack, &adt->act_track);
+  BLO_read_struct_multi_users(reader, NlaStrip, &adt->actstrip);
 
   if (ID_IS_LINKED(id)) {
     /* Linked NLAs should never be in tweak mode, as you cannot exit that on linked data. */

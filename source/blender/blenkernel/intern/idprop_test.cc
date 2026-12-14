@@ -54,9 +54,7 @@ TEST_F(IDPropertyTest, AssignStringMaxSizeUtf8Truncate)
 TEST_F(IDPropertyTest, AssignStringMaxSizeBytesIgnoreUtf8)
 {
   /* Binary data must survive truncation byte-for-byte, never truncated as UTF-8 code-points. */
-  IDPropertyTemplate val = {};
-  val.string.subtype = IDP_STRING_SUB_BYTE;
-  IDProperty *prop = IDP_New(IDP_STRING, &val, "test");
+  IDProperty *prop = IDP_NewStringBytes("", "test");
   ASSERT_EQ(prop->subtype, IDP_STRING_SUB_BYTE);
 
   IDP_AssignStringMaxSize(prop, idp_utf8_4byte, 4);
@@ -64,6 +62,36 @@ TEST_F(IDPropertyTest, AssignStringMaxSizeBytesIgnoreUtf8)
   EXPECT_NE(BLI_str_utf8_invalid_byte(IDP_string_get(prop), size_t(prop->len)), -1);
 
   IDP_FreeProperty(prop);
+}
+
+TEST_F(IDPropertyTest, AssignStringBytesWithNull)
+{
+  IDProperty *prop = IDP_NewStringBytes("a", "test");
+  const StringRef value("a\0bc", 4);
+  IDP_AssignStringBytes(prop, value);
+  EXPECT_EQ(StringRef(IDP_string_get(prop), prop->len), value);
+  IDP_AssignStringBytes(prop, "");
+  EXPECT_EQ(prop->len, 0);
+  IDP_FreeProperty(prop);
+}
+
+TEST_F(IDPropertyTest, EqualsStringBytesWithNull)
+{
+  IDProperty *a = IDP_NewStringBytes(StringRef("a\0b", 3), "test");
+  IDProperty *b = IDP_NewStringBytes(StringRef("a\0b", 3), "test");
+  IDProperty *c = IDP_NewStringBytes(StringRef("a\0c", 3), "test");
+  EXPECT_TRUE(IDP_EqualsProperties(a, b));
+  EXPECT_FALSE(IDP_EqualsProperties(a, c));
+  IDP_FreeProperty(a);
+  IDP_FreeProperty(b);
+  IDP_FreeProperty(c);
+
+  /* Same data, different sub-types. */
+  IDProperty *utf8 = IDP_NewString("ab", "test");
+  IDProperty *bytes = IDP_NewStringBytes(StringRef("ab\0", 3), "test");
+  EXPECT_FALSE(IDP_EqualsProperties(utf8, bytes));
+  IDP_FreeProperty(utf8);
+  IDP_FreeProperty(bytes);
 }
 
 TEST_F(IDPropertyTest, CreateGroup)
@@ -152,6 +180,34 @@ TEST_F(IDPropertyTest, SyncGroupValues)
   IDP_FreeProperty(group2);
 }
 
+TEST_F(IDPropertyTest, GroupLookupFloatArray)
+{
+  IDProperty *group = idprop::create_group("test").release();
+  IDP_AddToGroup(group, idprop::create("floats", Span<float>({-0.5f, 0.0f, 0.5f})).release());
+  IDP_AddToGroup(group, idprop::create("doubles", Span<double>({-0.5, 0.0, 0.5})).release());
+  IDP_AddToGroup(group, idprop::create("ints", Span<int32_t>({-1, 0, 1})).release());
+  IDP_AddToGroup(group, idprop::create("scalar", 0.5f).release());
+
+  const std::optional<Span<float>> floats = IDP_group_lookup_float_array(*group, "floats", 3);
+  ASSERT_TRUE(floats.has_value());
+  EXPECT_EQ(*floats, Span<float>({-0.5f, 0.0f, 0.5f}));
+
+  /* A size mismatch is not an error, the caller just does not get a value. */
+  EXPECT_FALSE(IDP_group_lookup_float_array(*group, "floats", 2).has_value());
+
+  /* Arrays of any other element type are rejected rather than reinterpreted. Assigning a float
+   * array through Python stores doubles, so this is reachable from user data. */
+  EXPECT_FALSE(IDP_group_lookup_float_array(*group, "doubles", 3).has_value());
+  EXPECT_FALSE(IDP_group_lookup_float_array(*group, "ints", 3).has_value());
+
+  /* A non-array float of the same name must not be treated as a length-one array. */
+  EXPECT_FALSE(IDP_group_lookup_float_array(*group, "scalar", 1).has_value());
+
+  EXPECT_FALSE(IDP_group_lookup_float_array(*group, "missing", 3).has_value());
+
+  IDP_FreeProperty(group);
+}
+
 TEST_F(IDPropertyTest, ReprGroup)
 {
   auto repr_fn = [](IDProperty *prop) -> std::string {
@@ -175,6 +231,18 @@ TEST_F(IDPropertyTest, ReprGroup)
   IDP_AddToGroup(group, idprop::create("g", Span<float>({-0.5f, 0.0f, 0.5f})).release());
   IDP_AddToGroup(group, idprop::create_group("h").release());
 
+  IDPropertyTemplate bool_array = {};
+  bool_array.array.type = IDP_BOOLEAN;
+  bool_array.array.len = 3;
+  IDProperty *bools = IDP_New(IDP_ARRAY, &bool_array, "bools");
+  IDP_array_bool_get(bools)[0] = true;
+  IDP_array_bool_get(bools)[2] = true;
+  IDP_AddToGroup(group, bools);
+
+  /* Printable ASCII is ' '..'~', quote & backslash are escaped. */
+  const char bytes[] = "A ~'\\\x7f\x00\xff";
+  IDP_AddToGroup(group, IDP_NewStringBytes(StringRef(bytes, sizeof(bytes) - 1), "bytes"));
+
   EXPECT_EQ(repr_fn(group),
             "{"
             "\"a\": 1, "
@@ -184,7 +252,9 @@ TEST_F(IDPropertyTest, ReprGroup)
             "\"e\": \"ABC (escape \\\" \\\\)\", "
             "\"f\": [-1, 0, 1], "
             "\"g\": [-0.5, 0, 0.5], "
-            "\"h\": {}"
+            "\"h\": {}, "
+            "\"bools\": [True, False, True], "
+            "\"bytes\": b'A ~\\'\\\\\\x7f\\x00\\xff'"
             "}");
 
   IDP_FreeProperty(group);

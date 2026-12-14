@@ -27,6 +27,8 @@
 #include "BLT_translation.hh"
 
 #include "BKE_animsys.hh"
+#include "BKE_dynamic_override.hh"
+#include "BKE_global.hh"
 #include "BKE_idprop.hh"
 #include "BKE_image.hh"
 #include "BKE_library.hh"
@@ -70,14 +72,6 @@ static void seqbase_unique_name(ListBaseT<Strip> *seqbasep, StripUniqueInfo *sui
   }
 }
 
-static bool seqbase_unique_name_recursive_fn(Strip *strip, void *arg_pt)
-{
-  if (strip->seqbase.first) {
-    seqbase_unique_name(&strip->seqbase, static_cast<StripUniqueInfo *>(arg_pt));
-  }
-  return true;
-}
-
 void strip_unique_name_set(Scene *scene, ListBaseT<Strip> *seqbasep, Strip *strip)
 {
   StripUniqueInfo sui;
@@ -100,7 +94,12 @@ void strip_unique_name_set(Scene *scene, ListBaseT<Strip> *seqbasep, Strip *stri
   while (sui.match) {
     sui.match = 0;
     seqbase_unique_name(seqbasep, &sui);
-    foreach_strip(seqbasep, seqbase_unique_name_recursive_fn, &sui);
+    foreach_strip(seqbasep, [&](Strip *strip) {
+      if (!strip->seqbase.is_empty()) {
+        seqbase_unique_name(&strip->seqbase, &sui);
+      }
+      return true;
+    });
   }
 
   edit_strip_name_set(scene, strip, sui.name_dest);
@@ -292,22 +291,18 @@ ListBaseT<Strip> *get_seqbase_by_strip(const Scene *scene, Strip *strip)
 
 Strip *strip_from_strip_elem(ListBaseT<Strip> *seqbase, StripElem *se)
 {
-  Strip *istrip;
-
-  for (istrip = static_cast<Strip *>(seqbase->first); istrip; istrip = istrip->next) {
-    Strip *strip_found;
-    if ((istrip->data && istrip->data->stripdata) &&
-        ARRAY_HAS_ITEM(se, istrip->data->stripdata, istrip->content_length()))
+  for (Strip &istrip : *seqbase) {
+    if ((istrip.data && istrip.data->stripdata) &&
+        ARRAY_HAS_ITEM(se, istrip.data->stripdata, istrip.source_duration()))
     {
-      break;
+      return &istrip;
     }
-    if ((strip_found = strip_from_strip_elem(&istrip->seqbase, se))) {
-      istrip = strip_found;
-      break;
+    if (Strip *strip_found = strip_from_strip_elem(&istrip.seqbase, se)) {
+      return strip_found;
     }
   }
 
-  return istrip;
+  return nullptr;
 }
 
 Strip *get_strip_by_name(ListBaseT<Strip> *seqbase, const char *name, bool recursive)
@@ -409,22 +404,39 @@ void set_scale_to_fit(const Strip *strip,
   }
 }
 
-void ensure_unique_name(Main &bmain, Strip *strip, Scene *scene)
+void ensure_unique_name(
+    Main *bmain, Strip *strip, Scene *scene, const bool is_copy, const DriverMap &driver_map)
 {
   char name[STRIP_NAME_MAXSTR];
 
   STRNCPY_UTF8(name, strip->name + 2);
   strip_unique_name_set(scene, &scene->ed->seqbase, strip);
+
+  const std::string old_infix = RNA_path_name_to_infix(name);
+  const std::string new_infix = RNA_path_name_to_infix(strip->name + 2);
   BKE_animdata_fix_paths(scene->id,
                          "sequence_editor.strips_all",
-                         RNA_path_name_to_infix(name),
-                         RNA_path_name_to_infix(strip->name + 2),
+                         old_infix,
+                         new_infix,
                          /*verify_paths=*/false,
-                         bmain);
+                         driver_map);
+  /* Currently dynoverrides are not duplicated when the overridden data is duplicated, so no need
+   * for the complex handling used for animation data. */
+  if (bmain && !is_copy) {
+    bke::dynoverride::fix_rna_paths_rename(*bmain,
+                                           scene->id,
+                                           "sequence_editor.strips_all",
+                                           old_infix,
+                                           new_infix,
+                                           0,
+                                           0,
+                                           /*verify_paths=*/false,
+                                           /*infix_is_name=*/false);
+  }
 
   if (strip->type == STRIP_TYPE_META) {
     for (Strip &strip_child : strip->seqbase) {
-      ensure_unique_name(bmain, &strip_child, scene);
+      ensure_unique_name(bmain, &strip_child, scene, is_copy, driver_map);
     }
   }
 }

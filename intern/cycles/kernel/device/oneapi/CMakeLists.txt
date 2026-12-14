@@ -65,11 +65,19 @@ if(WITH_CYCLES_DEVICE_ONEAPI)
     -fsycl-max-parallel-link-jobs=${SYCL_OFFLINE_COMPILER_PARALLEL_JOBS}
     --offload-compress
     --offload-compression-level=19
+    # Hardware ray tracing kernels such as intersect_* make Embree calls
+    # that rely on intel_* functions defined at the intel-graphics-compiler
+    # level. In an earlier compilation stage, DPC++ warns about these
+    # functions being potentially missing.
+    # These warnings are fine to ignore, so we silence them with
+    # the compiler option below.
+    -Wno-sycl-undefined-func-in-image
     -shared
     -DWITH_ONEAPI
     -O2
     -ffast-math
-    -D__KERNEL_LOCAL_ATOMIC_SORT__
+    # strict aliasing is the default on Linux - use the same on all OSes.
+    -fstrict-aliasing
     -o"${cycles_kernel_oneapi_lib}"
     -I"${CMAKE_CURRENT_SOURCE_DIR}/../../.."
   )
@@ -193,6 +201,10 @@ if(WITH_CYCLES_DEVICE_ONEAPI)
     list(APPEND sycl_compiler_flags -DWITH_CYCLES_DEBUG)
   endif()
 
+  if(WITH_CYCLES_ONEAPI_SOFTWARE_TEXTURING)
+    list(APPEND sycl_compiler_flags -DWITH_CYCLES_ONEAPI_SOFTWARE_TEXTURING)
+  endif()
+
   get_filename_component(sycl_compiler_root ${SYCL_COMPILER} DIRECTORY)
 
   if(WIN32) # Add Windows specific compiler flags.
@@ -244,9 +256,15 @@ if(WITH_CYCLES_DEVICE_ONEAPI)
       -L"${sycl_compiler_root}/../compiler/lib/intel64_win" # To find libircmt.lib (when using `icpx`)
     )
 
+    # ClangCl toolset puts VS's clang builtin headers in INCLUDE, which conflict with DPC++'s.
+    set(sycl_compiler_env_unset)
+    if(CMAKE_GENERATOR_TOOLSET MATCHES "^[Cc][Ll][Aa][Nn][Gg][Cc][Ll]")
+      set(sycl_compiler_env_unset --unset=INCLUDE)
+    endif()
+
     add_custom_command(
       OUTPUT ${cycles_kernel_oneapi_lib} ${cycles_kernel_oneapi_linker_lib}
-      COMMAND ${CMAKE_COMMAND} -E env
+      COMMAND ${CMAKE_COMMAND} -E env ${sycl_compiler_env_unset}
         "PATH=${OCLOC_INSTALL_DIR}\;${sycl_compiler_root}"
         ${SYCL_COMPILER}
         "$<$<CONFIG:Release>:${sycl_compiler_flags_Release}>"

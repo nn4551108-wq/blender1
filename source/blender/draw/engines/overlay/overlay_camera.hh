@@ -126,10 +126,10 @@ class Cameras : Overlay {
       auto init_pass = [&](PassMain &pass, DRWState draw_state) {
         pass.init();
         pass.state_set(draw_state, state.clipping_plane_count);
-        pass.shader_set(res.shaders->image_plane_depth_bias.get());
+        pass.shader_set(res.shaders->image_plane.get());
         pass.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
         pass.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
-        pass.push_constant("depth_bias_winmat", &depth_bias_winmat_);
+        pass.push_constant("winmat", &depth_bias_winmat_);
         res.select_bind(pass);
       };
 
@@ -597,10 +597,13 @@ class Cameras : Overlay {
       if (tex) {
         image_camera_background_matrix_get(&cam, bgpic, state, aspect, mat);
 
-        /* Apply roll to image. */
-        if (state.rv3d->camroll != 0.0f) {
+        /* Apply roll and flip to image. */
+        if (state.rv3d->camroll != 0.0f || (state.rv3d->rflag & RV3D_FLIP_X) != 0) {
           transpose_m4(mat.ptr());
           rotate_m4(mat.ptr(), 'Z', -state.rv3d->camroll);
+          if ((state.rv3d->rflag & RV3D_FLIP_X) != 0) {
+            negate_v4(mat[0]);
+          }
           transpose_m4(mat.ptr());
         }
 
@@ -618,7 +621,7 @@ class Cameras : Overlay {
         pass.push_constant("img_alpha_blend", true);
         pass.push_constant("is_camera_background", true);
         pass.push_constant("depth_set", true);
-        pass.push_constant("ucolor", color_premult_alpha);
+        pass.push_constant("color", color_premult_alpha);
         ResourceHandleRange res_handle = manager.resource_handle(mat);
         pass.draw(res.shapes.quad_solid.get(), res_handle, select_id.get());
       }
@@ -715,10 +718,13 @@ class Cameras : Overlay {
         r_use_alpha_premult = (image->alpha_mode == IMA_ALPHA_PREMUL);
         r_use_view_transform = (image->flag & IMA_VIEW_AS_RENDER) != 0;
 
-        BKE_image_user_frame_calc(image, iuser, ctime);
-        if (image->source == IMA_SRC_SEQUENCE && !(iuser->flag & IMA_USER_FRAME_IN_RANGE)) {
-          /* Frame is out of range, don't show. */
-          return nullptr;
+        /* Match the depsgraph, which keeps the stored frame without Auto Refresh. */
+        if (iuser->flag & (IMA_ANIM_ALWAYS | IMA_NEED_FRAME_RECALC)) {
+          BKE_image_user_frame_calc(image, iuser, ctime);
+          if (image->source == IMA_SRC_SEQUENCE && !(iuser->flag & IMA_USER_FRAME_IN_RANGE)) {
+            /* Frame is out of range, don't show. */
+            return nullptr;
+          }
         }
 
         Images::stereo_setup(state.scene, state.v3d, image, iuser);

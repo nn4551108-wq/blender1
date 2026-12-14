@@ -39,6 +39,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -56,16 +57,17 @@
 
 namespace blender::ed::object {
 
-static int return_editmesh_indexar(BMEditMesh *em,
+static int return_editmesh_indexar(Mesh &mesh,
                                    int *r_indexar_num,
                                    int **r_indexar,
                                    float r_cent[3])
 {
+  BMesh *bm = BKE_editmesh_bmesh_ensure(&mesh);
   BMVert *eve;
   BMIter iter;
   int *index, nr, indexar_num = 0;
 
-  BM_ITER_MESH (eve, &iter, em->bm, BM_VERTS_OF_MESH) {
+  BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
     if (BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
       indexar_num++;
     }
@@ -79,7 +81,7 @@ static int return_editmesh_indexar(BMEditMesh *em,
   nr = 0;
   zero_v3(r_cent);
 
-  BM_ITER_MESH (eve, &iter, em->bm, BM_VERTS_OF_MESH) {
+  BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
     if (BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
       *index = nr;
       index++;
@@ -93,12 +95,12 @@ static int return_editmesh_indexar(BMEditMesh *em,
   return indexar_num;
 }
 
-static bool return_editmesh_vgroup(Object *obedit, BMEditMesh *em, char *r_name, float r_cent[3])
+static bool return_editmesh_vgroup(Object *obedit, Mesh &mesh, char *r_name, float r_cent[3])
 {
+  BMesh *bm = BKE_editmesh_bmesh_ensure(&mesh);
   const int active_index = BKE_object_defgroup_active_index_get(obedit);
-  const int cd_dvert_offset = active_index ?
-                                  CustomData_get_offset(&em->bm->vdata, CD_MDEFORMVERT) :
-                                  -1;
+  const int cd_dvert_offset = active_index ? CustomData_get_offset(&bm->vdata, CD_MDEFORMVERT) :
+                                             -1;
 
   if (cd_dvert_offset != -1) {
     const int defgrp_index = active_index - 1;
@@ -109,7 +111,7 @@ static bool return_editmesh_vgroup(Object *obedit, BMEditMesh *em, char *r_name,
     BMIter iter;
 
     /* find the vertices */
-    BM_ITER_MESH (eve, &iter, em->bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
       dvert = static_cast<MDeformVert *>(BM_ELEM_CD_GET_VOID_P(eve, cd_dvert_offset));
 
       if (BKE_defvert_find_weight(dvert, defgrp_index) > 0.0f) {
@@ -132,7 +134,8 @@ static bool return_editmesh_vgroup(Object *obedit, BMEditMesh *em, char *r_name,
 static void select_editbmesh_hook(Object *ob, HookModifierData *hmd)
 {
   Mesh *mesh = id_cast<Mesh *>(ob->data);
-  BMEditMesh *em = mesh->runtime->edit_mesh.get();
+  EditMesh *em = mesh->runtime->edit_mesh.get();
+  BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
   BMVert *eve;
   BMIter iter;
   int index = 0, nr = 0;
@@ -141,9 +144,9 @@ static void select_editbmesh_hook(Object *ob, HookModifierData *hmd)
     return;
   }
 
-  BM_ITER_MESH (eve, &iter, em->bm, BM_VERTS_OF_MESH) {
+  BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
     if (nr == hmd->indexar[index]) {
-      BM_vert_select_set(em->bm, eve, true);
+      BM_vert_select_set(bm, eve, true);
       if (index < hmd->indexar_num - 1) {
         index++;
       }
@@ -152,7 +155,7 @@ static void select_editbmesh_hook(Object *ob, HookModifierData *hmd)
     nr++;
   }
 
-  EDBM_select_flush_from_verts(em, true);
+  EDBM_select_flush_from_verts(bm, em->selectmode, true);
 }
 
 static int return_editlattice_indexar(Lattice *editlatt,
@@ -339,13 +342,13 @@ static bool object_hook_index_array(Main *bmain,
 
       DEG_id_tag_update(obedit->data, 0);
 
-      BMEditMesh *em = mesh->runtime->edit_mesh.get();
+      EditMesh *em = mesh->runtime->edit_mesh.get();
 
-      BKE_editmesh_looptris_and_normals_calc(em);
+      BKE_editmesh_looptris_and_normals_calc(em, BKE_editmesh_bmesh_ensure(mesh));
 
       /* check selected vertices first */
-      if (return_editmesh_indexar(em, r_indexar_num, r_indexar, r_cent) == 0) {
-        return return_editmesh_vgroup(obedit, em, r_name, r_cent);
+      if (return_editmesh_indexar(*mesh, r_indexar_num, r_indexar, r_cent) == 0) {
+        return return_editmesh_vgroup(obedit, *mesh, r_name, r_cent);
       }
       return true;
     }
@@ -653,11 +656,10 @@ void OBJECT_OT_hook_add_selob(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "use_bone",
-                  false,
-                  "Active Bone",
-                  "Assign the hook to the hook object's active bone");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_bone")
+      .label("Active Bone")
+      .description("Assign the hook to the hook object's active bone");
 }
 
 static wmOperatorStatus object_add_hook_newob_exec(bContext *C, wmOperator *op)
@@ -716,35 +718,31 @@ static wmOperatorStatus object_hook_remove_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static const EnumPropertyItem *hook_mod_itemf(bContext *C,
-                                              PointerRNA * /*ptr*/,
-                                              PropertyRNA * /*prop*/,
-                                              bool *r_free)
+static Span<EnumPropertyItem> hook_mod_itemf(bContext *C,
+                                             PointerRNA * /*ptr*/,
+                                             PropertyRNA * /*prop*/,
+                                             Vector<EnumPropertyItem> &r_items)
 {
   Object *ob = (C) ? CTX_data_edit_object(C) : nullptr;
   EnumPropertyItem tmp = {0, "", 0, "", ""};
-  EnumPropertyItem *item = nullptr;
   ModifierData *md = nullptr;
-  int a, totitem = 0;
+  int a;
 
   if (!ob) {
     return rna_enum_dummy_NULL_items;
   }
 
-  for (a = 0, md = static_cast<ModifierData *>(ob->modifiers.first); md; md = md->next, a++) {
+  for (a = 0, md = ob->modifiers.first(); md; md = md->next, a++) {
     if (md->type == eModifierType_Hook) {
       tmp.value = a;
       tmp.icon = ICON_HOOK;
       tmp.identifier = md->name;
       tmp.name = md->name;
-      RNA_enum_item_add(&item, &totitem, &tmp);
+      r_items.append(tmp);
     }
   }
 
-  RNA_enum_item_end(&item, &totitem);
-  *r_free = true;
-
-  return item;
+  return r_items;
 }
 
 void OBJECT_OT_hook_remove(wmOperatorType *ot)
@@ -767,10 +765,13 @@ void OBJECT_OT_hook_remove(wmOperatorType *ot)
   ot->flag = /*OPTYPE_REGISTER|*/ OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(
-      ot->srna, "modifier", rna_enum_dummy_NULL_items, 0, "Modifier", "Modifier number to remove");
-  RNA_def_enum_funcs(prop, hook_mod_itemf);
-  RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("modifier")
+             .label("Modifier")
+             .description("Modifier number to remove")
+             .items(rna_enum_dummy_NULL_items)
+             .items_func(hook_mod_itemf)
+             .enum_no_translate();
   ot->prop = prop;
 }
 
@@ -797,8 +798,6 @@ static wmOperatorStatus object_hook_reset_exec(bContext *C, wmOperator *op)
 
 void OBJECT_OT_hook_reset(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Reset Hook";
   ot->description = "Recalculate and clear offset transformation";
@@ -812,14 +811,13 @@ void OBJECT_OT_hook_reset(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(ot->srna,
-                      "modifier",
-                      rna_enum_dummy_NULL_items,
-                      0,
-                      "Modifier",
-                      "Modifier number to assign to");
-  RNA_def_enum_funcs(prop, hook_mod_itemf);
-  RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("modifier")
+      .label("Modifier")
+      .description("Modifier number to assign to")
+      .items(rna_enum_dummy_NULL_items)
+      .items_func(hook_mod_itemf)
+      .enum_no_translate();
 }
 
 static wmOperatorStatus object_hook_recenter_exec(bContext *C, wmOperator *op)
@@ -852,8 +850,6 @@ static wmOperatorStatus object_hook_recenter_exec(bContext *C, wmOperator *op)
 
 void OBJECT_OT_hook_recenter(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Recenter Hook";
   ot->description = "Set hook center to cursor position";
@@ -867,14 +863,13 @@ void OBJECT_OT_hook_recenter(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(ot->srna,
-                      "modifier",
-                      rna_enum_dummy_NULL_items,
-                      0,
-                      "Modifier",
-                      "Modifier number to assign to");
-  RNA_def_enum_funcs(prop, hook_mod_itemf);
-  RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("modifier")
+      .label("Modifier")
+      .description("Modifier number to assign to")
+      .items(rna_enum_dummy_NULL_items)
+      .items_func(hook_mod_itemf)
+      .enum_no_translate();
 }
 
 static wmOperatorStatus object_hook_assign_exec(bContext *C, wmOperator *op)
@@ -917,8 +912,6 @@ static wmOperatorStatus object_hook_assign_exec(bContext *C, wmOperator *op)
 
 void OBJECT_OT_hook_assign(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Assign to Hook";
   ot->description = "Assign the selected vertices to a hook";
@@ -934,14 +927,13 @@ void OBJECT_OT_hook_assign(wmOperatorType *ot)
   ot->flag = /*OPTYPE_REGISTER|*/ OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(ot->srna,
-                      "modifier",
-                      rna_enum_dummy_NULL_items,
-                      0,
-                      "Modifier",
-                      "Modifier number to assign to");
-  RNA_def_enum_funcs(prop, hook_mod_itemf);
-  RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("modifier")
+      .label("Modifier")
+      .description("Modifier number to assign to")
+      .items(rna_enum_dummy_NULL_items)
+      .items_func(hook_mod_itemf)
+      .enum_no_translate();
 }
 
 static wmOperatorStatus object_hook_select_exec(bContext *C, wmOperator *op)
@@ -968,8 +960,6 @@ static wmOperatorStatus object_hook_select_exec(bContext *C, wmOperator *op)
 
 void OBJECT_OT_hook_select(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Select Hook";
   ot->description = "Select affected vertices on mesh";
@@ -983,10 +973,13 @@ void OBJECT_OT_hook_select(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(
-      ot->srna, "modifier", rna_enum_dummy_NULL_items, 0, "Modifier", "Modifier number to remove");
-  RNA_def_enum_funcs(prop, hook_mod_itemf);
-  RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("modifier")
+      .label("Modifier")
+      .description("Modifier number to remove")
+      .items(rna_enum_dummy_NULL_items)
+      .items_func(hook_mod_itemf)
+      .enum_no_translate();
 }
 
 }  // namespace blender::ed::object

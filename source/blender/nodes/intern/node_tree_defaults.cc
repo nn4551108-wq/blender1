@@ -2,13 +2,19 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup nodes
+ */
+
 #include "DNA_material_types.h"
 #include "DNA_node_types.h"
 #include "DNA_object_types.h"
+#include "DNA_pointcloud_types.h"
 #include "DNA_world_types.h"
 
 #include "BKE_context.hh"
 #include "BKE_global.hh"
+#include "BKE_lib_id.hh"
 #include "BKE_material.hh"
 #include "BKE_node.hh"
 #include "BKE_node_legacy_types.hh"
@@ -38,6 +44,11 @@ void node_tree_shader_default(const bContext *C, Main *bmain, ID *id)
     if (ob && ob->type == OB_VOLUME) {
       ma_default = BKE_material_default_volume();
     }
+    else if (ob && ob->type == OB_POINTCLOUD && ob->data &&
+             id_cast<const PointCloud *>(ob->data)->type == PointCloudType::GSplat)
+    {
+      ma_default = BKE_material_default_gsplat();
+    }
     else {
       ma_default = BKE_material_default_surface();
     }
@@ -49,6 +60,7 @@ void node_tree_shader_default(const bContext *C, Main *bmain, ID *id)
     }
     ma->nodetree = bke::node_tree_copy_tree(bmain, *ma_default->nodetree);
     ma->nodetree->owner_id = &ma->id;
+    BKE_libblock_owner_bmain_set(ma->nodetree->id, bmain, false);
     for (bNode *node_iter : ma->nodetree->all_nodes()) {
       STRNCPY_UTF8(node_iter->name, DATA_(node_iter->name));
       bke::node_unique_name(*ma->nodetree, *node_iter);
@@ -123,11 +135,7 @@ void node_tree_composit_default_init(const bContext *C, bNodeTree *ntree)
   in->location[1] = 100.0f;
   bke::node_set_active(*ntree, *in);
 
-  bke::node_add_link(*ntree,
-                     *in,
-                     *reinterpret_cast<bNodeSocket *>(in->outputs.first),
-                     *composite,
-                     *reinterpret_cast<bNodeSocket *>(composite->inputs.first));
+  bke::node_add_link(*ntree, *in, *in->outputs.first(), *composite, *composite->inputs.first());
 
   BKE_ntree_update_after_single_tree_change(*CTX_data_main(C), *ntree);
 }

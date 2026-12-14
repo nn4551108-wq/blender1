@@ -9,6 +9,7 @@
 #include <fmt/format.h>
 
 #include "BLI_assert.hh"
+#include "BLI_compute_context.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
 #include "BLI_math_euler.hh"
@@ -36,6 +37,7 @@
 #include "BKE_type_conversions.hh"
 
 #include "COM_context.hh"
+#include "COM_node_tree_evaluator.hh"
 #include "COM_pixel_operation.hh"
 #include "COM_result.hh"
 #include "COM_scheduler.hh"
@@ -46,12 +48,13 @@
 namespace blender::compositor {
 
 ShaderOperation::ShaderOperation(Context &context,
-                                 CompileState &compile_state,
+                                 NodeTreeEvaluator &node_tree_evaluator,
                                  const ComputeContext &compute_context)
-    : PixelOperation(context, compile_state, compute_context, false)
+    : PixelOperation(context, node_tree_evaluator, compute_context, false)
 {
+  const int64_t uuid = this->context().get_precision() == ResultPrecision::Full ? 0 : 1;
   material_ = GPU_material_from_callbacks(
-      GPU_MAT_COMPOSITOR, &construct_material, &generate_code, this);
+      GPU_MAT_COMPOSITOR, &construct_material, &generate_code, this, uuid);
 }
 
 ShaderOperation::~ShaderOperation()
@@ -64,8 +67,10 @@ void ShaderOperation::execute()
   GPU_debug_group_begin("ShaderOperation");
   const Domain domain = compute_domain();
   for (StringRef identifier : output_sockets_to_output_identifiers_map_.values()) {
-    Result &result = get_result(identifier);
-    result.allocate_texture(domain);
+    Result &result = this->get_result(identifier);
+    const bNodeSocket *output_socket = output_identifiers_to_output_sockets_map_.lookup(
+        identifier);
+    result.allocate_texture(node_domains_.lookup(&output_socket->owner_node()));
   }
 
   gpu::Shader *shader = GPU_material_get_shader(material_);
@@ -124,7 +129,7 @@ void ShaderOperation::construct_material(void *thunk, GPUMaterial *material)
 {
   ShaderOperation *operation = static_cast<ShaderOperation *>(thunk);
   operation->material_ = material;
-  for (const bNode *node : operation->compile_state_.get_pixel_compile_unit()) {
+  for (const bNode *node : operation->node_tree_evaluator_.pixel_compile_unit()) {
     operation->shader_nodes_.add_new(node, std::make_unique<ShaderNode>(*node));
 
     operation->link_node_inputs(*node);
@@ -132,6 +137,8 @@ void ShaderOperation::construct_material(void *thunk, GPUMaterial *material)
     operation->shader_nodes_.lookup(node)->compile(material);
 
     operation->populate_results_for_node(*node);
+
+    operation->compute_node_domain(*node);
   }
 }
 
@@ -145,7 +152,7 @@ void ShaderOperation::link_node_inputs(const bNode &node)
       continue;
     }
 
-    if (compile_state_.get_schedule().unneeded_inputs.contains(input)) {
+    if (node_tree_evaluator_.schedule().unneeded_inputs.contains(input)) {
       this->link_node_input_unavailable(*input);
       continue;
     }
@@ -165,7 +172,7 @@ void ShaderOperation::link_node_inputs(const bNode &node)
 
     /* If the source node is part of the shader operation, then the link is internal to the GPU
      * material graph and is linked appropriately. */
-    if (compile_state_.get_pixel_compile_unit().contains(&output->owner_node())) {
+    if (node_tree_evaluator_.pixel_compile_unit().contains(&output->owner_node())) {
       this->link_node_input_internal(*input, *output);
     }
     else {
@@ -217,6 +224,7 @@ static const char *get_set_function_name(const ResultType type)
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not support GPU code path. */
       BLI_assert(Result::is_single_value_only_type(type));
       BLI_assert_unreachable();
@@ -234,27 +242,8 @@ void ShaderOperation::link_node_input_unavailable(const bNodeSocket &input)
 
   /* Create a constant link with some zero value. The value is arbitrary and ignored. See the
    * method description. */
-  GPUNodeLink *link = nullptr;
-
-  switch (input.type) {
-    case SOCK_INT:
-    case SOCK_MENU:
-      stack.integer_data.x = 0;
-      link = GPU_constant(&stack.integer_data.x);
-      break;
-    case SOCK_INT_VECTOR:
-      stack.integer_data = int4(0);
-      link = GPU_constant(&stack.integer_data.x);
-      break;
-    case SOCK_BOOLEAN:
-      stack.boolean_data = false;
-      link = GPU_constant(&stack.boolean_data);
-      break;
-    default:
-      zero_v4(stack.vec);
-      link = GPU_constant(stack.vec);
-      break;
-  }
+  stack.value = GPU_node_stack_default_value(stack.type);
+  GPUNodeLink *link = GPU_constant(stack);
 
   const ResultType type = get_node_socket_result_type(&input);
   GPU_link(material_, get_set_function_name(type), link, &stack.link);
@@ -268,58 +257,63 @@ static GPUNodeLink *get_input_value_link(const bNodeSocket &input, GPUNodeStack 
    * uniform for socket types that might change a lot to avoid excessive shader recompilation. */
   switch (input.type) {
     case SOCK_INT: {
-      stack.integer_data.x = input.default_value_typed<bNodeSocketValueInt>()->value;
-      return GPU_uniform(&stack.integer_data.x);
+      stack.value = input.default_value_typed<bNodeSocketValueInt>()->value;
+      return GPU_uniform(stack);
     }
     case SOCK_MENU: {
-      stack.integer_data.x = input.default_value_typed<bNodeSocketValueMenu>()->value;
-      return GPU_constant(&stack.integer_data.x);
+      stack.value = input.default_value_typed<bNodeSocketValueMenu>()->value;
+      return GPU_constant(stack);
     }
     case SOCK_INT_VECTOR: {
       const bNodeSocketValueIntVector *storage =
           input.default_value_typed<bNodeSocketValueIntVector>();
       switch (storage->dimensions) {
-        case 2: {
-          const int2 value = int2(storage->value);
-          copy_v2_v2_int(&stack.integer_data.x, &value.x);
-          return GPU_uniform(&stack.integer_data.x);
-        }
-        case 3: {
-          const int3 value = int3(storage->value);
-          copy_v3_v3_int(&stack.integer_data.x, &value.x);
-          return GPU_uniform(&stack.integer_data.x);
-        }
+        case 2:
+          stack.value = int2(storage->value);
+          return GPU_uniform(stack);
+        case 3:
+          stack.value = int3(storage->value);
+          return GPU_uniform(stack);
         default:
           break;
       }
       break;
     }
     case SOCK_BOOLEAN: {
-      stack.boolean_data = input.default_value_typed<bNodeSocketValueBoolean>()->value;
-      return GPU_constant(&stack.boolean_data);
+      stack.value = bool(input.default_value_typed<bNodeSocketValueBoolean>()->value);
+      return GPU_constant(stack);
     }
     case SOCK_FLOAT: {
-      const float value = input.default_value_typed<bNodeSocketValueFloat>()->value;
-      stack.vec[0] = value;
-      return GPU_uniform(stack.vec);
+      stack.value = input.default_value_typed<bNodeSocketValueFloat>()->value;
+      return GPU_uniform(stack);
     }
     case SOCK_VECTOR: {
-      const float4 value = float4(input.default_value_typed<bNodeSocketValueVector>()->value);
-      copy_v4_v4(stack.vec, value);
-      return GPU_uniform(stack.vec);
+      const bNodeSocketValueVector *storage = input.default_value_typed<bNodeSocketValueVector>();
+      switch (storage->dimensions) {
+        case 2:
+          stack.value = float2(storage->value);
+          return GPU_uniform(stack);
+        case 3:
+          stack.value = float3(storage->value);
+          return GPU_uniform(stack);
+        case 4:
+          stack.value = float4(storage->value);
+          return GPU_uniform(stack);
+        default:
+          break;
+      }
+      break;
     }
     case SOCK_RGBA: {
-      const Color value = Color(input.default_value_typed<bNodeSocketValueRGBA>()->value);
-      copy_v4_v4(stack.vec, value);
-      return GPU_uniform(stack.vec);
+      stack.value = float4(Color(input.default_value_typed<bNodeSocketValueRGBA>()->value));
+      return GPU_uniform(stack);
     }
     case SOCK_ROTATION: {
       const bNodeSocketValueRotation *rotation =
           input.default_value_typed<bNodeSocketValueRotation>();
       const math::EulerXYZ euler(float3(rotation->value_euler));
-      const math::Quaternion value = math::to_quaternion(euler);
-      copy_v4_v4(stack.vec, float4(value));
-      return GPU_uniform(stack.vec);
+      stack.value = float4(math::to_quaternion(euler));
+      return GPU_uniform(stack);
     }
     case SOCK_MATRIX:
       /* Matrix sockets do not have default values. */
@@ -332,6 +326,8 @@ static GPUNodeLink *get_input_value_link(const bNodeSocket &input, GPUNodeStack 
     case SOCK_TEXT_ID:
     case SOCK_MASK:
     case SOCK_BUNDLE:
+    case SOCK_DYNAMIC:
+    case SOCK_CLOSURE:
       /* Single only types do not support GPU code path. */
       BLI_assert(Result::is_single_value_only_type(get_node_socket_result_type(&input)));
       break;
@@ -372,15 +368,6 @@ void ShaderOperation::link_node_input_implicit(const bNodeSocket &input)
   /* An input was already declared for that implicit input, so no need to declare it again and we
    * just link it. */
   if (implicit_input_to_material_attribute_map_.contains(implicit_input)) {
-    /* But first we update the domain priority of the input descriptor to be the higher priority of
-     * the existing descriptor and the descriptor of the new input socket. That's because the same
-     * implicit input might be used in inputs inside the shader operation which have different
-     * priorities. */
-    InputDescriptor &existing_input_descriptor = this->get_input_descriptor(
-        implicit_inputs_to_input_identifiers_map_.lookup(implicit_input));
-    existing_input_descriptor.domain_priority = math::min(
-        existing_input_descriptor.domain_priority, input_descriptor.domain_priority);
-
     /* Link the attribute representing the shader operation input corresponding to the implicit
      * input. */
     stack.link = implicit_input_to_material_attribute_map_.lookup(implicit_input);
@@ -464,6 +451,7 @@ static GPUNodeLink *get_result_single_value_link(const Result &result)
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not support GPU code path. */
       BLI_assert(Result::is_single_value_only_type(result.type()));
       BLI_assert_unreachable();
@@ -483,7 +471,7 @@ void ShaderOperation::link_node_input_external(const bNodeSocket &input_socket,
   /* The output is a single value, so create an internal constant link instead of declaring an
    * input for it, it follows that the result needs to be released since it will no longer be
    * referenced by the operation. */
-  Result &result = compile_state_.get_result_from_output_socket(output_socket);
+  Result &result = node_tree_evaluator_.get_result_from_output_socket(output_socket);
   if (result.is_single_value()) {
     /* Single only types do not support GPU code path. */
     if (Result::is_single_value_only_type(result.type())) {
@@ -505,23 +493,32 @@ void ShaderOperation::link_node_input_external(const bNodeSocket &input_socket,
   }
   else {
     /* An input was already declared for that same output socket, so no need to declare it again.
-     * But we update the domain priority of the input descriptor to be the higher priority of the
-     * existing descriptor and the descriptor of the new input socket. That's because the same
-     * output might be connected to multiple inputs inside the shader operation which have
-     * different priorities. */
+     * But we increment the input's reference count. */
     const std::string input_identifier = outputs_to_declared_inputs_map_.lookup(&output_socket);
-    InputDescriptor &input_descriptor = this->get_input_descriptor(input_identifier);
-    input_descriptor.domain_priority = math::min(
-        input_descriptor.domain_priority,
-        input_descriptor_from_input_socket(&input_socket).domain_priority);
-
-    /* Increment the input's reference count. */
     inputs_to_reference_counts_map_.lookup(input_identifier)++;
   }
 
   /* Link the attribute representing the shader operation input corresponding to the given output
    * socket. */
   stack.link = output_to_material_attribute_map_.lookup(&output_socket);
+}
+
+ResultType ShaderOperation::get_source_output_type(const bNodeSocket &input,
+                                                   const bNodeSocket &output)
+{
+  /* Output is inside the pixel operation, get its type from socket directly. */
+  if (node_tree_evaluator_.pixel_compile_unit().contains(&output.owner_node())) {
+    return get_node_socket_result_type(&output);
+  }
+
+  /* Otherwise, it is an external input and we know its result, so get the type from the result
+   * directly. An exception is when the output is a single value only type, which is not supported
+   * on GPU, so we assume the input type. */
+  Result &result = node_tree_evaluator_.get_result_from_output_socket(output);
+  if (Result::is_single_value_only_type(result.type())) {
+    return get_node_socket_result_type(&input);
+  }
+  return result.type();
 }
 
 void ShaderOperation::declare_operation_input(const bNodeSocket &input_socket,
@@ -531,14 +528,9 @@ void ShaderOperation::declare_operation_input(const bNodeSocket &input_socket,
   std::string input_identifier = "input" + std::to_string(input_index);
 
   /* Declare the input descriptor for this input and prefer to declare its type to be the same as
-   * the type of the output socket because doing type conversion in the shader is much cheaper. An
-   * exception is when the output is a single value only type, which is not supported on GPU, so we
-   * assume the input type. */
+   * the type of the output because doing type conversion in the shader is much cheaper.  */
   InputDescriptor input_descriptor = input_descriptor_from_input_socket(&input_socket);
-  const ResultType output_type = get_node_socket_result_type(&output_socket);
-  if (!Result::is_single_value_only_type(output_type)) {
-    input_descriptor.type = output_type;
-  }
+  input_descriptor.type = this->get_source_output_type(input_socket, output_socket);
 
   declare_input_descriptor(input_identifier, input_descriptor);
 
@@ -568,22 +560,26 @@ void ShaderOperation::declare_operation_input(const bNodeSocket &input_socket,
 
 void ShaderOperation::populate_results_for_node(const bNode &node)
 {
-  const bNodeSocket *preview_output = needs_node_previews_ ? find_preview_output_socket(node) :
-                                                             nullptr;
+  /* Only compute previews if they are needed and the node group is active. */
+  const bool node_needs_preview = is_node_preview_needed(node);
+  const bool needs_node_previews = flag_is_set(this->context().needed_side_effect_output_types(),
+                                               SideEffectOutputTypes::NodePreviews);
+  const bNodeSocket *preview_output = nullptr;
+  if (node_needs_preview && needs_node_previews) {
+    preview_output = find_preview_output_socket(node);
+  }
 
   for (const bNodeSocket *output : node.output_sockets()) {
     if (!is_socket_available(output)) {
       continue;
     }
 
-    /* If any of the nodes linked to the output are not part of the shader operation but are part
-     * of the execution schedule, then an output result needs to be populated for it. */
-    const bool is_operation_output = is_output_linked_to_input_conditioned(
-        *output, [&](const bNodeSocket &input) {
-          return compile_state_.get_schedule().nodes.contains(&input.owner_node()) &&
-                 !compile_state_.get_schedule().unneeded_inputs.contains(&input) &&
-                 !compile_state_.get_pixel_compile_unit().contains(&input.owner_node());
-        });
+    /* If the output is referenced by the schedule outside of the pixel compile unit, then an
+     * output result needs to be populated for it. */
+    const bool is_operation_output = compute_output_reference_count(
+                                         *output,
+                                         node_tree_evaluator_.schedule(),
+                                         &node_tree_evaluator_.pixel_compile_unit()) != 0;
 
     /* If the output is used as the node preview, then an output result needs to be populated for
      * it, and we additionally keep track of that output to later compute the previews from. */
@@ -635,6 +631,7 @@ static const char *get_store_function_name(ResultType type)
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not support GPU code path. */
       BLI_assert(Result::is_single_value_only_type(type));
       BLI_assert_unreachable();
@@ -655,6 +652,7 @@ void ShaderOperation::populate_operation_result(const bNodeSocket &output_socket
 
   /* Map the output socket to the identifier of the newly populated result. */
   output_sockets_to_output_identifiers_map_.add_new(&output_socket, output_identifier);
+  output_identifiers_to_output_sockets_map_.add_new(output_identifier, &output_socket);
 
   ShaderNode &node = *shader_nodes_.lookup(&output_socket.owner_node());
   GPUNodeLink *output_link = node.get_output(output_socket.identifier).link;
@@ -703,6 +701,7 @@ static GPUNodeLink *get_default_input_value_link(const ResultType type)
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not support GPU code path. */
       BLI_assert(Result::is_single_value_only_type(type));
       BLI_assert_unreachable();
@@ -715,7 +714,7 @@ static GPUNodeLink *get_default_input_value_link(const ResultType type)
 
 void ShaderOperation::convert_input_link_type(const bNodeSocket &input, const bNodeSocket &output)
 {
-  const ResultType source_type = get_node_socket_result_type(&output);
+  const ResultType source_type = this->get_source_output_type(input, output);
   const ResultType target_type = get_node_socket_result_type(&input);
   if (target_type == source_type) {
     return;
@@ -863,6 +862,7 @@ static const char *glsl_store_expression_from_result_type(ResultType type)
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not support GPU code path. */
       BLI_assert(Result::is_single_value_only_type(type));
       BLI_assert_unreachable();
@@ -900,6 +900,7 @@ static ImageType gpu_image_type_from_result_type(const ResultType type)
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not support GPU code path. */
       BLI_assert(Result::is_single_value_only_type(type));
       BLI_assert_unreachable();
@@ -1042,6 +1043,7 @@ std::string ShaderOperation::generate_code_for_outputs(ShaderCreateInfo &shader_
       case ResultType::Text:
       case ResultType::Mask:
       case ResultType::Bundle:
+      case ResultType::Closure:
         /* Single only types do not support GPU code path. */
         BLI_assert(Result::is_single_value_only_type(result.type()));
         BLI_assert_unreachable();
@@ -1109,6 +1111,7 @@ static const char *glsl_type_from_result_type(ResultType type)
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not support GPU code path. */
       BLI_assert(Result::is_single_value_only_type(type));
       BLI_assert_unreachable();
@@ -1158,6 +1161,7 @@ static const char *glsl_swizzle_from_result_type(ResultType type)
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not support GPU code path. */
       BLI_assert(Result::is_single_value_only_type(type));
       BLI_assert_unreachable();

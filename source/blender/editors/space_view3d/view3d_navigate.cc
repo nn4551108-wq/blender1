@@ -22,6 +22,7 @@
 #include "BKE_object.hh"
 #include "BKE_paint.hh"
 #include "BKE_vfont.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "DEG_depsgraph_query.hh"
 
@@ -31,6 +32,7 @@
 #include "WM_api.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "view3d_intern.hh"
@@ -87,7 +89,7 @@ void ViewOpsData::init_context(bContext *C)
   this->scene = CTX_data_scene(C);
   this->area = CTX_wm_area(C);
   this->region = CTX_wm_region(C);
-  this->v3d = static_cast<View3D *>(this->area->spacedata.first);
+  this->v3d = this->area->spacedata.first_as<View3D>();
   this->rv3d = static_cast<RegionView3D *>(this->region->regiondata);
 }
 
@@ -99,6 +101,7 @@ void ViewOpsData::state_backup()
   this->init.camdy = rv3d->camdy;
   this->init.camzoom = rv3d->camzoom;
   this->init.camroll = rv3d->camroll;
+  this->init.cam_flip_x = (rv3d->rflag & RV3D_FLIP_X) != 0;
   this->init.dist = rv3d->dist;
   copy_qt_qt(this->init.quat, rv3d->viewquat);
 
@@ -137,7 +140,7 @@ void ViewOpsData::state_restore()
     }
     else {
       // copy_v3_v3(vod->rv3d->ofs, vod->init.ofs);
-      if (RV3D_LOCK_FLAGS(this->rv3d) & RV3D_BOXVIEW) {
+      if (bke::region_view3d_lock_flags_get(this->rv3d) & RV3D_BOXVIEW) {
         view3d_boxview_sync(this->area, this->region);
       }
     }
@@ -162,6 +165,14 @@ void ViewOpsData::state_restore()
     /* Note this does not remove auto-keys on locked cameras. */
     copy_qt_qt(this->rv3d->viewquat, this->init.quat);
     this->rv3d->camroll = this->init.camroll;
+  }
+
+  /* FLIP. */
+  {
+    this->rv3d->rflag &= ~RV3D_FLIP_X;
+    if (this->init.cam_flip_x) {
+      this->rv3d->rflag |= RV3D_FLIP_X;
+    }
   }
 
   /* ROTATE. */
@@ -384,17 +395,21 @@ void ViewOpsData::init_navigation(bContext *C,
     this->reverse = -1.0f;
   }
 
+  if (rv3d->persp == RV3D_CAMOB && (rv3d->rflag & RV3D_FLIP_X) != 0) {
+    this->reverse *= -1.0f;
+  }
+
   this->viewops_flag = viewops_flag;
 
   /* Default. */
   this->use_dyn_ofs_ortho_correction = false;
 
-  rv3d->rflag |= RV3D_NAVIGATING;
+  rv3d->runtime->tags |= bke::RV3D_TAG_NAVIGATING;
 }
 
 void ViewOpsData::end_navigation(bContext *C)
 {
-  this->rv3d->rflag &= ~RV3D_NAVIGATING;
+  this->rv3d->runtime->tags &= ~bke::RV3D_TAG_NAVIGATING;
 
   if (this->timer) {
     WM_event_timer_remove(CTX_wm_manager(C), this->timer->win, this->timer);
@@ -405,8 +420,8 @@ void ViewOpsData::end_navigation(bContext *C)
     this->init.dial = nullptr;
   }
 
-  /* Need to redraw because drawing code uses RV3D_NAVIGATING to draw
-   * faster while navigation operator runs. */
+  /* Need to redraw because drawing code uses RV3D_TAG_NAVIGATING to draw faster while navigation
+   * operator runs. */
   ED_region_tag_redraw(this->region);
 }
 
@@ -505,7 +520,7 @@ static bool view3d_navigation_poll_impl(bContext *C, const eRegionView3D_ViewLoc
   }
 
   const RegionView3D *rv3d = CTX_wm_region_view3d(C);
-  return !(RV3D_LOCK_FLAGS(rv3d) & viewlock);
+  return !(bke::region_view3d_lock_flags_get(rv3d) & viewlock);
 }
 
 static eV3D_OpEvent view3d_navigate_event(ViewOpsData *vod, const wmEvent *event)
@@ -669,21 +684,19 @@ void view3d_navigate_cancel_fn(bContext *C, wmOperator *op)
 
 void view3d_operator_properties_common(wmOperatorType *ot, const enum eV3D_OpPropFlag flag)
 {
+  rna::StructBuilder srna = ot->srna;
   if (flag & V3D_OP_PROP_MOUSE_CO) {
-    PropertyRNA *prop;
-    prop = RNA_def_int(ot->srna, "mx", 0, 0, INT_MAX, "Region Position X", "", 0, INT_MAX);
-    RNA_def_property_flag(prop, PROP_HIDDEN);
-    prop = RNA_def_int(ot->srna, "my", 0, 0, INT_MAX, "Region Position Y", "", 0, INT_MAX);
-    RNA_def_property_flag(prop, PROP_HIDDEN);
+    srna.add_int("mx").label("Region Position X").range(0, INT_MAX).hidden();
+    srna.add_int("my").label("Region Position Y").range(0, INT_MAX).hidden();
   }
   if (flag & V3D_OP_PROP_DELTA) {
-    RNA_def_int(ot->srna, "delta", 0, INT_MIN, INT_MAX, "Delta", "", INT_MIN, INT_MAX);
+    srna.add_int("delta").label("Delta").range(INT_MIN, INT_MAX);
   }
   if (flag & V3D_OP_PROP_USE_ALL_REGIONS) {
-    PropertyRNA *prop;
-    prop = RNA_def_boolean(
-        ot->srna, "use_all_regions", false, "All Regions", "View selected for all regions");
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+    srna.add_bool("use_all_regions")
+        .label("All Regions")
+        .description("View selected for all regions")
+        .skip_save();
   }
   if (flag & V3D_OP_PROP_USE_MOUSE_INIT) {
     WM_operator_properties_use_cursor_init(ot);
@@ -833,11 +846,11 @@ bool view3d_orbit_calc_center(bContext *C, float r_dyn_ofs[3])
     ofs = -float3(v3d->runtime.ofs_last_center);
   }
 
-  if (ob_act && (ob_act->mode & OB_MODE_ALL_PAINT) &&
+  if (ob_act && (ob_act->mode & OB_MODE_ALL_PAINT_MESH) &&
       /* with weight-paint + pose-mode, fall through to using calculateTransformCenter */
       ((ob_act->mode & OB_MODE_WEIGHT_PAINT) && BKE_object_pose_armature_get(ob_act)) == 0)
   {
-    BKE_paint_stroke_get_average(paint, ob_act_eval, ofs);
+    ofs = bke::paint::stroke_get_average(paint, ob_act_eval);
     is_set = true;
   }
   else if (ob_act && ELEM(ob_act->mode,
@@ -847,7 +860,7 @@ bool view3d_orbit_calc_center(bContext *C, float r_dyn_ofs[3])
                           OB_MODE_VERTEX_GREASE_PENCIL,
                           OB_MODE_WEIGHT_GREASE_PENCIL))
   {
-    BKE_paint_stroke_get_average(paint, ob_act_eval, ofs);
+    ofs = bke::paint::stroke_get_average(paint, ob_act_eval);
     is_set = true;
   }
   else if (ob_act && (ob_act->mode & OB_MODE_EDIT) && (ob_act->type == OB_FONT)) {
@@ -972,7 +985,7 @@ void axis_set_view(bContext *C,
     ED_region_tag_redraw(region);
   }
 
-  if (RV3D_LOCK_FLAGS(rv3d) & RV3D_LOCK_ROTATION) {
+  if (bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ROTATION) {
     return;
   }
 
@@ -1062,7 +1075,7 @@ void viewmove_apply(ViewOpsData *vod, int x, int y)
 
     sub_v3_v3(vod->rv3d->ofs, dvec);
 
-    if (RV3D_LOCK_FLAGS(vod->rv3d) & RV3D_BOXVIEW) {
+    if (bke::region_view3d_lock_flags_get(vod->rv3d) & RV3D_BOXVIEW) {
       view3d_boxview_sync(vod->area, vod->region);
     }
   }
@@ -1278,7 +1291,7 @@ bool ED_view3d_navigation_do(bContext *C,
         vod->end_navigation(C);
         /* Postpone the navigation confirmation to the next call.
          * This avoids constant updating of the transform operation for example. */
-        vod->rv3d->rflag |= RV3D_NAVIGATING;
+        vod->rv3d->runtime->tags |= bke::RV3D_TAG_NAVIGATING;
       }
       break;
     }
@@ -1292,9 +1305,9 @@ bool ED_view3d_navigation_do(bContext *C,
 
     return true;
   }
-  if (vod->rv3d->rflag & RV3D_NAVIGATING) {
+  if (vod->rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING) {
     /* Add a fake confirmation. */
-    vod->rv3d->rflag &= ~RV3D_NAVIGATING;
+    vod->rv3d->runtime->tags &= ~bke::RV3D_TAG_NAVIGATING;
     return true;
   }
 

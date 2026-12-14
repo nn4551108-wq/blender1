@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup bke
+ */
+
 #pragma once
 
 #include <memory>
@@ -15,9 +19,7 @@
 
 namespace blender::bke {
 
-#if defined(WITH_AUDASPACE)
 class SoundReaderCache;
-#endif
 
 /**
  * This class allows efficiently sampling an arbitrary frequency range at an arbitrary point in
@@ -85,9 +87,7 @@ class bSoundFrequencySampler {
   };
 
   Key key_;
-#if defined(WITH_AUDASPACE)
   std::shared_ptr<SoundReaderCache> reader_cache_;
-#endif
   /** Derived from the sound. */
   int samples_per_second_;
   /**
@@ -99,10 +99,8 @@ class bSoundFrequencySampler {
   int window_cache_stride_;
   Array<WindowCache> window_caches_;
 
-#if defined(WITH_AUDASPACE)
   /** Cached weights of the selected window function. */
   const WindowWeights &window_weights_;
-#endif
 
  public:
   /** Access a reusable frequency sampler for the given sound.  */
@@ -117,12 +115,10 @@ class bSoundFrequencySampler {
                InterpolationMethod frequency_interpolation) const;
 
  private:
-#if defined(WITH_AUDASPACE)
   /** Construct a sampler sharing the reader cache of its runtime generation. */
-  bSoundFrequencySampler(AUD_Sound sound,
+  bSoundFrequencySampler(const SoundInfo &info,
                          std::shared_ptr<SoundReaderCache> reader_cache,
                          const Key &key);
-#endif
   float sample_frequency_range_in_window(int window_i,
                                          float low,
                                          float high,

@@ -37,6 +37,11 @@ bool relations_render_loop_check(Strip *strip_main, Strip *strip);
 void relations_free_imbuf(Scene *scene, ListBaseT<Strip> *seqbase, bool for_render);
 
 /**
+ * Free all cached sequencer data of \a scene, including media presence and all caches.
+ */
+void relations_refresh_all(Scene *scene);
+
+/**
  * Invalidates various caches related to a given strip:
  * - Final cached frames over the length of the strip,
  * - Intra-frame caches of the current frame,
@@ -80,6 +85,11 @@ void relations_update_view_layer_scene_strips(Main *bmain,
  * Invalidates the cache for all strips that uses the given compositor node tree.
  */
 void relations_invalidate_compositor_users(const Main *bmain, const bNodeTree *node_tree);
+
+/**
+ * Invalidates cached source images of effect strips without inputs, like color and text strips.
+ */
+void relations_invalidate_generator_strips(Scene *scene);
 
 void relations_invalidate_movieclip_strips(Main *bmain, MovieClip *clip_target);
 /**

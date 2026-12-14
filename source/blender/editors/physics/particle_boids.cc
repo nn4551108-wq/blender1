@@ -21,6 +21,7 @@
 #include "DEG_depsgraph_build.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -37,7 +38,7 @@ static wmOperatorStatus rule_add_exec(bContext *C, wmOperator *op)
 {
   PointerRNA ptr = CTX_data_pointer_get_type(C, "particle_settings", RNA_ParticleSettings);
   ParticleSettings *part = static_cast<ParticleSettings *>(ptr.data);
-  eBoidRuleType type = eBoidRuleType(RNA_enum_get(op->ptr, "type"));
+  eBoidRuleType type = RNA_enum_get<eBoidRuleType>(op->ptr, "type");
 
   BoidRule *rule;
   BoidState *state;
@@ -76,7 +77,8 @@ void BOID_OT_rule_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna, "type", rna_enum_boidrule_type_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(rna_enum_boidrule_type_items);
 }
 static wmOperatorStatus rule_del_exec(bContext *C, wmOperator * /*op*/)
 {
@@ -99,7 +101,7 @@ static wmOperatorStatus rule_del_exec(bContext *C, wmOperator * /*op*/)
       break;
     }
   }
-  rule = static_cast<BoidRule *>(state->rules.first);
+  rule = state->rules.first();
 
   if (rule) {
     rule->flag |= BOIDRULE_CURRENT;
@@ -254,12 +256,12 @@ static wmOperatorStatus state_del_exec(bContext *C, wmOperator * /*op*/)
   }
 
   /* there must be at least one state */
-  if (!part->boids->states.first) {
+  if (!part->boids->states.first_) {
     state = boid_new_state(part->boids);
     BLI_addtail(&part->boids->states, state);
   }
   else {
-    state = static_cast<BoidState *>(part->boids->states.first);
+    state = part->boids->states.first();
   }
 
   state->flag |= BOIDSTATE_CURRENT;

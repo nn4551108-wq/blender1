@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup shdnodes
+ */
+
 #include "node_shader_util.hh"
 
 #include "BLI_math_vector.hh"
@@ -88,6 +92,8 @@ void register_node_type_sh_gamma()
   ntype.gpu_fn = file_ns::node_shader_gpu_gamma;
   ntype.build_multi_function = file_ns::node_build_multi_function;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.deduplicate_equal = bke::node_equal_common;
+  ntype.deduplicate_hash = bke::node_hash_common;
 
   bke::node_register_type(ntype);
 }

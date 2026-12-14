@@ -2,13 +2,17 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup nodes
+ */
+
 #include "BLT_translation.hh"
 
 #include "NOD_string_pattern.hh"
 
 namespace blender::nodes {
 
-const EnumPropertyItem string_pattern_mode_items[] = {
+static const EnumPropertyItem string_pattern_mode_items_data[] = {
     {int(StringPatternMode::Exact),
      "EXACT",
      0,
@@ -20,8 +24,9 @@ const EnumPropertyItem string_pattern_mode_items[] = {
      N_("Wildcard"),
      N_("Remove all attributes that match the pattern which is allowed to contain a single "
         "wildcard (*)")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
+
+const Span<EnumPropertyItem> string_pattern_mode_items = string_pattern_mode_items_data;
 
 std::optional<StringPattern> StringPattern::from_str(StringPatternMode mode,
                                                      StringRef pattern,

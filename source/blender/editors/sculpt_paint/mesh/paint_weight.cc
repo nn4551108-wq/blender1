@@ -13,9 +13,9 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_array_utils_c.hh"
 #include "BLI_color_mix.hh"
 #include "BLI_enumerable_thread_specific.hh"
+#include "BLI_index_range.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_base.hh"
 #include "BLI_task.hh"
@@ -62,6 +62,7 @@
 
 #include "bmesh.hh"
 
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "../paint_intern.hh" /* own include */
@@ -893,7 +894,8 @@ struct WeightPaintStroke final : public PaintStroke {
   VPaint *weight_paint_;
   Base *base_;
 
-  WeightPaintStroke(bContext *C, wmOperator *op, const wmEvent *event) : PaintStroke(C, op, event)
+  WeightPaintStroke(bContext *C, wmOperator *op, const wmEvent *event)
+      : PaintStroke(C, op, event, PaintMode::Weight)
   {
     bmain_ = CTX_data_main(C);
     tool_settings_ = CTX_data_tool_settings(C);
@@ -901,18 +903,18 @@ struct WeightPaintStroke final : public PaintStroke {
     base_ = CTX_data_active_base(C);
   }
 
-  bool get_location(float out[3], const float mouse[2], bool force_original) override;
-  bool test_start(wmOperator *op, const float mouse[2]) override;
+  std::optional<float3> get_location(float2 mouse, bool force_original) override;
+  bool test_start(wmOperator *op, float2 mouse) override;
   void redraw(bool final) override;
   bool test_cancel() override;
-  void update_step(wmOperator *op, PointerRNA *itemptr) override;
+  void update_step(wmOperator *op, const StrokeStep &stroke_step) override;
   void done(bool is_cancel, bool stroke_started) override;
 };
 
-bool WeightPaintStroke::get_location(float out[3], const float mouse[2], bool force_original)
+std::optional<float3> WeightPaintStroke::get_location(const float2 mouse, bool force_original)
 {
   return stroke_get_location_bvh(
-      *this->depsgraph, this->vc, *this->paint, this->brush, out, mouse, force_original);
+      *this->depsgraph, this->vc, *this->paint, this->brush, mouse, force_original);
 }
 
 static void init_session_data(const VPaint &wpaint, Object &ob, WPaintData &wpd)
@@ -932,7 +934,7 @@ static void init_session_data(const VPaint &wpaint, Object &ob, WPaintData &wpd)
   }
 }
 
-bool WeightPaintStroke::test_start(wmOperator *op, const float mouse[2])
+bool WeightPaintStroke::test_start(wmOperator *op, const float2 mouse)
 {
   Scene &scene = *this->scene;
   ToolSettings &ts = *scene.toolsettings;
@@ -1044,7 +1046,9 @@ bool WeightPaintStroke::test_start(wmOperator *op, const float mouse[2])
     bool *tmpflags;
     tmpflags = MEM_new_array_uninitialized<bool>(defbase_tot, __func__);
     if (wpd->lock_flags) {
-      BLI_array_binary_or(tmpflags, wpd->defbase_sel, wpd->lock_flags, wpd->defbase_tot);
+      for (const int i : IndexRange(wpd->defbase_tot)) {
+        tmpflags[i] = wpd->defbase_sel[i] || wpd->lock_flags[i];
+      }
     }
     else {
       memcpy(tmpflags, wpd->defbase_sel, sizeof(*tmpflags) * wpd->defbase_tot);
@@ -1190,25 +1194,17 @@ static void do_wpaint_brush_blur(const Depsgraph &depsgraph,
     select_vert = *attributes.lookup<bool>(".select_vert", bke::AttrDomain::Point);
   }
 
-  struct LocalData {
-    Vector<float> factors;
-    Vector<float> distances;
-  };
-  threading::EnumerableThreadSpecific<LocalData> all_tls;
   parallel_nodes_loop_with_mirror_check(mesh, node_mask, [&](const IndexRange range) {
-    LocalData &tls = all_tls.local();
     node_mask.slice(range).foreach_index([&](const int i) {
       const Span<int> verts = nodes[i].verts();
-      tls.factors.resize(verts.size());
-      const MutableSpan<float> factors = tls.factors;
+      Array<float, bke::pbvh::MESH_LEAF_LIMIT> factors(verts.size());
       fill_factor_from_hide(hide_vert, verts, factors);
       filter_region_clip_factors(ss, vert_positions, verts, factors);
       if (!select_vert.is_empty()) {
         filter_factors_with_selection(select_vert, verts, factors);
       }
 
-      tls.distances.resize(verts.size());
-      const MutableSpan<float> distances = tls.distances;
+      Array<float, bke::pbvh::MESH_LEAF_LIMIT> distances(verts.size());
       calc_brush_distances(
           ss, vert_positions, verts, eBrushFalloffShape(brush.falloff_shape), distances);
       filter_distances_with_radius(cache.radius, distances, factors);
@@ -1276,7 +1272,9 @@ static void do_wpaint_brush_smear(const Depsgraph &depsgraph,
   MutableSpan<bke::pbvh::MeshNode> nodes = bke::object::pbvh_get(ob)->nodes<bke::pbvh::MeshNode>();
   const GroupedSpan<int> vert_to_face = mesh.vert_to_face_map();
   const StrokeCache &cache = *ss.cache;
-  if (!cache.is_last_valid) {
+
+  if (stroke_is_first_brush_step_of_symmetry_pass(cache)) {
+    /* We need a directional component to calculate the effect of this brush */
     return;
   }
 
@@ -1308,25 +1306,17 @@ static void do_wpaint_brush_smear(const Depsgraph &depsgraph,
   const float *sculpt_normal_frontface = brush_frontface_normal_from_falloff_shape(
       ss, brush.falloff_shape);
 
-  struct LocalData {
-    Vector<float> factors;
-    Vector<float> distances;
-  };
-  threading::EnumerableThreadSpecific<LocalData> all_tls;
   parallel_nodes_loop_with_mirror_check(mesh, node_mask, [&](const IndexRange range) {
-    LocalData &tls = all_tls.local();
     node_mask.slice(range).foreach_index([&](const int i) {
       const Span<int> verts = nodes[i].verts();
-      tls.factors.resize(verts.size());
-      const MutableSpan<float> factors = tls.factors;
+      Array<float, bke::pbvh::MESH_LEAF_LIMIT> factors(verts.size());
       fill_factor_from_hide(hide_vert, verts, factors);
       filter_region_clip_factors(ss, vert_positions, verts, factors);
       if (!select_vert.is_empty()) {
         filter_factors_with_selection(select_vert, verts, factors);
       }
 
-      tls.distances.resize(verts.size());
-      const MutableSpan<float> distances = tls.distances;
+      Array<float, bke::pbvh::MESH_LEAF_LIMIT> distances(verts.size());
       calc_brush_distances(
           ss, vert_positions, verts, eBrushFalloffShape(brush.falloff_shape), distances);
       filter_distances_with_radius(cache.radius, distances, factors);
@@ -1425,35 +1415,25 @@ static void do_wpaint_brush_draw(const Depsgraph &depsgraph,
     select_vert = *attributes.lookup<bool>(".select_vert", bke::AttrDomain::Point);
   }
 
-  struct LocalData {
-    Vector<float> factors;
-    Vector<float> automask_factors;
-    Vector<float> distances;
-  };
-  threading::EnumerableThreadSpecific<LocalData> all_tls;
   parallel_nodes_loop_with_mirror_check(mesh, node_mask, [&](const IndexRange range) {
-    LocalData &tls = all_tls.local();
     node_mask.slice(range).foreach_index([&](const int i) {
       const Span<int> verts = nodes[i].verts();
-      tls.factors.resize(verts.size());
-      const MutableSpan<float> factors = tls.factors;
+      Array<float, bke::pbvh::MESH_LEAF_LIMIT> factors(verts.size());
       fill_factor_from_hide(hide_vert, verts, factors);
       filter_region_clip_factors(ss, vert_positions, verts, factors);
       if (!select_vert.is_empty()) {
         filter_factors_with_selection(select_vert, verts, factors);
       }
 
-      tls.distances.resize(verts.size());
-      const MutableSpan<float> distances = tls.distances;
+      Array<float, bke::pbvh::MESH_LEAF_LIMIT> distances(verts.size());
       calc_brush_distances(
           ss, vert_positions, verts, eBrushFalloffShape(brush.falloff_shape), distances);
       filter_distances_with_radius(cache.radius, distances, factors);
       calc_brush_strength_factors(cache, brush, distances, factors);
 
-      MutableSpan<float> automask_factors;
+      Array<float, bke::pbvh::MESH_LEAF_LIMIT> automask_factors;
       if (cache.automasking) {
-        tls.automask_factors.resize(verts.size());
-        automask_factors = tls.automask_factors;
+        automask_factors.reinitialize(verts.size());
         automask_factors.fill(1.0f);
         auto_mask::calc_vert_factors(
             depsgraph, ob, *cache.automasking, nodes[i], verts, automask_factors);
@@ -1518,29 +1498,21 @@ static float calculate_average_weight(const Depsgraph &depsgraph,
     select_vert = *attributes.lookup<bool>(".select_vert", bke::AttrDomain::Point);
   }
 
-  struct LocalData {
-    Vector<float> factors;
-    Vector<float> distances;
-  };
-  threading::EnumerableThreadSpecific<LocalData> all_tls;
   const WPaintAverageAccum value = threading::parallel_reduce(
       node_mask.index_range(),
       1,
       WPaintAverageAccum{},
       [&](const IndexRange range, WPaintAverageAccum accum) {
-        LocalData &tls = all_tls.local();
         node_mask.slice(range).foreach_index([&](const int i) {
           const Span<int> verts = nodes[i].verts();
-          tls.factors.resize(verts.size());
-          const MutableSpan<float> factors = tls.factors;
+          Array<float, bke::pbvh::MESH_LEAF_LIMIT> factors(verts.size());
           fill_factor_from_hide(hide_vert, verts, factors);
           filter_region_clip_factors(ss, vert_positions, verts, factors);
           if (!select_vert.is_empty()) {
             filter_factors_with_selection(select_vert, verts, factors);
           }
 
-          tls.distances.resize(verts.size());
-          const MutableSpan<float> distances = tls.distances;
+          Array<float, bke::pbvh::MESH_LEAF_LIMIT> distances(verts.size());
           calc_brush_distances(
               ss, vert_positions, verts, eBrushFalloffShape(brush.falloff_shape), distances);
           filter_distances_with_radius(cache.radius, distances, factors);
@@ -1645,16 +1617,16 @@ void ED_object_wpaintmode_enter(bContext *C, Depsgraph &depsgraph)
 /** \name Exit Weight Paint Mode
  * \{ */
 
-void ED_object_wpaintmode_exit_ex(Object &ob)
+void ED_object_wpaintmode_exit_ex(Scene &scene, Object &ob)
 {
-  ed::sculpt_paint::mode_exit_generic(ob, OB_MODE_WEIGHT_PAINT);
+  ed::sculpt_paint::mode_exit_generic(scene, ob, OB_MODE_WEIGHT_PAINT);
   ED_mesh_mirror_spatial_table_end(&ob);
   ED_mesh_mirror_topo_table_end(&ob);
 }
 void ED_object_wpaintmode_exit(bContext *C)
 {
   Object *ob = CTX_data_active_object(C);
-  ED_object_wpaintmode_exit_ex(*ob);
+  ED_object_wpaintmode_exit_ex(*CTX_data_scene(C), *ob);
 }
 /** \} */
 
@@ -1724,7 +1696,7 @@ static wmOperatorStatus wpaint_mode_toggle_exec(bContext *C, wmOperator *op)
   Mesh *mesh = BKE_mesh_from_object(&ob);
 
   if (is_mode_set) {
-    ED_object_wpaintmode_exit_ex(ob);
+    ED_object_wpaintmode_exit_ex(scene, ob);
   }
   else {
     Depsgraph *depsgraph = CTX_data_depsgraph_on_load(C);
@@ -1766,6 +1738,7 @@ void PAINT_OT_weight_paint_toggle(wmOperatorType *ot)
 
 /** \} */
 
+/* -------------------------------------------------------------------- */
 /** \name Weight Paint Operator
  * \{ */
 
@@ -1779,7 +1752,9 @@ static void wpaint_do_paint(const Depsgraph &depsgraph,
   VPaint &wp = *scene.toolsettings->wpaint;
   Mesh &mesh = *id_cast<Mesh *>(ob.data);
   IndexMaskMemory memory;
-  const IndexMask node_mask = vwpaint::pbvh_gather_generic(depsgraph, ob, wp, brush, memory);
+  const IndexMask node_mask = gather_brush_nodes(
+      ob, brush, memory, BKE_pbvh_node_fully_hidden_get);
+  vwpaint::update_sculpt_normal(depsgraph, ob, wp, brush, node_mask);
 
   if (auto_mask::is_enabled(wp.paint, ob, &brush)) {
     auto_mask::Cache &cache = auto_mask::stroke_cache_ensure(depsgraph, wp.paint, &brush, ob);
@@ -1791,7 +1766,7 @@ static void wpaint_do_paint(const Depsgraph &depsgraph,
   wpaint_paint_leaves(depsgraph, ob, wp, wpd, wpd.info, mesh, node_mask);
 }
 
-void WeightPaintStroke::update_step(wmOperator * /*op*/, PointerRNA *itemptr)
+void WeightPaintStroke::update_step(wmOperator * /*op*/, const StrokeStep &stroke_step)
 {
   VPaint &wp = *weight_paint_;
   const ToolSettings &ts = *tool_settings_;
@@ -1803,9 +1778,8 @@ void WeightPaintStroke::update_step(wmOperator * /*op*/, PointerRNA *itemptr)
   SculptSession &ss = *ob->runtime->sculpt_session;
   StrokeCache &cache = *ss.cache;
 
-  vwpaint::update_cache_variants(*this->depsgraph, *vc, wp, *ob, *this->base_, itemptr);
-
-  float mat[4][4];
+  vwpaint::update_cache_variants(
+      *this->depsgraph, *vc, wp, this->paint_mode, *ob, *this->base_, stroke_step);
 
   const float brush_alpha_value = BKE_brush_alpha_get(&wp.paint, &brush);
 
@@ -1817,10 +1791,6 @@ void WeightPaintStroke::update_step(wmOperator * /*op*/, PointerRNA *itemptr)
   }
 
   ob = vc->obact;
-
-  ED_view3d_init_mats_rv3d(ob, vc->rv3d);
-
-  mul_m4_m4m4(mat, vc->rv3d->persmat, ob->object_to_world().ptr());
 
   Mesh &mesh = *id_cast<Mesh *>(ob->data);
 
@@ -1865,22 +1835,19 @@ void WeightPaintStroke::update_step(wmOperator * /*op*/, PointerRNA *itemptr)
         *this->depsgraph, *this->scene, wp.paint, *ob, wpaint_do_paint, wpd);
   }
 
+  ss.cache->first_time = false;
   copy_v3_v3(cache.last_location, cache.location);
-  cache.is_last_valid = true;
-
-  swap_m4m4(vc->rv3d->persmat, mat);
 
   /* Calculate pivot for rotation around selection if needed.
    * also needed for "Frame Selected" on last stroke. */
   float loc_world[3];
   mul_v3_m4v3(loc_world, ob->object_to_world().ptr(), ss.cache->location);
-  vwpaint::last_stroke_update(loc_world, wp.paint);
+  bke::paint::stroke_track_location(*this->paint, loc_world);
 
   BKE_mesh_batch_cache_dirty_tag(&mesh, BKE_MESH_BATCH_DIRTY_ALL);
 
   DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
   WM_event_add_notifier(this->evil_C, NC_OBJECT | ND_DRAW, ob);
-  swap_m4m4(wpd->vc.rv3d->persmat, mat);
 
   ED_region_tag_redraw(vc->region);
 }
@@ -1895,7 +1862,7 @@ void WeightPaintStroke::done(bool /*is_cancel*/, bool /*stroke_started*/)
     vwpaint::smooth_brush_toggle_off(this->paint, ss.cache);
   }
 
-  if (ob.particlesystem.first) {
+  if (ob.particlesystem.first_) {
     for (ParticleSystem &psys : ob.particlesystem) {
       for (int i = 0; i < PSYS_TOT_VG; i++) {
         if (psys.vgroup[i] == BKE_object_defgroup_active_index_get(&ob)) {
@@ -1982,14 +1949,14 @@ void PAINT_OT_weight_paint(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   paint_stroke_operator_properties(ot);
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna,
-      "override_location",
-      false,
-      "Override Location",
-      "Override the given \"location\" array by recalculating object space positions from the "
-      "provided \"mouse_event\" positions");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("override_location")
+      .label("Override Location")
+      .description(
+          "Override the given \"location\" array by recalculating object space positions from the "
+          "provided \"mouse_event\" positions")
+      .hidden()
+      .skip_save();
 }
 
 /** \} */

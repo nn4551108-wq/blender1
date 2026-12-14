@@ -26,6 +26,7 @@
 #include "BLI_string_utf8.hh"
 #include "BLI_string_utils.hh"
 #include "BLI_sys_types.hh"
+#include "BLI_vector.hh"
 
 #include "BKE_anim_data.hh"
 #include "BKE_animsys.hh"
@@ -175,7 +176,7 @@ static void do_version_glare_node_star_45_option_to_input_animation(bNodeTree *n
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -246,7 +247,7 @@ static void do_version_bokeh_image_node_options_to_inputs_animation(bNodeTree *n
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -303,7 +304,7 @@ static void do_version_time_curve_node_options_to_inputs_animation(bNodeTree *no
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -381,7 +382,7 @@ static void do_version_mask_node_options_to_inputs_animation(bNodeTree *node_tre
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -435,7 +436,7 @@ static void do_version_switch_node_options_to_inputs_animation(bNodeTree *node_t
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -478,7 +479,7 @@ static void do_version_split_node_options_to_inputs_animation(bNodeTree *node_tr
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -531,7 +532,7 @@ static void do_version_invert_node_options_to_inputs_animation(bNodeTree *node_t
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -576,7 +577,7 @@ static void do_version_z_combine_node_options_to_inputs_animation(bNodeTree *nod
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -665,7 +666,7 @@ static void do_version_tone_map_node_options_to_inputs_animation(bNodeTree *node
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -729,7 +730,7 @@ static void do_version_dilate_node_options_to_inputs_animation(bNodeTree *node_t
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -767,7 +768,7 @@ static void do_version_inpaint_node_options_to_inputs_animation(bNodeTree *node_
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -801,7 +802,7 @@ static void do_version_pixelate_node_options_to_inputs_animation(bNodeTree *node
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -858,7 +859,7 @@ static void do_version_kuwahara_node_options_to_inputs_animation(bNodeTree *node
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -916,7 +917,7 @@ static void do_version_despeckle_node_options_to_inputs_animation(bNodeTree *nod
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -959,7 +960,7 @@ static void do_version_denoise_node_options_to_inputs_animation(bNodeTree *node_
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1015,7 +1016,7 @@ static void do_version_anti_alias_node_options_to_inputs_animation(bNodeTree *no
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1076,7 +1077,7 @@ static void do_version_vector_blur_node_options_to_inputs_animation(bNodeTree *n
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1129,7 +1130,7 @@ static void do_version_channel_matte_node_options_to_inputs_animation(bNodeTree 
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1188,7 +1189,7 @@ static void do_version_chroma_matte_node_options_to_inputs_animation(bNodeTree *
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1251,7 +1252,7 @@ static void do_version_color_matte_node_options_to_inputs_animation(bNodeTree *n
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1308,7 +1309,7 @@ static void do_version_difference_matte_node_options_to_inputs_animation(bNodeTr
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1358,7 +1359,7 @@ static void do_version_distance_matte_node_options_to_inputs_animation(bNodeTree
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1411,7 +1412,7 @@ static void do_version_luminance_matte_node_options_to_inputs_animation(bNodeTre
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1474,7 +1475,7 @@ static void do_version_color_spill_node_options_to_inputs_animation(bNodeTree *n
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1533,7 +1534,7 @@ static void do_version_keying_screen_node_options_to_inputs_animation(bNodeTree 
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1657,7 +1658,7 @@ static void do_version_keying_node_options_to_inputs_animation(bNodeTree *node_t
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1737,7 +1738,7 @@ static void do_version_id_mask_node_options_to_inputs_animation(bNodeTree *node_
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1776,7 +1777,7 @@ static void do_version_stabilize_node_options_to_inputs_animation(bNodeTree *nod
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -1828,7 +1829,7 @@ static void do_version_plane_track_deform_node_options_to_inputs_animation(bNode
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -2063,7 +2064,7 @@ static void do_version_color_correction_node_options_to_inputs_animation(bNodeTr
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -2213,7 +2214,7 @@ static void do_version_lens_distortion_node_options_to_inputs_animation(bNodeTre
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -2276,7 +2277,7 @@ static void do_version_box_mask_node_options_to_inputs_animation(bNodeTree *node
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -2353,7 +2354,7 @@ static void do_version_ellipse_mask_node_options_to_inputs_animation(bNodeTree *
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -2423,7 +2424,7 @@ static void do_version_sun_beams_node_options_to_inputs_animation(bNodeTree *nod
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -2502,7 +2503,7 @@ static void do_version_directional_blur_node_options_to_inputs_animation(bNodeTr
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -2582,7 +2583,7 @@ static void do_version_bilateral_blur_node_options_to_inputs_animation(bNodeTree
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -2901,7 +2902,7 @@ static void do_version_alpha_over_node_options_to_inputs_animation(bNodeTree *no
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -2936,7 +2937,7 @@ static void do_version_bokeh_blur_node_options_to_inputs_animation(bNodeTree *no
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -3015,13 +3016,13 @@ static void version_escape_curly_braces(char string[], const int string_array_le
   while (bytes_processed < string_array_length && string[bytes_processed] != '\0') {
     if (string[bytes_processed] == '{') {
       BLI_string_replace_range(
-          string, string_array_length, bytes_processed, bytes_processed + 1, "{{");
+          MutableCStr(string, string_array_length), bytes_processed, bytes_processed + 1, "{{");
       bytes_processed += 2;
       continue;
     }
     if (string[bytes_processed] == '}') {
       BLI_string_replace_range(
-          string, string_array_length, bytes_processed, bytes_processed + 1, "}}");
+          MutableCStr(string, string_array_length), bytes_processed, bytes_processed + 1, "}}");
       bytes_processed += 2;
       continue;
     }
@@ -3444,7 +3445,7 @@ static void do_version_crop_node_options_to_inputs_animation(bNodeTree *node_tre
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -3575,7 +3576,7 @@ static void do_version_color_balance_node_options_to_inputs_animation(bNodeTree 
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -3711,6 +3712,7 @@ static void do_version_replace_image_info_node_coordinates(bNodeTree *node_tree)
  */
 static void do_version_vector_sockets_dimensions(bNodeTree *node_tree)
 {
+  Vector<bNodeTreeInterfaceSocket *> sockets_to_remove;
   node_tree->tree_interface.foreach_item([&](bNodeTreeInterfaceItem &item) {
     if (item.item_type != NodeTreeInterfaceItemType::Socket) {
       return true;
@@ -3724,11 +3726,19 @@ static void do_version_vector_sockets_dimensions(bNodeTree *node_tree)
     }
 
     if (base_typeinfo->type == SOCK_VECTOR) {
+      if (interface_socket.socket_data == nullptr) {
+        sockets_to_remove.append(&interface_socket);
+        return true;
+      }
       bke::node_interface::get_socket_data_as<bNodeSocketValueVector>(interface_socket)
           .dimensions = 3;
     }
     return true;
   });
+
+  for (bNodeTreeInterfaceSocket *socket : sockets_to_remove) {
+    node_tree->tree_interface.remove_item(socket->item);
+  }
 
   for (bNode &node : node_tree->nodes) {
     for (bNodeSocket &socket : node.inputs) {
@@ -3883,7 +3893,7 @@ static void do_version_blur_node_options_to_inputs_animation(bNodeTree *node_tre
 {
   /* Compute the RNA path of the node. */
   char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name, sizeof(escaped_node_name));
+  BLI_str_escape(escaped_node_name, node->name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
   BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
@@ -3937,22 +3947,22 @@ static void do_init_default_jitter_curves_in_unified_paint_settings(ToolSettings
 static void do_convert_gp_jitter_flags(Brush *brush)
 {
   BrushGpencilSettings *settings = brush->gpencil_settings;
-  if (settings->flag2 & GP_BRUSH_USE_HUE_AT_STROKE) {
+  if (settings->flag2 & GP_BRUSH_UNUSED_2) {
     brush->color_jitter_flag |= BRUSH_COLOR_JITTER_USE_HUE_AT_STROKE;
   }
-  if (settings->flag2 & GP_BRUSH_USE_SAT_AT_STROKE) {
+  if (settings->flag2 & GP_BRUSH_UNUSED_3) {
     brush->color_jitter_flag |= BRUSH_COLOR_JITTER_USE_SAT_AT_STROKE;
   }
-  if (settings->flag2 & GP_BRUSH_USE_VAL_AT_STROKE) {
+  if (settings->flag2 & GP_BRUSH_UNUSED_4) {
     brush->color_jitter_flag |= BRUSH_COLOR_JITTER_USE_VAL_AT_STROKE;
   }
-  if (settings->flag2 & GP_BRUSH_USE_HUE_RAND_PRESS) {
+  if (settings->flag2 & GP_BRUSH_UNUSED_5) {
     brush->color_jitter_flag |= BRUSH_COLOR_JITTER_USE_HUE_RAND_PRESS;
   }
-  if (settings->flag2 & GP_BRUSH_USE_SAT_RAND_PRESS) {
+  if (settings->flag2 & GP_BRUSH_UNUSED_6) {
     brush->color_jitter_flag |= BRUSH_COLOR_JITTER_USE_SAT_RAND_PRESS;
   }
-  if (settings->flag2 & GP_BRUSH_USE_VAL_RAND_PRESS) {
+  if (settings->flag2 & GP_BRUSH_UNUSED_7) {
     brush->color_jitter_flag |= BRUSH_COLOR_JITTER_USE_VAL_RAND_PRESS;
   }
 }
@@ -4645,18 +4655,6 @@ void do_versions_after_linking_405(FileData * /*fd*/, Main *bmain)
       }
     }
     FOREACH_NODETREE_END;
-  }
-
-  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 405, 84)) {
-    for (Scene &scene : bmain->scenes) {
-      do_init_default_jitter_curves_in_unified_paint_settings(scene.toolsettings);
-    }
-
-    for (Brush &brush : bmain->brushes) {
-      if (brush.gpencil_settings) {
-        do_convert_gp_jitter_flags(&brush);
-      }
-    }
   }
 
   /**
@@ -5405,8 +5403,8 @@ void blo_do_versions_405(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SEQ) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                             &sl.regionbase;
+            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                              &sl.regionbase;
             for (ARegion &region : *regionbase) {
               if (region.regiontype == RGN_TYPE_WINDOW) {
                 region.v2d.keepzoom |= V2D_KEEPZOOM;
@@ -5646,8 +5644,8 @@ void blo_do_versions_405(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SEQ) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                             &sl.regionbase;
+            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                              &sl.regionbase;
             for (ARegion &region : *regionbase) {
               if (region.regiontype == RGN_TYPE_WINDOW) {
                 region.v2d.flag |= V2D_ZOOM_IGNORE_KEEPOFS;
@@ -5848,6 +5846,18 @@ void blo_do_versions_405(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       if (ob.soft) {
         ob.soft->fuzzyness = std::max<int>(1, ob.soft->fuzzyness);
+      }
+    }
+  }
+
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 405, 84)) {
+    for (Scene &scene : bmain->scenes) {
+      do_init_default_jitter_curves_in_unified_paint_settings(scene.toolsettings);
+    }
+
+    for (Brush &brush : bmain->brushes) {
+      if (brush.gpencil_settings) {
+        do_convert_gp_jitter_flags(&brush);
       }
     }
   }

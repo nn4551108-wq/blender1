@@ -70,6 +70,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -92,12 +93,11 @@ static bool uvedit_ensure_uvs(Object *obedit)
   if (ED_uvedit_test(obedit)) {
     return true;
   }
-
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   BMFace *efa;
   BMIter iter;
 
-  if (em && em->bm->totface && !CustomData_has_layer(&em->bm->ldata, CD_PROP_FLOAT2)) {
+  if (bm->totface && !CustomData_has_layer(&bm->ldata, CD_PROP_FLOAT2)) {
     ED_mesh_uv_add(id_cast<Mesh *>(obedit->data), nullptr, true, true, nullptr);
   }
 
@@ -107,8 +107,8 @@ static bool uvedit_ensure_uvs(Object *obedit)
   }
 
   /* select new UVs (ignore UV_FLAG_SELECT_SYNC in this case) */
-  em->bm->uv_select_sync_valid = false;
-  BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+  bm->uv_select_sync_valid = false;
+  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     BMIter liter;
     BMLoop *l;
 
@@ -130,12 +130,12 @@ static bool uvedit_ensure_uvs(Object *obedit)
 
 static void uv_map_operator_property_correct_aspect(wmOperatorType *ot)
 {
-  RNA_def_boolean(
-      ot->srna,
-      "correct_aspect",
-      true,
-      "Correct Aspect",
-      "Map UVs taking aspect ratio of the image associated with the material into account");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("correct_aspect")
+      .label("Correct Aspect")
+      .description(
+          "Map UVs taking aspect ratio of the image associated with the material into account")
+      .default_value(true);
 }
 
 /** \} */
@@ -231,7 +231,7 @@ static void modifier_unwrap_state(Object *obedit,
   ModifierData *md;
   bool subsurf = options->use_subsurf;
 
-  md = static_cast<ModifierData *>(obedit->modifiers.first);
+  md = obedit->modifiers.first();
 
   /* Subdivision-surface will take the modifier settings
    * only if modifier is first or right after mirror. */
@@ -444,20 +444,20 @@ static void unwrap_options_sync_toolsettings(wmOperator *op, ToolSettings *ts)
       op->ptr, "use_weights", UVCALC_UNWRAP_USE_WEIGHTS, false, &ts->uvcalc_flag);
 }
 
-static bool uvedit_have_selection(const Scene *scene, BMEditMesh *em, const UnwrapOptions *options)
+static bool uvedit_have_selection(const Scene *scene, BMesh *bm, const UnwrapOptions *options)
 {
   BMFace *efa;
   BMLoop *l;
   BMIter iter, liter;
-  const BMUVOffsets offsets = BM_uv_map_offsets_get(em->bm);
+  const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
 
   if (offsets.uv == -1) {
-    return (em->bm->totfacesel != 0);
+    return (bm->totfacesel != 0);
   }
 
   /* verify if we have any selected uv's before unwrapping,
    * so we can cancel the operator early */
-  BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     if (scene->toolsettings->uv_flag & UV_FLAG_SELECT_SYNC) {
       if (BM_elem_flag_test(efa, BM_ELEM_HIDDEN)) {
         continue;
@@ -468,7 +468,7 @@ static bool uvedit_have_selection(const Scene *scene, BMEditMesh *em, const Unwr
     }
 
     BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
-      if (uvedit_uv_select_test(scene, em->bm, l, offsets)) {
+      if (uvedit_uv_select_test(scene, bm, l, offsets)) {
         break;
       }
     }
@@ -489,8 +489,8 @@ static bool uvedit_have_selection_multi(const Scene *scene,
 {
   bool have_select = false;
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    if (uvedit_have_selection(scene, em, options)) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (uvedit_have_selection(scene, bm, options)) {
       have_select = true;
       break;
     }
@@ -515,11 +515,11 @@ void ED_uvedit_get_aspect_from_material(Object *ob,
 
 void ED_uvedit_get_aspect(Object *ob, float *r_aspx, float *r_aspy)
 {
-  BMEditMesh *em = BKE_editmesh_from_object(ob);
-  BLI_assert(em != nullptr);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+  BLI_assert(bm != nullptr);
   bool sloppy = true;
   bool selected = false;
-  BMFace *efa = BM_mesh_active_face_get(em->bm, sloppy, selected);
+  BMFace *efa = BM_mesh_active_face_get(bm, sloppy, selected);
   if (!efa) {
     *r_aspx = 1.0f;
     *r_aspy = 1.0f;
@@ -689,13 +689,13 @@ static void construct_param_edge_set_seams(ParamHandle *handle,
  */
 static ParamHandle *construct_param_handle(const Scene *scene,
                                            Object *ob,
-                                           BMesh *bm,
                                            const UnwrapOptions *options,
                                            int *r_count_failed = nullptr)
 {
   BMFace *efa;
   BMIter iter;
   int i;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
 
   ParamHandle *handle = new geometry::ParamHandle();
 
@@ -755,11 +755,8 @@ static ParamHandle *construct_param_handle_multi(const Scene *scene,
   int offset = 0;
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
-
-    const BMUVOffsets offsets = BM_uv_map_offsets_get(em->bm);
-
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
     if (offsets.uv == -1) {
       continue;
     }
@@ -829,12 +826,10 @@ static void texface_from_original_index(const Scene *scene,
   }
 }
 
-static Mesh *subdivide_edit_mesh(const Object *object,
-                                 const BMEditMesh *em,
-                                 const SubsurfModifierData *smd)
+static Mesh *subdivide_edit_mesh(const Object *object, BMesh *bm, const SubsurfModifierData *smd)
 {
   Mesh *me_from_em = BKE_mesh_from_bmesh_for_eval_nomain(
-      em->bm, nullptr, id_cast<const Mesh *>(object->data));
+      bm, nullptr, id_cast<const Mesh *>(object->data));
   BKE_mesh_ensure_default_orig_index_customdata(me_from_em);
 
   bke::subdiv::Settings settings = BKE_subsurf_modifier_settings_init(smd, false);
@@ -868,7 +863,6 @@ static Mesh *subdivide_edit_mesh(const Object *object,
  */
 static ParamHandle *construct_param_handle_subsurfed(const Scene *scene,
                                                      Object *ob,
-                                                     BMEditMesh *em,
                                                      const UnwrapOptions *options,
                                                      int *r_count_failed = nullptr)
 {
@@ -883,7 +877,8 @@ static ParamHandle *construct_param_handle_subsurfed(const Scene *scene,
   /* Similar to the above, we need a way to map edges to their original ones. */
   BMEdge **edgeMap;
 
-  const BMUVOffsets offsets = BM_uv_map_offsets_get(em->bm);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+  const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
   const int cd_weight_index = BKE_object_defgroup_name_index(ob, options->weight_group);
 
   ParamHandle *handle = new geometry::ParamHandle();
@@ -893,7 +888,7 @@ static ParamHandle *construct_param_handle_subsurfed(const Scene *scene,
   }
 
   /* number of subdivisions to perform */
-  ModifierData *md = static_cast<ModifierData *>(ob->modifiers.first);
+  ModifierData *md = ob->modifiers.first();
   smd_real = reinterpret_cast<SubsurfModifierData *>(md);
 
   smd.levels = smd_real->levels;
@@ -901,7 +896,7 @@ static ParamHandle *construct_param_handle_subsurfed(const Scene *scene,
   smd.flags = smd_real->flags;
   smd.quality = smd_real->quality;
 
-  Mesh *subdiv_mesh = subdivide_edit_mesh(ob, em, &smd);
+  Mesh *subdiv_mesh = subdivide_edit_mesh(ob, bm, &smd);
 
   const Span<float3> subsurf_positions = subdiv_mesh->vert_positions();
   const Span<int2> subsurf_edges = subdiv_mesh->edges();
@@ -918,12 +913,12 @@ static ParamHandle *construct_param_handle_subsurfed(const Scene *scene,
 
   faceMap = MEM_new_array_uninitialized<BMFace *>(subdiv_mesh->faces_num, "unwrap_edit_face_map");
 
-  BM_mesh_elem_index_ensure(em->bm, BM_VERT);
-  BM_mesh_elem_table_ensure(em->bm, BM_EDGE | BM_FACE);
+  BM_mesh_elem_index_ensure(bm, BM_VERT);
+  BM_mesh_elem_table_ensure(bm, BM_EDGE | BM_FACE);
 
   /* map subsurfed faces to original editFaces */
   for (int i = 0; i < subdiv_mesh->faces_num; i++) {
-    faceMap[i] = BM_face_at_index(em->bm, origPolyIndices[i]);
+    faceMap[i] = BM_face_at_index(bm, origPolyIndices[i]);
   }
 
   edgeMap = MEM_new_array_uninitialized<BMEdge *>(subdiv_mesh->edges_num, "unwrap_edit_edge_map");
@@ -932,7 +927,7 @@ static ParamHandle *construct_param_handle_subsurfed(const Scene *scene,
   for (int i = 0; i < subdiv_mesh->edges_num; i++) {
     /* not all edges correspond to an old edge */
     edgeMap[i] = (origEdgeIndices[i] != ORIGINDEX_NONE) ?
-                     BM_edge_at_index(em->bm, origEdgeIndices[i]) :
+                     BM_edge_at_index(bm, origEdgeIndices[i]) :
                      nullptr;
   }
 
@@ -995,7 +990,7 @@ static ParamHandle *construct_param_handle_subsurfed(const Scene *scene,
      * If the vertex exists in the, we pass the original uv pointer to the solver, thus
      * flushing the solution to the edit mesh. */
     texface_from_original_index(scene,
-                                em->bm,
+                                bm,
                                 offsets,
                                 origFace,
                                 origVertIndices[poly_corner_verts[0]],
@@ -1003,7 +998,7 @@ static ParamHandle *construct_param_handle_subsurfed(const Scene *scene,
                                 &pin[0],
                                 &select[0]);
     texface_from_original_index(scene,
-                                em->bm,
+                                bm,
                                 offsets,
                                 origFace,
                                 origVertIndices[poly_corner_verts[1]],
@@ -1011,7 +1006,7 @@ static ParamHandle *construct_param_handle_subsurfed(const Scene *scene,
                                 &pin[1],
                                 &select[1]);
     texface_from_original_index(scene,
-                                em->bm,
+                                bm,
                                 offsets,
                                 origFace,
                                 origVertIndices[poly_corner_verts[2]],
@@ -1019,7 +1014,7 @@ static ParamHandle *construct_param_handle_subsurfed(const Scene *scene,
                                 &pin[2],
                                 &select[2]);
     texface_from_original_index(scene,
-                                em->bm,
+                                bm,
                                 offsets,
                                 origFace,
                                 origVertIndices[poly_corner_verts[3]],
@@ -1135,9 +1130,8 @@ static void minimize_stretch_iteration(bContext *C, wmOperator *op, bool interac
     ms->lasttime = BLI_time_now_seconds();
 
     for (Object *obedit : ms->objects_edit) {
-      BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-      if (synced_selection && (em->bm->totfacesel == 0)) {
+      BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+      if (synced_selection && (bm->totfacesel == 0)) {
         continue;
       }
 
@@ -1173,9 +1167,8 @@ static void minimize_stretch_exit(bContext *C, wmOperator *op, bool cancel)
   delete (ms->handle);
 
   for (Object *obedit : ms->objects_edit) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (synced_selection && (em->bm->totfacesel == 0)) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (synced_selection && (bm->totfacesel == 0)) {
       continue;
     }
 
@@ -1300,30 +1293,23 @@ void UV_OT_minimize_stretch(wmOperatorType *ot)
   ot->poll = ED_operator_uvedit;
 
   /* properties */
-  RNA_def_boolean(ot->srna,
-                  "fill_holes",
-                  true,
-                  "Fill Holes",
-                  "Virtually fill holes in mesh before unwrapping, to better avoid overlaps and "
-                  "preserve symmetry");
-  RNA_def_float_factor(ot->srna,
-                       "blend",
-                       0.0f,
-                       0.0f,
-                       1.0f,
-                       "Blend",
-                       "Blend factor between stretch minimized and original",
-                       0.0f,
-                       1.0f);
-  RNA_def_int(ot->srna,
-              "iterations",
-              0,
-              0,
-              INT_MAX,
-              "Iterations",
-              "Number of iterations to run, 0 is unlimited when run interactively",
-              0,
-              100);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("fill_holes")
+      .label("Fill Holes")
+      .description(
+          "Virtually fill holes in mesh before unwrapping, to better avoid overlaps and "
+          "preserve symmetry")
+      .default_value(true);
+  srna.add_float("blend", PROP_FACTOR)
+      .label("Blend")
+      .description("Blend factor between stretch minimized and original")
+      .range(0.0f, 1.0f)
+      .step(1);
+  srna.add_int("iterations")
+      .label("Iterations")
+      .description("Number of iterations to run, 0 is unlimited when run interactively")
+      .range(0, INT_MAX)
+      .soft_range(0, 100);
 }
 
 /** \} */
@@ -1469,8 +1455,7 @@ static void uvedit_pack_islands_multi(const Scene *scene,
       bm = bmesh_override[ob_index];
     }
     else {
-      BMEditMesh *em = BKE_editmesh_from_object(obedit);
-      bm = em->bm;
+      bm = BKE_editmesh_bmesh_ensure(obedit);
     }
     BLI_assert(bm);
 
@@ -1813,8 +1798,8 @@ static wmOperatorStatus pack_islands_exec(bContext *C, wmOperator *op)
 
   pack_island_params.setFromUnwrapOptions(options);
   if (RNA_boolean_get(op->ptr, "rotate")) {
-    pack_island_params.rotate_method = eUVPackIsland_RotationMethod(
-        RNA_enum_get(op->ptr, "rotate_method"));
+    pack_island_params.rotate_method = RNA_enum_get<eUVPackIsland_RotationMethod>(op->ptr,
+                                                                                  "rotate_method");
   }
   else {
     pack_island_params.rotate_method = ED_UVPACK_ROTATION_NONE;
@@ -1823,17 +1808,17 @@ static wmOperatorStatus pack_islands_exec(bContext *C, wmOperator *op)
   pack_island_params.merge_overlap = RNA_boolean_get(op->ptr, "merge_overlap");
 
   if (RNA_boolean_get(op->ptr, "pin")) {
-    pack_island_params.pin_method = eUVPackIsland_PinMethod(RNA_enum_get(op->ptr, "pin_method"));
+    pack_island_params.pin_method = RNA_enum_get<eUVPackIsland_PinMethod>(op->ptr, "pin_method");
   }
   else {
     pack_island_params.pin_method = ED_UVPACK_PIN_NONE;
   }
 
-  pack_island_params.margin_method = eUVPackIsland_MarginMethod(
-      RNA_enum_get(op->ptr, "margin_method"));
+  pack_island_params.margin_method = RNA_enum_get<eUVPackIsland_MarginMethod>(op->ptr,
+                                                                              "margin_method");
   pack_island_params.margin = RNA_float_get(op->ptr, "margin");
-  pack_island_params.shape_method = eUVPackIsland_ShapeMethod(
-      RNA_enum_get(op->ptr, "shape_method"));
+  pack_island_params.shape_method = RNA_enum_get<eUVPackIsland_ShapeMethod>(op->ptr,
+                                                                            "shape_method");
 
   if (udim_source == PACK_UDIM_SRC_ACTIVE) {
     pack_island_params.setUDIMOffsetFromSpaceImage(sima);
@@ -1882,7 +1867,6 @@ static const EnumPropertyItem pack_margin_method_items[] = {
      0,
      "Fraction",
      "Specify a precise fraction of final UV output"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem pack_rotate_method_items[] = {
@@ -1910,7 +1894,6 @@ static const EnumPropertyItem pack_rotate_method_items[] = {
      0,
      "Axis-aligned (Vertical)",
      "Rotate islands to be aligned vertically"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem pack_shape_method_items[] = {
@@ -1918,7 +1901,6 @@ static const EnumPropertyItem pack_shape_method_items[] = {
     {ED_UVPACK_SHAPE_CONVEX, "CONVEX", 0, "Boundary Shape (Convex)", "Uses convex hull"},
     RNA_ENUM_ITEM_SEPR,
     {ED_UVPACK_SHAPE_AABB, "AABB", 0, "Bounding Box", "Uses bounding boxes"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /**
@@ -1936,7 +1918,6 @@ static const EnumPropertyItem pinned_islands_method_items[] = {
      "Rotation and Scale",
      "Pinned islands will translate only"},
     {ED_UVPACK_PIN_LOCK_ALL, "LOCKED", 0, "All", "Pinned islands are locked in place"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void uv_pack_islands_ui(bContext * /*C*/, wmOperator *op)
@@ -1988,7 +1969,6 @@ void UV_OT_pack_islands(wmOperatorType *ot)
        "Original bounding box",
        "Pack to starting bounding box of islands"},
       {PACK_CUSTOM_REGION, "CUSTOM_REGION", 0, "Custom Region", "Pack islands to custom region"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
   /* identifiers */
   ot->name = "Pack Islands";
@@ -2015,42 +1995,47 @@ void UV_OT_pack_islands(wmOperatorType *ot)
   ot->poll = ED_operator_uvedit;
 
   /* properties */
-  RNA_def_enum(ot->srna, "udim_source", pack_target, PACK_UDIM_SRC_CLOSEST, "Pack to", "");
-  RNA_def_boolean(ot->srna, "rotate", true, "Rotate", "Rotate islands to improve layout");
-  RNA_def_enum(ot->srna,
-               "rotate_method",
-               pack_rotate_method_items,
-               ED_UVPACK_ROTATION_ANY,
-               "Rotation Method",
-               "");
-  RNA_def_boolean(ot->srna, "scale", true, "Scale", "Scale islands to fill unit square");
-  RNA_def_boolean(
-      ot->srna, "merge_overlap", false, "Merge Overlapping", "Overlapping islands stick together");
-  RNA_def_enum(ot->srna,
-               "margin_method",
-               pack_margin_method_items,
-               ED_UVPACK_MARGIN_SCALED,
-               "Margin Method",
-               "");
-  RNA_def_float_factor(
-      ot->srna, "margin", 0.001f, 0.0f, 1.0f, "Margin", "Space between islands", 0.0f, 1.0f);
-  RNA_def_boolean(ot->srna,
-                  "pin",
-                  false,
-                  "Lock Pinned Islands",
-                  "Constrain islands containing any pinned UV's");
-  RNA_def_enum(ot->srna,
-               "pin_method",
-               pinned_islands_method_items,
-               ED_UVPACK_PIN_LOCK_ALL,
-               "Pin Method",
-               "");
-  RNA_def_enum(ot->srna,
-               "shape_method",
-               pack_shape_method_items,
-               ED_UVPACK_SHAPE_CONCAVE,
-               "Shape Method",
-               "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("udim_source")
+      .label("Pack to")
+      .items(pack_target)
+      .default_value(PACK_UDIM_SRC_CLOSEST);
+  srna.add_bool("rotate")
+      .label("Rotate")
+      .description("Rotate islands to improve layout")
+      .default_value(true);
+  srna.add_enum("rotate_method")
+      .label("Rotation Method")
+      .items(pack_rotate_method_items)
+      .default_value(ED_UVPACK_ROTATION_ANY);
+  srna.add_bool("scale")
+      .label("Scale")
+      .description("Scale islands to fill unit square")
+      .default_value(true);
+  srna.add_bool("merge_overlap")
+      .label("Merge Overlapping")
+      .description("Overlapping islands stick together");
+  srna.add_enum("margin_method")
+      .label("Margin Method")
+      .items(pack_margin_method_items)
+      .default_value(ED_UVPACK_MARGIN_SCALED);
+  srna.add_float("margin", PROP_FACTOR)
+      .label("Margin")
+      .description("Space between islands")
+      .default_value(0.001f)
+      .range(0.0f, 1.0f)
+      .step(1);
+  srna.add_bool("pin")
+      .label("Lock Pinned Islands")
+      .description("Constrain islands containing any pinned UV's");
+  srna.add_enum("pin_method")
+      .label("Pin Method")
+      .items(pinned_islands_method_items)
+      .default_value(ED_UVPACK_PIN_LOCK_ALL);
+  srna.add_enum("shape_method")
+      .label("Shape Method")
+      .items(pack_shape_method_items)
+      .default_value(ED_UVPACK_SHAPE_CONCAVE);
 }
 
 /** \} */
@@ -2091,9 +2076,8 @@ static wmOperatorStatus average_islands_scale_exec(bContext *C, wmOperator *op)
   delete (handle);
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (synced_selection && (em->bm->totvertsel == 0)) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (synced_selection && (bm->totvertsel == 0)) {
       continue;
     }
 
@@ -2117,8 +2101,9 @@ void UV_OT_average_islands_scale(wmOperatorType *ot)
   ot->poll = ED_operator_uvedit;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "scale_uv", false, "Non-Uniform", "Scale U and V independently");
-  RNA_def_boolean(ot->srna, "shear", false, "Shear", "Reduce shear within islands");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("scale_uv").label("Non-Uniform").description("Scale U and V independently");
+  srna.add_bool("shear").label("Shear").description("Reduce shear within islands");
 }
 
 /** \} */
@@ -2127,16 +2112,21 @@ void UV_OT_average_islands_scale(wmOperatorType *ot)
 /** \name Live UV Unwrap
  * \{ */
 
-static struct {
-  ParamHandle **handles;
-  uint len, len_alloc;
-  wmTimer *timer;
-} g_live_unwrap = {nullptr};
+struct LiveUnwrapData {
+  Vector<ParamHandle *> handles;
+  wmTimer *timer = nullptr;
+};
+
+static LiveUnwrapData &get_live_unwrap_data()
+{
+  static LiveUnwrapData data;
+  return data;
+}
 
 bool ED_uvedit_live_unwrap_timer_check(const wmTimer *timer)
 {
   /* NOTE: don't validate the timer, assume the timer passed in is valid. */
-  return g_live_unwrap.timer == timer;
+  return get_live_unwrap_data().timer == timer;
 }
 
 /**
@@ -2147,20 +2137,21 @@ bool ED_uvedit_live_unwrap_timer_check(const wmTimer *timer)
  */
 static bool uvedit_live_unwrap_timer_validate(const wmWindowManager *wm)
 {
-  if (g_live_unwrap.timer == nullptr) {
+  LiveUnwrapData &live_unwrap = get_live_unwrap_data();
+  if (live_unwrap.timer == nullptr) {
     return false;
   }
-  if (BLI_findindex(&wm->runtime->timers, g_live_unwrap.timer) != -1) {
+  if (BLI_findindex(&wm->runtime->timers, live_unwrap.timer) != -1) {
     return false;
   }
-  g_live_unwrap.timer = nullptr;
+  live_unwrap.timer = nullptr;
   return true;
 }
 
 void ED_uvedit_live_unwrap_begin(Scene *scene, Object *obedit, wmWindow *win_modal)
 {
+  LiveUnwrapData &live_unwrap = get_live_unwrap_data();
   ParamHandle *handle = nullptr;
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
 
   if (!ED_uvedit_test(obedit)) {
     return;
@@ -2172,10 +2163,10 @@ void ED_uvedit_live_unwrap_begin(Scene *scene, Object *obedit, wmWindow *win_mod
   options.only_selected_uvs = false;
 
   if (options.use_subsurf) {
-    handle = construct_param_handle_subsurfed(scene, obedit, em, &options, nullptr);
+    handle = construct_param_handle_subsurfed(scene, obedit, &options, nullptr);
   }
   else {
-    handle = construct_param_handle(scene, obedit, em->bm, &options, nullptr);
+    handle = construct_param_handle(scene, obedit, &options, nullptr);
   }
 
   if (options.use_slim) {
@@ -2184,11 +2175,11 @@ void ED_uvedit_live_unwrap_begin(Scene *scene, Object *obedit, wmWindow *win_mod
     uv_parametrizer_slim_live_begin(handle, &options.slim);
 
     if (win_modal) {
-      wmWindowManager *wm = static_cast<wmWindowManager *>(G_MAIN->wm.first);
+      wmWindowManager *wm = G_MAIN->wm.first();
       /* Clear in the unlikely event this is still set. */
       uvedit_live_unwrap_timer_validate(wm);
-      BLI_assert(!g_live_unwrap.timer);
-      g_live_unwrap.timer = WM_event_timer_add(wm, win_modal, TIMER, 0.01f);
+      BLI_assert(!live_unwrap.timer);
+      live_unwrap.timer = WM_event_timer_add(wm, win_modal, TIMER, 0.01f);
     }
   }
   else {
@@ -2196,69 +2187,50 @@ void ED_uvedit_live_unwrap_begin(Scene *scene, Object *obedit, wmWindow *win_mod
         handle, true, options.use_abf, options.use_original_bounds);
   }
 
-  /* Create or increase size of g_live_unwrap.handles array */
-  if (g_live_unwrap.handles == nullptr) {
-    g_live_unwrap.len_alloc = 32;
-    g_live_unwrap.handles = MEM_new_array_uninitialized<ParamHandle *>(
-        g_live_unwrap.len_alloc, "uvedit_live_unwrap_liveHandles");
-    g_live_unwrap.len = 0;
-  }
-  if (g_live_unwrap.len >= g_live_unwrap.len_alloc) {
-    g_live_unwrap.len_alloc *= 2;
-    g_live_unwrap.handles = static_cast<ParamHandle **>(MEM_realloc_uninitialized(
-        g_live_unwrap.handles, sizeof(ParamHandle *) * g_live_unwrap.len_alloc));
-  }
-  g_live_unwrap.handles[g_live_unwrap.len] = handle;
-  g_live_unwrap.len++;
+  live_unwrap.handles.append(handle);
 }
 
 void ED_uvedit_live_unwrap_re_solve()
 {
-  if (g_live_unwrap.handles) {
-    for (int i = 0; i < g_live_unwrap.len; i++) {
-      if (uv_parametrizer_is_slim(g_live_unwrap.handles[i])) {
-        uv_parametrizer_slim_live_solve_iteration(g_live_unwrap.handles[i]);
-      }
-      else {
-        geometry::uv_parametrizer_lscm_solve(g_live_unwrap.handles[i], nullptr, nullptr);
-      }
-
-      geometry::uv_parametrizer_flush(g_live_unwrap.handles[i]);
+  for (ParamHandle *handle : get_live_unwrap_data().handles) {
+    if (uv_parametrizer_is_slim(handle)) {
+      uv_parametrizer_slim_live_solve_iteration(handle);
     }
+    else {
+      geometry::uv_parametrizer_lscm_solve(handle, nullptr, nullptr);
+    }
+
+    geometry::uv_parametrizer_flush(handle);
   }
 }
 
 void ED_uvedit_live_unwrap_end(const bool cancel)
 {
-  if (g_live_unwrap.timer) {
-    wmWindowManager *wm = static_cast<wmWindowManager *>(G_MAIN->wm.first);
+  LiveUnwrapData &live_unwrap = get_live_unwrap_data();
+  if (live_unwrap.timer) {
+    wmWindowManager *wm = G_MAIN->wm.first();
     uvedit_live_unwrap_timer_validate(wm);
-    if (g_live_unwrap.timer) {
-      wmWindow *win = g_live_unwrap.timer->win;
-      WM_event_timer_remove(wm, win, g_live_unwrap.timer);
-      g_live_unwrap.timer = nullptr;
+    if (live_unwrap.timer) {
+      wmWindow *win = live_unwrap.timer->win;
+      WM_event_timer_remove(wm, win, live_unwrap.timer);
+      live_unwrap.timer = nullptr;
     }
   }
 
-  if (g_live_unwrap.handles) {
-    for (int i = 0; i < g_live_unwrap.len; i++) {
-      if (uv_parametrizer_is_slim(g_live_unwrap.handles[i])) {
-        uv_parametrizer_slim_live_end(g_live_unwrap.handles[i]);
-      }
-      else {
-        geometry::uv_parametrizer_lscm_end(g_live_unwrap.handles[i]);
-      }
-
-      if (cancel) {
-        geometry::uv_parametrizer_flush_restore(g_live_unwrap.handles[i]);
-      }
-      delete (g_live_unwrap.handles[i]);
+  for (ParamHandle *handle : live_unwrap.handles) {
+    if (uv_parametrizer_is_slim(handle)) {
+      uv_parametrizer_slim_live_end(handle);
     }
-    MEM_delete(g_live_unwrap.handles);
-    g_live_unwrap.handles = nullptr;
-    g_live_unwrap.len = 0;
-    g_live_unwrap.len_alloc = 0;
+    else {
+      geometry::uv_parametrizer_lscm_end(handle);
+    }
+
+    if (cancel) {
+      geometry::uv_parametrizer_flush_restore(handle);
+    }
+    delete handle;
   }
+  live_unwrap.handles.clear_and_shrink();
 }
 
 /** \} */
@@ -2279,25 +2251,25 @@ enum {
   FAN = 1,
 };
 
-static void uv_map_transform_calc_bounds(BMEditMesh *em, float r_min[3], float r_max[3])
+static void uv_map_transform_calc_bounds(BMesh *bm, float r_min[3], float r_max[3])
 {
   BMFace *efa;
   BMIter iter;
   INIT_MINMAX(r_min, r_max);
-  BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
       BM_face_calc_bounds_expand(efa, r_min, r_max);
     }
   }
 }
 
-static void uv_map_transform_calc_center_median(BMEditMesh *em, float r_center[3])
+static void uv_map_transform_calc_center_median(BMesh *bm, float r_center[3])
 {
   BMFace *efa;
   BMIter iter;
   uint center_accum_num = 0;
   zero_v3(r_center);
-  BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
       float center[3];
       BM_face_calc_center_median(efa, center);
@@ -2311,7 +2283,7 @@ static void uv_map_transform_calc_center_median(BMEditMesh *em, float r_center[3
 static void uv_map_transform_center(const Scene *scene,
                                     View3D *v3d,
                                     Object *ob,
-                                    BMEditMesh *em,
+                                    BMesh *bm,
                                     float r_center[3],
                                     float r_bounds[2][3])
 {
@@ -2326,13 +2298,13 @@ static void uv_map_transform_center(const Scene *scene,
   switch (around) {
     case V3D_AROUND_CENTER_BOUNDS: /* bounding box center */
     {
-      uv_map_transform_calc_bounds(em, bounds[0], bounds[1]);
+      uv_map_transform_calc_bounds(bm, bounds[0], bounds[1]);
       is_minmax_set = true;
       mid_v3_v3v3(r_center, bounds[0], bounds[1]);
       break;
     }
     case V3D_AROUND_CENTER_MEDIAN: {
-      uv_map_transform_calc_center_median(em, r_center);
+      uv_map_transform_calc_center_median(bm, r_center);
       break;
     }
     case V3D_AROUND_CURSOR: /* cursor center */
@@ -2343,7 +2315,7 @@ static void uv_map_transform_center(const Scene *scene,
     }
     case V3D_AROUND_ACTIVE: {
       BMEditSelection ese;
-      if (BM_select_history_active_get(em->bm, &ese)) {
+      if (BM_select_history_active_get(bm, &ese)) {
         BM_editselection_center(&ese, r_center);
         break;
       }
@@ -2358,7 +2330,7 @@ static void uv_map_transform_center(const Scene *scene,
   /* if this is passed, always set! */
   if (r_bounds) {
     if (!is_minmax_set) {
-      uv_map_transform_calc_bounds(em, bounds[0], bounds[1]);
+      uv_map_transform_calc_bounds(bm, bounds[0], bounds[1]);
     }
     copy_v3_v3(r_bounds[0], bounds[0]);
     copy_v3_v3(r_bounds[1], bounds[1]);
@@ -2462,49 +2434,45 @@ static void uv_transform_properties(wmOperatorType *ot, int radius)
        0,
        "Align to Object",
        "Align according to object transform"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
   static const EnumPropertyItem align_items[] = {
       {POLAR_ZX, "POLAR_ZX", 0, "Polar ZX", "Polar 0 is X"},
       {POLAR_ZY, "POLAR_ZY", 0, "Polar ZY", "Polar 0 is Y"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem pole_items[] = {
       {PINCH, "PINCH", 0, "Pinch", "UVs are pinched at the poles"},
       {FAN, "FAN", 0, "Fan", "UVs are fanned at the poles"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  RNA_def_enum(ot->srna,
-               "direction",
-               direction_items,
-               VIEW_ON_EQUATOR,
-               "Direction",
-               "Direction of the sphere or cylinder");
-  RNA_def_enum(ot->srna,
-               "align",
-               align_items,
-               POLAR_ZX,
-               "Align",
-               "How to determine rotation around the pole");
-  RNA_def_enum(ot->srna, "pole", pole_items, PINCH, "Pole", "How to handle faces at the poles");
-  RNA_def_boolean(ot->srna,
-                  "seam",
-                  false,
-                  "Preserve Seams",
-                  "Separate projections by islands isolated by seams");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .description("Direction of the sphere or cylinder")
+      .items(direction_items)
+      .default_value(VIEW_ON_EQUATOR);
+  srna.add_enum("align")
+      .label("Align")
+      .description("How to determine rotation around the pole")
+      .items(align_items)
+      .default_value(POLAR_ZX);
+  srna.add_enum("pole")
+      .label("Pole")
+      .description("How to handle faces at the poles")
+      .items(pole_items)
+      .default_value(PINCH);
+  srna.add_bool("seam")
+      .label("Preserve Seams")
+      .description("Separate projections by islands isolated by seams");
 
   if (radius) {
-    RNA_def_float(ot->srna,
-                  "radius",
-                  1.0f,
-                  0.0f,
-                  FLT_MAX,
-                  "Radius",
-                  "Radius of the sphere or cylinder",
-                  0.0001f,
-                  100.0f);
+    srna.add_float("radius")
+        .label("Radius")
+        .description("Radius of the sphere or cylinder")
+        .default_value(1.0f)
+        .range(0.0f, FLT_MAX)
+        .soft_range(0.0001f, 100.0f)
+        .step(1);
   }
 }
 
@@ -2530,9 +2498,9 @@ static void shrink_loop_uv_by_aspect_ratio(BMFace *efa,
   }
 }
 
-static void correct_uv_aspect(Object *ob, BMEditMesh *em)
+static void correct_uv_aspect(Object *ob, BMesh *bm)
 {
-  const int cd_loop_uv_offset = CustomData_get_offset(&em->bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
   const float aspect_y = ED_uvedit_get_aspect_y(ob);
   if (aspect_y == 1.0f) {
     /* Scaling by 1.0 has no effect. */
@@ -2540,14 +2508,14 @@ static void correct_uv_aspect(Object *ob, BMEditMesh *em)
   }
   BMFace *efa;
   BMIter iter;
-  BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
       shrink_loop_uv_by_aspect_ratio(efa, cd_loop_uv_offset, aspect_y);
     }
   }
 }
 
-static void correct_uv_aspect_per_face(Object *ob, BMEditMesh *em)
+static void correct_uv_aspect_per_face(Object *ob, BMesh *bm)
 {
   const int materials_num = ob->totcol;
   if (materials_num == 0) {
@@ -2558,11 +2526,11 @@ static void correct_uv_aspect_per_face(Object *ob, BMEditMesh *em)
   Array<float, 16> material_aspect_y(materials_num, -1);
   /* Lazily initialize aspect ratio for materials. */
 
-  const int cd_loop_uv_offset = CustomData_get_offset(&em->bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
 
   BMFace *efa;
   BMIter iter;
-  BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     if (!BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
       continue;
     }
@@ -2607,18 +2575,15 @@ static void uv_map_clip_correct_properties_ex(wmOperatorType *ot, bool clip_to_b
 {
   uv_map_operator_property_correct_aspect(ot);
   /* Optional, since not all unwrapping types need to be clipped. */
+  rna::StructBuilder srna = ot->srna;
   if (clip_to_bounds) {
-    RNA_def_boolean(ot->srna,
-                    "clip_to_bounds",
-                    false,
-                    "Clip to Bounds",
-                    "Clip UV coordinates to bounds after unwrapping");
+    srna.add_bool("clip_to_bounds")
+        .label("Clip to Bounds")
+        .description("Clip UV coordinates to bounds after unwrapping");
   }
-  RNA_def_boolean(ot->srna,
-                  "scale_to_bounds",
-                  false,
-                  "Scale to Bounds",
-                  "Scale UV coordinates to bounds after unwrapping");
+  srna.add_bool("scale_to_bounds")
+      .label("Scale to Bounds")
+      .description("Scale UV coordinates to bounds after unwrapping");
 }
 
 static void uv_map_clip_correct_properties(wmOperatorType *ot)
@@ -2651,27 +2616,27 @@ static void uv_map_clip_correct(const Scene *scene,
   INIT_MINMAX2(min, max);
 
   for (Object *ob : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    const BMUVOffsets offsets = BM_uv_map_offsets_get(em->bm);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+    const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
 
     /* Correct for image aspect ratio. */
     if (correct_aspect) {
       if (per_face_aspect) {
-        correct_uv_aspect_per_face(ob, em);
+        correct_uv_aspect_per_face(ob, bm);
       }
       else {
-        correct_uv_aspect(ob, em);
+        correct_uv_aspect(ob, bm);
       }
     }
 
     if (scale_to_bounds) {
       /* find uv limits */
-      BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+      BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
         if (!BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
           continue;
         }
 
-        if (only_selected_uvs && !uvedit_face_select_test(scene, em->bm, efa)) {
+        if (only_selected_uvs && !uvedit_face_select_test(scene, bm, efa)) {
           continue;
         }
 
@@ -2683,12 +2648,12 @@ static void uv_map_clip_correct(const Scene *scene,
     }
     else if (clip_to_bounds) {
       /* clipping and wrapping */
-      BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+      BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
         if (!BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
           continue;
         }
 
-        if (only_selected_uvs && !uvedit_face_select_test(scene, em->bm, efa)) {
+        if (only_selected_uvs && !uvedit_face_select_test(scene, bm, efa)) {
           continue;
         }
 
@@ -2718,15 +2683,15 @@ static void uv_map_clip_correct(const Scene *scene,
     }
 
     for (Object *ob : objects) {
-      BMEditMesh *em = BKE_editmesh_from_object(ob);
-      const BMUVOffsets offsets = BM_uv_map_offsets_get(em->bm);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+      const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
 
-      BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+      BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
         if (!BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
           continue;
         }
 
-        if (only_selected_uvs && !uvedit_face_select_test(scene, em->bm, efa)) {
+        if (only_selected_uvs && !uvedit_face_select_test(scene, bm, efa)) {
           continue;
         }
 
@@ -2754,8 +2719,8 @@ static void uvedit_unwrap(const Scene *scene,
                           int *r_count_changed,
                           int *r_count_failed)
 {
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
-  if (!CustomData_has_layer(&em->bm->ldata, CD_PROP_FLOAT2)) {
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  if (!CustomData_has_layer(&bm->ldata, CD_PROP_FLOAT2)) {
     return;
   }
 
@@ -2764,10 +2729,10 @@ static void uvedit_unwrap(const Scene *scene,
 
   ParamHandle *handle;
   if (use_subsurf) {
-    handle = construct_param_handle_subsurfed(scene, obedit, em, options, r_count_failed);
+    handle = construct_param_handle_subsurfed(scene, obedit, options, r_count_failed);
   }
   else {
-    handle = construct_param_handle(scene, obedit, em->bm, options, r_count_failed);
+    handle = construct_param_handle(scene, obedit, options, r_count_failed);
   }
 
   if (options->use_slim) {
@@ -2936,8 +2901,8 @@ static wmOperatorStatus unwrap_exec(bContext *C, wmOperator *op)
   pack_island_params.setFromUnwrapOptions(options);
   pack_island_params.rotate_method = ED_UVPACK_ROTATION_ANY;
   pack_island_params.pin_method = ED_UVPACK_PIN_IGNORE;
-  pack_island_params.margin_method = eUVPackIsland_MarginMethod(
-      RNA_enum_get(op->ptr, "margin_method"));
+  pack_island_params.margin_method = RNA_enum_get<eUVPackIsland_MarginMethod>(op->ptr,
+                                                                              "margin_method");
   pack_island_params.margin = RNA_float_get(op->ptr, "margin");
 
   if (!options.use_original_bounds) {
@@ -3020,7 +2985,6 @@ void UV_OT_unwrap(wmOperatorType *ot)
       {UVCALC_UNWRAP_METHOD_ANGLE, "ANGLE_BASED", 0, "Angle Based", ""},
       {UVCALC_UNWRAP_METHOD_CONFORMAL, "CONFORMAL", 0, "Conformal", ""},
       {UVCALC_UNWRAP_METHOD_MINIMUM_STRETCH, "MINIMUM_STRETCH", 0, "Minimum Stretch", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -3037,83 +3001,76 @@ void UV_OT_unwrap(wmOperatorType *ot)
   ot->ui = unwrap_draw;
 
   /* properties */
-  ot->prop = RNA_def_enum(
-      ot->srna,
-      "method",
-      method_items,
-      tool_settings_default.unwrapper,
-      "Method",
-      "Unwrapping method (Angle Based usually gives better results than Conformal, while "
-      "being somewhat slower)");
-  RNA_def_boolean(ot->srna,
-                  "fill_holes",
-                  tool_settings_default.uvcalc_flag & UVCALC_FILLHOLES,
-                  "Fill Holes",
-                  "Virtually fill holes in mesh before unwrapping, to better avoid overlaps and "
-                  "preserve symmetry");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop =
+      srna.add_enum("method")
+          .label("Method")
+          .description(
+              "Unwrapping method (Angle Based usually gives better results than Conformal, while "
+              "being somewhat slower)")
+          .items(method_items)
+          .default_value(tool_settings_default.unwrapper);
+  srna.add_bool("fill_holes")
+      .label("Fill Holes")
+      .description(
+          "Virtually fill holes in mesh before unwrapping, to better avoid overlaps and "
+          "preserve symmetry")
+      .default_value(tool_settings_default.uvcalc_flag & UVCALC_FILLHOLES);
 
   uv_map_operator_property_correct_aspect(ot);
 
-  RNA_def_boolean(
-      ot->srna,
-      "use_subsurf_data",
-      false,
-      "Use Subdivision Surface",
-      "Map UVs taking vertex position after Subdivision Surface modifier has been applied");
-  RNA_def_boolean(ot->srna,
-                  "use_original_bounds",
-                  false,
-                  "Original Bounds",
-                  "Unwrap islands into their original bounds, instead of re-packing");
+  srna.add_bool("use_subsurf_data")
+      .label("Use Subdivision Surface")
+      .description(
+          "Map UVs taking vertex position after Subdivision Surface modifier has been applied");
+  srna.add_bool("use_original_bounds")
+      .label("Original Bounds")
+      .description("Unwrap islands into their original bounds, instead of re-packing");
 
-  RNA_def_enum(ot->srna,
-               "margin_method",
-               pack_margin_method_items,
-               ED_UVPACK_MARGIN_SCALED,
-               "Margin Method",
-               "");
-  RNA_def_float_factor(
-      ot->srna, "margin", 0.001f, 0.0f, 1.0f, "Margin", "Space between islands", 0.0f, 1.0f);
+  srna.add_enum("margin_method")
+      .label("Margin Method")
+      .items(pack_margin_method_items)
+      .default_value(ED_UVPACK_MARGIN_SCALED);
+  srna.add_float("margin", PROP_FACTOR)
+      .label("Margin")
+      .description("Space between islands")
+      .default_value(0.001f)
+      .range(0.0f, 1.0f)
+      .step(1);
 
   /* SLIM only */
-  RNA_def_boolean(ot->srna,
-                  "no_flip",
-                  tool_settings_default.uvcalc_flag & UVCALC_UNWRAP_NO_FLIP,
-                  "No Flip",
-                  "Prevent flipping UV's, "
-                  "flipping may lower distortion depending on the position of pins");
+  srna.add_bool("no_flip")
+      .label("No Flip")
+      .description(
+          "Prevent flipping UV's, "
+          "flipping may lower distortion depending on the position of pins")
+      .default_value(tool_settings_default.uvcalc_flag & UVCALC_UNWRAP_NO_FLIP);
 
-  RNA_def_int(ot->srna,
-              "iterations",
-              tool_settings_default.uvcalc_iterations,
-              0,
-              10000,
-              "Iterations",
-              "Number of iterations when \"Minimum Stretch\" method is used",
-              1,
-              30);
+  srna.add_int("iterations")
+      .label("Iterations")
+      .description("Number of iterations when \"Minimum Stretch\" method is used")
+      .default_value(tool_settings_default.uvcalc_iterations)
+      .range(0, 10000)
+      .soft_range(1, 30);
 
-  RNA_def_boolean(ot->srna,
-                  "use_weights",
-                  tool_settings_default.uvcalc_flag & UVCALC_UNWRAP_USE_WEIGHTS,
-                  "Importance Weights",
-                  "Whether to take into account per-vertex importance weights");
-  RNA_def_string(ot->srna,
-                 "weight_group",
-                 tool_settings_default_uvcalc_weight_group,
-                 MAX_VGROUP_NAME,
-                 "Weight Group",
-                 "Vertex group name for importance weights (modulating the deform)");
-  RNA_def_float(
-      ot->srna,
-      "weight_factor",
-      tool_settings_default.uvcalc_weight_factor,
-      -10000.0,
-      10000.0,
-      "Weight Factor",
-      "How much influence the weightmap has for weighted parameterization, 0 being no influence",
-      -10.0,
-      10.0);
+  srna.add_bool("use_weights")
+      .label("Importance Weights")
+      .description("Whether to take into account per-vertex importance weights")
+      .default_value(tool_settings_default.uvcalc_flag & UVCALC_UNWRAP_USE_WEIGHTS);
+  srna.add_string("weight_group")
+      .label("Weight Group")
+      .description("Vertex group name for importance weights (modulating the deform)")
+      .maxlength(MAX_VGROUP_NAME)
+      .default_value(tool_settings_default_uvcalc_weight_group);
+  srna.add_float("weight_factor")
+      .label("Weight Factor")
+      .description(
+          "How much influence the weightmap has for weighted parameterization, 0 being no "
+          "influence")
+      .default_value(tool_settings_default.uvcalc_weight_factor)
+      .range(-10000.0, 10000.0)
+      .soft_range(-10.0, 10.0)
+      .step(1);
 }
 
 /** \} */
@@ -3284,26 +3241,26 @@ static wmOperatorStatus smart_project_exec(bContext *C, wmOperator *op)
 
   for (const int ob_index : objects.index_range()) {
     Object *obedit = objects[ob_index];
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     bool changed = false;
 
     if (!uvedit_ensure_uvs(obedit)) {
       continue;
     }
 
-    const BMUVOffsets offsets = BM_uv_map_offsets_get(em->bm);
+    const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
     BLI_assert(offsets.uv >= 0);
-    ThickFace *thick_faces = MEM_new_array_uninitialized<ThickFace>(em->bm->totface, __func__);
+    ThickFace *thick_faces = MEM_new_array_uninitialized<ThickFace>(bm->totface, __func__);
 
     uint thick_faces_len = 0;
-    BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
       if (!BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
         continue;
       }
 
       if (only_selected_uvs) {
-        if (!uvedit_face_select_test(scene, em->bm, efa)) {
-          uvedit_face_select_disable(scene, em->bm, efa);
+        if (!uvedit_face_select_test(scene, bm, efa)) {
+          uvedit_face_select_disable(scene, bm, efa);
           continue;
         }
       }
@@ -3335,7 +3292,7 @@ static wmOperatorStatus smart_project_exec(bContext *C, wmOperator *op)
     Vector<float3> project_normal_array = smart_uv_project_calculate_project_normals(
         thick_faces,
         thick_faces_len,
-        em->bm,
+        bm,
         project_angle_limit_half_cos,
         project_angle_limit_cos,
         area_weight);
@@ -3410,12 +3367,12 @@ static wmOperatorStatus smart_project_exec(bContext *C, wmOperator *op)
     const bool correct_aspect = RNA_boolean_get(op->ptr, "correct_aspect");
 
     geometry::UVPackIsland_Params params;
-    params.rotate_method = eUVPackIsland_RotationMethod(RNA_enum_get(op->ptr, "rotate_method"));
+    params.rotate_method = RNA_enum_get<eUVPackIsland_RotationMethod>(op->ptr, "rotate_method");
     params.only_selected_uvs = only_selected_uvs;
     params.only_selected_faces = true;
     params.correct_aspect = correct_aspect;
     params.use_seams = true;
-    params.margin_method = eUVPackIsland_MarginMethod(RNA_enum_get(op->ptr, "margin_method"));
+    params.margin_method = RNA_enum_get<eUVPackIsland_MarginMethod>(op->ptr, "margin_method");
     params.margin = RNA_float_get(op->ptr, "island_margin");
 
     uvedit_pack_islands_multi(
@@ -3437,8 +3394,6 @@ static wmOperatorStatus smart_project_invoke(bContext *C, wmOperator *op, const 
 
 void UV_OT_smart_project(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Smart UV Project";
   ot->idname = "UV_OT_smart_project";
@@ -3452,50 +3407,36 @@ void UV_OT_smart_project(wmOperatorType *ot)
   ot->invoke = smart_project_invoke;
 
   /* properties */
-  prop = RNA_def_float_rotation(ot->srna,
-                                "angle_limit",
-                                0,
-                                nullptr,
-                                DEG2RADF(0.0f),
-                                DEG2RADF(90.0f),
-                                "Angle Limit",
-                                "Lower for more projection groups, higher for less distortion",
-                                DEG2RADF(0.0f),
-                                DEG2RADF(89.0f));
-  RNA_def_property_float_default(prop, DEG2RADF(66.0f));
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("angle_limit", PROP_ANGLE)
+      .label("Angle Limit")
+      .description("Lower for more projection groups, higher for less distortion")
+      .range(DEG2RADF(0.0f), DEG2RADF(90.0f))
+      .soft_range(DEG2RADF(0.0f), DEG2RADF(89.0f))
+      .default_value(DEG2RADF(66.0f));
 
-  RNA_def_enum(ot->srna,
-               "margin_method",
-               pack_margin_method_items,
-               ED_UVPACK_MARGIN_SCALED,
-               "Margin Method",
-               "");
-  RNA_def_enum(ot->srna,
-               "rotate_method",
-               /* Only show aligned options as the rotation from a projection
-                * generated from a direction vector isn't meaningful. */
-               pack_rotate_method_items + PACK_ROTATE_METHOD_AXIS_ALIGNED_OFFSET,
-               ED_UVPACK_ROTATION_AXIS_ALIGNED_Y,
-               "Rotation Method",
-               "");
-  RNA_def_float(ot->srna,
-                "island_margin",
-                0.0f,
-                0.0f,
-                1.0f,
-                "Island Margin",
-                "Margin to reduce bleed from adjacent islands",
-                0.0f,
-                1.0f);
-  RNA_def_float(ot->srna,
-                "area_weight",
-                0.0f,
-                0.0f,
-                1.0f,
-                "Area Weight",
-                "Weight projection's vector by faces with larger areas",
-                0.0f,
-                1.0f);
+  srna.add_enum("margin_method")
+      .label("Margin Method")
+      .items(pack_margin_method_items)
+      .default_value(ED_UVPACK_MARGIN_SCALED);
+  srna.add_enum("rotate_method")
+      .label("Rotation Method")
+      .description("")
+      /* Only show aligned options as the rotation from a projection
+       * generated from a direction vector isn't meaningful. */
+      .items(Span<EnumPropertyItem>(pack_rotate_method_items)
+                 .drop_front(PACK_ROTATE_METHOD_AXIS_ALIGNED_OFFSET))
+      .default_value(ED_UVPACK_ROTATION_AXIS_ALIGNED_Y);
+  srna.add_float("island_margin")
+      .label("Island Margin")
+      .description("Margin to reduce bleed from adjacent islands")
+      .range(0.0f, 1.0f)
+      .step(1);
+  srna.add_float("area_weight")
+      .label("Area Weight")
+      .description("Weight projection's vector by faces with larger areas")
+      .range(0.0f, 1.0f)
+      .step(1);
 
   uv_map_clip_correct_properties_ex(ot, false);
 }
@@ -3565,7 +3506,7 @@ static wmOperatorStatus uv_from_view_exec(bContext *C, wmOperator *op)
   Scene *scene_eval = const_cast<Scene *>(DEG_get_evaluated(depsgraph, scene));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     bool changed = false;
 
     /* add uvs if they don't exist yet */
@@ -3573,21 +3514,21 @@ static wmOperatorStatus uv_from_view_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    const int cd_loop_uv_offset = CustomData_get_offset(&em->bm->ldata, CD_PROP_FLOAT2);
+    const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
 
     Array<float3> vert_positions_storage;
     Object *obedit_eval = DEG_get_evaluated(depsgraph, obedit);
     Span<float3> vert_positions = BKE_editmesh_vert_coords_when_deformed(
-        depsgraph, em, scene_eval, obedit_eval, vert_positions_storage);
+        depsgraph, scene_eval, obedit_eval, vert_positions_storage);
 
     if (!vert_positions.is_empty()) {
-      BM_mesh_elem_index_ensure(em->bm, BM_VERT);
+      BM_mesh_elem_index_ensure(bm, BM_VERT);
     }
 
     if (use_orthographic) {
       uv_map_rotation_matrix_ex(rotmat, rv3d, obedit, 90.0f, 0.0f, 1.0f, objects_pos_offset);
 
-      BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+      BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
         if (!BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
           continue;
         }
@@ -3611,7 +3552,7 @@ static wmOperatorStatus uv_from_view_exec(bContext *C, wmOperator *op)
           camera_bounds ? (scene->r.ysch * scene->r.yasp) : 1.0f);
 
       if (uci) {
-        BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+        BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
           if (!BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
             continue;
           }
@@ -3632,7 +3573,7 @@ static wmOperatorStatus uv_from_view_exec(bContext *C, wmOperator *op)
     else {
       copy_m4_m4(rotmat, obedit->object_to_world().ptr());
 
-      BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+      BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
         if (!BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
           continue;
         }
@@ -3691,12 +3632,12 @@ void UV_OT_project_from_view(wmOperatorType *ot)
   ot->poll = uv_from_view_poll;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "orthographic", false, "Orthographic", "Use orthographic projection");
-  RNA_def_boolean(ot->srna,
-                  "camera_bounds",
-                  true,
-                  "Camera Bounds",
-                  "Map UVs to the camera region taking resolution and aspect into account");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("orthographic").label("Orthographic").description("Use orthographic projection");
+  srna.add_bool("camera_bounds")
+      .label("Camera Bounds")
+      .description("Map UVs to the camera region taking resolution and aspect into account")
+      .default_value(true);
   uv_map_clip_correct_properties(ot);
 }
 
@@ -3717,9 +3658,8 @@ static wmOperatorStatus reset_exec(bContext *C, wmOperator * /*op*/)
       *bmain, scene, view_layer, v3d);
   for (Object *obedit : objects) {
     Mesh *mesh = id_cast<Mesh *>(obedit->data);
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totfacesel == 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
+    if (bm->totfacesel == 0) {
       continue;
     }
 
@@ -3978,11 +3918,11 @@ static wmOperatorStatus sphere_project_exec(bContext *C, wmOperator *op)
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, v3d);
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     BMFace *efa;
     BMIter iter;
 
-    if (em->bm->totfacesel == 0) {
+    if (bm->totfacesel == 0) {
       continue;
     }
 
@@ -3991,23 +3931,23 @@ static wmOperatorStatus sphere_project_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    const BMUVOffsets offsets = BM_uv_map_offsets_get(em->bm);
+    const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
     float center[3], rotmat[3][3];
 
     uv_map_transform(C, op, rotmat);
-    uv_map_transform_center(scene, v3d, obedit, em, center, nullptr);
+    uv_map_transform_center(scene, v3d, obedit, bm, center, nullptr);
 
     const bool fan = RNA_enum_get(op->ptr, "pole");
     const bool use_seams = RNA_boolean_get(op->ptr, "seam");
 
     if (use_seams) {
-      BM_mesh_elem_hflag_disable_all(em->bm, BM_FACE, BM_ELEM_TAG, false);
+      BM_mesh_elem_hflag_disable_all(bm, BM_FACE, BM_ELEM_TAG, false);
     }
 
     float island_offset = 0.0f;
-    BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
       const float max_u = uv_sphere_project(scene,
-                                            em->bm,
+                                            bm,
                                             efa,
                                             center,
                                             rotmat,
@@ -4157,11 +4097,11 @@ static wmOperatorStatus cylinder_project_exec(bContext *C, wmOperator *op)
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, v3d);
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     BMFace *efa;
     BMIter iter;
 
-    if (em->bm->totfacesel == 0) {
+    if (bm->totfacesel == 0) {
       continue;
     }
 
@@ -4170,33 +4110,33 @@ static wmOperatorStatus cylinder_project_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    const BMUVOffsets offsets = BM_uv_map_offsets_get(em->bm);
+    const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
     float center[3], rotmat[3][3];
 
     uv_map_transform(C, op, rotmat);
-    uv_map_transform_center(scene, v3d, obedit, em, center, nullptr);
+    uv_map_transform_center(scene, v3d, obedit, bm, center, nullptr);
 
     const bool fan = RNA_enum_get(op->ptr, "pole");
     const bool use_seams = RNA_boolean_get(op->ptr, "seam");
 
     if (use_seams) {
-      BM_mesh_elem_hflag_disable_all(em->bm, BM_FACE, BM_ELEM_TAG, false);
+      BM_mesh_elem_hflag_disable_all(bm, BM_FACE, BM_ELEM_TAG, false);
     }
 
     float island_offset = 0.0f;
 
-    BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
       if (!BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
         continue;
       }
 
-      if (only_selected_uvs && !uvedit_face_select_test(scene, em->bm, efa)) {
-        uvedit_face_select_disable(scene, em->bm, efa);
+      if (only_selected_uvs && !uvedit_face_select_test(scene, bm, efa)) {
+        uvedit_face_select_disable(scene, bm, efa);
         continue;
       }
 
       const float max_u = uv_cylinder_project(scene,
-                                              em->bm,
+                                              bm,
                                               efa,
                                               center,
                                               rotmat,
@@ -4310,9 +4250,8 @@ static wmOperatorStatus cube_project_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, v3d);
   for (const int ob_index : objects.index_range()) {
     Object *obedit = objects[ob_index];
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totfacesel == 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totfacesel == 0) {
       continue;
     }
 
@@ -4329,7 +4268,7 @@ static wmOperatorStatus cube_project_exec(bContext *C, wmOperator *op)
     }
 
     float center[3];
-    uv_map_transform_center(scene, v3d, obedit, em, center, bounds_buf);
+    uv_map_transform_center(scene, v3d, obedit, bm, center, bounds_buf);
 
     /* calculate based on bounds */
     float cube_size = cube_size_init;
@@ -4343,7 +4282,7 @@ static wmOperatorStatus cube_project_exec(bContext *C, wmOperator *op)
       }
     }
 
-    uvedit_unwrap_cube_project(scene, em->bm, cube_size, true, only_selected_uvs, center);
+    uvedit_unwrap_cube_project(scene, bm, cube_size, true, only_selected_uvs, center);
 
     const bool per_face_aspect = true;
     uv_map_clip_correct(scene, {obedit}, op, per_face_aspect, only_selected_uvs);
@@ -4369,15 +4308,14 @@ void UV_OT_cube_project(wmOperatorType *ot)
   ot->poll = ED_operator_uvmap;
 
   /* properties */
-  RNA_def_float(ot->srna,
-                "cube_size",
-                1.0f,
-                0.0f,
-                FLT_MAX,
-                "Cube Size",
-                "Size of the cube to project on",
-                0.001f,
-                100.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("cube_size")
+      .label("Cube Size")
+      .description("Size of the cube to project on")
+      .default_value(1.0f)
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.001f, 100.0f)
+      .step(1);
   uv_map_clip_correct_properties(ot);
 }
 
@@ -4402,13 +4340,13 @@ void ED_uvedit_add_simple_uvs(Main *bmain, const Scene *scene, Object *ob)
 
   ED_mesh_uv_ensure(mesh, nullptr);
 
-  bm->uv_select_sync_valid = false;
-  uvedit_select_prepare_custom_data(scene, bm);
-
   BMeshFromMeshParams bm_from_me_params{};
   bm_from_me_params.calc_face_normal = true;
   bm_from_me_params.calc_vert_normal = true;
   BM_mesh_bm_from_me(bm, mesh, &bm_from_me_params);
+
+  /* Must run after conversion, which restores the mesh's UV sync-select state. */
+  uvedit_select_prepare_custom_data(scene, bm);
 
   /* Select all UVs for cube_project. */
   ED_uvedit_select_all(scene->toolsettings, bm);

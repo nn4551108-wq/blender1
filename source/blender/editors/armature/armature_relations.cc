@@ -42,6 +42,7 @@
 #include "DEG_depsgraph_build.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -172,7 +173,6 @@ static void joined_armature_fix_animdata_cb(
 
     /* Ensure that invalid drivers gets re-evaluated in case they become valid once the join
      * operation is finished. */
-    fcu->flag &= ~FCURVE_DISABLED;
     driver->flag &= ~DRIVER_FLAG_INVALID;
 
     /* Fix driver references to invalid ID's */
@@ -243,9 +243,7 @@ static void joined_armature_fix_links(
   }
 
   /* let's go through all objects in database */
-  for (ob = static_cast<Object *>(bmain->objects.first); ob;
-       ob = static_cast<Object *>(ob->id.next))
-  {
+  for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
     /* do some object-type specific things */
     if (ob->type == OB_ARMATURE) {
       pose = ob->pose;
@@ -438,7 +436,7 @@ wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op)
       mul_m4_m4m4(mat, oimat, ob_iter->object_to_world().ptr());
 
       /* Copy bones and pose-channels from the object to the edit armature. */
-      for (pchan = static_cast<bPoseChannel *>(opose->chanbase.first); pchan; pchan = pchann) {
+      for (pchan = opose->chanbase.first(); pchan; pchan = pchann) {
         pchann = pchan->next;
         curbone = ED_armature_ebone_find_name(curarm->edbo, pchan->name);
 
@@ -580,9 +578,7 @@ static void separated_armature_fix_links(Main *bmain, Object *origArm, Object *n
   npchans = &newArm->pose->chanbase;
 
   /* let's go through all objects in database */
-  for (ob = static_cast<Object *>(bmain->objects.first); ob;
-       ob = static_cast<Object *>(ob->id.next))
-  {
+  for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
     /* do some object-type specific things */
     if (ob->type == OB_ARMATURE) {
       for (bPoseChannel &pchan : ob->pose->chanbase) {
@@ -677,7 +673,7 @@ static void separate_armature_bones(Main *bmain, Object *ob, const bool is_selec
   ED_armature_to_edit(arm);
   Set<std::string> freed_bone_names;
   /* go through pose-channels, checking if a bone should be removed */
-  for (pchan = static_cast<bPoseChannel *>(ob->pose->chanbase.first); pchan; pchan = pchann) {
+  for (pchan = ob->pose->chanbase.first(); pchan; pchan = pchann) {
     pchann = pchan->next;
     curbone = ED_armature_ebone_find_name(arm->edbo, pchan->name);
 
@@ -936,7 +932,6 @@ static void bone_connect_to_new_parent(ListBaseT<EditBone> *edbo,
 static const EnumPropertyItem prop_editarm_make_parent_types[] = {
     {ARM_PAR_CONNECT, "CONNECTED", 0, "Connected", ""},
     {ARM_PAR_OFFSET, "OFFSET", 0, "Keep Offset", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus armature_parent_set_exec(bContext *C, wmOperator *op)
@@ -1093,14 +1088,16 @@ void ARMATURE_OT_parent_set(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_enum(
-      ot->srna, "type", prop_editarm_make_parent_types, 0, "Parent Type", "Type of parenting");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Parent Type")
+      .description("Type of parenting")
+      .items(prop_editarm_make_parent_types);
 }
 
 static const EnumPropertyItem prop_editarm_clear_parent_types[] = {
     {ARM_PAR_CLEAR, "CLEAR", 0, "Clear Parent", ""},
     {ARM_PAR_CLEAR_DISCONNECT, "DISCONNECT", 0, "Disconnect Bone", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void editbone_clear_parent(EditBone *ebone, int mode)
@@ -1215,12 +1212,11 @@ void ARMATURE_OT_parent_clear(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          prop_editarm_clear_parent_types,
-                          0,
-                          "Clear Type",
-                          "What way to clear parenting");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Clear Type")
+                 .description("What way to clear parenting")
+                 .items(prop_editarm_clear_parent_types);
 }
 
 /** \} */

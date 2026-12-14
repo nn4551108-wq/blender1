@@ -17,6 +17,7 @@
 #include "ED_screen.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "UI_interface.hh"
@@ -33,7 +34,6 @@ static const EnumPropertyItem prop_interpolation_items[] = {
      0,
      "Linear",
      "Relax edge loops using linear interpolation"},
-    {0, nullptr},
 };
 
 static wmOperatorStatus edbm_relax_edge_loops_exec(bContext *C, wmOperator *op)
@@ -52,21 +52,21 @@ static wmOperatorStatus edbm_relax_edge_loops_exec(bContext *C, wmOperator *op)
   bool has_faces_selected = false;
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    if (em->bm->totedgesel > 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totedgesel > 0) {
       has_edges_selected = true;
     }
 
-    if (em->bm->totfacesel > 0) {
+    if (bm->totfacesel > 0) {
       has_faces_selected = true;
       continue;
     }
 
-    if (em->bm->totedgesel < 2) {
+    if (bm->totedgesel < 2) {
       continue;
     }
 
-    if (!EDBM_op_callf(em,
+    if (!EDBM_op_callf(bm,
                        op,
                        "relax_edge_loops geom=%he interpolation=%i iterations=%i even_spacing=%b",
                        BM_ELEM_SELECT,
@@ -110,26 +110,20 @@ void MESH_OT_relax_edge_loops(wmOperatorType *ot)
   ot->poll = ED_operator_editmesh;
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-  RNA_def_int(ot->srna,
-              "iterations",
-              1,
-              1,
-              25,
-              "Iterations",
-              "Number of times the loop is relaxed",
-              1,
-              25);
-  RNA_def_boolean(ot->srna,
-                  "even_spacing",
-                  true,
-                  "Space Evenly",
-                  "Distribute vertices at constant distances along the loop");
-  RNA_def_enum(ot->srna,
-               "interpolation",
-               prop_interpolation_items,
-               0,
-               "Interpolation",
-               "Algorithm used for interpolation");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("iterations")
+      .label("Iterations")
+      .description("Number of times the loop is relaxed")
+      .default_value(1)
+      .range(1, 25);
+  srna.add_bool("even_spacing")
+      .label("Space Evenly")
+      .description("Distribute vertices at constant distances along the loop")
+      .default_value(true);
+  srna.add_enum("interpolation")
+      .label("Interpolation")
+      .description("Algorithm used for interpolation")
+      .items(prop_interpolation_items);
 }
 
 }  // namespace blender

@@ -250,16 +250,6 @@ def compositor_make_group():
 # -----------------------------------------------------------------------------
 # 3D View
 
-def _view3d_startup_area_maximized(e):
-    """
-    Set the 3D viewport and set the area full-screen so no other regions.
-    """
-    yield e.shift.f5()                  # 3D Viewport.
-    yield e.ctrl.alt.space()            # Full-screen.
-    yield e.a()                         # Select all.
-    yield e.delete().ret()              # Delete all.
-
-
 def _view3d_startup_area_single(e):
     """
     Create a single area (not full screen)
@@ -323,7 +313,8 @@ def view3d_mesh_edit_shape_key():
 
 def view3d_simple():
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
 
     # NOTE: it should be possible to consider "Add -> Mesh -> Plane" an exact match.
     # However, shortcuts are now included so without them this ends up fuzzy-matching to "Add -> Image -> Mesh Plane".
@@ -357,7 +348,52 @@ def view3d_simple():
     yield e.ctrl.shift.z(12)            # Redo until end.
     t.assertEqual(len(window.view_layer.objects.active.data.polygons), 16)
 
-# Utility to extract current mesh coordinates (used to ensure undo/redo steps are applied properly).
+
+def view3d_multi_mode_undo_history():
+    e, t, window = ui.test_window()
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
+
+    # NOTE: it should be possible to consider "Add -> Mesh -> Plane" an exact match.
+    # However, shortcuts are now included so without them this ends up fuzzy-matching to "Add -> Image -> Mesh Plane".
+    # To resolve that it's necessary to match the entire shortcut which... changes based on the platform (sign!).
+    use_menu_search_workaround = True
+    if use_menu_search_workaround:
+        import sys
+        yield from ui.call_menu(e, "Add ({:s} A) -> Mesh -> Plane".format(
+            "\u21e7" if sys.platform == "darwin" else "Shift"
+        ))
+        del sys
+    else:
+        # It would be nice if this could be restored.
+        yield from ui.call_menu(e, "Add -> Mesh -> Plane")
+
+    # Duplicate and rotate.
+    for _ in range(3):
+        yield e.shift.d().x().text("3").ret()
+        yield e.r.z().text("15").ret()
+    t.assertEqual(len(window.view_layer.objects), 4)
+    yield e.a()                         # Select all.
+    yield e.numpad_7().numpad_period()  # View top.
+    yield e.ctrl.j()                    # Join.
+    t.assertEqual(len(window.view_layer.objects), 1)
+    yield e.tab()                       # Edit mode.
+    yield from ui.call_menu(e, "Edge -> Subdivide")
+    yield e.tab()                       # Object mode.
+    t.assertEqual(len(window.view_layer.objects.active.data.polygons), 16)
+    yield e.ctrl.z(12)                  # Undo until start.
+    t.assertEqual(len(window.view_layer.objects), 0)
+    yield e.ctrl.shift.z(12)            # Redo until end.
+    t.assertEqual(len(window.view_layer.objects.active.data.polygons), 16)
+
+    yield e.ctrl.tab().s()              # Sculpt via pie menu.
+    yield e.ctrl.one()                  # Add and set multires level 1
+
+    yield from ui.call_operator(e, "Undo History")
+    yield e.o()                         # Undo everything to Original step.
+    t.assertEqual(window.view_layer.objects.active.mode, 'OBJECT')
+
+# Utility to extract current mesh coordinates (used to ensure undo/redo steps are applied properly)
 
 
 def _extract_mesh_positions(window):
@@ -372,7 +408,8 @@ def _extract_mesh_positions(window):
 
 def view3d_sculpt_with_memfile_step():
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
 
     yield from ui.call_menu(e, "Add -> Mesh -> Torus")
 
@@ -429,7 +466,8 @@ def view3d_sculpt_with_memfile_step():
 
 def view3d_sculpt_dyntopo_simple():
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
 
     yield from ui.call_menu(e, "Add -> Mesh -> Torus")
     # Avoid dynamic topology prompt.
@@ -454,7 +492,8 @@ def view3d_sculpt_dyntopo_simple():
 
 def view3d_sculpt_dyntopo_and_edit():
     e, _, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
 
     yield from ui.call_menu(e, "Add -> Mesh -> Torus")
     yield e.numpad_period()             # View all.
@@ -478,7 +517,8 @@ def view3d_sculpt_trim():
     """
 
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
     yield from ui.call_menu(e, "Add -> Mesh -> Torus")
     yield e.numpad_period()             # View all.
     yield from ui.call_operator(e, "Remove UV Map")
@@ -501,7 +541,8 @@ def view3d_sculpt_trim():
 
 def view3d_sculpt_dyntopo_stroke_toggle():
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
 
     yield from ui.call_menu(e, "Add -> Mesh -> Torus")
     yield e.numpad_period()             # View all.
@@ -544,7 +585,8 @@ def view3d_sculpt_dyntopo_stroke_toggle():
 
 def view3d_sculpt_with_empty_memfile_step():
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
     yield from ui.call_menu(e, "Add -> Mesh -> Torus")
     yield e.ctrl.tab().s()              # Sculpt via pie menu.
 
@@ -561,7 +603,8 @@ def view3d_sculpt_with_empty_memfile_step():
 
 def view3d_texture_paint_simple():
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
 
     yield from ui.call_menu(e, "Add -> Mesh -> Monkey")
     yield e.numpad_period()             # View monkey
@@ -580,68 +623,12 @@ def view3d_texture_paint_simple():
     yield e.ctrl.z()                    # Used to crash T61172.
 
 
-def view3d_texture_paint_complex():
-    import bpy
-    # More complex test than `view3d_texture_paint_simple`,
-    # including interleaved memfile steps,
-    # and a call to history to undo several steps at once.
-    e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
-
-    yield from ui.call_menu(e, "Add -> Mesh -> Monkey")
-    yield e.numpad_period()             # View monkey
-    yield e.ctrl.tab().t()              # Paint via pie menu.
-
-    yield from ui.call_operator(e, "Add Texture Paint Slot")
-    yield e.ret()                       # Accept popup.
-
-    initial_data = tuple(bpy.data.images['Suzanne Base Color'].pixels)
-
-    yield from e.leftmouse.cursor_motion(ui.cursor_motion_data_x(window))
-    yield from e.leftmouse.cursor_motion(ui.cursor_motion_data_y(window))
-
-    after_strokes = tuple(bpy.data.images['Suzanne Base Color'].pixels)
-    t.assertTrue(any([orig != new for (orig, new) in zip(initial_data, after_strokes)]),
-                 "At least one pixel should differ in color component")
-
-    yield from ui.call_operator(e, "Add Texture Paint Slot")
-    yield e.ret()                       # Accept popup.
-
-    yield from ui.call_operator(e, "Add Modifier")
-    yield e.a()                         # Array modifier
-    t.assertEqual(len(bpy.context.active_object.modifiers), 1, "One modifier should exist")
-
-    yield from e.leftmouse.cursor_motion(ui.cursor_motion_data_x(window))
-    yield from e.leftmouse.cursor_motion(ui.cursor_motion_data_y(window))
-
-    yield e.ctrl.z(6)                   # Undo: second slot added.
-    t.assertEqual(len(bpy.context.active_object.modifiers), 0, "No modifiers should exist")
-
-    after_undo = tuple(bpy.data.images['Suzanne Base Color'].pixels)
-    t.assertTrue(all([orig == new for (orig, new) in zip(initial_data, after_undo)]),
-                 "All pixels should be the same as their original state")
-
-    yield e.ctrl.z(1)                   # Undo: initial texture paint.
-    t.assertEqual(window.view_layer.objects.active.mode, 'TEXTURE_PAINT')
-    yield e.ctrl.z()                    # Undo: object mode.
-    t.assertEqual(window.view_layer.objects.active.mode, 'OBJECT')
-
-    yield e.ctrl.shift.z(2)             # Redo: initial blank canvas.
-    t.assertEqual(window.view_layer.objects.active.mode, 'TEXTURE_PAINT')
-
-    yield from e.leftmouse.cursor_motion(ui.cursor_motion_data_x(window))
-    yield from e.leftmouse.cursor_motion(ui.cursor_motion_data_y(window))
-
-    yield from ui.call_operator(e, "Undo History")
-    yield e.o()                         # Undo everything to Original step.
-    t.assertEqual(window.view_layer.objects.active.mode, 'OBJECT')
-
-
 def view3d_particle_edit_undo_from_texture_paint():
     import bpy
 
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
 
     def assert_particle_edit_valid():
         ob = bpy.context.active_object
@@ -706,7 +693,8 @@ def view3d_mesh_edit_mode_object_mix():
     """
     import bpy
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
 
     def state_get():
         # Re-read the objects, 'memfile' undo steps re-allocate ID's.
@@ -767,7 +755,8 @@ def view3d_mesh_edit_mode_object_mix():
 
 def view3d_mesh_edit_separate():
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
 
     yield from ui.call_menu(e, "Add -> Mesh -> Cube")
     yield e.numpad_period()             # View all.
@@ -793,7 +782,8 @@ def view3d_mesh_edit_separate():
 
 def view3d_mesh_particle_edit_mode_simple():
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
 
     yield from ui.call_menu(e, "Add -> Mesh -> Cube")
     yield e.r.z().text("15").ret()      # Single object-mode action (to test mixing different kinds of undo steps).
@@ -828,7 +818,8 @@ def view3d_font_edit_mode_object_mix():
     """
     import bpy
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
 
     def state_get():
         objects = window.view_layer.objects
@@ -883,7 +874,8 @@ def view3d_font_edit_mode_object_mix():
 
 def view3d_font_edit_mode_simple():
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
 
     yield from ui.call_menu(e, "Add -> Text")
     yield e.numpad_period()             # View all.
@@ -909,7 +901,8 @@ def view3d_font_edit_mode_simple():
 def view3d_multi_mode_select():
     # Note, this test should be extended to change modes for each object type.
     e, t, window = ui.test_window()
-    yield from _view3d_startup_area_maximized(e)
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
 
     object_names = []
 
@@ -966,8 +959,10 @@ def view3d_multi_mode_multi_window():
         e.cursor_position_set(x=pos_v3d[0], y=pos_v3d[1], move=True)
         del pos_v3d
 
-    yield from _view3d_startup_area_maximized(e_a)
-    yield from _view3d_startup_area_maximized(e_b)
+    yield from ui.set_and_maximize_view3d_area(e_a)
+    yield from ui.delete_all(e_a)
+    yield from ui.set_and_maximize_view3d_area(e_b)
+    yield from ui.delete_all(e_b)
 
     undo_current = 0
     undo_state_empty = undo_current

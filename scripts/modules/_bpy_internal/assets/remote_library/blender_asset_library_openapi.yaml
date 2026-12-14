@@ -301,7 +301,6 @@ components:
         "author": { type: string }
         "description": { type: string }
         "license": { type: string }
-        "webpage": { type: string }
         "copyright": { type: string }
         "properties": { $ref: "#/components/schemas/CustomPropertiesV1" }
 
@@ -403,10 +402,8 @@ components:
         "blender_version":
           type: string
           description: >
-            Version of Blender used to write this file. Only contains the major and
-            minor version, no patch version ("5.2", "6.3", etc. but not "5.2.1").
+            Version of Blender used to write this file. This is ommitted when this is not a blend file.
       required:
         - "path"
         - "size_in_bytes"
         - "hash"
-        - "blender_version"

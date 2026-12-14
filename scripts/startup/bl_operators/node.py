@@ -127,23 +127,6 @@ class NodeOperator:
         options={'SKIP_SAVE'},
     )
 
-    @classmethod
-    def description(cls, _context, properties):
-        from nodeitems_builtins import node_tree_group_type
-
-        nodetype = properties["type"]
-        if nodetype in node_tree_group_type.values():
-            for setting in properties.settings:
-                if setting.name == "node_tree":
-                    node_group = eval(setting.value)
-                    if node_group.description:
-                        return node_group.description
-        bl_rna = bpy.types.Node.bl_rna_get_subclass(nodetype)
-        if bl_rna is not None:
-            return tip_(bl_rna.description)
-        else:
-            return ""
-
     # Deselect all nodes in the tree.
     @staticmethod
     def deselect_nodes(context):
@@ -544,8 +527,27 @@ class NodeSwapOperator(NodeOperator):
             new_node.inputs[0].default_value = int(old_selector_value)
 
 
+class SingleNodeOperator:
+    @classmethod
+    def description(cls, _context, properties):
+        from nodeitems_builtins import node_tree_group_type
+
+        nodetype = properties.type
+        if nodetype in node_tree_group_type.values():
+            for setting in properties.settings:
+                if setting.name == "node_tree":
+                    node_group = eval(setting.value)
+                    if node_group.description:
+                        return node_group.description
+        bl_rna = bpy.types.Node.bl_rna_get_subclass(nodetype)
+        if bl_rna is not None:
+            return tip_(bl_rna.description)
+        else:
+            return ""
+
+
 # Simple basic operator for adding a node.
-class NODE_OT_add_node(NodeAddOperator, Operator):
+class NODE_OT_add_node(NodeAddOperator, SingleNodeOperator, Operator):
     """Add a node to the active tree"""
     bl_idname = "node.add_node"
     bl_label = "Add Node"
@@ -562,6 +564,13 @@ class NODE_OT_add_node(NodeAddOperator, Operator):
         options={'SKIP_SAVE'},
     )
 
+    sync_sockets: BoolProperty(
+        name="Sync Sockets",
+        default=False,
+        description="Run the node.sockets_sync operator immediately on the new node which update its sockets",
+        options={'SKIP_SAVE'},
+    )
+
     # Default execute simply adds a node.
     def execute(self, context):
         if self.properties.is_property_set("type"):
@@ -572,12 +581,14 @@ class NODE_OT_add_node(NodeAddOperator, Operator):
                     for socket in node.outputs:
                         if socket.name != self.visible_output:
                             socket.hide = True
+                if self.sync_sockets:
+                    bpy.ops.node.sockets_sync(node_name=node.name)
             return {'FINISHED'}
         else:
             return {'CANCELLED'}
 
 
-class NODE_OT_swap_node(NodeSwapOperator, Operator):
+class NODE_OT_swap_node(NodeSwapOperator, SingleNodeOperator, Operator):
     """Replace the selected nodes with the specified type"""
     bl_idname = "node.swap_node"
     bl_label = "Swap Node"
@@ -591,6 +602,13 @@ class NODE_OT_swap_node(NodeSwapOperator, Operator):
     visible_output: StringProperty(
         name="Output Name",
         description="If provided, all outputs that are named differently will be hidden",
+        options={'SKIP_SAVE'},
+    )
+
+    sync_sockets: BoolProperty(
+        name="Sync Sockets",
+        default=False,
+        description="Sync the sockets immediately after adding the node",
         options={'SKIP_SAVE'},
     )
 
@@ -655,6 +673,8 @@ class NODE_OT_swap_node(NodeSwapOperator, Operator):
 
                 if self.visible_output:
                     self.swap_visible_output(tree, old_node, output_name=self.visible_output)
+                if self.sync_sockets:
+                    bpy.ops.node.sockets_sync(node_name=old_node.name)
 
                 continue
 
@@ -665,6 +685,8 @@ class NODE_OT_swap_node(NodeSwapOperator, Operator):
                 for socket in new_node.outputs:
                     if socket.name != self.visible_output:
                         socket.hide = True
+            if self.sync_sockets:
+                bpy.ops.node.sockets_sync(node_name=new_node.name)
 
             new_node.location_absolute = old_node.location_absolute
             if old_node.bl_idname == "NodeReroute":
@@ -1176,6 +1198,18 @@ class NodeInterfaceOperator():
             return False
         return True
 
+    @staticmethod
+    def clear_interface_selection(interface, keep_active=False):
+        for item in interface.items_tree:
+            item.select = False
+
+        if keep_active:
+            if active := interface.active:
+                active.select = True
+        else:
+            # Have no active item if `keep_active` is False.
+            interface.active_index = -1
+
 
 class NODE_OT_interface_item_new(NodeInterfaceOperator, Operator):
     """Add a new item to the interface"""
@@ -1236,12 +1270,14 @@ class NODE_OT_interface_item_new(NodeInterfaceOperator, Operator):
                 interface.move_to_parent(item, active_item, len(active_item.interface_items))
             else:
                 interface.move_to_parent(item, active_item.parent, active_pos + 1)
+
+        self.clear_interface_selection(interface, keep_active=True)
         interface.active = item
 
         return {'FINISHED'}
 
 
-class NODE_OT_interface_item_new_panel_toggle(Operator):
+class NODE_OT_interface_item_new_panel_toggle(NodeInterfaceOperator, Operator):
     '''Add a checkbox to the currently selected panel'''
     bl_idname = "node.interface_item_new_panel_toggle"
     bl_label = "New Panel Toggle"
@@ -1290,6 +1326,7 @@ class NODE_OT_interface_item_new_panel_toggle(Operator):
         interface.move_to_parent(item, active_panel, 0)
         item.is_panel_toggle = True
 
+        self.clear_interface_selection(interface, keep_active=True)
         return {'FINISHED'}
 
 
@@ -1319,6 +1356,7 @@ class NODE_OT_interface_item_duplicate(NodeInterfaceOperator, Operator):
             item_copy = interface.copy(item)
             interface.active = item_copy
 
+        self.clear_interface_selection(interface, keep_active=True)
         return {'FINISHED'}
 
 
@@ -1408,6 +1446,7 @@ class NODE_OT_interface_item_make_panel_toggle(NodeInterfaceOperator, Operator):
         # Make the panel active.
         interface.active = parent_panel
 
+        self.clear_interface_selection(interface, keep_active=True)
         return {'FINISHED'}
 
 
@@ -1456,6 +1495,7 @@ class NODE_OT_interface_item_unlink_panel_toggle(NodeInterfaceOperator, Operator
         # Make the socket active.
         interface.active = first_item
 
+        self.clear_interface_selection(interface, keep_active=True)
         return {'FINISHED'}
 
 

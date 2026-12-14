@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup shdnodes
+ */
+
 #include "node_shader_util.hh"
 
 namespace blender {
@@ -32,7 +36,8 @@ static int node_shader_gpu_background(GPUMaterial *mat,
                                       GPUNodeStack *in,
                                       GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "node_background", in, out);
+  return GPU_stack_link(
+      mat, node, "node_background", in, out, GPU_kernel_globals(), GPU_shading_data());
 }
 
 }  // namespace nodes::node_shader_background_cc
@@ -54,6 +59,8 @@ void register_node_type_sh_background()
   ntype.declare = file_ns::node_declare;
   ntype.add_ui_poll = world_shader_nodes_poll;
   ntype.gpu_fn = file_ns::node_shader_gpu_background;
+  ntype.deduplicate_equal = bke::node_equal_common;
+  ntype.deduplicate_hash = bke::node_hash_common;
 
   bke::node_register_type(ntype);
 }

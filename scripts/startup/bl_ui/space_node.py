@@ -434,7 +434,7 @@ class NODE_MT_select(Menu):
 
         layout.separator()
 
-        layout.operator("node.find_node", text="Find Node...")
+        layout.operator("node.find_node", text="Find Node...", icon='VIEWZOOM')
 
 
 class NODE_MT_node(Menu):
@@ -451,16 +451,18 @@ class NODE_MT_node(Menu):
         layout.operator("transform.resize")
 
         layout.separator()
-        layout.operator("node.delete_copy_reconnect", text="Cut")
-        layout.operator_context = 'EXEC_DEFAULT'
-        layout.operator("node.clipboard_copy", text="Copy", icon='COPYDOWN')
-        layout.operator_context = 'EXEC_DEFAULT'
-        layout.operator("node.clipboard_paste", text="Paste", icon='PASTEDOWN')
         layout.operator_context = 'INVOKE_REGION_WIN'
         props = layout.operator("node.duplicate_move", icon='DUPLICATE')
         props.NODE_OT_translate_attach.TRANSFORM_OT_translate.view2d_edge_pan = True
         props = layout.operator("node.duplicate_move_linked")
         props.NODE_OT_translate_attach.TRANSFORM_OT_translate.view2d_edge_pan = True
+
+        layout.separator()
+        layout.operator("node.delete_copy_reconnect", text="Cut")
+        layout.operator_context = 'EXEC_DEFAULT'
+        layout.operator("node.clipboard_copy", text="Copy", icon='COPYDOWN')
+        layout.operator_context = 'EXEC_DEFAULT'
+        layout.operator("node.clipboard_paste", text="Paste", icon='PASTEDOWN')
 
         layout.separator()
         layout.operator("node.join", text="Join in New Frame")
@@ -469,7 +471,7 @@ class NODE_MT_node(Menu):
         layout.operator("node.join_named")
 
         layout.separator()
-        props = layout.operator("wm.call_panel", text="Rename...")
+        props = layout.operator("wm.call_panel", text="Rename Active Node...")
         props.name = "TOPBAR_PT_name"
         props.keep_open = False
 
@@ -849,7 +851,7 @@ class NODE_PT_active_node_generic(Panel):
         col.prop(node, "show_options")
         col.prop(node, "mute")
 
-        if tree.type in ('GEOMETRY', 'COMPOSITING'):
+        if tree.type in ('GEOMETRY', 'COMPOSITING', 'SHADER'):
             layout.prop(node, "warning_propagation", text="Propagate")
 
 
@@ -985,6 +987,14 @@ class NODE_PT_quality(Panel):
             col = layout.column(heading="Cache", align=True)
             col.prop(rd, "use_compositor_frames_cache", text="Frames")
 
+            heading = layout.column(heading="Proxy", align=True)
+            row = heading.row(align=True)
+            row.prop(rd, "compositor_proxy_use_preview_scale", text="")
+            sub = row.row()
+            sub.active = rd.compositor_proxy_use_preview_scale
+            sub.prop(rd, "compositor_proxy_preview_scale", text="")
+            heading.prop(rd, "compositor_proxy_adapt_to_render_scale", text="Adapt To Render Scale")
+
 
 class NODE_PT_overlay(Panel):
     bl_space_type = 'NODE_EDITOR'
@@ -1028,6 +1038,10 @@ class NODE_PT_overlay(Panel):
 
             subcol = col.column(align=True)
             subcol.active = overlay.show_render_size and snode.show_backdrop
+
+            subcol = col.column()
+            subcol.prop(overlay, "show_text_info")
+            subcol.active = snode.show_backdrop
 
             row = subcol.row(align=True)
             row.prop(overlay, "show_render_size", text="Render Region")
@@ -1093,10 +1107,8 @@ class NODE_PT_node_tree_properties(Panel):
         col = layout.column()
         col.prop(group, "name", text="Name", placeholder="Name")
 
-        if group.asset_data:
-            col.prop(group.asset_data, "description", text="Description", placeholder="Description")
-        else:
-            col.prop(group, "description", text="Description", placeholder="Description")
+        data = group.asset_data if group.asset_data else group
+        col.textbox(data, "description", placeholder="Description")
 
         if not group.bl_use_group_interface:
             return

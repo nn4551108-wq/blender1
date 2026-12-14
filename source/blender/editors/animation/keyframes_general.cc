@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <variant>
 
 #include "MEM_guardedalloc.h"
 
@@ -57,7 +58,9 @@ namespace blender {
  * - Joshua Leung, Dec 2008
  */
 
-/* **************************************************** */
+/* -------------------------------------------------------------------- */
+/** \name Duplicate Keys
+ * \{ */
 
 bool duplicate_fcurve_keys(FCurve *fcu)
 {
@@ -93,6 +96,8 @@ bool duplicate_fcurve_keys(FCurve *fcu)
   }
   return changed;
 }
+
+/** \} */
 
 /* -------------------------------------------------------------------- */
 /** \name Various Tools
@@ -331,7 +336,8 @@ void blend_to_neighbor_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const
   const float lerp_factor = fabs(factor);
   /* Blend each key individually. */
   for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    const float key_y_value = interpf(target_bezt->vec[1][1], fcu->bezt[i].vec[1][1], lerp_factor);
+    const float key_y_value = math::interpolate(
+        fcu->bezt[i].vec[1][1], target_bezt->vec[1][1], lerp_factor);
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
 }
@@ -393,7 +399,7 @@ void blend_to_default_fcurve(PointerRNA *id_ptr, FCurve *fcu, const float factor
     if (!(fcu->bezt[i].f2 & SELECT)) {
       continue;
     }
-    const float key_y_value = interpf(default_value, fcu->bezt[i].vec[1][1], factor);
+    const float key_y_value = math::interpolate(fcu->bezt[i].vec[1][1], default_value, factor);
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
 }
@@ -412,7 +418,7 @@ void scale_average_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const flo
   const float y_average = y / segment->length;
 
   for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    const float key_y_value = interpf(y_average, fcu->bezt[i].vec[1][1], 1 - factor);
+    const float key_y_value = math::interpolate(fcu->bezt[i].vec[1][1], y_average, 1 - factor);
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
 }
@@ -499,19 +505,19 @@ static float butterworth_calculate_blend_value(float *samples,
   if (sample_index - start_index <= blend_in_out) {
     const int blend_index = sample_index - start_index;
     const float blend_in_out_factor = clamp_f(float(blend_index) / blend_in_out, 0.0f, 1.0f);
-    const float blend_value = interpf(blend_in_y_filtered +
-                                          slope_in_filtered * (blend_in_out - blend_index),
-                                      blend_in_y_samples + slope_in_samples * blend_index,
-                                      blend_in_out_factor);
+    const float blend_value = math::interpolate(
+        blend_in_y_samples + slope_in_samples * blend_index,
+        blend_in_y_filtered + slope_in_filtered * (blend_in_out - blend_index),
+        blend_in_out_factor);
     return blend_value;
   }
   if (end_index - sample_index <= blend_in_out) {
     const int blend_index = end_index - sample_index;
     const float blend_in_out_factor = clamp_f(float(blend_index) / blend_in_out, 0.0f, 1.0f);
-    const float blend_value = interpf(blend_out_y_filtered +
-                                          slope_out_filtered * (blend_in_out - blend_index),
-                                      blend_out_y_samples + slope_out_samples * blend_index,
-                                      blend_in_out_factor);
+    const float blend_value = math::interpolate(
+        blend_out_y_samples + slope_out_samples * blend_index,
+        blend_out_y_filtered + slope_out_filtered * (blend_in_out - blend_index),
+        blend_in_out_factor);
     return blend_value;
   }
   return 0;
@@ -594,9 +600,9 @@ void butterworth_smooth_fcurve_segment(FCurve *fcu,
                                                                 filter_index,
                                                                 blend_in_out_clamped);
 
-    const float blended_value = interpf(
-        filtered_values[filter_index], blend_value, blend_in_out_factor);
-    const float key_y_value = interpf(blended_value, samples[filter_index], factor);
+    const float blended_value = math::interpolate(
+        blend_value, filtered_values[filter_index], blend_in_out_factor);
+    const float key_y_value = math::interpolate(samples[filter_index], blended_value, factor);
 
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
@@ -669,11 +675,11 @@ void smooth_fcurve_segment(FCurve *fcu,
     const int secondary_index = clamp_i(
         sample_index + signum_i(sample_index_f - sample_index), 0, sample_count - 1);
 
-    const float filter_result = interpf(filtered_samples[secondary_index],
-                                        filtered_samples[sample_index],
-                                        std::abs(sample_index_f - sample_index));
-    const float key_y_value = interpf(
-        filter_result, original_values[i - segment->start_index], factor);
+    const float filter_result = math::interpolate(filtered_samples[sample_index],
+                                                  filtered_samples[secondary_index],
+                                                  std::abs(sample_index_f - sample_index));
+    const float key_y_value = math::interpolate(
+        original_values[i - segment->start_index], filter_result, factor);
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
   MEM_delete(filtered_samples);
@@ -987,7 +993,8 @@ void scale_from_fcurve_segment_neighbor(FCurve *fcu,
   }
 
   for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    const float key_y_value = interpf(fcu->bezt[i].vec[1][1], reference_key->vec[1][1], factor);
+    const float key_y_value = math::interpolate(
+        reference_key->vec[1][1], fcu->bezt[i].vec[1][1], factor);
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
 }
@@ -1002,7 +1009,8 @@ void breakdown_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const float f
 
   const float lerp_factor = (factor + 1) / 2;
   for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    const float key_y_value = interpf(right_bezt->vec[1][1], left_bezt->vec[1][1], lerp_factor);
+    const float key_y_value = math::interpolate(
+        left_bezt->vec[1][1], right_bezt->vec[1][1], lerp_factor);
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
 }
@@ -1381,7 +1389,7 @@ static bool is_animating_bone(const bAnimListElem *ale)
   }
 
   char bone_name[sizeof(bPoseChannel::name)];
-  if (!BLI_str_quoted_substr(rna_path.c_str(), "pose.bones[", bone_name, sizeof(bone_name))) {
+  if (!BLI_str_quoted_substr(rna_path.c_str(), "pose.bones[", bone_name)) {
     return false;
   }
 
@@ -1582,7 +1590,7 @@ std::optional<std::string> flip_names(const StringRefNull rna_path)
   /* Take a copy so it's 0-terminated. */
   const std::string bone_name = rna_path.substr(ofs_start, ofs_end - ofs_start);
 
-  BLI_string_flip_side_name(bname_new, bone_name.c_str(), false, sizeof(bname_new));
+  BLI_string_flip_side_name(bname_new, bone_name.c_str(), false);
 
   return rna_path.substr(0, ofs_start) + bname_new + rna_path.substr(ofs_end);
 }
@@ -1693,6 +1701,11 @@ static const FCurve *pastebuf_find_matching_copybuf_item(const pastebuf_match_fu
 
   BLI_assert(ale_to_paste_into.datatype == ALE_FCURVE);
   const FCurve &fcurve_to_match = *static_cast<FCurve *>(ale_to_paste_into.data);
+
+  if (fcurve_to_match.bezt == nullptr) {
+    /* Pasting into sampled FCurves not supported. */
+    return nullptr;
+  }
 
   BLI_assert_msg(!(from_single && to_single),
                  "The from-single-to-single case is expected to be implemented as a special case "
@@ -1811,10 +1824,32 @@ bool pastebuf_match_path_full(Main * /*bmain*/,
   return to_single || fcurve_in_copy_buffer.rna_path() == fcurve_to_match.rna_path();
 }
 
-bool pastebuf_match_path_property(Main *bmain,
+bool pastebuf_match_path_property_and_component_length(
+    Main *bmain,
+    const FCurve &fcurve_to_match,
+    const FCurve &fcurve_in_copy_buffer,
+    const animrig::slot_handle_t slot_handle_in_copy_buffer,
+    const bool from_single,
+    const bool to_single,
+    const bool flip)
+{
+  if (fcurve_to_match.rna_path_parsed().size() != fcurve_in_copy_buffer.rna_path_parsed().size()) {
+    return false;
+  }
+
+  return pastebuf_match_path_property(bmain,
+                                      fcurve_to_match,
+                                      fcurve_in_copy_buffer,
+                                      slot_handle_in_copy_buffer,
+                                      from_single,
+                                      to_single,
+                                      flip);
+}
+
+bool pastebuf_match_path_property(Main * /*bmain*/,
                                   const FCurve &fcurve_to_match,
                                   const FCurve &fcurve_in_copy_buffer,
-                                  animrig::slot_handle_t slot_handle_in_copy_buffer,
+                                  animrig::slot_handle_t /*slot_handle_in_copy_buffer*/,
                                   const bool from_single,
                                   const bool /*to_single*/,
                                   const bool /*flip*/)
@@ -1832,45 +1867,41 @@ bool pastebuf_match_path_property(Main *bmain,
     return false;
   }
 
-  /* find the property of the fcurve and compare against the end of the tAnimCopybufItem
-   * more involved since it needs to do path lookups.
-   * This is not 100% reliable since the user could be editing the curves on a path that won't
-   * resolve, or a bone could be renamed after copying for eg. but in normal copy & paste
-   * this should work out ok.
+  /* See if the property name matches. */
+  const ParsedRNAPathRef rnapath_to_match = fcurve_to_match.rna_path_parsed();
+  const ParsedRNAPathRef rnapath_in_copy_buffer = fcurve_in_copy_buffer.rna_path_parsed();
+  if (rnapath_to_match.is_empty() || rnapath_in_copy_buffer.is_empty()) {
+    /* Can happen if the path is malformed. */
+    return false;
+  }
+
+  const rna_path::Item last_item_to_match = rnapath_to_match.last();
+  const rna_path::Item last_item_in_copy_buffer = rnapath_in_copy_buffer.last();
+
+  /* Both last items have to be of the same type, or there is no match. */
+  if (last_item_to_match.index() != last_item_in_copy_buffer.index()) {
+    return false;
+  }
+
+  /* If this is a member (like '.rotation_euler') or lookup key (like `["customprop"]`) they have
+   * to match. If they are LookupIndex, they also have to be preceded by the same member to match.
    */
-  const std::optional<ID *> optional_id = keyframe_copy_buffer->slot_animated_ids.lookup_try(
-      slot_handle_in_copy_buffer);
-  if (!optional_id) {
-    printf(
-        "paste_animedit_keys: no idea which ID was animated by \"%s\" in slot \"%s\", so cannot "
-        "match by property name\n",
-        fcurve_in_copy_buffer.rna_path().c_str(),
-        keyframe_copy_buffer->slot_identifiers.lookup(slot_handle_in_copy_buffer).c_str());
+  if (last_item_to_match != last_item_in_copy_buffer) {
     return false;
   }
-  ID *animated_id = optional_id.value();
-  if (BLI_findindex(which_libbase(bmain, animated_id->id_type()), animated_id) == -1) {
-    /* The ID could have been removed after copying the keys. This function
-     * needs it to resolve the property & get the name. */
-    printf("paste_animedit_keys: error ID has been removed!\n");
+  if (!std::holds_alternative<rna_path::LookupIndex>(last_item_to_match)) {
+    /* For non-indexes this is enough. */
+    return true;
+  }
+
+  if (rnapath_to_match.size() < 2 || rnapath_in_copy_buffer.size() < 2) {
+    /* RNA paths of just an array index are not valid, so don't see this as a match. */
     return false;
   }
 
-  PointerRNA rptr;
-  PropertyRNA *prop;
-  PointerRNA id_ptr = RNA_id_pointer_create(animated_id);
-
-  if (!RNA_path_resolve_property(&id_ptr, fcurve_in_copy_buffer.rna_path().c_str(), &rptr, &prop))
-  {
-    printf("paste_animedit_keys: failed to resolve path id:%s, '%s'!\n",
-           animated_id->name,
-           fcurve_in_copy_buffer.rna_path().c_str());
-    return false;
-  }
-
-  const char *identifier = RNA_property_identifier(prop);
-  /* NOTE: paths which end with `"]` will fail with this test - Animated ID Props. */
-  return fcurve_to_match.rna_path().endswith(identifier);
+  const rna_path::Item preceding_item_to_match = rnapath_to_match.last(1);
+  const rna_path::Item preceding_item_in_copy_buffer = rnapath_in_copy_buffer.last(1);
+  return preceding_item_to_match == preceding_item_in_copy_buffer;
 }
 
 bool pastebuf_match_index_only(Main * /*bmain*/,
@@ -2009,7 +2040,7 @@ static void paste_animedit_keys_fcurve(FCurve *fcu,
 }
 }  // namespace ed::animation
 
-const EnumPropertyItem rna_enum_keyframe_paste_offset_items[] = {
+static const EnumPropertyItem rna_enum_keyframe_paste_offset_items_data[] = {
     {KEYFRAME_PASTE_OFFSET_CFRA_START,
      "START",
      0,
@@ -2022,10 +2053,12 @@ const EnumPropertyItem rna_enum_keyframe_paste_offset_items[] = {
      "Frame Relative",
      "Paste keys relative to the current frame when copying"},
     {KEYFRAME_PASTE_OFFSET_NONE, "NONE", 0, "No Offset", "Paste keys from original time"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
-const EnumPropertyItem rna_enum_keyframe_paste_offset_value_items[] = {
+const Span<EnumPropertyItem> rna_enum_keyframe_paste_offset_items =
+    rna_enum_keyframe_paste_offset_items_data;
+
+static const EnumPropertyItem rna_enum_keyframe_paste_offset_value_items_data[] = {
     {KEYFRAME_PASTE_VALUE_OFFSET_LEFT_KEY,
      "LEFT_KEY",
      0,
@@ -2051,10 +2084,12 @@ const EnumPropertyItem rna_enum_keyframe_paste_offset_value_items[] = {
      0,
      "No Offset",
      "Paste keys with the same value as they were copied"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
-const EnumPropertyItem rna_enum_keyframe_paste_merge_items[] = {
+const Span<EnumPropertyItem> rna_enum_keyframe_paste_offset_value_items =
+    rna_enum_keyframe_paste_offset_value_items_data;
+
+static const EnumPropertyItem rna_enum_keyframe_paste_merge_items_data[] = {
     {KEYFRAME_PASTE_MERGE_MIX, "MIX", 0, "Mix", "Overlay existing with new keys"},
     {KEYFRAME_PASTE_MERGE_OVER, "OVER_ALL", 0, "Overwrite All", "Replace all keys"},
     {KEYFRAME_PASTE_MERGE_OVER_RANGE,
@@ -2067,8 +2102,10 @@ const EnumPropertyItem rna_enum_keyframe_paste_merge_items[] = {
      0,
      "Overwrite Entire Range",
      "Overwrite keys in pasted range, using the range of all copied keys"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
+
+const Span<EnumPropertyItem> rna_enum_keyframe_paste_merge_items =
+    rna_enum_keyframe_paste_merge_items_data;
 
 static float paste_get_y_offset(const bAnimContext *ac,
                                 const FCurve &fcurve_in_copy_buffer,
@@ -2154,8 +2191,13 @@ eKeyPasteError paste_animedit_keys(bAnimContext *ac,
 
   if (from_single && to_single) {
     /* 1:1 match, no tricky checking, just paste. */
-    bAnimListElem *ale = static_cast<bAnimListElem *>(anim_data->first);
+    bAnimListElem *ale = anim_data->first();
     FCurve *fcu = static_cast<FCurve *>(ale->data); /* destination F-Curve */
+    if (fcu->bezt == nullptr) {
+      /* Pasting into sampled FCurves not supported. */
+      return KEYFRAME_PASTE_NOWHERE_TO_PASTE;
+    }
+
     const FCurve &fcurve_in_copy_buffer =
         *keyframe_copy_buffer->keyframe_data.channelbag(0)->fcurve(0);
 
@@ -2177,8 +2219,10 @@ eKeyPasteError paste_animedit_keys(bAnimContext *ac,
   /* Try to find "matching" channels to paste keyframes into with increasingly
    * loose matching heuristics. The process finishes when at least one F-Curve
    * has been pasted into. */
-  Vector<pastebuf_match_func> matchers = {
-      pastebuf_match_path_full, pastebuf_match_path_property, pastebuf_match_index_only};
+  Vector<pastebuf_match_func> matchers = {pastebuf_match_path_full,
+                                          pastebuf_match_path_property_and_component_length,
+                                          pastebuf_match_path_property,
+                                          pastebuf_match_index_only};
 
   for (const pastebuf_match_func matcher : matchers) {
     bool found_match = false;

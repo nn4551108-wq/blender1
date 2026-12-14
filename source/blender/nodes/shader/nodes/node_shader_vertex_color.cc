@@ -2,12 +2,18 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup shdnodes
+ */
+
 #include "node_shader_util.hh"
 #include "node_util.hh"
 
 #include "BKE_context.hh"
 
 #include "DEG_depsgraph_query.hh"
+
+#include "ED_node.hh"
 
 #include "RNA_access.hh"
 
@@ -18,6 +24,8 @@ namespace blender {
 
 namespace nodes::node_shader_vertex_color_cc {
 
+NODE_STORAGE_FUNCS(NodeShaderVertexColor)
+
 static void node_declare(NodeDeclarationBuilder &b)
 {
   b.add_output<decl::Color>("Color"_ustr);
@@ -26,8 +34,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_shader_buts_vertex_color(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  PointerRNA obptr = CTX_data_pointer_get(C, "active_object");
-  Object *object = static_cast<Object *>(obptr.data);
+  Object *object = ed::space_node::get_space_editor_object(C);
 
   if (object && object->type == OB_MESH) {
     Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
@@ -41,7 +48,7 @@ static void node_shader_buts_vertex_color(ui::Layout &layout, bContext *C, Point
   }
 
   layout.prop(ptr, "layer_name", ui::ITEM_R_SPLIT_EMPTY_NAME, "", ICON_GROUP_VCOL);
-  layout.label(RPT_("No mesh in active object"), ICON_STATUS_ERROR);
+  layout.label_multiline(RPT_("No mesh in active object"), ICON_STATUS_ERROR);
 }
 
 static void node_shader_init_vertex_color(bNodeTree * /*ntree*/, bNode *node)
@@ -79,6 +86,20 @@ static int node_shader_gpu_vertex_color(GPUMaterial *mat,
   return 1;
 }
 
+static bool node_deduplicate_equal(const bNode &node_a, const bNode &node_b)
+{
+  if (!bke::node_equal_no_storage(node_a, node_b)) {
+    return false;
+  }
+  return STREQ(node_storage(node_a).layer_name, node_storage(node_b).layer_name);
+}
+
+static uint64_t node_deduplicate_hash(const bNode &node)
+{
+  return get_default_hash(bke::node_hash_no_storage(node),
+                          StringRef(node_storage(node).layer_name));
+}
+
 NODE_SHADER_MATERIALX_BEGIN
 #ifdef WITH_MATERIALX
 {
@@ -106,10 +127,14 @@ void register_node_type_sh_vertex_color()
   ntype.declare = file_ns::node_declare;
   ntype.draw_buttons = file_ns::node_shader_buts_vertex_color;
   ntype.initfunc = file_ns::node_shader_init_vertex_color;
-  bke::node_type_storage(
-      ntype, "NodeShaderVertexColor", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeShaderVertexColor",
+                         node_free_standard_storage<NodeShaderVertexColor>,
+                         node_copy_standard_storage<NodeShaderVertexColor>);
   ntype.gpu_fn = file_ns::node_shader_gpu_vertex_color;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.deduplicate_equal = file_ns::node_deduplicate_equal;
+  ntype.deduplicate_hash = file_ns::node_deduplicate_hash;
 
   bke::node_register_type(ntype);
 }

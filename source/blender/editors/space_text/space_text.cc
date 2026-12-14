@@ -121,7 +121,7 @@ static std::optional<ARegionIMECursorState> text_main_region_cursor_ime(wmWindow
                                                                         const ARegion *region,
                                                                         ARegionIMECursor *r_cursor)
 {
-  SpaceText *st = static_cast<SpaceText *>(area->spacedata.first);
+  SpaceText *st = area->spacedata.first_as<SpaceText>();
   /* Pending while scrolling, since the position is valid again once it ends.
    * This must *not* cancel the composition. */
   if (st->flags & ST_SCROLL_SELECT) {
@@ -141,8 +141,8 @@ static std::optional<ARegionIMECursorState> text_main_region_cursor_ime(wmWindow
   const int y = (*cursor_xy)[1];
 
   /* Report the glyph extent, not the line cell: the preview sits its baseline a descender
-   * above `ymin` (see #region_overlay_draw) while the editor draws text one line height
-   * below the cell top, both use the same font & size so the descender matches. */
+   * above `ymin` (see #wm_window_IME_region_preview_draw) while the editor draws text one
+   * line height below the cell top, both use the same font & size so the descender matches. */
   const int line_height = st->runtime->line_height_px;
   const int baseline_y = y - line_height;
   const int ymin = baseline_y + st->runtime->descender_px;
@@ -163,7 +163,7 @@ static void text_listener(const wmSpaceTypeListenerParams *params)
 {
   ScrArea *area = params->area;
   const wmNotifier *wmn = params->notifier;
-  SpaceText *st = static_cast<SpaceText *>(area->spacedata.first);
+  SpaceText *st = area->spacedata.first_as<SpaceText>();
 
   /* context changes. */
   switch (wmn->category) {
@@ -343,7 +343,7 @@ static void text_main_region_draw(const bContext *C, ARegion *region)
 
 static void text_cursor(wmWindow *win, ScrArea *area, ARegion *region)
 {
-  SpaceText *st = static_cast<SpaceText *>(area->spacedata.first);
+  SpaceText *st = area->spacedata.first_as<SpaceText>();
   int wmcursor = WM_CURSOR_TEXT_EDIT;
 
   if (st->text && BLI_rcti_isect_pt(&st->runtime->scroll_region_handle,
@@ -475,11 +475,19 @@ static void text_space_blend_read_data(BlendDataReader * /*reader*/, SpaceLink *
 {
   SpaceText *st = reinterpret_cast<SpaceText *>(sl);
   st->runtime = MEM_new<ed::text::SpaceText_Runtime>(__func__);
+
+  /* Live edit runs scripts, don't keep this setting on file load since it's
+   * not obvious editing the text has this consequence. */
+  st->live_edit = false;
 }
 
-static void text_space_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void text_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
-  writer->write_struct_cast<SpaceText>(sl);
+  screen_writer.writer->write_struct_cast<SpaceText>(
+      sl, [](BlendStructWriter<SpaceText> &struct_writer) {
+        struct_writer.shallow_data.runtime = nullptr;
+        struct_writer.shallow_data.live_edit = false;
+      });
 }
 
 /** \} */
@@ -495,6 +503,7 @@ void ED_spacetype_text()
 
   st->spaceid = SPACE_TEXT;
   STRNCPY_UTF8(st->name, "Text");
+  st->struct_size = sizeof(SpaceText);
 
   st->create = text_create;
   st->free = text_free;
@@ -527,6 +536,7 @@ void ED_spacetype_text()
   /* Regions: properties. */
   art = MEM_new_zeroed<ARegionType>("spacetype text region");
   art->regionid = RGN_TYPE_UI;
+  art->flag = ARegionTypeFlag::UsePanelCategoriesSearch;
   art->prefsizex = UI_COMPACT_PANEL_WIDTH;
   art->keymapflag = ED_KEYMAP_UI;
 

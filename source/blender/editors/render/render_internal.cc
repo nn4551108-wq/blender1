@@ -60,6 +60,7 @@
 #include "IMB_partial_update.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "SEQ_relations.hh"
@@ -343,8 +344,7 @@ static void make_renderinfo_string(const RenderStats *rs,
 
   /* Previous and elapsed time. */
   const char *info_time = info_buffers.time_last;
-  BLI_timecode_string_from_time_simple(
-      info_buffers.time_last, sizeof(info_buffers.time_last), rs->lastframetime);
+  BLI_timecode_string_from_time_simple(info_buffers.time_last, rs->lastframetime);
 
   ret_array[i++] = info_sep;
   if (rs->infostr && rs->infostr[0]) {
@@ -356,7 +356,6 @@ static void make_renderinfo_string(const RenderStats *rs,
 
     info_time = info_buffers.time_elapsed;
     BLI_timecode_string_from_time_simple(info_buffers.time_elapsed,
-                                         sizeof(info_buffers.time_elapsed),
                                          BLI_time_now_seconds() - rs->starttime);
   }
 
@@ -417,7 +416,7 @@ static void make_renderinfo_string(const RenderStats *rs,
   }
 
   BLI_assert(i < int(BOUNDED_ARRAY_TYPE_SIZE<decltype(ret_array)>()));
-  BLI_string_join_array(ret, IMA_MAX_RENDER_TEXT_SIZE, ret_array, i);
+  BLI_string_join_array(MutableCStr(ret, IMA_MAX_RENDER_TEXT_SIZE), ret_array, i);
 }
 
 static void image_renderinfo_cb(void *rjv, RenderStats *rs)
@@ -470,19 +469,16 @@ static void render_image_update_pass_and_layer(RenderJob *rj, RenderResult *rr, 
   /* image window, compo node users */
 
   /* Only ever 1 `wm`. */
-  for (wmWindowManager *wm = static_cast<wmWindowManager *>(rj->main->wm.first);
-       wm && matched_area == nullptr;
+  for (wmWindowManager *wm = rj->main->wm.first(); wm && matched_area == nullptr;
        wm = static_cast<wmWindowManager *>(wm->id.next))
   {
     wmWindow *win;
-    for (win = static_cast<wmWindow *>(wm->windows.first); win && matched_area == nullptr;
-         win = win->next)
-    {
+    for (win = wm->windows.first(); win && matched_area == nullptr; win = win->next) {
       const bScreen *screen = WM_window_get_active_screen(win);
 
       for (ScrArea &area : screen->areabase) {
         if (area.spacetype == SPACE_IMAGE) {
-          SpaceImage *sima = static_cast<SpaceImage *>(area.spacedata.first);
+          SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
           /* area->spacedata might be empty when toggling full-screen mode. */
           if (sima != nullptr && sima->image == rj->image) {
             if (first_area == nullptr) {
@@ -503,7 +499,7 @@ static void render_image_update_pass_and_layer(RenderJob *rj, RenderResult *rr, 
   }
 
   if (matched_area) {
-    SpaceImage *sima = static_cast<SpaceImage *>(matched_area->spacedata.first);
+    SpaceImage *sima = matched_area->spacedata.first_as<SpaceImage>();
     RenderResult *main_rr = RE_AcquireResultRead(rj->re);
 
     /* TODO(sergey): is there faster way to get the layer index? */
@@ -605,7 +601,7 @@ static void render_image_restore_scene_and_layer(RenderJob *rj)
       for (ScrArea &area : screen->areabase) {
         if (&area == rj->area) {
           if (area.spacetype == SPACE_IMAGE) {
-            SpaceImage *sima = static_cast<SpaceImage *>(area.spacedata.first);
+            SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
 
             /* Automatically show scene we just rendered. */
             SET_FLAG_FROM_TEST(
@@ -648,7 +644,7 @@ static void render_endjob(void *rjv)
   /* Update depsgraph for returning to the original frame before animation render job. */
   if (rj->anim && !(rj->scene->r.scemode & R_NO_FRAME_UPDATE)) {
     /* Possible this fails when loading new file while rendering. */
-    if (G_MAIN->wm.first) {
+    if (G_MAIN->wm.first_) {
       /* Check view layer was not deleted during render. Technically another view layer
        * may get allocated with the same pointer, but worst case it will cause an
        * unnecessary update. */
@@ -677,6 +673,7 @@ static void render_endjob(void *rjv)
   /* XXX render stability hack */
   G.is_rendering = false;
   WM_main_add_notifier(NC_SCENE | ND_RENDER_RESULT, nullptr);
+  DEG_id_tag_update(&rj->scene->id, ID_RECALC_COMPOSITOR);
 
   /* Finally unlock the user interface (if it was locked). */
   if (rj->interface_locked) {
@@ -684,7 +681,7 @@ static void render_endjob(void *rjv)
      * and using one from Global will unlock exactly the same manager as
      * was locked before running the job.
      */
-    WM_locked_interface_set(static_cast<wmWindowManager *>(G_MAIN->wm.first), false);
+    WM_locked_interface_set(G_MAIN->wm.first(), false);
     DEG_tag_on_visible_update(G_MAIN, false);
   }
 
@@ -736,7 +733,7 @@ static wmOperatorStatus screen_render_modal(bContext *C, wmOperator *op, const w
   Scene *scene = static_cast<Scene *>(op->customdata);
 
   /* no running blender, remove handler and pass through */
-  if (0 == WM_jobs_test(CTX_wm_manager(C), scene, WM_JOB_TYPE_RENDER)) {
+  if (!WM_jobs_has_running(CTX_wm_manager(C), scene, WM_JOB_TYPE_RENDER)) {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
 
@@ -856,7 +853,7 @@ static wmOperatorStatus screen_render_invoke(bContext *C, wmOperator *op, const 
   }
 
   /* only one render job at a time */
-  if (WM_jobs_test(CTX_wm_manager(C), scene, WM_JOB_TYPE_RENDER)) {
+  if (WM_jobs_has_running(CTX_wm_manager(C), scene, WM_JOB_TYPE_RENDER)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -924,7 +921,7 @@ static wmOperatorStatus screen_render_invoke(bContext *C, wmOperator *op, const 
   BKE_color_managed_view_settings_copy(&rj->view_settings, &scene->view_settings);
 
   if (area) {
-    SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+    SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
     rj->orig_layer = sima->iuser.layer;
   }
 
@@ -1033,8 +1030,6 @@ static std::string screen_render_get_description(bContext * /*C*/,
 
 void RENDER_OT_render(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Render";
   ot->idname = "RENDER_OT_render";
@@ -1051,68 +1046,47 @@ void RENDER_OT_render(wmOperatorType *ot)
   ot->poll = ED_operator_screenactive;
 #endif
 
-  prop = RNA_def_boolean(ot->srna,
-                         "animation",
-                         false,
-                         "Animation",
-                         "Render files from the animation range of this scene");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  RNA_def_boolean(
-      ot->srna,
-      "write_still",
-      false,
-      "Write Image",
-      "Save the rendered image to the output path (used only when animation is disabled)");
-  prop = RNA_def_boolean(ot->srna,
-                         "use_viewport",
-                         false,
-                         "Use 3D Viewport",
-                         "When inside a 3D viewport, use layers and camera of the viewport");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna,
-                         "use_sequencer_scene",
-                         false,
-                         "Use Sequencer Scene",
-                         "Render the sequencer scene instead of the active scene");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_string(ot->srna,
-                        "layer",
-                        nullptr,
-                        RE_MAXNAME,
-                        "Render Layer",
-                        "Single render layer to re-render (used only when animation is disabled)");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_string(ot->srna,
-                        "scene",
-                        nullptr,
-                        MAX_ID_NAME - 2,
-                        "Scene",
-                        "Scene to render, current scene if not specified");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_int(
-      ot->srna,
-      "frame_start",
-      0,
-      INT_MIN,
-      INT_MAX,
-      "Start Frame",
-      "Frame to start rendering animation at. If not specified, the scene start frame will be "
-      "assumed. This should only be specified if doing an animation render",
-      INT_MIN,
-      INT_MAX);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_int(
-      ot->srna,
-      "frame_end",
-      0,
-      INT_MIN,
-      INT_MAX,
-      "End Frame",
-      "Frame to end rendering animation at. If not specified, the scene end frame will be "
-      "assumed. This should only be specified if doing an animation render",
-      INT_MIN,
-      INT_MAX);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("animation")
+      .label("Animation")
+      .description("Render files from the animation range of this scene")
+      .skip_save();
+  srna.add_bool("write_still")
+      .label("Write Image")
+      .description(
+          "Save the rendered image to the output path (used only when animation is disabled)");
+  srna.add_bool("use_viewport")
+      .label("Use 3D Viewport")
+      .description("When inside a 3D viewport, use layers and camera of the viewport")
+      .skip_save();
+  srna.add_bool("use_sequencer_scene")
+      .label("Use Sequencer Scene")
+      .description("Render the sequencer scene instead of the active scene")
+      .skip_save();
+  srna.add_string("layer")
+      .label("Render Layer")
+      .description("Single render layer to re-render (used only when animation is disabled)")
+      .maxlength(RE_MAXNAME)
+      .skip_save();
+  srna.add_string("scene")
+      .label("Scene")
+      .description("Scene to render, current scene if not specified")
+      .maxlength(MAX_ID_NAME - 2)
+      .skip_save();
+  srna.add_int("frame_start")
+      .label("Start Frame")
+      .description(
+          "Frame to start rendering animation at. If not specified, the scene start frame will be "
+          "assumed. This should only be specified if doing an animation render")
+      .range(INT_MIN, INT_MAX)
+      .skip_save();
+  srna.add_int("frame_end")
+      .label("End Frame")
+      .description(
+          "Frame to end rendering animation at. If not specified, the scene end frame will be "
+          "assumed. This should only be specified if doing an animation render")
+      .range(INT_MIN, INT_MAX)
+      .skip_save();
 }
 
 static RenderJobBase *render_job_get(const bContext *C)
@@ -1152,7 +1126,7 @@ static wmOperatorStatus render_shutter_curve_preset_exec(bContext *C, wmOperator
   Scene *scene = CTX_data_scene(C);
   CurveMapping *mblur_shutter_curve = &scene->r.mblur_shutter_curve;
   CurveMap *cm = mblur_shutter_curve->cm;
-  eCurveMappingPreset preset = eCurveMappingPreset(RNA_enum_get(op->ptr, "shape"));
+  eCurveMappingPreset preset = RNA_enum_get<eCurveMappingPreset>(op->ptr, "shape");
 
   mblur_shutter_curve->flag &= ~CUMA_EXTEND_EXTRAPOLATE;
   mblur_shutter_curve->preset = preset;
@@ -1167,7 +1141,6 @@ static wmOperatorStatus render_shutter_curve_preset_exec(bContext *C, wmOperator
 
 void RENDER_OT_shutter_curve_preset(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
   static const EnumPropertyItem prop_shape_items[] = {
       {CURVE_PRESET_SHARP, "SHARP", 0, "Sharp", ""},
       {CURVE_PRESET_SMOOTH, "SMOOTH", 0, "Smooth", ""},
@@ -1175,7 +1148,6 @@ void RENDER_OT_shutter_curve_preset(wmOperatorType *ot)
       {CURVE_PRESET_LINE, "LINE", 0, "Line", ""},
       {CURVE_PRESET_ROUND, "ROUND", 0, "Round", ""},
       {CURVE_PRESET_ROOT, "ROOT", 0, "Root", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   ot->name = "Shutter Curve Preset";
@@ -1184,9 +1156,12 @@ void RENDER_OT_shutter_curve_preset(wmOperatorType *ot)
 
   ot->exec = render_shutter_curve_preset_exec;
 
-  prop = RNA_def_enum(ot->srna, "shape", prop_shape_items, CURVE_PRESET_SMOOTH, "Mode", "");
-  RNA_def_property_translation_context(prop,
-                                       BLT_I18NCONTEXT_ID_CURVE_LEGACY); /* Abusing id_curve :/ */
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("shape")
+      .label("Mode")
+      .items(prop_shape_items)
+      .default_value(CURVE_PRESET_SMOOTH)
+      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY); /* Abusing id_curve :/ */
 }
 
 }  // namespace blender

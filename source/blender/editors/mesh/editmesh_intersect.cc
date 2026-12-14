@@ -20,9 +20,11 @@
 #include "BKE_editmesh.hh"
 #include "BKE_editmesh_bvh.hh"
 #include "BKE_layer.hh"
+#include "BKE_mesh_types.hh"
 #include "BKE_report.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_types.hh"
@@ -87,23 +89,25 @@ static int bm_face_isect_pair_swap(BMFace *f, void * /*user_data*/)
 /**
  * Use for intersect and boolean.
  */
-static void edbm_intersect_select(BMEditMesh *em, Mesh *mesh, bool do_select)
+static void edbm_intersect_select(Mesh *mesh, bool do_select)
 {
+  EditMesh *em = mesh->runtime->edit_mesh.get();
+  BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
   if (do_select) {
-    BM_mesh_elem_hflag_disable_all(em->bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
+    BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
 
-    if (em->bm->selectmode & (SCE_SELECT_VERTEX | SCE_SELECT_EDGE)) {
+    if (bm->selectmode & (SCE_SELECT_VERTEX | SCE_SELECT_EDGE)) {
       BMIter iter;
       BMEdge *e;
 
-      BM_ITER_MESH (e, &iter, em->bm, BM_EDGES_OF_MESH) {
+      BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
         if (BM_elem_flag_test(e, BM_ELEM_TAG)) {
-          BM_edge_select_set(em->bm, e, true);
+          BM_edge_select_set(bm, e, true);
         }
       }
 
-      EDBM_selectmode_flush(em);
-      EDBM_uvselect_clear(em);
+      EDBM_selectmode_flush(bm, em->selectmode);
+      EDBM_uvselect_clear(bm);
     }
   }
 
@@ -190,26 +194,19 @@ static wmOperatorStatus edbm_intersect_exec(bContext *C, wmOperator *op)
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totfacesel == 0) {
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totfacesel == 0) {
       continue;
     }
 
     if (exact) {
       int nshapes = use_self ? 1 : 2;
-      has_isect = BM_mesh_boolean_knife(em->bm,
-                                        em->looptris,
-                                        test_fn,
-                                        nullptr,
-                                        nshapes,
-                                        use_self,
-                                        use_separate_all,
-                                        false,
-                                        true);
+      has_isect = BM_mesh_boolean_knife(
+          bm, em->looptris, test_fn, nullptr, nshapes, use_self, use_separate_all, false, true);
     }
     else {
-      has_isect = BM_mesh_intersect(em->bm,
+      has_isect = BM_mesh_intersect(bm,
                                     em->looptris,
                                     test_fn,
                                     nullptr,
@@ -226,10 +223,10 @@ static wmOperatorStatus edbm_intersect_exec(bContext *C, wmOperator *op)
     if (use_separate_cut) {
       /* detach selected/un-selected faces */
       BM_mesh_separate_faces(
-          em->bm, BM_elem_cb_check_hflag_enabled_simple(const BMFace *, BM_ELEM_SELECT));
+          bm, BM_elem_cb_check_hflag_enabled_simple(const BMFace *, BM_ELEM_SELECT));
     }
 
-    edbm_intersect_select(em, id_cast<Mesh *>(obedit->data), has_isect);
+    edbm_intersect_select(id_cast<Mesh *>(obedit->data), has_isect);
 
     if (!has_isect) {
       isect_len++;
@@ -275,7 +272,6 @@ void MESH_OT_intersect(wmOperatorType *ot)
        0,
        "Selected/Unselected",
        "Intersect selected with unselected faces"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem isect_separate_items[] = {
@@ -286,7 +282,6 @@ void MESH_OT_intersect(wmOperatorType *ot)
        "Cut",
        "Cut into geometry keeping each side separate (Selected/Unselected only)"},
       {ISECT_SEPARATE_NONE, "NONE", 0, "Merge", "Merge all geometry from the intersection"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem isect_intersect_solver_items[] = {
@@ -300,7 +295,6 @@ void MESH_OT_intersect(wmOperatorType *ot)
        0,
        "Exact",
        "Slower solver with the best results for coplanar faces"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -314,17 +308,23 @@ void MESH_OT_intersect(wmOperatorType *ot)
   ot->ui = edbm_intersect_ui;
 
   /* props */
-  RNA_def_enum(ot->srna, "mode", isect_mode_items, ISECT_SEL_UNSEL, "Source", "");
-  RNA_def_enum(
-      ot->srna, "separate_mode", isect_separate_items, ISECT_SEPARATE_CUT, "Separate Mode", "");
-  RNA_def_float_distance(
-      ot->srna, "threshold", 0.000001f, 0.0, 0.01, "Merge Threshold", "", 0.0, 0.001);
-  RNA_def_enum(ot->srna,
-               "solver",
-               isect_intersect_solver_items,
-               ISECT_SOLVER_EXACT,
-               "Solver",
-               "Which Intersect solver to use");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("mode").label("Source").items(isect_mode_items).default_value(ISECT_SEL_UNSEL);
+  srna.add_enum("separate_mode")
+      .label("Separate Mode")
+      .items(isect_separate_items)
+      .default_value(ISECT_SEPARATE_CUT);
+  srna.add_float("threshold", PROP_DISTANCE)
+      .label("Merge Threshold")
+      .default_value(0.000001f)
+      .range(0.0, 0.01)
+      .soft_range(0.0, 0.001)
+      .step(1);
+  srna.add_enum("solver")
+      .label("Solver")
+      .description("Which Intersect solver to use")
+      .items(isect_intersect_solver_items)
+      .default_value(ISECT_SOLVER_EXACT);
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
@@ -364,18 +364,18 @@ static wmOperatorStatus edbm_intersect_boolean_exec(bContext *C, wmOperator *op)
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totfacesel == 0) {
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totfacesel == 0) {
       continue;
     }
 
     if (use_exact) {
       has_isect = BM_mesh_boolean(
-          em->bm, em->looptris, test_fn, nullptr, 2, use_self, true, false, boolean_operation);
+          bm, em->looptris, test_fn, nullptr, 2, use_self, true, false, boolean_operation);
     }
     else {
-      has_isect = BM_mesh_intersect(em->bm,
+      has_isect = BM_mesh_intersect(bm,
                                     em->looptris,
                                     test_fn,
                                     nullptr,
@@ -389,7 +389,7 @@ static wmOperatorStatus edbm_intersect_boolean_exec(bContext *C, wmOperator *op)
                                     eps);
     }
 
-    edbm_intersect_select(em, id_cast<Mesh *>(obedit->data), has_isect);
+    edbm_intersect_select(id_cast<Mesh *>(obedit->data), has_isect);
 
     if (!has_isect) {
       isect_len++;
@@ -432,13 +432,11 @@ void MESH_OT_intersect_boolean(wmOperatorType *ot)
       {BMESH_ISECT_BOOLEAN_ISECT, "INTERSECT", 0, "Intersect", ""},
       {BMESH_ISECT_BOOLEAN_UNION, "UNION", 0, "Union", ""},
       {BMESH_ISECT_BOOLEAN_DIFFERENCE, "DIFFERENCE", 0, "Difference", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem isect_boolean_solver_items[] = {
       {ISECT_SOLVER_FAST, "FLOAT", 0, "Float", "Faster solver, some limitations"},
       {ISECT_SOLVER_EXACT, "EXACT", 0, "Exact", "Exact solver, slower, handles more cases"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -452,27 +450,29 @@ void MESH_OT_intersect_boolean(wmOperatorType *ot)
   ot->ui = edbm_intersect_boolean_ui;
 
   /* props */
-  RNA_def_enum(ot->srna,
-               "operation",
-               isect_boolean_operation_items,
-               BMESH_ISECT_BOOLEAN_DIFFERENCE,
-               "Boolean Operation",
-               "Which boolean operation to apply");
-  RNA_def_boolean(ot->srna,
-                  "use_swap",
-                  false,
-                  "Swap",
-                  "Use with difference intersection to swap which side is kept");
-  RNA_def_boolean(
-      ot->srna, "use_self", false, "Self Intersection", "Do self-union or self-intersection");
-  RNA_def_float_distance(
-      ot->srna, "threshold", 0.000001f, 0.0, 0.01, "Merge Threshold", "", 0.0, 0.001);
-  RNA_def_enum(ot->srna,
-               "solver",
-               isect_boolean_solver_items,
-               ISECT_SOLVER_EXACT,
-               "Solver",
-               "Which Boolean solver to use");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("operation")
+      .label("Boolean Operation")
+      .description("Which boolean operation to apply")
+      .items(isect_boolean_operation_items)
+      .default_value(BMESH_ISECT_BOOLEAN_DIFFERENCE);
+  srna.add_bool("use_swap")
+      .label("Swap")
+      .description("Use with difference intersection to swap which side is kept");
+  srna.add_bool("use_self")
+      .label("Self Intersection")
+      .description("Do self-union or self-intersection");
+  srna.add_float("threshold", PROP_DISTANCE)
+      .label("Merge Threshold")
+      .default_value(0.000001f)
+      .range(0.0, 0.01)
+      .soft_range(0.0, 0.001)
+      .step(1);
+  srna.add_enum("solver")
+      .label("Solver")
+      .description("Which Boolean solver to use")
+      .items(isect_boolean_solver_items)
+      .default_value(ISECT_SOLVER_EXACT);
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
@@ -810,9 +810,8 @@ static wmOperatorStatus edbm_face_split_by_edges_exec(bContext *C, wmOperator * 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
-
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     if ((bm->totedgesel == 0) || (bm->totfacesel == 0)) {
       continue;
     }

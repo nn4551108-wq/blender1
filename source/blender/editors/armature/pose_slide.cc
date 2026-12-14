@@ -52,6 +52,7 @@
 #include "BKE_unit.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -170,8 +171,10 @@ struct tPoseSlideOp {
 
   /** Which transforms/channels are affected. */
   ePoseSlide_Channels channels;
-  /** Axis-limits for transforms. If any flag is set, the transforms are only applied for that
-   * axis. If none are set, all axes are modified. */
+  /**
+   * Axis-limits for transforms. If any flag is set, the transforms are only applied for that
+   * axis. If none are set, all axes are modified.
+   */
   ed::AxisMutable axis_mutability;
 
   tSlider *slider;
@@ -195,7 +198,6 @@ static const EnumPropertyItem prop_channels_types[] = {
     {PS_TFM_SCALE, "SIZE", 0, "Scale", "Scale only"},
     {PS_TFM_BBONE_SHAPE, "BBONE", 0, "Bendy Bone", "Bendy Bone shape properties"},
     {PS_TFM_PROPS, "CUSTOM", 0, "Custom Properties", "Custom properties"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* Property enum for AxisMutable. */
@@ -204,7 +206,6 @@ static const EnumPropertyItem prop_axis_lock_types[] = {
     {ed::AXIS_MUTABLE_X, "X", 0, "X", "Only X-axis transforms are affected"},
     {ed::AXIS_MUTABLE_Y, "Y", 0, "Y", "Only Y-axis transforms are affected"},
     {ed::AXIS_MUTABLE_Z, "Z", 0, "Z", "Only Z-axis transforms are affected"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* ------------------------------------ */
@@ -244,8 +245,8 @@ static int pose_slide_init(bContext *C, wmOperator *op, ePoseSlide_Modes mode)
   pso->next_frame = RNA_int_get(op->ptr, "next_frame");
 
   /* Get the set of properties/axes that can be operated on. */
-  pso->channels = ePoseSlide_Channels(RNA_enum_get(op->ptr, "channels"));
-  pso->axis_mutability = ed::AxisMutable(RNA_enum_get(op->ptr, "axis_lock"));
+  pso->channels = RNA_enum_get<ePoseSlide_Channels>(op->ptr, "channels");
+  pso->axis_mutability = RNA_enum_get<ed::AxisMutable>(op->ptr, "axis_lock");
 
   pso->slider = ED_slider_create(C);
   ED_slider_factor_set(pso->slider, RNA_float_get(op->ptr, "factor"));
@@ -281,7 +282,7 @@ static int pose_slide_init(bContext *C, wmOperator *op, ePoseSlide_Modes mode)
 
   if (pso->area && (pso->area->spacetype == SPACE_VIEW3D)) {
     /* Save current bone visibility. */
-    View3D *v3d = static_cast<View3D *>(pso->area->spacedata.first);
+    View3D *v3d = static_cast<View3D *>(pso->area->spacedata.first_);
     pso->overlay_flag = v3d->overlay.flag;
   }
 
@@ -300,7 +301,7 @@ static void pose_slide_exit(bContext *C, wmOperator *op)
 
   /* Hide Bone Overlay. */
   if (pso->area && (pso->area->spacetype == SPACE_VIEW3D)) {
-    View3D *v3d = static_cast<View3D *>(pso->area->spacedata.first);
+    View3D *v3d = static_cast<View3D *>(pso->area->spacedata.first_);
     v3d->overlay.flag = pso->overlay_flag;
   }
 
@@ -538,17 +539,14 @@ static void pose_slide_apply_quat(tPoseSlideOp *pso, SlideSubject *slide_subject
       /* Compute breakdown based on actual frame range. */
       const float interp_factor = (current_frame - pso->prev_frame) /
                                   float(pso->next_frame - pso->prev_frame);
-      ed::Rotation current = transformable->get_rotation();
       ed::Rotation breakdown = ed::rotation_interpolated(
           rot_prev_frame, rot_next_frame, interp_factor);
 
       if (pso->mode == POSESLIDE_PUSH) {
-        transformable->set_rotation(breakdown);
-        transformable->blend_rotation_to(current, factor, ed::AXIS_MUTABLE_ALL);
+        transformable->blend_rotation_to(breakdown, -factor, ed::AXIS_MUTABLE_ALL);
       }
       else {
         BLI_assert(pso->mode == POSESLIDE_RELAX);
-        transformable->set_rotation(current);
         transformable->blend_rotation_to(breakdown, factor, ed::AXIS_MUTABLE_ALL);
       }
       break;
@@ -803,7 +801,7 @@ static void pose_slide_draw_status(bContext *C, tPoseSlideOp *pso)
   }
   else if (pso->area && (pso->area->spacetype == SPACE_VIEW3D)) {
     ED_slider_status_get(pso->slider, status);
-    View3D *v3d = static_cast<View3D *>(pso->area->spacedata.first);
+    View3D *v3d = static_cast<View3D *>(pso->area->spacedata.first_);
     status.item_bool(
         IFACE_("Bone Visibility"), !(v3d->overlay.flag & V3D_OVERLAY_HIDE_BONES), ICON_EVENT_H);
   }
@@ -1086,7 +1084,7 @@ static wmOperatorStatus pose_slide_modal(bContext *C, wmOperator *op, const wmEv
           /* Toggle Bone visibility. */
           case EVT_HKEY: {
             if (pso->area && (pso->area->spacetype == SPACE_VIEW3D)) {
-              View3D *v3d = static_cast<View3D *>(pso->area->spacedata.first);
+              View3D *v3d = static_cast<View3D *>(pso->area->spacedata.first_);
               v3d->overlay.flag ^= V3D_OVERLAY_HIDE_BONES;
               ED_region_tag_redraw(pso->region);
             }
@@ -1165,55 +1163,41 @@ static wmOperatorStatus pose_slide_exec_common(bContext *C, wmOperator *op, tPos
  */
 static void pose_slide_opdef_properties(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Factor")
+      .description("Weighting factor for which keyframe is favored more")
+      .default_value(0.5f)
+      .range(0.0f, 1.0f)
+      .step(1)
+      .skip_save();
 
-  prop = RNA_def_float_factor(ot->srna,
-                              "factor",
-                              0.5f,
-                              0.0f,
-                              1.0f,
-                              "Factor",
-                              "Weighting factor for which keyframe is favored more",
-                              0.0,
-                              1.0);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_int("prev_frame")
+      .label("Previous Keyframe")
+      .description("Frame number of keyframe immediately before the current frame")
+      .range(MINAFRAME, MAXFRAME)
+      .soft_range(0, 50)
+      .skip_save();
 
-  prop = RNA_def_int(ot->srna,
-                     "prev_frame",
-                     0,
-                     MINAFRAME,
-                     MAXFRAME,
-                     "Previous Keyframe",
-                     "Frame number of keyframe immediately before the current frame",
-                     0,
-                     50);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_int("next_frame")
+      .label("Next Keyframe")
+      .description("Frame number of keyframe immediately after the current frame")
+      .range(MINAFRAME, MAXFRAME)
+      .soft_range(0, 50)
+      .skip_save();
 
-  prop = RNA_def_int(ot->srna,
-                     "next_frame",
-                     0,
-                     MINAFRAME,
-                     MAXFRAME,
-                     "Next Keyframe",
-                     "Frame number of keyframe immediately after the current frame",
-                     0,
-                     50);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-
-  prop = RNA_def_enum(ot->srna,
-                      "channels",
-                      prop_channels_types,
-                      PS_TFM_ALL,
-                      "Channels",
-                      "Set of properties that are affected");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_enum(ot->srna,
-                      "axis_lock",
-                      prop_axis_lock_types,
-                      ed::AXIS_MUTABLE_ALL,
-                      "Axis Lock",
-                      "Transform axis to restrict effects to");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_enum("channels")
+      .label("Channels")
+      .description("Set of properties that are affected")
+      .items(prop_channels_types)
+      .default_value(PS_TFM_ALL)
+      .skip_save();
+  srna.add_enum("axis_lock")
+      .label("Axis Lock")
+      .description("Transform axis to restrict effects to")
+      .items(prop_axis_lock_types)
+      .default_value(ed::AXIS_MUTABLE_ALL)
+      .skip_save();
 }
 
 /* ------------------------------------ */
@@ -1759,7 +1743,6 @@ void POSE_OT_propagate(wmOperatorType *ot)
        "On Selected Markers",
        "Propagate pose to all keyframes occurring on frames with Scene Markers after the current "
        "frame"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -1777,21 +1760,20 @@ void POSE_OT_propagate(wmOperatorType *ot)
 
   /* properties */
   /* TODO: add "fade out" control for tapering off amount of propagation as time goes by? */
-  ot->prop = RNA_def_enum(ot->srna,
-                          "mode",
-                          terminate_items,
-                          POSE_PROPAGATE_NEXT_KEY,
-                          "Terminate Mode",
-                          "Method used to determine when to stop propagating pose to keyframes");
-  RNA_def_float(ot->srna,
-                "end_frame",
-                250.0,
-                FLT_MIN,
-                FLT_MAX,
-                "End Frame",
-                "Frame to stop propagating frames to (for 'Before Frame' mode)",
-                1.0,
-                250.0);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Terminate Mode")
+                 .description(
+                     "Method used to determine when to stop propagating pose to keyframes")
+                 .items(terminate_items)
+                 .default_value(POSE_PROPAGATE_NEXT_KEY);
+  srna.add_float("end_frame")
+      .label("End Frame")
+      .description("Frame to stop propagating frames to (for 'Before Frame' mode)")
+      .default_value(250.0)
+      .range(FLT_MIN, FLT_MAX)
+      .soft_range(1.0, 250.0)
+      .step(1);
 }
 
 /* **************************************************** */

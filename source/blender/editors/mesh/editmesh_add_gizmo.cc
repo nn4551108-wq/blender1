@@ -32,6 +32,7 @@
 #include "ED_view3d.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -310,7 +311,7 @@ static void MESH_GGT_add_bounds(wmGizmoGroupType *gzgt)
 static wmOperatorStatus add_primitive_cube_gizmo_exec(bContext *C, wmOperator *op)
 {
   Object *obedit = CTX_data_edit_object(C);
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   float matrix[4][4];
 
   /* Get the matrix that defines the cube bounds (as set by the gizmo cage). */
@@ -333,7 +334,7 @@ static wmOperatorStatus add_primitive_cube_gizmo_exec(bContext *C, wmOperator *o
     ED_mesh_uv_ensure(id_cast<Mesh *>(obedit->data), nullptr);
   }
 
-  if (!EDBM_op_call_and_selectf(em,
+  if (!EDBM_op_call_and_selectf(bm,
                                 op,
                                 "verts.out",
                                 false,
@@ -345,9 +346,9 @@ static wmOperatorStatus add_primitive_cube_gizmo_exec(bContext *C, wmOperator *o
     return OPERATOR_CANCELLED;
   }
 
-  EDBM_selectmode_flush_ex(em, SCE_SELECT_VERTEX);
+  EDBM_selectmode_flush_ex(bm, SCE_SELECT_VERTEX);
   /* TODO(@ideasman42): maintain UV sync for newly created data. */
-  EDBM_uvselect_clear(em);
+  EDBM_uvselect_clear(bm);
 
   EDBMUpdate_Params params{};
   params.calc_looptris = true;
@@ -398,9 +399,13 @@ void MESH_OT_primitive_cube_add_gizmo(wmOperatorType *ot)
   ed::object::add_generic_props(ot, true);
 
   /* hidden props */
-  PropertyRNA *prop = RNA_def_float_matrix(
-      ot->srna, "matrix", 4, 4, nullptr, 0.0f, 0.0f, "Matrix", "", 0.0f, 0.0f);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("matrix", {4, 4}, PROP_MATRIX)
+      .label("Matrix")
+      .soft_range(0.0f, 0.0f)
+      .step(1)
+      .hidden()
+      .skip_save();
 
   WM_gizmogrouptype_append(MESH_GGT_add_bounds);
 }

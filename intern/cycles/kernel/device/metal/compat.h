@@ -29,11 +29,7 @@
 #define ccl_device
 #define ccl_device_inline ccl_device __attribute__((always_inline))
 #define ccl_device_forceinline ccl_device __attribute__((always_inline))
-#if defined(__KERNEL_METAL_APPLE__)
-#  define ccl_device_noinline ccl_device
-#else
-#  define ccl_device_noinline ccl_device __attribute__((noinline))
-#endif
+#define ccl_device_noinline ccl_device __attribute__((noinline))
 
 #define ccl_device_extern extern "C"
 #define ccl_device_noinline_cpu ccl_device
@@ -67,6 +63,9 @@
 
 #define ccl_gpu_global_id_x() metal_global_id
 #define ccl_gpu_warp_size simdgroup_size
+#define ccl_gpu_thread_warp simd_lane_index
+#define ccl_gpu_warp_index simd_group_index
+#define ccl_gpu_num_warps num_simd_groups
 #define ccl_gpu_thread_idx_x simd_group_index
 #define ccl_gpu_thread_mask(thread_warp) uint64_t((1ull << thread_warp) - 1)
 
@@ -104,8 +103,12 @@
 #define FN18(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18) p1; p2; p3; p4; p5; p6; p7; p8; p9; p10; p11; p12; p13; p14; p15; p16; p17; p18;
 #define FN19(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19) p1; p2; p3; p4; p5; p6; p7; p8; p9; p10; p11; p12; p13; p14; p15; p16; p17; p18; p19;
 #define FN20(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20) p1; p2; p3; p4; p5; p6; p7; p8; p9; p10; p11; p12; p13; p14; p15; p16; p17; p18; p19; p20;
-#define GET_LAST_ARG(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, ...) p20
-#define PARAMS_MAKER(...) GET_LAST_ARG(__VA_ARGS__, FN20, FN19, FN18, FN17, FN16, FN15, FN14, FN13, FN12, FN11, FN10, FN9, FN8, FN7, FN6, FN5, FN4, FN3, FN2, FN1, FN0)
+#define FN21(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21) p1; p2; p3; p4; p5; p6; p7; p8; p9; p10; p11; p12; p13; p14; p15; p16; p17; p18; p19; p20; p21;
+#define FN22(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22) p1; p2; p3; p4; p5; p6; p7; p8; p9; p10; p11; p12; p13; p14; p15; p16; p17; p18; p19; p20; p21; p22;
+#define FN23(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23) p1; p2; p3; p4; p5; p6; p7; p8; p9; p10; p11; p12; p13; p14; p15; p16; p17; p18; p19; p20; p21; p22; p23;
+#define FN24(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24) p1; p2; p3; p4; p5; p6; p7; p8; p9; p10; p11; p12; p13; p14; p15; p16; p17; p18; p19; p20; p21; p22; p23; p24;
+#define GET_LAST_ARG(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, ...) p24
+#define PARAMS_MAKER(...) GET_LAST_ARG(__VA_ARGS__, FN24, FN23, FN22, FN21, FN20, FN19, FN18, FN17, FN16, FN15, FN14, FN13, FN12, FN11, FN10, FN9, FN8, FN7, FN6, FN5, FN4, FN3, FN2, FN1, FN0)
 
 /* Generate a struct containing the entry-point parameters and a "run"
  * method which can access them implicitly via this-> */
@@ -384,11 +387,16 @@ struct MetalRTBlasWrapper {
 };
 #endif
 
+struct MetalSamplerEntry {
+  metal::sampler s;
+};
+
 /* Additional Metal-specific resources which aren't encoded in KernelData.
  * IMPORTANT: If this layout changes, ANCILLARY_SLOT_COUNT and the host-side encoding must change
  * to match. */
 struct MetalAncillaries {
   device TextureParamsMetal *textures;
+  device const MetalSamplerEntry *samplers;
 
 #ifdef __KERNEL_METALRT__
   metalrt_as_type accel_struct;
@@ -407,30 +415,42 @@ struct MetalAncillaries {
 #include "util/half.h"
 #include "util/types.h"
 
-enum SamplerType {
-  SamplerFilterNearest_AddressRepeat,
-  SamplerFilterNearest_AddressClampEdge,
-  SamplerFilterNearest_AddressClampZero,
-  SamplerFilterNearest_AddressMirroredRepeat,
+/* GPU warp collective operations. */
 
-  SamplerFilterLinear_AddressRepeat,
-  SamplerFilterLinear_AddressClampEdge,
-  SamplerFilterLinear_AddressClampZero,
-  SamplerFilterLinear_AddressMirroredRepeat,
+ccl_device_forceinline bool ccl_gpu_warp_leader()
+{
+  return metal::simd_is_first();
+}
 
-  SamplerCount
-};
+template<typename T> ccl_device_forceinline T ccl_gpu_warp_broadcast(const T val, const uint lane)
+{
+  return (lane == 0) ? metal::simd_broadcast_first(val) : metal::simd_broadcast(val, ushort(lane));
+}
 
-constexpr constant metal::array<metal::sampler, SamplerCount> metal_samplers = {
-    metal::sampler(metal::address::repeat, metal::filter::nearest),
-    metal::sampler(metal::address::clamp_to_edge, metal::filter::nearest),
-    metal::sampler(metal::address::clamp_to_zero, metal::filter::nearest),
-    metal::sampler(metal::address::mirrored_repeat, metal::filter::nearest),
-    metal::sampler(metal::address::repeat, metal::filter::linear),
-    metal::sampler(metal::address::clamp_to_edge, metal::filter::linear),
-    metal::sampler(metal::address::clamp_to_zero, metal::filter::linear),
-    metal::sampler(metal::address::mirrored_repeat, metal::filter::linear),
-};
+template<typename T> ccl_device_forceinline T ccl_gpu_warp_reduce_add(const T val)
+{
+  return metal::simd_sum(val);
+}
+
+ccl_device_forceinline uint ccl_gpu_warp_reduce_add(const bool predicate)
+{
+  return metal::simd_sum(ushort(predicate));
+}
+
+template<typename T> ccl_device_forceinline T ccl_gpu_warp_reduce_min(const T val)
+{
+  return metal::simd_min(val);
+}
+
+template<typename T> ccl_device_forceinline T ccl_gpu_warp_exclusive_scan_add(const T val)
+{
+  return metal::simd_prefix_exclusive_sum(val);
+}
+
+ccl_device_forceinline uint ccl_gpu_warp_exclusive_scan_add(const bool predicate)
+{
+  return metal::simd_prefix_exclusive_sum(ushort(predicate));
+}
 
 #ifdef __METAL_GLOBAL_BUILTINS__
 const uint metal_global_id [[thread_position_in_grid]];

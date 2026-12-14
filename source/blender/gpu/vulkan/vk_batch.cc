@@ -6,6 +6,10 @@
  * \ingroup gpu
  */
 
+#include "BKE_global.hh"
+
+#include "gpu_validation.hh"
+
 #include "vk_batch.hh"
 
 #include "vk_context.hh"
@@ -34,9 +38,19 @@ void VKBatch::ensure_data_uploaded() const
 
 void VKBatch::draw(int vertex_first, int vertex_count, int instance_first, int instance_count)
 {
+  VKContext &context = *VKContext::get();
+  if (G.debug & G_DEBUG_GPU) {
+    VKStateManager &state_manager = context.state_manager_get();
+    gpu_validate_resources(context.shader,
+                           state_manager.bound_ssbo_mask_get(),
+                           state_manager.bound_texture_mask_get(),
+                           state_manager.bound_image_mask_get(),
+                           state_manager.bound_ubo_mask_get(),
+                           state_manager.bound_tlas_mask_get(),
+                           "Batch");
+  }
   ensure_data_uploaded();
 
-  VKContext &context = *VKContext::get();
   render_graph::VKRenderGraph &graph = context.render_graph();
   render_graph::VKResourceAccessInfo &resource_access_info = context.reset_and_get_access_info();
 
@@ -100,9 +114,19 @@ void VKBatch::multi_draw_indirect(const VKStorageBuffer &indirect_buffer,
                                   const intptr_t offset,
                                   const intptr_t stride)
 {
+  VKContext &context = *VKContext::get();
+  if (G.debug & G_DEBUG_GPU) {
+    VKStateManager &state_manager = context.state_manager_get();
+    gpu_validate_resources(context.shader,
+                           state_manager.bound_ssbo_mask_get(),
+                           state_manager.bound_texture_mask_get(),
+                           state_manager.bound_image_mask_get(),
+                           state_manager.bound_ubo_mask_get(),
+                           state_manager.bound_tlas_mask_get(),
+                           "Batch");
+  }
   ensure_data_uploaded();
 
-  VKContext &context = *VKContext::get();
   render_graph::VKRenderGraph &graph = context.render_graph();
   render_graph::VKResourceAccessInfo &resource_access_info = context.reset_and_get_access_info();
 
@@ -110,6 +134,13 @@ void VKBatch::multi_draw_indirect(const VKStorageBuffer &indirect_buffer,
 
   VKIndexBuffer *index_buffer = index_buffer_get();
   const bool draw_indexed = index_buffer != nullptr;
+
+  /* A zero stride means the commands are tightly packed, matching `glMultiDraw*Indirect`. */
+  intptr_t command_stride = stride;
+  if (command_stride == 0) {
+    command_stride = draw_indexed ? sizeof(VkDrawIndexedIndirectCommand) :
+                                    sizeof(VkDrawIndirectCommand);
+  }
 
   VKFrameBuffer &framebuffer = *context.active_framebuffer_get();
   framebuffer.rendering_ensure(context);
@@ -120,7 +151,7 @@ void VKBatch::multi_draw_indirect(const VKStorageBuffer &indirect_buffer,
     node.data.indirect_buffer = indirect_buffer.resource();
     node.data.offset = offset;
     node.data.draw_count = count;
-    node.data.stride = stride;
+    node.data.stride = command_stride;
 
     node.data.index_buffer.buffer = index_buffer->resource();
     node.data.index_buffer.index_type = index_buffer->vk_index_type();
@@ -136,7 +167,7 @@ void VKBatch::multi_draw_indirect(const VKStorageBuffer &indirect_buffer,
     node.data.indirect_buffer = indirect_buffer.resource();
     node.data.offset = offset;
     node.data.draw_count = count;
-    node.data.stride = stride;
+    node.data.stride = command_stride;
 
     vao.bind(node.data.vertex_buffers);
     context.update_pipeline_data(framebuffer, prim_type, vao.vertex_input_key, node.data.graphics);
@@ -154,7 +185,7 @@ const VKVertexAttributeObject &VKBatch::get_vertex_attribute_object(VKContext &c
   }
   VKDevice &device = VKBackend::get().device;
   const VKShaderInterface &interface = unwrap(context.shader)->interface_get();
-  return vao_cache_.get_or_create(context, *this, interface.id, device.vertex_input_descriptions);
+  return vao_cache_.get_or_create(context, *this, interface.uid, device.vertex_input_descriptions);
 }
 
 }  // namespace blender::gpu

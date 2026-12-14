@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup edsculpt
+ */
+
 #pragma once
 
 #include "BLI_array.hh"
@@ -190,17 +194,8 @@ void calc_factors_common_mesh(const Depsgraph &depsgraph,
                               Span<float3> positions,
                               Span<float3> vert_normals,
                               const bke::pbvh::MeshNode &node,
-                              Vector<float> &r_factors,
-                              Vector<float> &r_distances);
-void calc_factors_common_mesh_indexed(const Depsgraph &depsgraph,
-                                      const Brush &brush,
-                                      const Object &object,
-                                      const MeshAttributeData &attribute_data,
-                                      Span<float3> vert_positions,
-                                      Span<float3> vert_normals,
-                                      const bke::pbvh::MeshNode &node,
-                                      Vector<float> &r_factors,
-                                      Vector<float> &r_distances);
+                              MutableSpan<float> factors,
+                              MutableSpan<float> distances);
 void calc_factors_common_mesh_indexed(const Depsgraph &depsgraph,
                                       const Brush &brush,
                                       const Object &object,
@@ -215,18 +210,9 @@ void calc_cube_tip_factors_common_mesh_indexed(const Depsgraph &depsgraph,
                                                const Object &object,
                                                const float4x4 &mat,
                                                const MeshAttributeData &attribute_data,
-                                               const Span<float3> vert_positions,
-                                               const Span<float3> vert_normals,
-                                               const bke::pbvh::MeshNode &node,
-                                               Vector<float> &r_factors,
-                                               Vector<float> &r_distances);
-void calc_cube_tip_factors_common_mesh_indexed(const Depsgraph &depsgraph,
-                                               const Brush &brush,
-                                               const Object &object,
-                                               const float4x4 &mat,
-                                               const MeshAttributeData &attribute_data,
                                                Span<float3> vert_positions,
                                                Span<float3> vert_normals,
+                                               const MutableSpan<float3> local_positions,
                                                const bke::pbvh::MeshNode &node,
                                                MutableSpan<float> factors,
                                                MutableSpan<float> distances);
@@ -235,31 +221,33 @@ void calc_factors_common_grids(const Depsgraph &depsgraph,
                                const Object &object,
                                Span<float3> positions,
                                const bke::pbvh::GridsNode &node,
-                               Vector<float> &r_factors,
-                               Vector<float> &r_distances);
+                               MutableSpan<float> factors,
+                               MutableSpan<float> distances);
 void calc_factors_common_bmesh(const Depsgraph &depsgraph,
                                const Brush &brush,
                                const Object &object,
                                Span<float3> positions,
                                bke::pbvh::BMeshNode &node,
-                               Vector<float> &r_factors,
-                               Vector<float> &r_distances);
+                               MutableSpan<float> factors,
+                               MutableSpan<float> distances);
 void calc_cube_tip_factors_common_grids(const Depsgraph &depsgraph,
                                         const Brush &brush,
                                         const Object &object,
                                         const float4x4 &mat,
                                         Span<float3> positions,
+                                        const MutableSpan<float3> local_positions,
                                         const bke::pbvh::GridsNode &node,
-                                        Vector<float> &r_factors,
-                                        Vector<float> &r_distances);
+                                        MutableSpan<float> factors,
+                                        MutableSpan<float> distances);
 void calc_cube_tip_factors_common_bmesh(const Depsgraph &depsgraph,
                                         const Brush &brush,
                                         const Object &object,
                                         const float4x4 &mat,
                                         Span<float3> positions,
+                                        const MutableSpan<float3> local_positions,
                                         bke::pbvh::BMeshNode &node,
-                                        Vector<float> &r_factors,
-                                        Vector<float> &r_distances);
+                                        MutableSpan<float> factors,
+                                        MutableSpan<float> distances);
 void calc_factors_common_from_orig_data_mesh(const Depsgraph &depsgraph,
                                              const Brush &brush,
                                              const Object &object,
@@ -267,24 +255,55 @@ void calc_factors_common_from_orig_data_mesh(const Depsgraph &depsgraph,
                                              Span<float3> positions,
                                              Span<float3> normals,
                                              const bke::pbvh::MeshNode &node,
-                                             Vector<float> &r_factors,
-                                             Vector<float> &r_distances);
+                                             MutableSpan<float> r_factors,
+                                             MutableSpan<float> r_distances);
+void calc_cube_tip_factors_common_from_orig_data_mesh(const Depsgraph &depsgraph,
+                                                      const Brush &brush,
+                                                      const Object &object,
+                                                      const float4x4 &mat,
+                                                      const MeshAttributeData &attribute_data,
+                                                      Span<float3> positions,
+                                                      Span<float3> normals,
+                                                      const MutableSpan<float3> local_positions,
+                                                      const bke::pbvh::MeshNode &node,
+                                                      MutableSpan<float> factors,
+                                                      MutableSpan<float> distances);
 void calc_factors_common_from_orig_data_grids(const Depsgraph &depsgraph,
                                               const Brush &brush,
                                               const Object &object,
                                               Span<float3> positions,
                                               Span<float3> normals,
                                               const bke::pbvh::GridsNode &node,
-                                              Vector<float> &r_factors,
-                                              Vector<float> &r_distances);
+                                              MutableSpan<float> factors,
+                                              MutableSpan<float> distances);
+void calc_cube_tip_factors_common_from_orig_data_grids(const Depsgraph &depsgraph,
+                                                       const Brush &brush,
+                                                       const Object &object,
+                                                       const float4x4 &mat,
+                                                       Span<float3> positions,
+                                                       Span<float3> normals,
+                                                       const MutableSpan<float3> local_positions,
+                                                       const bke::pbvh::GridsNode &node,
+                                                       MutableSpan<float> factors,
+                                                       MutableSpan<float> distances);
 void calc_factors_common_from_orig_data_bmesh(const Depsgraph &depsgraph,
                                               const Brush &brush,
                                               const Object &object,
                                               Span<float3> positions,
                                               Span<float3> normals,
                                               bke::pbvh::BMeshNode &node,
-                                              Vector<float> &r_factors,
-                                              Vector<float> &r_distances);
+                                              MutableSpan<float> factors,
+                                              MutableSpan<float> distances);
+void calc_cube_tip_factors_common_from_orig_data_bmesh(const Depsgraph &depsgraph,
+                                                       const Brush &brush,
+                                                       const Object &object,
+                                                       const float4x4 &mat,
+                                                       Span<float3> positions,
+                                                       Span<float3> normals,
+                                                       const MutableSpan<float3> local_positions,
+                                                       bke::pbvh::BMeshNode &node,
+                                                       MutableSpan<float> factors,
+                                                       MutableSpan<float> distances);
 
 /**
  * Calculate initial influence factors based on vertex visibility.
@@ -398,15 +417,28 @@ void calc_brush_strength_factors(const StrokeCache &cache,
 /**
  * Modify brush influence factors to include sampled texture values.
  */
-void calc_brush_texture_factors(const SculptSession &ss,
+void calc_brush_texture_factors(PaintMode paint_mode,
+                                const SculptSession &ss,
                                 const Brush &brush,
                                 Span<float3> vert_positions,
                                 Span<int> vert,
                                 MutableSpan<float> factors);
-void calc_brush_texture_factors(const SculptSession &ss,
+void calc_brush_texture_factors(PaintMode paint_mode,
+                                const SculptSession &ss,
                                 const Brush &brush,
                                 Span<float3> positions,
                                 MutableSpan<float> factors);
+/* TODO: Replace this with overload with the one above once more places support
+ * #BrushMaskPressureFlags. */
+void calc_brush_texture_factors(PaintMode paint_mode,
+                                const SculptSession &ss,
+                                const Brush &brush,
+                                Span<float3> positions,
+                                Span<float> factors,
+                                MutableSpan<float> texture_alpha_values);
+void apply_texture_pressure_mask(BrushMaskPressureFlags mask_pressure,
+                                 float pressure,
+                                 MutableSpan<float> texture_alpha_values);
 
 /**
  * Many brushes end up calculating translations from the original positions. Instead of applying

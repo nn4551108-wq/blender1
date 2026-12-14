@@ -22,7 +22,7 @@ namespace blender::nodes::node_geo_volume_to_mesh_cc {
 
 NODE_STORAGE_FUNCS(NodeGeometryVolumeToMesh)
 
-static EnumPropertyItem resolution_mode_items[] = {
+static const EnumPropertyItem resolution_mode_items[] = {
     {VOLUME_TO_MESH_RESOLUTION_MODE_GRID,
      "GRID",
      0,
@@ -38,7 +38,6 @@ static EnumPropertyItem resolution_mode_items[] = {
      0,
      CTX_N_(BLT_I18NCONTEXT_COUNTABLE, "Size"),
      N_("Desired voxel side length")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -220,8 +219,10 @@ static void node_register()
   ntype.enum_name_legacy = "VOLUME_TO_MESH";
   ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.declare = node_declare;
-  bke::node_type_storage(
-      ntype, "NodeGeometryVolumeToMesh", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryVolumeToMesh",
+                         node_free_standard_storage<NodeGeometryVolumeToMesh>,
+                         node_copy_standard_storage<NodeGeometryVolumeToMesh>);
   ntype.default_width = bke::NodeWidth::_180;
   ntype.initfunc = node_init;
   ntype.geometry_node_execute = node_geo_exec;

@@ -28,7 +28,7 @@
 #include "BLI_utildefines.hh"
 
 /* Define macros in `DNA_genfile.h`. */
-#define DNA_GENFILE_VERSIONING_MACROS
+#define DNA_GENFILE_VERSIONING_MACROS_LEGACY
 
 #include "DNA_anim_types.h"
 #include "DNA_armature_types.h"
@@ -38,7 +38,7 @@
 #include "DNA_curve_types.h"
 #include "DNA_curves_types.h"
 #include "DNA_genfile.h"
-#include "DNA_gpencil_modifier_types.h"
+#include "DNA_grease_pencil_modifier_types.h"
 #include "DNA_light_types.h"
 #include "DNA_lineart_types.h"
 #include "DNA_listBase.h"
@@ -55,7 +55,7 @@
 #include "DNA_windowmanager_types.h"
 #include "DNA_workspace_types.h"
 
-#undef DNA_GENFILE_VERSIONING_MACROS
+#undef DNA_GENFILE_VERSIONING_MACROS_LEGACY
 
 #include "BKE_action.hh"
 #include "BKE_anim_data.hh"
@@ -547,7 +547,7 @@ static void version_geometry_nodes_add_realize_instance_nodes(bNodeTree *ntree)
              GEO_NODE_SUBDIVIDE_MESH,
              GEO_NODE_TRIANGULATE))
     {
-      bNodeSocket *geometry_socket = static_cast<bNodeSocket *>(node.inputs.first);
+      bNodeSocket *geometry_socket = node.inputs.first();
       add_realize_instances_before_socket(ntree, &node, geometry_socket);
     }
     /* Also realize instances for the profile input of the curve to mesh node. */
@@ -592,46 +592,30 @@ static bNodeTree *add_realize_node_tree(Main *bmain)
   realize->locx_legacy = separate->locx_legacy - 200.0f;
   realize->locy_legacy = join->locy_legacy;
 
-  bke::node_add_link(*node_tree,
-                     *group_input,
-                     *static_cast<bNodeSocket *>(group_input->outputs.first),
-                     *realize,
-                     *static_cast<bNodeSocket *>(realize->inputs.first));
-  bke::node_add_link(*node_tree,
-                     *realize,
-                     *static_cast<bNodeSocket *>(realize->outputs.first),
-                     *separate,
-                     *static_cast<bNodeSocket *>(separate->inputs.first));
-  bke::node_add_link(*node_tree,
-                     *conv,
-                     *static_cast<bNodeSocket *>(conv->outputs.first),
-                     *join,
-                     *static_cast<bNodeSocket *>(join->inputs.first));
+  bke::node_add_link(
+      *node_tree, *group_input, *group_input->outputs.first(), *realize, *realize->inputs.first());
+  bke::node_add_link(
+      *node_tree, *realize, *realize->outputs.first(), *separate, *separate->inputs.first());
+  bke::node_add_link(*node_tree, *conv, *conv->outputs.first(), *join, *join->inputs.first());
   bke::node_add_link(*node_tree,
                      *separate,
                      *static_cast<bNodeSocket *>(BLI_findlink(&separate->outputs, 3)),
                      *join,
-                     *static_cast<bNodeSocket *>(join->inputs.first));
+                     *join->inputs.first());
   bke::node_add_link(*node_tree,
                      *separate,
                      *static_cast<bNodeSocket *>(BLI_findlink(&separate->outputs, 1)),
                      *conv,
-                     *static_cast<bNodeSocket *>(conv->inputs.first));
+                     *conv->inputs.first());
   bke::node_add_link(*node_tree,
                      *separate,
                      *static_cast<bNodeSocket *>(BLI_findlink(&separate->outputs, 2)),
                      *join,
-                     *static_cast<bNodeSocket *>(join->inputs.first));
-  bke::node_add_link(*node_tree,
-                     *separate,
-                     *static_cast<bNodeSocket *>(separate->outputs.first),
-                     *join,
-                     *static_cast<bNodeSocket *>(join->inputs.first));
-  bke::node_add_link(*node_tree,
-                     *join,
-                     *static_cast<bNodeSocket *>(join->outputs.first),
-                     *group_output,
-                     *static_cast<bNodeSocket *>(group_output->inputs.first));
+                     *join->inputs.first());
+  bke::node_add_link(
+      *node_tree, *separate, *separate->outputs.first(), *join, *join->inputs.first());
+  bke::node_add_link(
+      *node_tree, *join, *join->outputs.first(), *group_output, *group_output->inputs.first());
 
   for (bNode &node : node_tree->nodes) {
     bke::node_set_selected(node, false);
@@ -644,7 +628,7 @@ static bNodeTree *add_realize_node_tree(Main *bmain)
 static void strip_speed_factor_fix_rna_path(Strip *strip, ListBaseT<FCurve> *fcurves)
 {
   char name_esc[(sizeof(strip->name) - 2) * 2];
-  BLI_str_escape(name_esc, strip->name + 2, sizeof(name_esc));
+  BLI_str_escape(name_esc, strip->name + 2);
   char *path = BLI_sprintfN("sequence_editor.sequences_all[\"%s\"].pitch", name_esc);
   FCurve *fcu = BKE_fcurve_find(fcurves, path, 0);
   if (fcu != nullptr) {
@@ -1246,7 +1230,7 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
       if (ntree.type == NTREE_GEOMETRY) {
         for (bNode &node : ntree.nodes.items_mutable()) {
           if (node.type_legacy == GEO_NODE_BOUNDING_BOX) {
-            bNodeSocket *geometry_socket = static_cast<bNodeSocket *>(node.inputs.first);
+            bNodeSocket *geometry_socket = node.inputs.first();
             add_realize_instances_before_socket(&ntree, &node, geometry_socket);
           }
         }
@@ -1284,7 +1268,7 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
     /* Ensure tiled image sources contain a UDIM token. */
     for (Image &ima : bmain->images) {
       if (ima.source == IMA_SRC_TILED) {
-        BKE_image_ensure_tile_token(ima.filepath, sizeof(ima.filepath));
+        BKE_image_ensure_tile_token(ima.filepath);
       }
     }
   }
@@ -1298,8 +1282,8 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
             continue;
           }
           SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
-          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                           &sl.regionbase;
+          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                            &sl.regionbase;
           sseq->flag |= SEQ_CLAMP_VIEW;
 
           if (ELEM(sseq->view, SEQ_VIEW_PREVIEW, SEQ_VIEW_SEQUENCE_PREVIEW)) {
@@ -1346,7 +1330,7 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
             continue;
           }
 
-          const bool is_first_space = &sl == area.spacedata.first;
+          const bool is_first_space = &sl == area.spacedata.first_;
           ListBaseT<ARegion> *regionbase = is_first_space ? &area.regionbase : &sl.regionbase;
           ARegion *region = BKE_region_find_in_listbase_by_type(regionbase, RGN_TYPE_UI);
           if (region == nullptr) {
@@ -1389,7 +1373,7 @@ static void version_switch_node_input_prefix(Main *bmain)
         if (node.type_legacy == GEO_NODE_SWITCH) {
           for (bNodeSocket &socket : node.inputs) {
             /* Skip the "switch" socket. */
-            if (&socket == node.inputs.first) {
+            if (&socket == node.inputs.first_) {
               continue;
             }
             STRNCPY_UTF8(socket.name, socket.name[0] == 'A' ? "False" : "True");
@@ -1397,8 +1381,9 @@ static void version_switch_node_input_prefix(Main *bmain)
             /* Replace "A" and "B", but keep the unique number suffix at the end. */
             char number_suffix[8];
             STRNCPY_UTF8(number_suffix, socket.identifier + 1);
-            BLI_string_join(
-                socket.identifier, sizeof(socket.identifier), socket.name, number_suffix);
+            char identifier[sizeof(socket.identifier)];
+            BLI_string_join(identifier, socket.name, number_suffix);
+            version_node_socket_identifier_set(socket, identifier);
           }
         }
       }
@@ -1814,9 +1799,8 @@ static void version_liboverride_rnacollections_insertion_object_constraints(
                                           opop.subitem_local_name,
                                           offsetof(bConstraint, name),
                                           opop.subitem_local_index));
-    bConstraint *constraint_src = constraint_anchor != nullptr ?
-                                      constraint_anchor->next :
-                                      static_cast<bConstraint *>(constraints->first);
+    bConstraint *constraint_src = constraint_anchor != nullptr ? constraint_anchor->next :
+                                                                 constraints->first();
 
     if (constraint_src == nullptr) {
       /* Invalid case, just remove that override property operation. */
@@ -1848,9 +1832,7 @@ static void version_liboverride_rnacollections_insertion_object(Object *object)
                                             opop.subitem_local_name,
                                             offsetof(ModifierData, name),
                                             opop.subitem_local_index));
-      ModifierData *mod_src = mod_anchor != nullptr ?
-                                  mod_anchor->next :
-                                  static_cast<ModifierData *>(object->modifiers.first);
+      ModifierData *mod_src = mod_anchor != nullptr ? mod_anchor->next : object->modifiers.first();
 
       if (mod_src == nullptr) {
         /* Invalid case, just remove that override property operation. */
@@ -1880,7 +1862,7 @@ static void version_liboverride_rnacollections_insertion_object(Object *object)
       GpencilModifierData *gp_mod_src = gp_mod_anchor != nullptr ?
                                             gp_mod_anchor->next :
                                             static_cast<GpencilModifierData *>(
-                                                object->greasepencil_modifiers.first);
+                                                object->greasepencil_modifiers.first());
 
       if (gp_mod_src == nullptr) {
         /* Invalid case, just remove that override property operation. */
@@ -1905,7 +1887,7 @@ static void version_liboverride_rnacollections_insertion_object(Object *object)
     for (bPoseChannel &pchan : object->pose->chanbase) {
       char rna_path[26 + (sizeof(pchan.name) * 2) + 1];
       char name_esc[sizeof(pchan.name) * 2];
-      BLI_str_escape(name_esc, pchan.name, sizeof(name_esc));
+      BLI_str_escape(name_esc, pchan.name);
       SNPRINTF_UTF8(rna_path, "pose.bones[\"%s\"].constraints", name_esc);
       op = BKE_lib_override_library_property_find(liboverride, rna_path);
       if (op != nullptr) {
@@ -1996,8 +1978,8 @@ static void version_fix_image_format_copy(Main *bmain, ImageFormatData *format)
  */
 static void version_ensure_missing_regions(ScrArea *area, SpaceLink *sl)
 {
-  ListBaseT<ARegion> *regionbase = (sl == area->spacedata.first) ? &area->regionbase :
-                                                                   &sl->regionbase;
+  ListBaseT<ARegion> *regionbase = (sl == area->spacedata.first_) ? &area->regionbase :
+                                                                    &sl->regionbase;
 
   switch (sl->spacetype) {
     case SPACE_FILE: {
@@ -2080,7 +2062,7 @@ static void version_liboverride_nla_strip_frame_start_end(IDOverrideLibrary *lib
 
   /* Escape the strip name for inclusion in the RNA path. */
   char name_esc_strip[sizeof(strip->name) * 2];
-  BLI_str_escape(name_esc_strip, strip->name, sizeof(name_esc_strip));
+  BLI_str_escape(name_esc_strip, strip->name);
 
   const std::string rna_path_strip = std::string(parent_rna_path) + ".strips[\"" + name_esc_strip +
                                      "\"]";
@@ -2184,8 +2166,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SPREADSHEET) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                             &sl.regionbase;
+            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                              &sl.regionbase;
             ARegion *new_sidebar = do_versions_add_region_if_not_found(
                 regionbase, RGN_TYPE_UI, "sidebar for spreadsheet", RGN_TYPE_FOOTER);
             if (new_sidebar != nullptr) {
@@ -2269,8 +2251,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SPREADSHEET) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                             &sl.regionbase;
+            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                              &sl.regionbase;
             ARegion *spreadsheet_dataset_region = do_versions_add_region_if_not_found(
                 regionbase, RGN_TYPE_CHANNELS, "spreadsheet dataset region", RGN_TYPE_FOOTER);
 
@@ -2717,8 +2699,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SEQ) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                             &sl.regionbase;
+            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                              &sl.regionbase;
             for (ARegion &region : *regionbase) {
               if (region.regiontype == RGN_TYPE_WINDOW) {
                 region.v2d.min[1] = 4.0f;
@@ -2808,8 +2790,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
         for (SpaceLink &sl : area.spacedata) {
           switch (sl.spacetype) {
             case SPACE_SEQ: {
-              ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                               &sl.regionbase;
+              ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                                &sl.regionbase;
               for (ARegion &region : *regionbase) {
                 if (region.regiontype == RGN_TYPE_WINDOW) {
                   region.v2d.max[1] = seq::MAX_CHANNELS;
@@ -2828,8 +2810,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bScreen &screen : bmain->screens) {
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
-          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                           &sl.regionbase;
+          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                            &sl.regionbase;
           ARegion *region_tool = nullptr, *region_head = nullptr;
           int region_tool_index = -1, region_head_index = -1;
           for (const auto [i, region] : (regionbase)->enumerate()) {
@@ -3038,8 +3020,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SEQ) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                             &sl.regionbase;
+            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                              &sl.regionbase;
             for (ARegion &region : *regionbase) {
               if (region.regiontype == RGN_TYPE_WINDOW) {
                 region.v2d.min[1] = 1.0f;
@@ -3055,8 +3037,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_NODE) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                             &sl.regionbase;
+            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                              &sl.regionbase;
             for (ARegion &region : *regionbase) {
               if (region.regiontype == RGN_TYPE_WINDOW) {
                 region.v2d.minzoom = std::min(region.v2d.minzoom, 0.05f);
@@ -3158,8 +3140,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SPREADSHEET) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                             &sl.regionbase;
+            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                              &sl.regionbase;
             for (ARegion &region : *regionbase) {
               if (region.regiontype == RGN_TYPE_CHANNELS) {
                 region.regiontype = RGN_TYPE_TOOLS;
@@ -3379,7 +3361,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
     /* Initialize brush curves sculpt settings. */
     for (Brush &brush : bmain->brushes) {
-      if (brush.ob_mode != OB_MODE_SCULPT_CURVES) {
+      if (!(brush.ob_mode & OB_MODE_SCULPT_CURVES)) {
         continue;
       }
       if (brush.curves_sculpt_settings != nullptr) {
@@ -3413,8 +3395,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
             continue;
           }
 
-          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                           &sl.regionbase;
+          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                            &sl.regionbase;
           ARegion *region = BKE_region_find_in_listbase_by_type(regionbase, RGN_TYPE_CHANNELS);
           if (!region) {
             /* Find sequencer tools region. */
@@ -3608,7 +3590,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 303, 1)) {
     /* Initialize brush curves sculpt settings. */
     for (Brush &brush : bmain->brushes) {
-      if (brush.ob_mode != OB_MODE_SCULPT_CURVES) {
+      if (!(brush.ob_mode & OB_MODE_SCULPT_CURVES)) {
         continue;
       }
       if (brush.curves_sculpt_settings->points_per_curve == 0) {
@@ -3749,8 +3731,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
             continue;
           }
 
-          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                           &sl.regionbase;
+          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                            &sl.regionbase;
           ARegion *channels_region = BKE_region_find_in_listbase_by_type(regionbase,
                                                                          RGN_TYPE_CHANNELS);
           if (channels_region) {
@@ -3765,7 +3747,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 303, 6)) {
     /* Initialize brush curves sculpt settings. */
     for (Brush &brush : bmain->brushes) {
-      if (brush.ob_mode != OB_MODE_SCULPT_CURVES) {
+      if (!(brush.ob_mode & OB_MODE_SCULPT_CURVES)) {
         continue;
       }
       brush.curves_sculpt_settings->density_add_attempts = 100;
@@ -3880,8 +3862,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bScreen &screen : bmain->screens) {
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
-          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                           &sl.regionbase;
+          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                            &sl.regionbase;
           if (sl.spacetype == SPACE_SEQ) {
             for (ARegion &region : *regionbase) {
               if (region.regiontype == RGN_TYPE_TOOLS) {
@@ -4090,7 +4072,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     for (Brush &brush : bmain->brushes) {
-      if (brush.ob_mode == OB_MODE_SCULPT_CURVES) {
+      if (brush.ob_mode & OB_MODE_SCULPT_CURVES) {
         if (brush.curves_sculpt_settings->curve_parameter_falloff == nullptr) {
           brush.curves_sculpt_settings->curve_parameter_falloff = BKE_curvemapping_add(
               1, 0.0f, 0.0f, 1.0f, 1.0f);
@@ -4140,8 +4122,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
           /* Ensure expected region state. Previously this was modified to hide/unhide regions. */
 
-          const ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                                 &sl.regionbase;
+          const ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ?
+                                                     &area.regionbase :
+                                                     &sl.regionbase;
           if (sl.spacetype == SPACE_SEQ) {
             ARegion *region_main = BKE_region_find_in_listbase_by_type(regionbase,
                                                                        RGN_TYPE_WINDOW);
@@ -4260,7 +4243,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
         for (SpaceLink &sl : area.spacedata) {
           /* #107870: Movie Clip Editor hangs in "Clip" view */
           if (sl.spacetype == SPACE_CLIP) {
-            const ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ?
+            const ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ?
                                                        &area.regionbase :
                                                        &sl.regionbase;
             ARegion *region_main = BKE_region_find_in_listbase_by_type(regionbase,

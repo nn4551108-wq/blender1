@@ -33,6 +33,7 @@
 #include "BKE_constraint.h"
 #include "BKE_context.hh"
 #include "BKE_deform.hh"
+#include "BKE_dynamic_override.hh"
 #include "BKE_grease_pencil.hh"
 #include "BKE_layer.hh"
 #include "BKE_main.hh"
@@ -41,6 +42,7 @@
 #include "DEG_depsgraph.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_path.hh"
 
@@ -88,8 +90,7 @@ void ED_armature_ebone_unique_name(ListBaseT<EditBone> *ebones, char *name, Edit
       },
       DATA_(animrig::bone_default_name),
       '.',
-      name,
-      sizeof(bone->name));
+      MutableCStr(name, sizeof(bone->name)));
 }
 
 /** \} */
@@ -106,8 +107,7 @@ static void ed_armature_bone_unique_name(bArmature *arm, char *name)
       },
       DATA_(animrig::bone_default_name),
       '.',
-      name,
-      sizeof(Bone::name));
+      MutableCStr(name, sizeof(Bone::name)));
 }
 
 /** \} */
@@ -224,9 +224,7 @@ void ED_armature_bone_rename(Main *bmain,
   Object *ob;
   /* Find all uses of the bone name in Main. Bones are usually referred to by name which is why we
    * need to fix the string in all possible places.  */
-  for (ob = static_cast<Object *>(bmain->objects.first); ob;
-       ob = static_cast<Object *>(ob->id.next))
-  {
+  for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
     /* We have an object using the armature. */
     if (id_cast<const ID *>(arm) == ob->data) {
       /* Rename the pose channel, if it exists */
@@ -247,6 +245,15 @@ void ED_armature_bone_rename(Main *bmain,
 
           BKE_animdata_fix_paths(
               ob->id, "pose.bones", old_name_esc, new_name_esc, /*verify_paths=*/true, driver_map);
+          bke::dynoverride::fix_rna_paths_rename(*bmain,
+                                                 ob->id,
+                                                 "pose.bones",
+                                                 old_name_esc,
+                                                 new_name_esc,
+                                                 0,
+                                                 0,
+                                                 /*verify_paths=*/true,
+                                                 /*infix_is_name=*/false);
         }
 
         BLI_assert(BKE_pose_channels_is_valid(ob->pose));
@@ -254,10 +261,8 @@ void ED_armature_bone_rename(Main *bmain,
 
       Object *cob;
       /* Update any object constraints to use the new bone name */
-      for (cob = static_cast<Object *>(bmain->objects.first); cob;
-           cob = static_cast<Object *>(cob->id.next))
-      {
-        if (cob->constraints.first) {
+      for (cob = bmain->objects.first(); cob; cob = static_cast<Object *>(cob->id.next)) {
+        if (cob->constraints.first_) {
           constraint_bone_name_fix(ob, cob, &cob->constraints, oldname, newname);
         }
         if (cob->pose) {
@@ -372,12 +377,20 @@ void ED_armature_bone_rename(Main *bmain,
    * caught by the rename function. */
   BKE_animdata_fix_paths(
       arm->id, "bones", old_name_esc, new_name_esc, /*verify_paths=*/true, driver_map);
+  bke::dynoverride::fix_rna_paths_rename(*bmain,
+                                         arm->id,
+                                         "bones",
+                                         old_name_esc,
+                                         new_name_esc,
+                                         0,
+                                         0,
+                                         /*verify_paths=*/true,
+                                         /*infix_is_name=*/false);
 
   /* correct view locking */
   {
     bScreen *screen;
-    for (screen = static_cast<bScreen *>(bmain->screens.first); screen;
-         screen = static_cast<bScreen *>(screen->id.next))
+    for (screen = bmain->screens.first(); screen; screen = static_cast<bScreen *>(screen->id.next))
     {
       /* add regions */
       for (ScrArea &area : screen->areabase) {
@@ -426,7 +439,7 @@ void ED_armature_bones_flip_names(Main *bmain,
 
     /* WARNING: if do_strip_numbers is set, expect completely mismatched names in cases like
      * Bone.R, Bone.R.001, Bone.R.002, etc. */
-    BLI_string_flip_side_name(name_flip, name, do_strip_numbers, sizeof(name_flip));
+    BLI_string_flip_side_name(name_flip, name, do_strip_numbers);
 
     ED_armature_bone_rename(bmain, arm, name, name_flip);
 
@@ -523,12 +536,12 @@ void ARMATURE_OT_flip_names(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "do_strip_numbers",
-                  false,
-                  "Strip Numbers",
-                  "Try to remove right-most dot-number from flipped names.\n"
-                  "Warning: May result in incoherent naming in some cases");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("do_strip_numbers")
+      .label("Strip Numbers")
+      .description(
+          "Try to remove right-most dot-number from flipped names.\n"
+          "Warning: May result in incoherent naming in some cases");
 }
 
 /** \} */
@@ -606,7 +619,6 @@ void ARMATURE_OT_autoside_names(wmOperatorType *ot)
       {0, "XAXIS", 0, "X-Axis", "Left/Right"},
       {1, "YAXIS", 0, "Y-Axis", "Front/Back"},
       {2, "ZAXIS", 0, "Z-Axis", "Top/Bottom"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -625,7 +637,9 @@ void ARMATURE_OT_autoside_names(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* settings */
-  ot->prop = RNA_def_enum(ot->srna, "type", axis_items, 0, "Axis", "Axis to tag names with");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop =
+      srna.add_enum("type").label("Axis").description("Axis to tag names with").items(axis_items);
 }
 
 /** \} */

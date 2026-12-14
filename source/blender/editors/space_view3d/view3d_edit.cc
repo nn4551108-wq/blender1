@@ -32,6 +32,7 @@
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
 #include "BKE_screen.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "DEG_depsgraph_query.hh"
 
@@ -39,6 +40,7 @@
 #include "WM_message.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "ED_screen.hh"
@@ -59,7 +61,9 @@ static bool view3d_camera_user_poll(bContext *C)
 
   if (ED_view3d_context_user_region(C, &v3d, &region)) {
     RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-    if ((rv3d->persp == RV3D_CAMOB) && !(RV3D_LOCK_FLAGS(rv3d) & RV3D_LOCK_ANY_TRANSFORM)) {
+    if ((rv3d->persp == RV3D_CAMOB) &&
+        !(bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ANY_TRANSFORM))
+    {
       return true;
     }
   }
@@ -193,6 +197,7 @@ static wmOperatorStatus view3d_center_camera_exec(bContext *C, wmOperator * /*op
 
   rv3d->camdx = rv3d->camdy = 0.0f;
   rv3d->camroll = 0.0f;
+  rv3d->rflag &= ~RV3D_FLIP_X;
 
   const rctf viewborder = BKE_camera_view_border(
       scene, depsgraph, v3d, rv3d, region->winx, region->winy, true, true, false);
@@ -295,6 +300,13 @@ static wmOperatorStatus render_border_exec(bContext *C, wmOperator *op)
   border.ymin = float(rect.ymin);
   border.xmax = float(rect.xmax);
   border.ymax = float(rect.ymax);
+
+  /* Apply flip. */
+  if (rv3d->persp == RV3D_CAMOB && (rv3d->rflag & RV3D_FLIP_X) != 0) {
+    std::swap(border.xmin, border.xmax);
+    border.xmin = region->winx - border.xmin;
+    border.xmax = region->winx - border.xmax;
+  }
 
   /* Remove the roll to put the border in view border space, expanding to fully cover the box. */
   if (rv3d->persp == RV3D_CAMOB && rv3d->camroll != 0.0f) {
@@ -550,8 +562,66 @@ void VIEW3D_OT_view_roll_set(wmOperatorType *ot)
   ot->poll = ED_operator_rv3d_user_region_poll;
 
   /* properties */
-  ot->prop = RNA_def_float(ot->srna, "angle", 0, -FLT_MAX, FLT_MAX, "Roll", "", -FLT_MAX, FLT_MAX);
-  RNA_def_property_flag(ot->prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_float("angle").label("Roll").range(-FLT_MAX, FLT_MAX).step(1).skip_save();
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Flip View Operator
+ *
+ * Flips the view either horizontally or vertically.
+ * \{ */
+
+enum class FlipDirection : int8_t {
+  Horizontal = 0,
+  Vertical = 1,
+};
+
+static const EnumPropertyItem prop_flip_directions[] = {
+    {int(FlipDirection::Horizontal), "HORIZONTAL", 0, "Horizontal", ""},
+    {int(FlipDirection::Vertical), "VERTICAL", 0, "Vertical", ""},
+};
+
+static wmOperatorStatus view3d_flip_view_exec(bContext *C, wmOperator *op)
+{
+  View3D *v3d;
+  ARegion *region;
+
+  const FlipDirection direction = RNA_enum_get<FlipDirection>(op->ptr, "direction");
+
+  ED_view3d_context_user_region(C, &v3d, &region);
+  ED_view3d_smooth_view_force_finish(C, v3d, region);
+
+  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+
+  rv3d->rflag ^= RV3D_FLIP_X;
+
+  if (direction == FlipDirection::Vertical) {
+    rv3d->camroll = angle_wrap_rad(rv3d->camroll + M_PI);
+  }
+
+  ED_region_tag_redraw(region);
+
+  return OPERATOR_FINISHED;
+}
+
+void VIEW3D_OT_view_flip(wmOperatorType *ot)
+{
+  ot->name = "Flip View";
+  ot->description = "Flip the camera view along the given direction";
+  ot->idname = "VIEW3D_OT_view_flip";
+
+  ot->exec = view3d_flip_view_exec;
+  ot->poll = view3d_camera_user_poll;
+
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("direction")
+                 .label("Flip Direction")
+                 .items(prop_flip_directions)
+                 .default_value(int(FlipDirection::Horizontal))
+                 .skip_save();
 }
 
 /** \} */
@@ -573,7 +643,7 @@ static wmOperatorStatus viewpersportho_exec(bContext *C, wmOperator * /*op*/)
   rv3d = static_cast<RegionView3D *>(region->regiondata);
 
   /* Could add a separate lock flag for locking persp. */
-  if ((RV3D_LOCK_FLAGS(rv3d) & RV3D_LOCK_ANY_TRANSFORM) == 0) {
+  if ((bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ANY_TRANSFORM) == 0) {
     if (rv3d->persp != RV3D_ORTHO) {
       rv3d->persp = RV3D_ORTHO;
     }
@@ -702,16 +772,21 @@ void VIEW3D_OT_camera_background_image_add(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_REGISTER;
 
   /* properties */
-  PropertyRNA *prop = RNA_def_string(
-      ot->srna, "filepath", nullptr, FILE_MAX, "Filepath", "Path to image file");
-  RNA_def_property_subtype(prop, PROP_FILEPATH);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE | PROP_PATH_SUPPORTS_BLEND_RELATIVE);
-  prop = RNA_def_boolean(ot->srna,
-                         "relative_path",
-                         true,
-                         "Relative Path",
-                         "Select the file relative to the blend file");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("filepath")
+      .label("Filepath")
+      .description("Path to image file")
+      .maxlength(FILE_MAX)
+      .subtype(PROP_FILEPATH)
+      .hidden()
+      .skip_save()
+      .path_supports_blend_relative();
+  srna.add_bool("relative_path")
+      .label("Relative Path")
+      .description("Select the file relative to the blend file")
+      .default_value(true)
+      .hidden()
+      .skip_save();
 
   WM_operator_properties_id_lookup(ot, true);
 }
@@ -769,8 +844,11 @@ void VIEW3D_OT_camera_background_image_remove(wmOperatorType *ot)
   ot->flag = 0;
 
   /* properties */
-  RNA_def_int(
-      ot->srna, "index", 0, 0, INT_MAX, "Index", "Background image index to remove", 0, INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("index")
+      .label("Index")
+      .description("Background image index to remove")
+      .range(0, INT_MAX);
 }
 
 /** \} */
@@ -851,8 +929,8 @@ static void calc_local_clipping(float clip_local[6][4],
 
 void ED_view3d_clipping_local(RegionView3D *rv3d, const float mat[4][4])
 {
-  if (rv3d->rflag & RV3D_CLIPPING) {
-    calc_local_clipping(rv3d->clip_local, rv3d->clipbb, mat);
+  if ((rv3d->rflag & RV3D_CLIPPING) && (rv3d->clipbb != nullptr)) {
+    calc_local_clipping(rv3d->runtime->clip_local, rv3d->clipbb, mat);
   }
 }
 
@@ -1181,7 +1259,7 @@ static wmOperatorStatus view3d_cursor3d_invoke(bContext *C, wmOperator *op, cons
       RNA_property_boolean_set(op->ptr, prop, use_depth);
     }
   }
-  const enum eV3DCursorOrient orientation = eV3DCursorOrient(RNA_enum_get(op->ptr, "orientation"));
+  const enum eV3DCursorOrient orientation = RNA_enum_get<eV3DCursorOrient>(op->ptr, "orientation");
   ED_view3d_cursor3d_update(C, event->mval, use_depth, orientation);
 
   /* Use pass-through to allow click-drag to transform the cursor. */
@@ -1204,7 +1282,6 @@ void VIEW3D_OT_cursor3d(wmOperatorType *ot)
   /* flags */
   //  ot->flag = OPTYPE_REGISTER|OPTYPE_UNDO;
 
-  PropertyRNA *prop;
   static const EnumPropertyItem orientation_items[] = {
       {V3D_CURSOR_ORIENT_NONE, "NONE", 0, "None", "Leave orientation unchanged"},
       {V3D_CURSOR_ORIENT_VIEW, "VIEW", 0, "View", "Orient to the viewport"},
@@ -1214,20 +1291,21 @@ void VIEW3D_OT_cursor3d(wmOperatorType *ot)
        "Transform",
        "Orient to the current transform setting"},
       {V3D_CURSOR_ORIENT_GEOM, "GEOM", 0, "Geometry", "Match the surface normal"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  prop = RNA_def_boolean(
-      ot->srna, "use_depth", true, "Surface Project", "Project onto the surface");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_depth")
+      .label("Surface Project")
+      .description("Project onto the surface")
+      .default_value(true)
+      .skip_save();
 
-  prop = RNA_def_enum(ot->srna,
-                      "orientation",
-                      orientation_items,
-                      V3D_CURSOR_ORIENT_VIEW,
-                      "Orientation",
-                      "Preset viewpoint to use");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_enum("orientation")
+      .label("Orientation")
+      .description("Preset viewpoint to use")
+      .items(orientation_items)
+      .default_value(V3D_CURSOR_ORIENT_VIEW)
+      .skip_save();
 }
 
 /** \} */
@@ -1241,7 +1319,6 @@ static const EnumPropertyItem prop_shading_type_items[] = {
     {OB_SOLID, "SOLID", 0, "Solid", "Toggle solid shading"},
     {OB_MATERIAL, "MATERIAL", 0, "Material Preview", "Toggle material preview shading"},
     {OB_RENDER, "RENDERED", 0, "Rendered", "Toggle rendered shading"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus toggle_shading_exec(bContext *C, wmOperator *op)
@@ -1249,7 +1326,7 @@ static wmOperatorStatus toggle_shading_exec(bContext *C, wmOperator *op)
   Main *bmain = CTX_data_main(C);
   View3D *v3d = CTX_wm_view3d(C);
   ScrArea *area = CTX_wm_area(C);
-  const eDrawType type = eDrawType(RNA_enum_get(op->ptr, "type"));
+  const eDrawType type = RNA_enum_get<eDrawType>(op->ptr, "type");
 
   if (type == OB_SOLID) {
     if (v3d->shading.type != type) {
@@ -1285,8 +1362,6 @@ static wmOperatorStatus toggle_shading_exec(bContext *C, wmOperator *op)
 
 void VIEW3D_OT_toggle_shading(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Toggle Shading Type";
   ot->description = "Toggle shading type in 3D viewport";
@@ -1296,9 +1371,12 @@ void VIEW3D_OT_toggle_shading(wmOperatorType *ot)
   ot->exec = toggle_shading_exec;
   ot->poll = ED_operator_view3d_active;
 
-  prop = RNA_def_enum(
-      ot->srna, "type", prop_shading_type_items, 0, "Type", "Shading type to toggle");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Shading type to toggle")
+      .items(prop_shading_type_items)
+      .skip_save();
 }
 
 /** \} */

@@ -8,11 +8,12 @@
 
 #include <cmath>
 #include <cstring>
+#include <optional>
 
 #include "MEM_guardedalloc.h"
 
 #include "BLI_ghash.hh"
-#include "BLI_kdtree.hh"
+#include "BLI_kdtree_new.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
@@ -26,6 +27,7 @@
 #include "DNA_scene_types.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "BKE_context.hh"
@@ -72,7 +74,7 @@ void ED_mball_editmball_make(Object *obedit)
   MetaBall *mb = id_cast<MetaBall *>(obedit->data);
   MetaElem *ml; /*, *newml;*/
 
-  ml = static_cast<MetaElem *>(mb->elems.first);
+  ml = mb->elems.first();
 
   while (ml) {
     if (ml->flag & SELECT) {
@@ -114,7 +116,7 @@ MetaElem *ED_mball_add_primitive(
   MetaElem *ml;
 
   /* Deselect all existing metaelems */
-  ml = static_cast<MetaElem *>(mball->editelems->first);
+  ml = mball->editelems->first();
   while (ml) {
     ml->flag &= ~MB_SELECT;
     ml = ml->next;
@@ -128,9 +130,9 @@ MetaElem *ED_mball_add_primitive(
     mball->rendersize *= dia;
   }
   copy_v3_v3(&ml->x, mat[3]);
-  /* MB_ELIPSOID works differently (intentional?). Whatever the case,
+  /* MB_ELLIPSOID works differently (intentional?). Whatever the case,
    * on testing this needs to be skipped otherwise it doesn't behave like other types. */
-  if (type != MB_ELIPSOID) {
+  if (type != MB_ELLIPSOID) {
     mul_v3_fl(&ml->expx, dia);
   }
 
@@ -217,7 +219,6 @@ static const EnumPropertyItem prop_similar_types[] = {
     {SIMMBALL_RADIUS, "RADIUS", 0, "Radius", ""},
     {SIMMBALL_STIFFNESS, "STIFFNESS", 0, "Stiffness", ""},
     {SIMMBALL_ROTATION, "ROTATION", 0, "Rotation", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void mball_select_similar_type_get(Object *obedit,
@@ -291,14 +292,14 @@ static bool mball_select_similar_type(Object *obedit,
         mul_m3_v3(smat, radius_vec);
         radius = (radius_vec[0] + radius_vec[1] + radius_vec[2]) / 3;
 
-        if (ED_select_similar_compare_float_tree(tree_1d, radius, thresh, SIM_CMP_EQ)) {
+        if (ED_select_similar_compare_float_tree(*tree_1d, radius, thresh, SIM_CMP_EQ)) {
           select = true;
         }
         break;
       }
       case SIMMBALL_STIFFNESS: {
         float s = ml.s;
-        if (ED_select_similar_compare_float_tree(tree_1d, s, thresh, SIM_CMP_EQ)) {
+        if (ED_select_similar_compare_float_tree(*tree_1d, s, thresh, SIM_CMP_EQ)) {
           select = true;
         }
         break;
@@ -312,9 +313,9 @@ static bool mball_select_similar_type(Object *obedit,
 
         float thresh_cos = cosf(thresh * float(M_PI_2));
 
-        KDTreeNearest<float3> nearest;
-        if (kdtree_find_nearest<float3>(tree_3d, dir, &nearest) != -1) {
-          float orient = angle_normalized_v3v3(dir, nearest.co);
+        const int nearest = tree_3d->find_nearest(dir);
+        if (nearest != -1) {
+          float orient = angle_normalized_v3v3(dir, tree_3d->points()[nearest]);
           /* Map to 0-1 to compare orientation. */
           float delta = thresh_cos - fabsf(cosf(orient));
           if (ED_select_similar_compare_float(delta, thresh, SIM_CMP_EQ)) {
@@ -375,25 +376,21 @@ static wmOperatorStatus mball_select_similar_exec(bContext *C, wmOperator *op)
     }
   }
 
-  KDTree<float> *tree_1d = nullptr;
-  KDTree<float3> *tree_3d = nullptr;
+  Vector<float> values_1d;
+  std::optional<KDTree<float>> tree_1d;
+  Vector<float3> dirs;
+  std::optional<KDTree<float3>> tree_3d;
 
   switch (type) {
     case SIMMBALL_RADIUS:
     case SIMMBALL_STIFFNESS: {
-      tree_1d = kdtree_new<float>(points_1d.size());
-      for (const auto &[pos, index] : points_1d.items()) {
-        kdtree_insert(tree_1d, index, pos);
-      }
-      kdtree_balance<float>(tree_1d);
+      values_1d = Vector<float>(points_1d.keys().begin(), points_1d.keys().end());
+      tree_1d.emplace(values_1d);
       break;
     }
     case SIMMBALL_ROTATION: {
-      tree_3d = kdtree_new<float3>(points_3d.size());
-      for (const auto &[pos, index] : points_3d.items()) {
-        kdtree_insert(tree_3d, index, pos);
-      }
-      kdtree_balance<float3>(tree_3d);
+      dirs = Vector<float3>(points_3d.keys().begin(), points_3d.keys().end());
+      tree_3d.emplace(dirs);
       break;
     }
   }
@@ -418,7 +415,12 @@ static wmOperatorStatus mball_select_similar_exec(bContext *C, wmOperator *op)
       case SIMMBALL_RADIUS:
       case SIMMBALL_STIFFNESS:
       case SIMMBALL_ROTATION:
-        changed = mball_select_similar_type(obedit, mb, type, tree_1d, tree_3d, thresh);
+        changed = mball_select_similar_type(obedit,
+                                            mb,
+                                            type,
+                                            tree_1d ? &*tree_1d : nullptr,
+                                            tree_3d ? &*tree_3d : nullptr,
+                                            thresh);
         break;
       default:
         BLI_assert(0);
@@ -431,12 +433,6 @@ static wmOperatorStatus mball_select_similar_exec(bContext *C, wmOperator *op)
     }
   }
 
-  if (tree_1d != nullptr) {
-    kdtree_free<float>(tree_1d);
-  }
-  if (tree_3d != nullptr) {
-    kdtree_free<float3>(tree_3d);
-  }
   return OPERATOR_FINISHED;
 }
 
@@ -456,9 +452,18 @@ void MBALL_OT_select_similar(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_similar_types, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(prop_similar_types)
+                 .translation_context(BLT_I18NCONTEXT_ID_METABALL);
 
-  RNA_def_float(ot->srna, "threshold", 0.1, 0.0, FLT_MAX, "Threshold", "", 0.01, 1.0);
+  srna.add_float("threshold")
+      .label("Threshold")
+      .default_value(0.1)
+      .range(0.0, FLT_MAX)
+      .soft_range(0.01, 1.0)
+      .step(1);
 }
 
 /** \} */
@@ -552,7 +557,7 @@ static wmOperatorStatus duplicate_metaelems_exec(bContext *C, wmOperator * /*op*
       continue;
     }
 
-    ml = static_cast<MetaElem *>(mb->editelems->last);
+    ml = mb->editelems->last();
     if (ml) {
       while (ml) {
         if (ml->flag & SELECT) {
@@ -608,7 +613,7 @@ static wmOperatorStatus delete_metaelems_exec(bContext *C, wmOperator * /*op*/)
       continue;
     }
 
-    ml = static_cast<MetaElem *>(mb->editelems->first);
+    ml = mb->editelems->first();
     if (ml) {
       while (ml) {
         next = ml->next;
@@ -674,7 +679,7 @@ static wmOperatorStatus hide_metaelems_exec(bContext *C, wmOperator *op)
   MetaElem *ml;
   const bool invert = RNA_boolean_get(op->ptr, "unselected") ? SELECT : false;
 
-  ml = static_cast<MetaElem *>(mb->editelems->first);
+  ml = mb->editelems->first();
 
   if (ml) {
     while (ml) {
@@ -705,8 +710,10 @@ void MBALL_OT_hide_metaelems(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_boolean(
-      ot->srna, "unselected", false, "Unselected", "Hide unselected rather than selected");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("unselected")
+      .label("Unselected")
+      .description("Hide unselected rather than selected");
 }
 
 /** \} */
@@ -752,7 +759,8 @@ void MBALL_OT_reveal_metaelems(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_boolean(ot->srna, "select", true, "Select", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("select").label("Select").default_value(true);
 }
 
 /** \} */

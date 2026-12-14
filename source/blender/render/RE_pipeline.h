@@ -11,14 +11,11 @@
 #include "DNA_ID.h"
 #include "DNA_listBase.h"
 #include "DNA_vec_types.h"
+#include "IMB_imbuf_types.hh"
 
 class GHOST_IContext;
 
 namespace blender {
-
-namespace gpu {
-class Texture;
-}
 
 namespace bke {
 class BlenderProject;
@@ -140,13 +137,12 @@ struct RenderResult {
   /* for render results in Image, verify validity for sequences */
   int framenr = 0;
 
-  /**
-   * Pixels per meter (for image output).
-   * - Typically initialized via #BKE_scene_ppm_get.
-   * - May be zero which indicates the PPM being "unset".
-   *   Although in most cases a scene is available.
-   */
-  double ppm[2];
+  /* Image output metadata, typically initialized from the render settings.
+   * - Pixel density is initialized via #BKE_scene_ppm_get.
+   *   Zero PPM values indicate that the pixel density is unset.
+   * - Frame rate is frs_sec / frs_sec_base.
+   *   A zero frs_sec indicates that the frame rate is unset. */
+  struct ImBufMetadata meta;
 
   /* for acquire image, to indicate if it there is a combined layer */
   bool have_combined = false;
@@ -174,7 +170,8 @@ struct RenderStats {
 /**
  * The owner is a unique identifier for the render, either an original scene
  * datablock for regular renders, or an area for preview renders.
- * Calling a new render with an existing owner frees the existing render. */
+ * Calling a new render with an existing owner frees the existing render.
+ */
 struct Render *RE_NewRender(const void *owner);
 struct Render *RE_GetRender(const void *owner);
 
@@ -417,9 +414,9 @@ bool RE_ReadRenderResult(struct Scene *scene, struct Scene *scenode);
 struct RenderResult *RE_MultilayerConvert(
     ExrReadHandle *exrhandle, const char *colorspace, bool predivide, int rectx, int recty);
 
-/**
+/*
  * Display, event callbacks and GPU contexts
- * */
+ */
 
 void RE_display_init(Render *re);
 void RE_display_ensure_gpu_context(Render *re);
@@ -461,11 +458,6 @@ struct RenderPass *RE_pass_find_by_name(struct RenderLayer *rl,
  * sharing with other users.
  */
 void RE_pass_set_buffer_data(struct RenderPass *pass, float *data);
-
-/**
- * Ensure a GPU texture corresponding to the render buffer data exists.
- */
-gpu::Texture *RE_pass_ensure_gpu_texture_cache(struct Render *re, struct RenderPass *rpass);
 
 void RE_GetCameraWindow(struct Render *re, const struct Object *camera, float r_winmat[4][4]);
 /**

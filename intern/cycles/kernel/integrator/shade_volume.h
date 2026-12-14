@@ -737,7 +737,7 @@ ccl_device void volume_shadow_null_scattering(KernelGlobals kg,
   }
 }
 
-/* Equi-angular sampling as in:
+/* Equiangular sampling as in:
  * "Importance Sampling Techniques for Path Tracing in Participating Media" */
 
 /* Below this pdf we ignore samples, as they tend to lead to very long distances.
@@ -1015,7 +1015,7 @@ ccl_device_inline bool volume_integrate_advance(KernelGlobals kg,
 /* -------------------------------------------------------------------- */
 /** \name Volume Scattering Probability Guiding
  *
- * Following https://kehanxuuu.github.io/vspg-website/ by Kehan Xu et. al.
+ * Following https://kehanxuuu.github.io/vspg-website/ by Kehan Xu et al.
  *
  * Instead of stopping at the first real scatter event, we step through the entire ray to gather
  * candidate scatter positions, and guide the probability of scattering inside a volume or
@@ -1426,7 +1426,7 @@ ccl_device_inline void volume_sample_indirect_scatter(
  * Integrate volume based on weighted delta tracking, from
  * [Spectral and Decomposition Tracking for Rendering Heterogeneous Volumes]
  * (https://disneyanimation.com/publications/spectral-and-decomposition-tracking-for-rendering-heterogeneous-volumes)
- * by Peter Kutz et. al.
+ * by Peter Kutz et al.
  *
  * The recursive Monte Carlo estimation of the Radiative Transfer Equation is
  * <L> = T(x -> y) / p(x -> y) * (L_e + sigma_s * L_s + sigma_n * L),
@@ -1998,6 +1998,10 @@ ccl_device void volume_integrate_null_scattering(KernelGlobals kg,
 
   volume_direct_scatter_mis(ray, vstate, equiangular_coeffs, result);
 
+  if (sd->runtime_flag & SR_CACHE_MISS) {
+    return;
+  }
+
   /* Write accumulated emission. */
   if (!is_zero(vstate.emission)) {
     if (light_link_object_match(kg, light_link_receiver_forward(kg, state), sd->object)) {
@@ -2422,6 +2426,10 @@ ccl_device_forceinline void volume_integrate_ray_marching(
     }
   }
 
+  if (sd->runtime_flag & SR_CACHE_MISS) {
+    return;
+  }
+
   /* Write accumulated emission. */
   if (!is_zero(accum_emission)) {
     if (light_link_object_match(kg, light_link_receiver_forward(kg, state), sd->object)) {
@@ -2635,6 +2643,7 @@ ccl_device_forceinline bool integrate_volume_phase_scatter(
     label = volume_shader_phase_guided_sample(kg,
                                               state,
                                               sd,
+                                              phases,
                                               svc,
                                               rand_phase,
                                               &phase_eval,
@@ -2653,7 +2662,7 @@ ccl_device_forceinline bool integrate_volume_phase_scatter(
 #  endif
   {
     label = volume_shader_phase_sample(
-        sd, svc, rand_phase, &phase_eval, &phase_wo, &phase_pdf, &sampled_roughness);
+        sd, phases, svc, rand_phase, &phase_eval, &phase_wo, &phase_pdf, &sampled_roughness);
 
     if (phase_pdf == 0.0f || bsdf_eval_is_zero(&phase_eval)) {
       return false;
@@ -2741,8 +2750,8 @@ volume_integrate_event(KernelGlobals kg,
   const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
   const float continuation_probability = (path_flag & PATH_RAY_TERMINATE_IN_NEXT_VOLUME) ?
                                              0.0f :
-                                             INTEGRATOR_STATE(
-                                                 state, path, continuation_probability);
+                                             float(INTEGRATOR_STATE(
+                                                 state, path, continuation_probability));
   if (continuation_probability == 0.0f) {
     return VOLUME_PATH_MISSED;
   }
@@ -2754,10 +2763,9 @@ volume_integrate_event(KernelGlobals kg,
 #  if defined(__PATH_GUIDING__)
     if (kernel_data.integrator.use_guiding) {
 #    if PATH_GUIDING_LEVEL >= 1
-      if (result.direct_sample_method == VOLUME_SAMPLE_DISTANCE) {
-        /* If the direct scatter event is generated using VOLUME_SAMPLE_DISTANCE the direct event
-         * will happen at the same position as the indirect event and the direct light contribution
-         * will contribute to the position of the next path segment. */
+      if (result.indirect_scatter && result.direct_t == result.indirect_t) {
+        /* If the direct and indirect distances are the same the path will continue at the
+         * position of the direct event and we generate a new path segment at this position. */
         const float3 transmittance_weight = spectrum_to_rgb(
             safe_divide_color(result.indirect_throughput, initial_throughput));
         guiding_record_volume_transmission(kg, state, transmittance_weight);
@@ -2766,11 +2774,11 @@ volume_integrate_event(KernelGlobals kg,
         unlit_throughput = result.indirect_throughput / continuation_probability;
         rand_phase_guiding = path_state_rng_1D(kg, rng_state, PRNG_VOLUME_PHASE_GUIDING_DISTANCE);
       }
-      else if (result.direct_sample_method == VOLUME_SAMPLE_EQUIANGULAR) {
-        /* If the direct scatter event is generated using VOLUME_SAMPLE_EQUIANGULAR the direct
-         * event will happen at a separate position as the indirect event and the direct light
-         * contribution will contribute to the position of the current/previous path segment. The
-         * unlit_throughput has to be adjusted to include the scattering at the previous segment.
+      else {
+        /* If the direct scattering event is not at the same distance as the indirect one, the
+         * direct light event will contribute to the out-scattered contribution of the current path
+         * segment and not to the incoming radiance from the segment direction. We therefore need
+         * to adjust the unlit_throughput to include the scattering at the previous path vertex.
          */
         float3 scatterEval = one_float3();
         if (INTEGRATOR_STATE(state, guiding, path_segment)) {
@@ -2786,6 +2794,7 @@ volume_integrate_event(KernelGlobals kg,
 #    endif
 #    if PATH_GUIDING_LEVEL >= 4
       if ((kernel_data.kernel_features & KERNEL_FEATURE_PATH_GUIDING)) {
+        /* Initialize the guiding distribution at the direct scattering event position. */
         volume_shader_prepare_guiding(
             kg, state, rand_phase_guiding, direct_P, ray->D, &result.direct_phases);
       }
@@ -2834,9 +2843,9 @@ volume_integrate_event(KernelGlobals kg,
       }
 #    endif
 #    if PATH_GUIDING_LEVEL >= 4
-      /* If the direct scatter event was generated using VOLUME_SAMPLE_EQUIANGULAR we need to
-       * initialize the guiding distribution at the indirect scatter position. */
-      if (result.direct_sample_method == VOLUME_SAMPLE_EQUIANGULAR) {
+      /* If the direct and indirect event do not have the same distance the guiding
+       * distribution needs to be initialized at the indirect scattering position. */
+      if (!result.direct_scatter || result.direct_t != result.indirect_t) {
         rand_phase_guiding = path_state_rng_1D(kg, rng_state, PRNG_VOLUME_PHASE_GUIDING_DISTANCE);
         volume_shader_prepare_guiding(
             kg, state, rand_phase_guiding, sd->P, ray->D, &result.indirect_phases);

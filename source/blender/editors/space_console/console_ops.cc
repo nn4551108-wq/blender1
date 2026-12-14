@@ -37,6 +37,7 @@
 #include "UI_view2d.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "console_intern.hh"
@@ -122,7 +123,7 @@ static int console_delete_editable_selection(SpaceConsole *sc)
 
   sc->sel_start = std::max(sc->sel_start, 0);
 
-  ConsoleLine *cl = static_cast<ConsoleLine *>(sc->history.last);
+  ConsoleLine *cl = sc->history.last();
   if (!cl || sc->sel_start > cl->len) {
     sc->sel_start = sc->sel_end;
     return 0;
@@ -184,7 +185,7 @@ static void console_scrollback_limit(SpaceConsole *sc)
   int tot;
 
   for (tot = sc->scrollback.count(); tot > U.scrollback; tot--) {
-    console_scrollback_free(sc, static_cast<ConsoleLine *>(sc->scrollback.first));
+    console_scrollback_free(sc, sc->scrollback.first());
   }
 }
 
@@ -217,7 +218,7 @@ static void console_lb_debug__internal(ListBaseT<ConsoleLine> *lb)
   ConsoleLine *cl;
 
   printf("%d: ", lb->count());
-  for (cl = lb->first; cl; cl = cl->next) {
+  for (cl = lb->first_; cl; cl = cl->next) {
     printf("<%s> ", cl->line);
   }
   printf("\n");
@@ -296,7 +297,7 @@ ConsoleLine *console_scrollback_add_str(SpaceConsole *sc, char *str, bool own)
 ConsoleLine *console_history_verify(const bContext *C)
 {
   SpaceConsole *sc = CTX_wm_space_console(C);
-  ConsoleLine *ci = static_cast<ConsoleLine *>(sc->history.last);
+  ConsoleLine *ci = sc->history.last();
   if (ci == nullptr) {
     ci = console_history_add(sc, nullptr);
   }
@@ -314,7 +315,10 @@ static void console_line_verify_length(ConsoleLine *ci, int len)
 #else
     int new_len = (len + 1) * 2;
 #endif
-    ci->line = static_cast<char *>(MEM_realloc_zeroed_id(ci->line, new_len, "console line"));
+    char *new_data = MEM_new_array_zeroed<char>(new_len, __func__);
+    std::copy_n(ci->line, ci->len_alloc, new_data);
+    MEM_delete(ci->line);
+    ci->line = new_data;
     ci->len_alloc = new_len;
   }
 }
@@ -349,7 +353,7 @@ static bool console_line_column_from_index(
   ConsoleLine *cl;
   int offset = 0;
 
-  for (cl = static_cast<ConsoleLine *>(sc->scrollback.last); cl; cl = cl->prev) {
+  for (cl = sc->scrollback.last(); cl; cl = cl->prev) {
     offset += cl->len + 1;
     if (offset > pos) {
       break;
@@ -380,7 +384,6 @@ static const EnumPropertyItem console_move_type_items[] = {
     {NEXT_CHAR, "NEXT_CHARACTER", 0, "Next Character", ""},
     {PREV_WORD, "PREVIOUS_WORD", 0, "Previous Word", ""},
     {NEXT_WORD, "NEXT_WORD", 0, "Next Word", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus console_move_exec(bContext *C, wmOperator *op)
@@ -499,11 +502,16 @@ void CONSOLE_OT_move(wmOperatorType *ot)
   ot->poll = ED_operator_console_active;
 
   /* properties */
-  RNA_def_enum(
-      ot->srna, "type", console_move_type_items, LINE_BEGIN, "Type", "Where to move cursor to");
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "select", false, "Select", "Whether to select while moving");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Where to move cursor to")
+      .items(console_move_type_items)
+      .default_value(LINE_BEGIN);
+  srna.add_bool("select")
+      .label("Select")
+      .description("Whether to select while moving")
+      .skip_save();
 }
 
 static wmOperatorStatus console_insert_exec(bContext *C, wmOperator *op)
@@ -512,7 +520,7 @@ static wmOperatorStatus console_insert_exec(bContext *C, wmOperator *op)
   ScrArea *area = CTX_wm_area(C);
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
   ConsoleLine *ci = console_history_verify(C);
-  char *str = RNA_string_get_alloc(op->ptr, "text", nullptr, 0, nullptr);
+  char *str = RNA_string_get_alloc(op->ptr, "text", std::nullopt, nullptr);
   int len = strlen(str);
 
   /* Allow trailing newlines (but strip them). */
@@ -580,8 +588,6 @@ static wmOperatorStatus console_insert_invoke(bContext *C, wmOperator *op, const
 
 void CONSOLE_OT_insert(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Insert";
   ot->description = "Insert text at cursor position";
@@ -593,9 +599,11 @@ void CONSOLE_OT_insert(wmOperatorType *ot)
   ot->poll = ED_operator_console_active;
 
   /* properties */
-  prop = RNA_def_string(
-      ot->srna, "text", nullptr, 0, "Text", "Text to insert at the cursor position");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("text")
+      .label("Text")
+      .description("Text to insert at the cursor position")
+      .skip_save();
 }
 
 /* -------------------------------------------------------------------- */
@@ -757,7 +765,6 @@ static const EnumPropertyItem console_delete_type_items[] = {
     {DEL_PREV_CHAR, "PREVIOUS_CHARACTER", 0, "Previous Character", ""},
     {DEL_NEXT_WORD, "NEXT_WORD", 0, "Next Word", ""},
     {DEL_PREV_WORD, "PREVIOUS_WORD", 0, "Previous Word", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus console_delete_exec(bContext *C, wmOperator *op)
@@ -863,12 +870,12 @@ void CONSOLE_OT_delete(wmOperatorType *ot)
   ot->poll = ED_operator_console_active;
 
   /* properties */
-  RNA_def_enum(ot->srna,
-               "type",
-               console_delete_type_items,
-               DEL_NEXT_CHAR,
-               "Type",
-               "Which part of the text to delete");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Which part of the text to delete")
+      .items(console_delete_type_items)
+      .default_value(DEL_NEXT_CHAR);
 }
 
 static wmOperatorStatus console_clear_line_exec(bContext *C, wmOperator * /*op*/)
@@ -920,14 +927,14 @@ static wmOperatorStatus console_clear_exec(bContext *C, wmOperator *op)
   /* ConsoleLine *ci = */ console_history_verify(C);
 
   if (scrollback) { /* Last item in history. */
-    while (sc->scrollback.first) {
-      console_scrollback_free(sc, static_cast<ConsoleLine *>(sc->scrollback.first));
+    while (sc->scrollback.first_) {
+      console_scrollback_free(sc, sc->scrollback.first());
     }
   }
 
   if (history) {
-    while (sc->history.first) {
-      console_history_free(sc, static_cast<ConsoleLine *>(sc->history.first));
+    while (sc->history.first_) {
+      console_history_free(sc, sc->history.first());
     }
     console_history_verify(C);
   }
@@ -950,8 +957,12 @@ void CONSOLE_OT_clear(wmOperatorType *ot)
   ot->poll = ED_operator_console_active;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "scrollback", true, "Scrollback", "Clear the scrollback history");
-  RNA_def_boolean(ot->srna, "history", false, "History", "Clear the command history");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("scrollback")
+      .label("Scrollback")
+      .description("Clear the scrollback history")
+      .default_value(true);
+  srna.add_bool("history").label("History").description("Clear the command history");
 }
 
 /* the python exec operator uses this */
@@ -1037,7 +1048,8 @@ void CONSOLE_OT_history_cycle(wmOperatorType *ot)
   ot->poll = ED_operator_console_active;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "reverse", false, "Reverse", "Reverse cycle history");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("reverse").label("Reverse").description("Reverse cycle history");
 }
 
 /* the python exec operator uses this */
@@ -1049,7 +1061,7 @@ static wmOperatorStatus console_history_append_exec(bContext *C, wmOperator *op)
 
   ConsoleLine *ci = console_history_verify(C);
   /* own this text in the new line, don't free */
-  char *str = RNA_string_get_alloc(op->ptr, "text", nullptr, 0, nullptr);
+  char *str = RNA_string_get_alloc(op->ptr, "text", std::nullopt, nullptr);
   int cursor = RNA_int_get(op->ptr, "current_character");
   const bool rem_dupes = RNA_boolean_get(op->ptr, "remove_duplicates");
   int prev_len = ci->len;
@@ -1099,14 +1111,16 @@ void CONSOLE_OT_history_append(wmOperatorType *ot)
   ot->poll = ED_operator_console_active;
 
   /* properties */
-  RNA_def_string(ot->srna, "text", nullptr, 0, "Text", "Text to insert at the cursor position");
-  RNA_def_int(
-      ot->srna, "current_character", 0, 0, INT_MAX, "Cursor", "The index of the cursor", 0, 10000);
-  RNA_def_boolean(ot->srna,
-                  "remove_duplicates",
-                  false,
-                  "Remove Duplicates",
-                  "Remove duplicate items in the history");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("text").label("Text").description("Text to insert at the cursor position");
+  srna.add_int("current_character")
+      .label("Cursor")
+      .description("The index of the cursor")
+      .range(0, INT_MAX)
+      .soft_range(0, 10000);
+  srna.add_bool("remove_duplicates")
+      .label("Remove Duplicates")
+      .description("Remove duplicate items in the history");
 }
 
 /* the python exec operator uses this */
@@ -1118,7 +1132,7 @@ static wmOperatorStatus console_scrollback_append_exec(bContext *C, wmOperator *
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
   /* own this text in the new line, don't free */
-  char *str = RNA_string_get_alloc(op->ptr, "text", nullptr, 0, nullptr);
+  char *str = RNA_string_get_alloc(op->ptr, "text", std::nullopt, nullptr);
   int type = RNA_enum_get(op->ptr, "type");
 
   console_history_verify(C);
@@ -1142,7 +1156,6 @@ void CONSOLE_OT_scrollback_append(wmOperatorType *ot)
       {CONSOLE_LINE_INPUT, "INPUT", 0, "Input", ""},
       {CONSOLE_LINE_INFO, "INFO", 0, "Information", ""},
       {CONSOLE_LINE_ERROR, "ERROR", 0, "Error", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -1155,13 +1168,13 @@ void CONSOLE_OT_scrollback_append(wmOperatorType *ot)
   ot->poll = ED_operator_console_active;
 
   /* properties */
-  RNA_def_string(ot->srna, "text", nullptr, 0, "Text", "Text to insert at the cursor position");
-  RNA_def_enum(ot->srna,
-               "type",
-               console_line_type_items,
-               CONSOLE_LINE_OUTPUT,
-               "Type",
-               "Console output type");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("text").label("Text").description("Text to insert at the cursor position");
+  srna.add_enum("type")
+      .label("Type")
+      .description("Console output type")
+      .items(console_line_type_items)
+      .default_value(CONSOLE_LINE_OUTPUT);
 }
 
 static wmOperatorStatus console_copy_exec(bContext *C, wmOperator *op)
@@ -1201,12 +1214,11 @@ void CONSOLE_OT_copy(wmOperatorType *ot)
   ot->exec = console_copy_exec;
 
   /* properties */
-  PropertyRNA *prop = RNA_def_boolean(ot->srna,
-                                      "delete",
-                                      false,
-                                      "Delete Selection",
-                                      "Whether to delete the selection after copying");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("delete")
+      .label("Delete Selection")
+      .description("Whether to delete the selection after copying")
+      .skip_save();
 }
 
 static wmOperatorStatus console_paste_exec(bContext *C, wmOperator *op)
@@ -1281,13 +1293,11 @@ void CONSOLE_OT_paste(wmOperatorType *ot)
   ot->exec = console_paste_exec;
 
   /* properties */
-  PropertyRNA *prop;
-  prop = RNA_def_boolean(ot->srna,
-                         "selection",
-                         false,
-                         "Selection",
-                         "Paste text selected elsewhere rather than copied (X11/Wayland only)");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("selection")
+      .label("Selection")
+      .description("Paste text selected elsewhere rather than copied (X11/Wayland only)")
+      .skip_save();
 }
 
 struct SetConsoleCursor {
@@ -1322,7 +1332,7 @@ static void console_cursor_set_to_pos(SpaceConsole *sc,
   }
 
   /* Move text cursor to the last selection point. */
-  ConsoleLine *cl = static_cast<ConsoleLine *>(sc->history.last);
+  ConsoleLine *cl = sc->history.last();
 
   if (cl != nullptr) {
     if (dragging && sc->sel_end > cl->len && pos <= cl->len) {
@@ -1375,7 +1385,7 @@ static wmOperatorStatus console_select_set_invoke(bContext *C,
 
   SetConsoleCursor *scu;
 
-  ConsoleLine *cl = static_cast<ConsoleLine *>(sc->history.last);
+  ConsoleLine *cl = sc->history.last();
   if (cl != nullptr) {
     const int pos = console_char_pick(sc, region, event->mval);
     if (pos >= 0 && pos <= cl->len) {
@@ -1460,7 +1470,7 @@ static wmOperatorStatus console_modal_select_all_invoke(bContext *C,
     offset += cl.len + 1;
   }
 
-  ConsoleLine *cl = static_cast<ConsoleLine *>(sc->history.last);
+  ConsoleLine *cl = sc->history.last();
   if (cl) {
     offset += cl->len + 1;
   }
@@ -1520,7 +1530,7 @@ static wmOperatorStatus console_selectword_invoke(bContext *C,
 
   console_scrollback_prompt_end(sc, &cl_dummy);
 
-  ConsoleLine *ci = static_cast<ConsoleLine *>(sc->history.last);
+  ConsoleLine *ci = sc->history.last();
   if (ci && sc->sel_start <= ci->len) {
     console_line_cursor_set(ci, ci->len - sc->sel_start);
   }

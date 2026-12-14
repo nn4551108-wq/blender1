@@ -40,6 +40,7 @@ struct ID;
 struct Library;
 struct PackedFile;
 struct UniqueName_Map;
+struct Main;
 
 struct IDPropertyUIData {
   /** Tool-tip / property description pointer. Owned by the #IDProperty. */
@@ -519,9 +520,11 @@ struct ID {
   void *py_instance = nullptr;
 
   /**
-   * Weak reference to an ID in a given library file, used to allow re-using already appended data
-   * in some cases, instead of appending it again.
-   *
+   * Weak reference to an ID in a given library file, used for two purposes:
+   * - Allow re-using already appended data in some cases, instead of appending
+   *   it again.
+   * - Store the original name and library for linked editable assets, that
+   *   might get renamed locally.
    * May be NULL.
    */
   struct LibraryWeakReference *library_weak_reference = nullptr;
@@ -543,6 +546,18 @@ struct ID {
   {
     return GS(this->name);
   }
+
+  /**
+   * Get the #Main data-base containing this ID. An ID can be in at most one #Main at the same
+   * time. This is null for e.g. evaluated data. For embedded data-blocks (e.g. material node
+   * trees), returns the same #Main as for the owner ID.
+   */
+  const Main *owner_bmain() const;
+  /**
+   * Same as above but returns a non-const pointer. Using a different method name helps with
+   * finding places where a mutable bmain is accessed through an ID.
+   */
+  Main *owner_bmain_for_write();
 #endif
 };
 
@@ -725,11 +740,13 @@ struct PreviewImage {
  * currently. */
 /* TODO: add `_EDITABLE` versions of those macros (that would check if ID is linked or not)? */
 #define ID_IS_OVERRIDE_LIBRARY_REAL(_id) \
-  (id_cast<const ID *>(_id)->override_library != NULL && \
-   id_cast<const ID *>(_id)->override_library->reference != NULL)
+  ((id_cast<const ID *>(_id)->flag & ID_FLAG_LIB_OVERRIDE_REAL) != 0 && \
+   id_cast<const ID *>(_id)->override_library != nullptr && \
+   id_cast<const ID *>(_id)->override_library->reference != nullptr)
 
 #define ID_IS_OVERRIDE_LIBRARY_VIRTUAL(_id) \
-  ((id_cast<const ID *>(_id)->flag & ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE) != 0)
+  ((id_cast<const ID *>(_id)->flag & ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE) != 0 && \
+   id_cast<const ID *>(_id)->override_library == nullptr)
 
 #define ID_IS_OVERRIDE_LIBRARY(_id) \
   (ID_IS_OVERRIDE_LIBRARY_REAL(_id) || ID_IS_OVERRIDE_LIBRARY_VIRTUAL(_id))
@@ -764,6 +781,12 @@ struct PreviewImage {
 
 /** id->flag (persistent). */
 enum eID_Flag : short {
+  /**
+   * The ID is a real library override.
+   *
+   * \note Mutually exclusive with #ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE.
+   */
+  ID_FLAG_LIB_OVERRIDE_REAL = 1 << 8,
   /** Don't delete the data-block even if unused. */
   ID_FLAG_FAKEUSER = 1 << 9,
   /**
@@ -780,6 +803,8 @@ enum eID_Flag : short {
   /**
    * The data-block is a sub-data of another one, which is an override.
    * Note that this also applies to shape-keys, even though they are not 100% embedded data.
+   *
+   * \note Mutually exclusive with #ID_FLAG_LIB_OVERRIDE_REAL.
    */
   ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE = 1 << 12,
   /**
@@ -1158,11 +1183,13 @@ enum IDRecalcFlag {
   /* The scene has changed in a way that affects the compositor. */
   ID_RECALC_COMPOSITOR = (1 << 27),
 
+  /* Dynamic Override data changed and is to be re-evaluated. */
+  ID_RECALC_DYNAMIC_OVERRIDE = (1 << 28),
+
   /* Provisioned flags.
    *
    * Not for actual use. The idea of them is to have all bits of the `IDRecalcFlag` defined to a
    * known value, silencing sanitizer warnings when checking bits of the ID_RECALC_ALL. */
-  ID_RECALC_PROVISION_28 = (1 << 28),
   ID_RECALC_PROVISION_29 = (1 << 29),
   ID_RECALC_PROVISION_30 = (1 << 30),
   ID_RECALC_PROVISION_31 = (1u << 31),
@@ -1235,6 +1262,7 @@ enum IDRecalcFlag {
 #define FILTER_ID_LI (1ULL << 39)
 #define FILTER_ID_GP (1ULL << 40)
 #define FILTER_ID_IP (1ULL << 41)
+#define FILTER_ID_OV (1ULL << 42)
 
 #define FILTER_ID_ALL \
   (FILTER_ID_AC | FILTER_ID_AR | FILTER_ID_BR | FILTER_ID_CA | FILTER_ID_CU_LEGACY | \
@@ -1244,7 +1272,7 @@ enum IDRecalcFlag {
    FILTER_ID_SPK | FILTER_ID_SO | FILTER_ID_TE | FILTER_ID_TXT | FILTER_ID_VF | FILTER_ID_WO | \
    FILTER_ID_CF | FILTER_ID_WS | FILTER_ID_LP | FILTER_ID_CV | FILTER_ID_PT | FILTER_ID_VO | \
    FILTER_ID_SIM | FILTER_ID_KE | FILTER_ID_SCR | FILTER_ID_WM | FILTER_ID_LI | FILTER_ID_GP | \
-   FILTER_ID_IP)
+   FILTER_ID_IP | FILTER_ID_OV)
 
 /**
  * This enum defines the index assigned to each type of IDs in the array returned by
@@ -1334,6 +1362,9 @@ enum eID_Index {
   INDEX_ID_SPK,
   INDEX_ID_LP,
   INDEX_ID_GP,
+
+  /* Dynamic Overrides. */
+  INDEX_ID_OV,
 
   /* Collection and object types. */
   INDEX_ID_OB,

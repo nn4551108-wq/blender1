@@ -334,7 +334,7 @@ void WM_keyconfig_remove(wmWindowManager *wm, wmKeyConfig *keyconf)
 {
   BLI_assert(BLI_findindex(&wm->runtime->keyconfigs, keyconf) != -1);
   if (STREQLEN(U.keyconfigstr, keyconf->idname, sizeof(U.keyconfigstr))) {
-    STRNCPY(U.keyconfigstr, wm->runtime->defaultconf->idname);
+    STRNCPY_UTF8(U.keyconfigstr, wm->runtime->defaultconf->idname);
     U.runtime.is_dirty = true;
     WM_keyconfig_update_tag(nullptr, nullptr);
   }
@@ -390,7 +390,7 @@ void WM_keyconfig_set_active(wmWindowManager *wm, const char *idname)
 
   WM_keyconfig_update(wm);
 
-  STRNCPY(U.keyconfigstr, idname);
+  STRNCPY_UTF8(U.keyconfigstr, idname);
   if (wm->init_flag & WM_INIT_FLAG_KEYCONFIG) {
     U.runtime.is_dirty = true;
   }
@@ -418,7 +418,7 @@ static wmKeyMap *wm_keymap_new(const char *idname, int spaceid, int regionid)
   {
     const char *owner_id = RNA_struct_state_owner_get();
     if (owner_id) {
-      STRNCPY(km->owner_id, owner_id);
+      STRNCPY_UTF8(km->owner_id, owner_id);
     }
   }
   return km;
@@ -434,6 +434,7 @@ static void wm_keymap_copy_data(wmKeyMap *keymapn, wmKeyMap *keymap)
   keymapn->next = next;
 
   keymapn->modal_items = keymap->modal_items;
+  keymapn->modal_items_num = keymap->modal_items_num;
   keymapn->poll = keymap->poll;
   keymapn->poll_modal_item = keymap->poll_modal_item;
   keymapn->diff_items.clear_no_delete();
@@ -567,7 +568,7 @@ wmKeyMapItem *WM_keymap_add_item(wmKeyMap *keymap,
   wmKeyMapItem *kmi = MEM_new<wmKeyMapItem>("keymap entry");
 
   BLI_addtail(&keymap->items, kmi);
-  STRNCPY(kmi->idname, idname);
+  STRNCPY_UTF8(kmi->idname, idname);
 
   keymap_event_set(kmi, params);
   wm_keymap_item_properties_set(kmi);
@@ -712,22 +713,22 @@ static void wm_keymap_patch(wmKeyMap *km, wmKeyMap *diff_km)
       /* We seek only for exact copy here! See #42137. */
       wmKeyMapItem *kmi_add = wm_keymap_find_item_equals(km, kmdi.add_item);
 
-      /* If kmi_add is same as kmi_remove (can happen in some cases,
-       * typically when we got kmi_remove from #wm_keymap_find_item_equals_result()),
+      /* If `kmi_add` is same as `kmi_remove` (can happen in some cases,
+       * typically when we got `kmi_remove` from #wm_keymap_find_item_equals_result()),
        * no need to add or remove anything, see #45579. */
 
-      /**
-       * \note This typically happens when we apply user-defined keymap diff to a base one that
+      /* NOTE: This typically happens when we apply user-defined keymap diff to a base one that
        * was exported with that customized keymap already. In that case:
        *
-       * - wm_keymap_find_item_equals(km, kmdi->remove_item) finds nothing
-       *   (because actual shortcut of current base does not match kmdi->remove_item any more).
-       * - wm_keymap_find_item_equals_result(km, kmdi->remove_item) finds the current kmi from
+       * - `wm_keymap_find_item_equals(km, kmdi->remove_item)` finds nothing
+       *   (because actual shortcut of current base does not match `kmdi->remove_item any more`).
+       * - `wm_keymap_find_item_equals_result(km, kmdi->remove_item)` finds the current `kmi` from
        *   base keymap (because it does exactly the same thing).
-       * - wm_keymap_find_item_equals(km, kmdi->add_item) finds the same kmi,
+       * - `wm_keymap_find_item_equals(km, kmdi->add_item)` finds the same `kmi`,
        *   since base keymap was exported with that user-defined shortcut already!
        *
-       *       Maybe we should rather keep user-defined keymaps specific to a given base one? */
+       *       Maybe we should rather keep user-defined keymaps specific to a given base one?
+       */
       if (kmi_add != nullptr && kmi_add == kmi_remove) {
         kmi_remove = nullptr;
       }
@@ -874,7 +875,7 @@ static void wm_keymap_diff_update(ListBaseT<wmKeyMap> *lb,
   wm_keymap_diff(diffmap, defaultmap, km, origmap, addonmap);
 
   /* Add to list if not empty. */
-  if (diffmap->diff_items.first) {
+  if (diffmap->diff_items.first_) {
     BLI_addtail(lb, diffmap);
   }
   else {
@@ -971,29 +972,36 @@ wmKeyMap *WM_keymap_find_all_spaceid_or_empty(wmWindowManager *wm,
 
 wmKeyMap *WM_modalkeymap_ensure(wmKeyConfig *keyconf,
                                 const char *idname,
-                                const EnumPropertyItem *items)
+                                const Span<EnumPropertyItem> items)
 {
   wmKeyMap *km = WM_keymap_ensure(keyconf, idname, SPACE_EMPTY, RGN_TYPE_WINDOW);
   km->flag |= KEYMAP_MODAL;
 
   /* Initialize modal items from default configuration. */
-  wmWindowManager *wm = static_cast<wmWindowManager *>(G_MAIN->wm.first);
+  wmWindowManager *wm = G_MAIN->wm.first();
   if (wm->runtime->defaultconf && wm->runtime->defaultconf != keyconf) {
     wmKeyMap *defaultkm = WM_keymap_list_find(
         &wm->runtime->defaultconf->keymaps, km->idname, SPACE_EMPTY, RGN_TYPE_WINDOW);
 
     if (defaultkm) {
       km->modal_items = defaultkm->modal_items;
+      km->modal_items_num = defaultkm->modal_items_num;
       km->poll = defaultkm->poll;
       km->poll_modal_item = defaultkm->poll_modal_item;
     }
   }
 
-  if (items) {
-    km->modal_items = items;
+  if (!items.is_empty()) {
+    km->modal_items = items.data();
+    km->modal_items_num = int(items.size());
   }
 
   return km;
+}
+
+Span<EnumPropertyItem> WM_modalkeymap_items(const wmKeyMap *km)
+{
+  return Span(static_cast<const EnumPropertyItem *>(km->modal_items), km->modal_items_num);
 }
 
 wmKeyMap *WM_modalkeymap_find(wmKeyConfig *keyconf, const char *idname)
@@ -1032,7 +1040,7 @@ wmKeyMapItem *WM_modalkeymap_add_item_str(wmKeyMap *km,
   wmKeyMapItem *kmi = MEM_new<wmKeyMapItem>("keymap entry");
 
   BLI_addtail(&km->items, kmi);
-  STRNCPY(kmi->propvalue_str, value);
+  STRNCPY_UTF8(kmi->propvalue_str, value);
 
   keymap_event_set(kmi, params);
 
@@ -1048,7 +1056,7 @@ static const wmKeyMapItem *wm_modalkeymap_find_propvalue_iter(const wmKeyMap *km
                                                               const int propvalue)
 {
   if (km->flag & KEYMAP_MODAL) {
-    kmi = static_cast<const wmKeyMapItem *>(kmi ? kmi->next : km->items.first);
+    kmi = kmi ? kmi->next : km->items.first();
     for (; kmi; kmi = kmi->next) {
       if (kmi->propvalue == propvalue) {
         return kmi;
@@ -1096,6 +1104,7 @@ static void wm_user_modal_keymap_set_items(wmWindowManager *wm, wmKeyMap *km)
     }
 
     km->modal_items = defaultkm->modal_items;
+    km->modal_items_num = defaultkm->modal_items_num;
     km->poll = defaultkm->poll;
     km->poll_modal_item = defaultkm->poll_modal_item;
 
@@ -1103,10 +1112,7 @@ static void wm_user_modal_keymap_set_items(wmWindowManager *wm, wmKeyMap *km)
       for (wmKeyMapItem &kmi : km->items) {
         if (kmi.propvalue_str[0]) {
           int propvalue;
-          if (RNA_enum_value_from_id(static_cast<const EnumPropertyItem *>(km->modal_items),
-                                     kmi.propvalue_str,
-                                     &propvalue))
-          {
+          if (RNA_enum_value_from_id(WM_modalkeymap_items(km), kmi.propvalue_str, &propvalue)) {
             kmi.propvalue = propvalue;
           }
           kmi.propvalue_str[0] = '\0';
@@ -1137,7 +1143,7 @@ const char *WM_key_event_string(const short type, const bool compact)
   if (compact) {
     /* String storing a single unicode character or nullptr. */
     const char *single_glyph = nullptr;
-    int font_id = BLF_default();
+    const int font_id = BLF_default_style().fontid;
     const enum {
       UNIX,
       MACOS,
@@ -1331,7 +1337,7 @@ std::optional<std::string> WM_modalkeymap_operator_items_to_string(wmOperatorTyp
                                                                    const int propvalue,
                                                                    const bool compact)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(G_MAIN->wm.first);
+  wmWindowManager *wm = G_MAIN->wm.first();
   wmKeyMap *keymap = WM_keymap_active(wm, ot->modalkeymap);
   return WM_modalkeymap_items_to_string(keymap, propvalue, compact);
 }
@@ -2014,6 +2020,7 @@ void WM_keyconfig_update_ex(wmWindowManager *wm, bool keep_properties)
 
       if (kmn) {
         kmn->modal_items = km.modal_items;
+        kmn->modal_items_num = km.modal_items_num;
         kmn->poll = km.poll;
         kmn->poll_modal_item = km.poll_modal_item;
       }
@@ -2120,7 +2127,7 @@ void WM_keymap_item_restore_to_default(wmWindowManager *wm, wmKeyMap *keymap, wm
   if (orig) {
     /* Restore to original. */
     if (!STREQ(orig->idname, kmi->idname)) {
-      STRNCPY(kmi->idname, orig->idname);
+      STRNCPY_UTF8(kmi->idname, orig->idname);
       WM_keymap_item_properties_reset(kmi, nullptr);
     }
 
@@ -2235,7 +2242,7 @@ wmKeyMapItem *WM_keymap_item_find_match(wmKeyMap *km_base,
     return nullptr;
   }
 
-  wmWindowManager *wm = static_cast<wmWindowManager *>(G_MAIN->wm.first);
+  wmWindowManager *wm = G_MAIN->wm.first();
   wmKeyConfig *kc_active = WM_keyconfig_active(wm);
 
   /* NOTE: the key-maps could store this, it would simplify checks here. */

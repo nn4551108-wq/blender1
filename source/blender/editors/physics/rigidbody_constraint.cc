@@ -28,6 +28,7 @@
 #include "DEG_depsgraph_build.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -125,7 +126,7 @@ static wmOperatorStatus rigidbody_con_add_exec(bContext *C, wmOperator *op)
   Scene *scene = CTX_data_scene(C);
   RigidBodyWorld *rbw = BKE_rigidbody_get_world(scene);
   Object *ob = ed::object::context_active_object(C);
-  eRigidBodyCon_Type type = eRigidBodyCon_Type(RNA_enum_get(op->ptr, "type"));
+  eRigidBodyCon_Type type = RNA_enum_get<eRigidBodyCon_Type>(op->ptr, "type");
   bool changed;
   /* Poll ensures. */
   BLI_assert(scene && ob);
@@ -168,12 +169,11 @@ void RIGIDBODY_OT_constraint_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          rna_enum_rigidbody_constraint_type_items,
-                          RBC_TYPE_FIXED,
-                          "Rigid Body Constraint Type",
-                          "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Rigid Body Constraint Type")
+                 .items(rna_enum_rigidbody_constraint_type_items)
+                 .default_value(RBC_TYPE_FIXED);
 }
 
 /* ************ Remove Rigid Body Constraint ************** */

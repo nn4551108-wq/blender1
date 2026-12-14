@@ -6,6 +6,7 @@
  * \ingroup bke
  */
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <optional>
@@ -14,7 +15,6 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_ghash.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
 #include "BLI_math_geom_c.hh"
@@ -34,9 +34,9 @@
 
 #include "BKE_animsys.hh"
 #include "BKE_curve.hh"
-#include "BKE_idtype.hh"
-
+#include "BKE_dynamic_override.hh"
 #include "BKE_global.hh"
+#include "BKE_idtype.hh"
 #include "BKE_image.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_query.hh"
@@ -104,7 +104,9 @@ static void mask_blend_write(BlendWriter *writer, ID *id, const void *id_address
 {
   Mask *mask = id_cast<Mask *>(id);
 
-  writer->write_id_struct(id_address, mask);
+  writer->write_id_struct(id_address, mask, [](BlendStructWriter<Mask> &struct_writer) {
+    struct_writer.shallow_data.runtime = {};
+  });
   BKE_id_blend_write(writer, &mask->id);
 
   for (MaskLayer &masklay : mask->masklayers) {
@@ -113,8 +115,8 @@ static void mask_blend_write(BlendWriter *writer, ID *id, const void *id_address
     for (MaskSpline &spline : masklay.splines) {
       int i;
 
-      writer->write_struct(&spline, [](BlendStructWriter &struct_writer) {
-        struct_writer.runtime_ptr(offsetof(MaskSpline, runtime));
+      writer->write_struct(&spline, [](BlendStructWriter<MaskSpline> &struct_writer) {
+        struct_writer.shallow_data.runtime = nullptr;
       });
       writer->write_struct_array(spline.tot_point, spline.points);
 
@@ -183,7 +185,7 @@ static void mask_blend_read_data(BlendDataReader *reader, ID *id)
       }
     }
 
-    BLO_read_struct(reader, MaskSpline, &masklay.act_spline);
+    BLO_read_struct_multi_users(reader, MaskSpline, &masklay.act_spline);
     masklay.act_point = act_point_search;
   }
 
@@ -205,12 +207,15 @@ IDTypeInfo IDType_ID_MSK = {
     .init_data = nullptr,
     .copy_data = mask_copy_data,
     .free_data = mask_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = mask_foreach_id,
     .foreach_cache = nullptr,
     .foreach_path = nullptr,
     .foreach_working_space_color = nullptr,
+    .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = mask_blend_write,
     .blend_read_data = mask_blend_read_data,
@@ -372,13 +377,24 @@ void BKE_mask_layer_rename(
 
   BKE_mask_layer_unique_name(mask, masklay);
 
-  /* now fix animation paths */
+  /* Now fix animation & dynoverride paths. */
+  const std::string old_infix = RNA_path_name_to_infix(oldname);
+  const std::string new_infix = RNA_path_name_to_infix(masklay->name);
   BKE_animdata_fix_paths(mask->id,
                          "layers",
-                         RNA_path_name_to_infix(oldname),
-                         RNA_path_name_to_infix(masklay->name),
+                         old_infix,
+                         new_infix,
                          /*verify_paths=*/true,
                          bmain);
+  bke::dynoverride::fix_rna_paths_rename(bmain,
+                                         mask->id,
+                                         "layers",
+                                         old_infix,
+                                         new_infix,
+                                         0,
+                                         0,
+                                         /*verify_paths=*/true,
+                                         /*infix_is_name=*/false);
 }
 
 MaskLayer *BKE_mask_layer_copy(const MaskLayer *masklay)
@@ -413,7 +429,7 @@ MaskLayer *BKE_mask_layer_copy(const MaskLayer *masklay)
   }
 
   /* correct animation */
-  if (masklay->splines_shapes.first) {
+  if (masklay->splines_shapes.first()) {
     for (MaskLayerShape &masklay_shape : masklay->splines_shapes) {
       MaskLayerShape *masklay_shape_new = MEM_new<MaskLayerShape>("new mask layer shape");
 
@@ -547,7 +563,7 @@ void BKE_mask_spline_direction_switch(MaskLayer *masklay, MaskSpline *spline)
   }
 
   /* correct animation */
-  if (masklay->splines_shapes.first) {
+  if (masklay->splines_shapes.first()) {
     const int spline_index = BKE_mask_layer_shape_spline_to_index(masklay, spline);
 
     for (MaskLayerShape &masklay_shape : masklay->splines_shapes) {
@@ -920,13 +936,10 @@ MaskSplinePointUW *BKE_mask_point_sort_uw(MaskSplinePoint *point, MaskSplinePoin
 
 void BKE_mask_point_add_uw(MaskSplinePoint *point, float u, float w)
 {
-  if (!point->uw) {
-    point->uw = MEM_new_array<MaskSplinePointUW>(point->tot_uw + 1, "mask point uw");
-  }
-  else {
-    point->uw = static_cast<MaskSplinePointUW *>(
-        MEM_realloc_uninitialized(point->uw, (point->tot_uw + 1) * sizeof(*point->uw)));
-  }
+  MaskSplinePointUW *new_uw = MEM_new_array<MaskSplinePointUW>(point->tot_uw + 1, __func__);
+  std::copy_n(point->uw, point->tot_uw, new_uw);
+  MEM_delete(point->uw);
+  point->uw = new_uw;
 
   point->uw[point->tot_uw].u = u;
   point->uw[point->tot_uw].w = w;
@@ -1045,7 +1058,7 @@ void BKE_mask_spline_free(MaskSpline *spline)
 
 void BKE_mask_spline_free_list(ListBaseT<MaskSpline> *splines)
 {
-  MaskSpline *spline = static_cast<MaskSpline *>(splines->first);
+  MaskSpline *spline = splines->first();
   while (spline) {
     MaskSpline *next_spline = spline->next;
 
@@ -1120,7 +1133,7 @@ void BKE_mask_layer_free_shapes(MaskLayer *masklay)
   MaskLayerShape *masklay_shape;
 
   /* free animation data */
-  masklay_shape = static_cast<MaskLayerShape *>(masklay->splines_shapes.first);
+  masklay_shape = masklay->splines_shapes.first();
   while (masklay_shape) {
     MaskLayerShape *next_masklay_shape = masklay_shape->next;
 
@@ -1144,7 +1157,7 @@ void BKE_mask_layer_free(MaskLayer *masklay)
 
 void BKE_mask_layer_free_list(ListBaseT<MaskLayer> *masklayers)
 {
-  MaskLayer *masklay = static_cast<MaskLayer *>(masklayers->first);
+  MaskLayer *masklay = masklayers->first();
 
   while (masklay) {
     MaskLayer *masklay_next = masklay->next;
@@ -1540,6 +1553,22 @@ void BKE_mask_parent_init(MaskParent *parent)
 /* *** animation/shape-key implementation ***
  * BKE_mask_layer_shape_XXX */
 
+bool BKE_mask_layer_is_animated(MaskLayer &mask_layer)
+{
+  /* At least two spline shapes are needed for an animation. */
+  return !mask_layer.splines_shapes.is_empty() && !mask_layer.splines_shapes.is_single();
+}
+
+bool BKE_mask_is_animated(Mask &mask)
+{
+  for (MaskLayer &mask_layer : mask.masklayers) {
+    if (BKE_mask_layer_is_animated(mask_layer)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 int BKE_mask_layer_shape_totvert(MaskLayer *masklay)
 {
   int tot = 0;
@@ -1678,7 +1707,7 @@ int BKE_mask_layer_shape_find_frame_range(MaskLayer *masklay,
 {
   MaskLayerShape *masklay_shape;
 
-  for (masklay_shape = static_cast<MaskLayerShape *>(masklay->splines_shapes.first); masklay_shape;
+  for (masklay_shape = masklay->splines_shapes.first(); masklay_shape;
        masklay_shape = masklay_shape->next)
   {
     if (frame == masklay_shape->frame) {
@@ -1699,7 +1728,7 @@ int BKE_mask_layer_shape_find_frame_range(MaskLayer *masklay,
     }
   }
 
-  masklay_shape = static_cast<MaskLayerShape *>(masklay->splines_shapes.last);
+  masklay_shape = masklay->splines_shapes.last();
   if (masklay_shape) {
     *r_masklay_shape_a = masklay_shape;
     *r_masklay_shape_b = nullptr;
@@ -1787,8 +1816,7 @@ int BKE_mask_layer_shape_spline_to_index(MaskLayer *masklay, MaskSpline *spline)
 {
   MaskSpline *spline_iter;
   int i_abs = 0;
-  for (spline_iter = static_cast<MaskSpline *>(masklay->splines.first);
-       spline_iter && spline_iter != spline;
+  for (spline_iter = masklay->splines.first(); spline_iter && spline_iter != spline;
        i_abs += spline_iter->tot_point, spline_iter = spline_iter->next)
   {
     /* pass */

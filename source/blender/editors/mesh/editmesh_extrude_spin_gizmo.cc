@@ -17,6 +17,7 @@
 #include "BKE_screen.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -351,11 +352,10 @@ static void gizmo_mesh_spin_init_refresh(const bContext *C, wmGizmoGroup *gzgrou
 #ifdef USE_SELECT_CENTER
   {
     Object *obedit = CTX_data_edit_object(C);
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     float select_center[3] = {0};
     int totsel = 0;
 
-    BMesh *bm = em->bm;
     BMVert *eve;
     BMIter iter;
 
@@ -462,7 +462,11 @@ void MESH_GGT_spin(wmGizmoGroupType *gzgt)
   gzgt->draw_prepare = gizmo_mesh_spin_init_draw_prepare;
   gzgt->invoke_prepare = gizmo_mesh_spin_init_invoke_prepare;
 
-  RNA_def_enum_flag(gzgt->srna, "axis", rna_enum_axis_flag_xyz_items, (1 << 2), "Axis", "");
+  rna::StructBuilder srna = gzgt->srna;
+  srna.add_enum_flag("axis")
+      .label("Axis")
+      .items(rna_enum_axis_flag_xyz_items)
+      .default_value((1 << 2));
 }
 
 #undef INIT_SCALE_BASE

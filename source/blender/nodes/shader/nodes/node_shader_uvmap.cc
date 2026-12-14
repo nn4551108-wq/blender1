@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup shdnodes
+ */
+
 #include "node_shader_util.hh"
 #include "node_util.hh"
 
@@ -11,6 +15,8 @@
 
 #include "DEG_depsgraph_query.hh"
 
+#include "ED_node.hh"
+
 #include "RNA_access.hh"
 
 #include "UI_interface_layout.hh"
@@ -19,6 +25,8 @@
 namespace blender {
 
 namespace nodes::node_shader_uvmap_cc {
+
+NODE_STORAGE_FUNCS(NodeShaderUVMap)
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
@@ -30,8 +38,7 @@ static void node_shader_buts_uvmap(ui::Layout &layout, bContext *C, PointerRNA *
   layout.prop(ptr, "from_instancer", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
 
   if (!RNA_boolean_get(ptr, "from_instancer")) {
-    PointerRNA obptr = CTX_data_pointer_get(C, "active_object");
-    Object *object = static_cast<Object *>(obptr.data);
+    Object *object = ed::space_node::get_space_editor_object(C);
 
     if (object && object->type == OB_MESH) {
       Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
@@ -74,6 +81,20 @@ static int node_shader_gpu_uvmap(GPUMaterial *mat,
   return 1;
 }
 
+static bool node_deduplicate_equal(const bNode &node_a, const bNode &node_b)
+{
+  /* The "From Instancer" option is stored in `custom1`. */
+  if (!bke::node_equal_no_storage(node_a, node_b)) {
+    return false;
+  }
+  return STREQ(node_storage(node_a).uv_map, node_storage(node_b).uv_map);
+}
+
+static uint64_t node_deduplicate_hash(const bNode &node)
+{
+  return get_default_hash(bke::node_hash_no_storage(node), StringRef(node_storage(node).uv_map));
+}
+
 NODE_SHADER_MATERIALX_BEGIN
 #ifdef WITH_MATERIALX
 {
@@ -104,10 +125,14 @@ void register_node_type_sh_uvmap()
   ntype.draw_buttons = file_ns::node_shader_buts_uvmap;
   ntype.default_width = bke::NodeWidth::_160;
   ntype.initfunc = file_ns::node_shader_init_uvmap;
-  bke::node_type_storage(
-      ntype, "NodeShaderUVMap", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeShaderUVMap",
+                         node_free_standard_storage<NodeShaderUVMap>,
+                         node_copy_standard_storage<NodeShaderUVMap>);
   ntype.gpu_fn = file_ns::node_shader_gpu_uvmap;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.deduplicate_equal = file_ns::node_deduplicate_equal;
+  ntype.deduplicate_hash = file_ns::node_deduplicate_hash;
 
   bke::node_register_type(ntype);
 }

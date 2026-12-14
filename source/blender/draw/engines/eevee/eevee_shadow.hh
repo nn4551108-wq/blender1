@@ -15,6 +15,8 @@
 
 #include "GPU_batch.hh"
 
+#include "draw_meshlet.hh"
+
 #include "eevee_camera.hh"
 #include "eevee_material.hh"
 #include "eevee_shadow_shared.hh"
@@ -219,7 +221,7 @@ class ShadowModule {
   PassSimple tilemap_update_ps_ = {"TilemapUpdate"};
 
   PassMain::Sub *tilemap_usage_transparent_ps_ = nullptr;
-  gpu::Batch *box_batch_ = nullptr;
+  BatchPtr box_batch_;
   /* Source texture for depth buffer analysis. */
   gpu::Texture *src_depth_tx_ = nullptr;
 
@@ -339,19 +341,15 @@ class ShadowModule {
  public:
   ShadowModule(Instance &inst, ShadowSceneData &data);
 
-  ~ShadowModule()
-  {
-    GPU_BATCH_DISCARD_SAFE(box_batch_);
-  }
-
   void init();
 
   void begin_sync();
   /** Register a shadow caster or receiver. */
   void sync_object(const ObjectHandle &ob_handle,
-                   bool is_alpha_blend,
+                   bool is_alpha_blend_or_has_offset_shadow,
                    bool has_transparent_shadows,
-                   bool has_time_dependent_shadows);
+                   bool has_time_dependent_shadows,
+                   bool has_offset_shadows);
   void end_sync();
 
   void set_lights_data();
@@ -466,9 +464,8 @@ class ShadowDirectional : public NonCopyable, NonMovable {
   /* Return coverage of the whole tile-map in world unit. */
   static float coverage_get(int lvl)
   {
-    /* This function should be kept in sync with shadow_directional_level(). */
     /* \note If we would to introduce a global scaling option it would be here. */
-    return exp2(lvl);
+    return shadow_directional_coverage_get(lvl);
   }
 
   /* Return coverage of a single tile for a tile-map of this LOD in world unit. */

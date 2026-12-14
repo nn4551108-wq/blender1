@@ -52,6 +52,7 @@
 #include "sculpt_undo.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -164,32 +165,33 @@ void cache_init(bContext *C,
   }
 
   const UnifiedPaintSettings *ups = &sd.paint.unified_paint_settings;
-  bke::PaintRuntime *paint_runtime = sd.paint.runtime;
 
-  float3 co;
-
-  if (vc.rv3d && stroke_get_location_bvh(C, co, mval_fl, false)) {
+  std::optional<float3> hit_location;
+  if (vc.rv3d) {
+    hit_location = stroke_get_location_bvh(C, mval_fl, false);
+  }
+  if (hit_location) {
     /* Get radius from brush. */
     const Brush *brush = BKE_paint_brush_for_read(&sd.paint);
 
     float radius;
     if (brush) {
-      radius = object_space_radius_get(vc, sd.paint, *brush, co, area_normal_radius);
+      radius = object_space_radius_get(vc, sd.paint, *brush, *hit_location, area_normal_radius);
     }
     else {
       radius = paint_calc_object_space_radius(
-          vc, co, float(ups->size / 2.0f) * area_normal_radius);
+          vc, *hit_location, float(ups->size / 2.0f) * area_normal_radius);
     }
-
-    const float radius_sq = math::square(radius);
 
     IndexMaskMemory memory;
     const IndexMask node_mask = bke::pbvh::search_nodes(
         pbvh, memory, [&](const bke::pbvh::Node &node) {
-          return !node_fully_masked_or_hidden(node) && node_in_sphere(node, co, radius_sq, true);
+          return !node_fully_masked_or_hidden(node) &&
+                 node_in_sphere(node, *hit_location, radius, true);
         });
 
-    const std::optional<float3> area_normal = calc_area_normal(*depsgraph, *brush, ob, node_mask);
+    const std::optional<float3> area_normal = sample_plane_normal(
+        *depsgraph, *brush, ob, node_mask);
     if (BKE_paint_brush_for_read(&sd.paint) && area_normal) {
       ss.filter_cache->initial_normal = *area_normal;
       ss.last_normal = ss.filter_cache->initial_normal;
@@ -200,11 +202,9 @@ void cache_init(bContext *C,
 
     /* Update last stroke location */
 
-    mul_m4_v3(ob.object_to_world().ptr(), co);
+    mul_m4_v3(ob.object_to_world().ptr(), *hit_location);
 
-    add_v3_v3(paint_runtime->average_stroke_accum, co);
-    paint_runtime->average_stroke_counter++;
-    paint_runtime->last_stroke_valid = true;
+    bke::paint::stroke_track_location(sd.paint, *hit_location);
   }
   else {
     /* Use last normal. */
@@ -238,7 +238,7 @@ enum class MeshFilterType {
   EraseDisplacement = 10,
 };
 
-static EnumPropertyItem prop_mesh_filter_types[] = {
+static const EnumPropertyItem prop_mesh_filter_types[] = {
     {int(MeshFilterType::Smooth), "SMOOTH", 0, "Smooth", "Smooth mesh"},
     {int(MeshFilterType::Scale), "SCALE", 0, "Scale", "Scale mesh"},
     {int(MeshFilterType::Inflate), "INFLATE", 0, "Inflate", "Inflate mesh"},
@@ -266,7 +266,6 @@ static EnumPropertyItem prop_mesh_filter_types[] = {
      0,
      "Erase Displacement",
      "Deletes the displacement of the Multires Modifier"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 enum eMeshFilterDeformAxis {
@@ -275,14 +274,13 @@ enum eMeshFilterDeformAxis {
   MESH_FILTER_DEFORM_Z = 1 << 2,
 };
 
-static EnumPropertyItem prop_mesh_filter_deform_axis_items[] = {
+static const EnumPropertyItem prop_mesh_filter_deform_axis_items[] = {
     {MESH_FILTER_DEFORM_X, "X", 0, "X", "Deform in the X axis"},
     {MESH_FILTER_DEFORM_Y, "Y", 0, "Y", "Deform in the Y axis"},
     {MESH_FILTER_DEFORM_Z, "Z", 0, "Z", "Deform in the Z axis"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
-static EnumPropertyItem prop_mesh_filter_orientation_items[] = {
+static const EnumPropertyItem prop_mesh_filter_orientation_items[] = {
     {int(FilterOrientation::Local),
      "LOCAL",
      0,
@@ -298,7 +296,6 @@ static EnumPropertyItem prop_mesh_filter_orientation_items[] = {
      0,
      "View",
      "Use the view axis to limit the displacement"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static bool sculpt_mesh_filter_needs_pmap(MeshFilterType filter_type)
@@ -361,12 +358,11 @@ static void calc_smooth_filter(const Depsgraph &depsgraph,
           [&](const int i) {
             LocalData &tls = all_tls.local();
             const Span<int> verts = nodes[i].verts();
-            const Span<float3> positions = gather_data_mesh(
-                position_data.eval, verts, tls.positions);
+            Array<float3, bke::pbvh::MESH_LEAF_LIMIT> positions(verts.size());
+            gather_data_mesh(position_data.eval, verts, positions.as_mutable_span());
             const OrigPositionData orig_data = orig_position_data_get_mesh(object, nodes[i]);
 
-            tls.factors.resize(verts.size());
-            const MutableSpan<float> factors = tls.factors;
+            Array<float, bke::pbvh::MESH_LEAF_LIMIT> factors(verts.size());
             fill_factor_from_hide_and_mask(
                 attribute_data.hide_vert, attribute_data.mask, verts, factors);
             auto_mask::calc_vert_factors(
@@ -385,13 +381,11 @@ static void calc_smooth_filter(const Depsgraph &depsgraph,
                 tls.neighbor_offsets,
                 tls.neighbor_data);
 
-            tls.new_positions.resize(verts.size());
-            const MutableSpan<float3> new_positions = tls.new_positions;
+            Array<float3, bke::pbvh::MESH_LEAF_LIMIT> new_positions(verts.size());
             smooth::neighbor_data_average_mesh_check_loose(
-                position_data.eval, verts, neighbors, new_positions);
+                position_data.eval, verts, neighbors, new_positions.as_mutable_span());
 
-            tls.translations.resize(verts.size());
-            const MutableSpan<float3> translations = tls.translations;
+            Array<float3, bke::pbvh::MESH_LEAF_LIMIT> translations(verts.size());
             if (use_original_position) {
               translations_from_new_positions(new_positions, orig_data.positions, translations);
             }
@@ -2200,7 +2194,6 @@ wmKeyMap *modal_keymap(wmKeyConfig *keyconf)
   static const EnumPropertyItem modal_items[] = {
       {FILTER_MESH_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
       {FILTER_MESH_MODAL_CONFIRM, "CONFIRM", 0, "Confirm", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_find(keyconf, "Mesh Filter Modal Map");
@@ -2230,7 +2223,7 @@ static void sculpt_mesh_filter_apply(bContext *C, wmOperator *op, bool is_replay
   Object &ob = *CTX_data_active_object(C);
   SculptSession &ss = *ob.runtime->sculpt_session;
   const Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
-  const MeshFilterType filter_type = MeshFilterType(RNA_enum_get(op->ptr, "type"));
+  const MeshFilterType filter_type = RNA_enum_get<MeshFilterType>(op->ptr, "type");
   const float strength = RNA_float_get(op->ptr, "strength");
 
   vert_random_access_ensure(ob);
@@ -2377,7 +2370,7 @@ static wmOperatorStatus sculpt_mesh_filter_modal(bContext *C, wmOperator *op, co
   Object &ob = *CTX_data_active_object(C);
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
   SculptSession &ss = *ob.runtime->sculpt_session;
-  const MeshFilterType filter_type = MeshFilterType(RNA_enum_get(op->ptr, "type"));
+  const MeshFilterType filter_type = RNA_enum_get<MeshFilterType>(op->ptr, "type");
 
   WM_cursor_modal_set(CTX_wm_window(C), WM_CURSOR_EW_SCROLL);
   sculpt_mesh_update_status_bar(C, op);
@@ -2500,7 +2493,7 @@ static wmOperatorStatus sculpt_mesh_filter_start(bContext *C, wmOperator *op)
   int mval[2];
   RNA_int_get_array(op->ptr, "start_mouse", mval);
 
-  const MeshFilterType filter_type = MeshFilterType(RNA_enum_get(op->ptr, "type"));
+  const MeshFilterType filter_type = RNA_enum_get<MeshFilterType>(op->ptr, "type");
   const bool use_automasking = auto_mask::is_enabled(sd.paint, ob, nullptr);
   const bool needs_topology_info = sculpt_mesh_filter_needs_pmap(filter_type) || use_automasking;
 
@@ -2517,8 +2510,8 @@ static wmOperatorStatus sculpt_mesh_filter_start(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  const eMeshFilterDeformAxis deform_axis = eMeshFilterDeformAxis(
-      RNA_enum_get(op->ptr, "deform_axis"));
+  const eMeshFilterDeformAxis deform_axis = RNA_enum_get<eMeshFilterDeformAxis>(op->ptr,
+                                                                                "deform_axis");
 
   if (deform_axis == 0) {
     /* All axis are disabled, so the filter is not going to produce any deformation. */
@@ -2559,7 +2552,7 @@ static wmOperatorStatus sculpt_mesh_filter_start(bContext *C, wmOperator *op)
   ss.filter_cache->enabled_axis[1] = deform_axis & MESH_FILTER_DEFORM_Y;
   ss.filter_cache->enabled_axis[2] = deform_axis & MESH_FILTER_DEFORM_Z;
 
-  ss.filter_cache->orientation = FilterOrientation(RNA_enum_get(op->ptr, "orientation"));
+  ss.filter_cache->orientation = RNA_enum_get<FilterOrientation>(op->ptr, "orientation");
 
   return OPERATOR_PASS_THROUGH;
 }
@@ -2601,35 +2594,38 @@ static wmOperatorStatus sculpt_mesh_filter_exec(bContext *C, wmOperator *op)
 
 void register_operator_props(wmOperatorType *ot)
 {
-  RNA_def_int_array(
-      ot->srna, "start_mouse", 2, nullptr, 0, 1 << 14, "Starting Mouse", "", 0, 1 << 14);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int_array("start_mouse", 2).label("Starting Mouse").range(0, 1 << 14);
 
-  RNA_def_float(ot->srna,
-                "area_normal_radius",
-                0.25,
-                0.001,
-                5.0,
-                "Normal Radius",
-                "Radius used for calculating area normal on initial click,\nin percentage "
-                "of brush radius",
-                0.01,
-                1.0);
-  PropertyRNA *prop = RNA_def_float(
-      ot->srna, "strength", 1.0f, -10.0f, 10.0f, "Strength", "Filter strength", -10.0f, 10.0f);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_AMOUNT);
-  RNA_def_int(ot->srna,
-              "iteration_count",
-              1,
-              1,
-              10000,
-              "Repeat",
-              "How many times to repeat the filter",
-              1,
-              100);
+  srna.add_float("area_normal_radius")
+      .label("Normal Radius")
+      .description(
+          "Radius used for calculating area normal on initial click,\nin percentage "
+          "of brush radius")
+      .default_value(0.25)
+      .range(0.001, 5.0)
+      .soft_range(0.01, 1.0)
+      .step(1);
+  srna.add_float("strength")
+      .label("Strength")
+      .description("Filter strength")
+      .default_value(1.0f)
+      .range(-10.0f, 10.0f)
+      .step(1)
+      .translation_context(BLT_I18NCONTEXT_AMOUNT);
+  srna.add_int("iteration_count")
+      .label("Repeat")
+      .description("How many times to repeat the filter")
+      .default_value(1)
+      .range(1, 10000)
+      .soft_range(1, 100);
 
   /* Smooth filter requires entire event history. */
-  prop = RNA_def_collection_runtime(ot->srna, "event_history", RNA_OperatorStrokeElement, "", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_collection("event_history")
+      .struct_type(RNA_OperatorStrokeElement)
+      .label("")
+      .hidden()
+      .skip_save();
 }
 
 static void sculpt_mesh_ui_exec(bContext * /*C*/, wmOperator *op)
@@ -2664,74 +2660,55 @@ void SCULPT_OT_mesh_filter(wmOperatorType *ot)
 
   register_operator_props(ot);
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          prop_mesh_filter_types,
-                          int(MeshFilterType::Inflate),
-                          "Filter Type",
-                          "Operation that is going to be applied to the mesh");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
-  RNA_def_enum_flag(ot->srna,
-                    "deform_axis",
-                    prop_mesh_filter_deform_axis_items,
-                    MESH_FILTER_DEFORM_X | MESH_FILTER_DEFORM_Y | MESH_FILTER_DEFORM_Z,
-                    "Deform Axis",
-                    "Apply the deformation in the selected axis");
-  RNA_def_enum(ot->srna,
-               "orientation",
-               prop_mesh_filter_orientation_items,
-               int(FilterOrientation::Local),
-               "Orientation",
-               "Orientation of the axis to limit the filter displacement");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Filter Type")
+                 .description("Operation that is going to be applied to the mesh")
+                 .items(prop_mesh_filter_types)
+                 .default_value(int(MeshFilterType::Inflate))
+                 .translation_context(BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  srna.add_enum_flag("deform_axis")
+      .label("Deform Axis")
+      .description("Apply the deformation in the selected axis")
+      .items(prop_mesh_filter_deform_axis_items)
+      .default_value(MESH_FILTER_DEFORM_X | MESH_FILTER_DEFORM_Y | MESH_FILTER_DEFORM_Z);
+  srna.add_enum("orientation")
+      .label("Orientation")
+      .description("Orientation of the axis to limit the filter displacement")
+      .items(prop_mesh_filter_orientation_items)
+      .default_value(int(FilterOrientation::Local));
 
   /* Surface Smooth Mesh Filter properties. */
-  RNA_def_float(ot->srna,
-                "surface_smooth_shape_preservation",
-                0.5f,
-                0.0f,
-                1.0f,
-                "Shape Preservation",
-                "How much of the original shape is preserved when smoothing",
-                0.0f,
-                1.0f);
-  RNA_def_float(ot->srna,
-                "surface_smooth_current_vertex",
-                0.5f,
-                0.0f,
-                1.0f,
-                "Per Vertex Displacement",
-                "How much the position of each individual vertex influences the final result",
-                0.0f,
-                1.0f);
-  RNA_def_float(ot->srna,
-                "sharpen_smooth_ratio",
-                0.35f,
-                0.0f,
-                1.0f,
-                "Smooth Ratio",
-                "How much smoothing is applied to polished surfaces",
-                0.0f,
-                1.0f);
+  srna.add_float("surface_smooth_shape_preservation")
+      .label("Shape Preservation")
+      .description("How much of the original shape is preserved when smoothing")
+      .default_value(0.5f)
+      .range(0.0f, 1.0f)
+      .step(1);
+  srna.add_float("surface_smooth_current_vertex")
+      .label("Per Vertex Displacement")
+      .description("How much the position of each individual vertex influences the final result")
+      .default_value(0.5f)
+      .range(0.0f, 1.0f)
+      .step(1);
+  srna.add_float("sharpen_smooth_ratio")
+      .label("Smooth Ratio")
+      .description("How much smoothing is applied to polished surfaces")
+      .default_value(0.35f)
+      .range(0.0f, 1.0f)
+      .step(1);
 
-  RNA_def_float(ot->srna,
-                "sharpen_intensify_detail_strength",
-                0.0f,
-                0.0f,
-                10.0f,
-                "Intensify Details",
-                "How much creases and valleys are intensified",
-                0.0f,
-                1.0f);
+  srna.add_float("sharpen_intensify_detail_strength")
+      .label("Intensify Details")
+      .description("How much creases and valleys are intensified")
+      .range(0.0f, 10.0f)
+      .soft_range(0.0f, 1.0f)
+      .step(1);
 
-  RNA_def_int(ot->srna,
-              "sharpen_curvature_smooth_iterations",
-              0,
-              0,
-              10,
-              "Curvature Smooth Iterations",
-              "How much smooth the resulting shape is, ignoring high frequency details",
-              0,
-              10);
+  srna.add_int("sharpen_curvature_smooth_iterations")
+      .label("Curvature Smooth Iterations")
+      .description("How much smooth the resulting shape is, ignoring high frequency details")
+      .range(0, 10);
 }
 
 }  // namespace blender::ed::sculpt_paint::filter

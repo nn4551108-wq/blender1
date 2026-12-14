@@ -24,6 +24,7 @@
 
 #include "BKE_action.hh"
 #include "BKE_anim_data.hh"
+#include "BKE_anim_visualization.h"
 #include "BKE_camera.h"
 #include "BKE_main.hh"
 #include "BKE_scene.hh"
@@ -145,29 +146,21 @@ static float3 transform_mpath_point_to_camera(Depsgraph &depsgraph,
   return co_ndc_space;
 }
 
-/* Perform baking for the targets on the current frame. Returns true if data was modified. */
-static bool motionpaths_calc_bake_target(const MPathTarget &mpt,
-                                         const int cframe,
-                                         Depsgraph *depsgraph,
-                                         Object *camera)
+/**
+ * \returns the point for the motion path of the given evaluated depsgraph.
+ */
+static float3 get_evaluated_point_for_target(const MPathTarget &mpt,
+                                             Depsgraph &depsgraph,
+                                             Object *camera)
 {
-  /* For each target, check if it can be baked on the current frame. */
   bMotionPath *mpath = mpt.mpath;
+  Object *ob_eval = DEG_get_evaluated(&depsgraph, mpt.ob);
 
-  /* Current frame must be within the range the cache works for.
-   * - is inclusive of the first frame, but not the last otherwise we get buffer overruns.
-   */
-  if ((cframe < mpath->start_frame) || (cframe >= mpath->end_frame)) {
-    return false;
+  if (!ob_eval) {
+    /* The given Object should be in the depsgraph. */
+    BLI_assert_unreachable();
+    return {};
   }
-
-  /* Get the relevant cache vert to write to. */
-  bMotionPathVert &mpv = mpath->points[cframe - mpath->start_frame];
-  float3 calculated_point;
-  float3 previous_point;
-  copy_v3_v3(previous_point, mpv.co);
-
-  Object *ob_eval = DEG_get_evaluated(depsgraph, mpt.ob);
 
   /* Lookup evaluated pose channel, here because the depsgraph
    * evaluation can change them so they are not cached in mpt. */
@@ -175,6 +168,8 @@ static bool motionpaths_calc_bake_target(const MPathTarget &mpt,
   if (mpt.pchan) {
     pchan_eval = BKE_pose_channel_find_name(ob_eval->pose, mpt.pchan->name);
   }
+
+  float3 calculated_point;
 
   /* Pose-channel or object path baking? */
   if (pchan_eval) {
@@ -195,9 +190,33 @@ static bool motionpaths_calc_bake_target(const MPathTarget &mpt,
   }
 
   if (mpath->flag & MOTIONPATH_FLAG_BAKE_CAMERA && camera) {
-    calculated_point = transform_mpath_point_to_camera(*depsgraph, *camera, calculated_point);
+    calculated_point = transform_mpath_point_to_camera(depsgraph, *camera, calculated_point);
   }
 
+  return calculated_point;
+}
+
+/* Perform baking for the targets on the current frame. Returns true if data was modified. */
+static bool motionpaths_calc_bake_target(const MPathTarget &mpt,
+                                         const int cframe,
+                                         Depsgraph *depsgraph,
+                                         Object *camera)
+{
+  /* For each target, check if it can be baked on the current frame. */
+  bMotionPath *mpath = mpt.mpath;
+
+  /* Current frame must be within the range the cache works for.
+   * - is inclusive of the first frame, but not the last otherwise we get buffer overruns.
+   */
+  if ((cframe < mpath->start_frame) || (cframe >= mpath->end_frame)) {
+    return false;
+  }
+
+  /* Get the relevant cache vert to write to. */
+  bMotionPathVert &mpv = mpath->points[cframe - mpath->start_frame];
+  float3 calculated_point = get_evaluated_point_for_target(mpt, *depsgraph, camera);
+  float3 previous_point;
+  copy_v3_v3(previous_point, mpv.co);
   copy_v3_v3(mpv.co, calculated_point);
 
   /* Tag if it's a keyframe. */
@@ -206,25 +225,6 @@ static bool motionpaths_calc_bake_target(const MPathTarget &mpt,
   }
   else {
     mpv.flag &= ~MOTIONPATH_VERT_KEY;
-  }
-
-  /* Incremental update on evaluated object if possible, for fast updating
-   * while dragging in transform. */
-  bMotionPath *mpath_eval = nullptr;
-  if (mpt.pchan) {
-    mpath_eval = (pchan_eval) ? pchan_eval->mpath : nullptr;
-  }
-  else {
-    mpath_eval = ob_eval->mpath;
-  }
-
-  if (mpath_eval && mpath_eval->length == mpath->length) {
-    bMotionPathVert &mpv_eval = mpath_eval->points[cframe - mpath_eval->start_frame];
-    mpv_eval = mpv;
-
-    GPU_VERTBUF_DISCARD_SAFE(mpath_eval->points_vbo);
-    GPU_BATCH_DISCARD_SAFE(mpath_eval->batch_line);
-    GPU_BATCH_DISCARD_SAFE(mpath_eval->batch_points);
   }
 
   const bool was_already_evaluated = mpv.flag & MOTIONPATH_VERT_EVALUATED;
@@ -310,6 +310,83 @@ static void build_keylist_for_target(MPathTarget &target, AnimKeylist &keylist)
   }
 }
 
+static bool any_range_contains(const Span<Bounds<int>> ranges, const int frame)
+{
+  for (const Bounds<int> &range : ranges) {
+    if (range.contains(frame)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static bMotionPath *get_evaluated_motion_path(Depsgraph &depsgraph, const MPathTarget &mpt)
+{
+  Object *ob_eval = DEG_get_evaluated(&depsgraph, mpt.ob);
+
+  if (!ob_eval) {
+    return nullptr;
+  }
+
+  /* Lookup evaluated pose channel, here because the depsgraph
+   * evaluation can change them so they are not cached in mpt. */
+  bPoseChannel *pchan_eval = nullptr;
+  if (mpt.pchan) {
+    pchan_eval = BKE_pose_channel_find_name(ob_eval->pose, mpt.pchan->name);
+  }
+  if (pchan_eval) {
+    return pchan_eval->mpath;
+  }
+  return ob_eval->mpath;
+}
+
+/**
+ * Sets a world space location to which a line will be drawn from the current frames motion path
+ * point. See motionpath::Runtime::preview_location for more info.
+ */
+static void set_preview_location(bMotionPath &mpath, const float3 location)
+{
+  copy_v3_v3(mpath.runtime->preview_location, location);
+  mpath.runtime->show_preview = true;
+  GPU_VERTBUF_DISCARD_SAFE(mpath.runtime->vbo_preview);
+  GPU_BATCH_DISCARD_SAFE(mpath.runtime->batch_preview);
+}
+
+/**
+ * Remove the edit preview from the motionpath. See motionpath::Runtime::preview_location for more
+ * info.
+ */
+static void clear_preview_location(bMotionPath &mpath)
+{
+  mpath.runtime->show_preview = false;
+  GPU_VERTBUF_DISCARD_SAFE(mpath.runtime->vbo_preview);
+  GPU_BATCH_DISCARD_SAFE(mpath.runtime->batch_preview);
+}
+
+void animviz_update_motionpath_preview(Depsgraph &depsgraph, Span<MPathTarget> targets)
+{
+  for (const MPathTarget &mpt : targets) {
+    /* Since this is just a temporary visualization we always want the world space here. */
+    const float3 point = get_evaluated_point_for_target(mpt, depsgraph, /* camera= */ nullptr);
+    set_preview_location(*mpt.mpath, point);
+    /* Annoying but we have to write to the evaluated copy, otherwise the drawing would lag 1 frame
+     * behind. Since at the point of calling this function the depsgraph is already evaluated the
+     * motion path has already been copied (for CoW). It would only receive the new value after the
+     * next evaluation. */
+    bMotionPath *eval = get_evaluated_motion_path(depsgraph, mpt);
+    if (eval) {
+      set_preview_location(*eval, point);
+    }
+  }
+}
+
+void animviz_clear_motionpath_preview(Span<MPathTarget> targets)
+{
+  for (const MPathTarget &mpt : targets) {
+    clear_preview_location(*mpt.mpath);
+  }
+}
+
 void animviz_calc_motionpaths(Depsgraph *depsgraph,
                               Scene *scene,
                               MutableSpan<MPathTarget> targets,
@@ -329,7 +406,6 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
     /* Build list of all keyframes in active action for object or pchan. */
     mpt.keylist = ED_keylist_create();
 
-    Vector<FCurve *> fcurves;
     if (adt && adt->action) {
       /* Get pointer to animviz settings for each target. */
       bAnimVizSettings *avs = animviz_target_settings_get(mpt);
@@ -343,7 +419,6 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
         agrp = cbag ? cbag->channel_group_find(mpt.pchan->name) : nullptr;
 
         if (agrp) {
-          fcurves = listbase_to_vector<FCurve>(agrp->channels);
           action_group_to_keylist(adt, agrp, mpt.keylist, 0, {-FLT_MAX, FLT_MAX});
         }
       }
@@ -354,25 +429,24 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
     ED_keylist_prepare_for_direct_access(mpt.keylist);
   }
 
-  Bounds<int> evaluated_range = {INT_MAX, INT_MIN};
+  Vector<Bounds<int>> evaluated_ranges;
 
   /* We need this extra loop for the edge case when the ranges of the motion paths don't overlap.
    * We need to touch at least one frame of each motion path to ensure it has the
    * `MOTIONPATH_VERT_EVALUATED` flag. In practice this will almost always be the case and this
-   * loop will trigger the `continue` immediately below. */
+   * loop will trigger the `continue` immediately below. That is because we evaluate all targets
+   * for every frame visited (so we only evaluate the depsgraph once per frame). */
   for (MPathTarget &mpt : targets) {
-    /* We can safely skip the target if either the start or end frame of it's range was already
+    const int start_frame = clamp_i(modified_frame, mpt.mpath->start_frame, mpt.mpath->end_frame);
+    /* We can safely skip the target if the start frame of it's range was already
      * visited. That is because if we had visited it, and it would need recalculation,
-     * `motionpaths_calc_bake_target` would return true meaning the inner loop would continue to
-     * run. */
-    if (evaluated_range.contains(mpt.mpath->start_frame) ||
-        evaluated_range.contains(mpt.mpath->end_frame))
-    {
+     * `motionpaths_calc_bake_target` would return `true`, meaning any neighboring frames would
+     * also be visited. */
+    if (any_range_contains(evaluated_ranges, start_frame)) {
       continue;
     }
-
-    const int start_frame = clamp_i(modified_frame, mpt.mpath->start_frame, mpt.mpath->end_frame);
     int frame = start_frame;
+    Bounds<int> evaluated_range = {start_frame, start_frame};
 
     bool finished_left = false;
     bool finished_right = false;
@@ -394,7 +468,6 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
         any_modified |= motionpaths_calc_bake_target(target, frame, depsgraph, scene->camera);
       }
       if (frame == start_frame) {
-        evaluated_range = {frame, frame};
         frame--;
         continue;
       }
@@ -407,11 +480,19 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
       }
 
       if (frame < start_frame) {
-        finished_left |= stable_result_counter >= stable_result_threshold;
+        if (stable_result_counter >= stable_result_threshold) {
+          finished_left = true;
+          /* This has to reset the counter because we will sweep the range right of the start frame
+           * next. */
+          stable_result_counter = 0;
+        }
         evaluated_range.min = frame;
       }
       else {
-        finished_right |= stable_result_counter >= stable_result_threshold;
+        if (stable_result_counter >= stable_result_threshold) {
+          finished_right = true;
+          stable_result_counter = 0;
+        }
         evaluated_range.max = frame;
       }
 
@@ -422,6 +503,8 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
         frame = evaluated_range.max + 1;
       }
     }
+
+    evaluated_ranges.append(evaluated_range);
   }
 
   /* Clear recalc flags from targets. */

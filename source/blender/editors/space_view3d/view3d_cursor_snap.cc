@@ -24,6 +24,7 @@
 #include "BKE_object.hh"
 #include "BKE_scene.hh"
 #include "BKE_screen.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "GPU_immediate.hh"
 #include "GPU_matrix.hh"
@@ -75,7 +76,7 @@ struct SnapCursorDataIntern {
   int snap_on;
 #endif
 
-  wmPaintCursor *handle;
+  wmCursorOverlay *handle;
 
   bool is_initiated;
 };
@@ -412,6 +413,8 @@ static void cursor_point_draw(
       break;
     case SCE_SNAP_TO_FACE_MIDPOINT:
       imm_draw_circle_wire_3d(attr_pos, 0.0f, 0.0f, 1.0f, 24);
+      immUnbindProgram();
+      immBindBuiltinProgram(GPU_SHADER_3D_POINT_UNIFORM_COLOR);
       immBegin(GPU_PRIM_POINTS, 1);
       immVertex3f(attr_pos, 0.0f, 0.0f, 0.0f);
       immEnd();
@@ -538,7 +541,7 @@ static bool v3d_cursor_is_snap_invert(SnapCursorDataIntern *data_intern, uint8_t
 
   const int snap_on = data_intern->snap_on;
 
-  const wmWindowManager *wm = static_cast<wmWindowManager *>(G.main->wm.first);
+  const wmWindowManager *wm = G.main->wm.first();
   wmKeyMap *keymap = WM_keymap_active(wm, data_intern->keymap);
   for (const wmKeyMapItem &kmi : keymap->items) {
     if (kmi.flag & KMI_INACTIVE) {
@@ -561,18 +564,22 @@ static bool v3d_cursor_is_snap_invert(SnapCursorDataIntern *data_intern, uint8_t
 /** \name Update
  * \{ */
 
-static eSnapMode v3d_cursor_snap_elements(ToolSettings *tool_settings)
+static eSnapMode v3d_cursor_snap_elements(ToolSettings *tool_settings,
+                                          const V3DSnapCursorState *state)
 {
-  if (tool_settings->snap_mode_tools == SCE_SNAP_TO_NONE) {
+  eSnapMode snap_mode = tool_settings->snap_mode_tools;
+  if (snap_mode == SCE_SNAP_TO_NONE) {
     /* Use the snap modes defined in the scene instead. */
-    eSnapMode snap_mode = eSnapMode(tool_settings->snap_mode);
+    snap_mode = tool_settings->snap_mode;
     if ((snap_mode & SCE_SNAP_TO_INCREMENT) && (tool_settings->snap_flag & SCE_SNAP_ABS_GRID)) {
       /* Convert snap to increment to snap to grid. */
       snap_mode |= SCE_SNAP_TO_GRID;
     }
-    return snap_mode;
   }
-  return eSnapMode(tool_settings->snap_mode_tools);
+  if (state->flag & V3D_SNAPCURSOR_IGNORE_GRID) {
+    snap_mode &= ~SCE_SNAP_TO_GRID;
+  }
+  return snap_mode;
 }
 
 static void v3d_cursor_snap_context_ensure(Scene *scene)
@@ -612,7 +619,7 @@ static void v3d_cursor_snap_update(V3DSnapCursorState *state,
   V3DSnapCursorData *snap_data = &data_intern->snap_data;
   ToolSettings *tool_settings = scene->toolsettings;
 
-  eSnapMode snap_elements = v3d_cursor_snap_elements(tool_settings);
+  eSnapMode snap_elements = v3d_cursor_snap_elements(tool_settings, state);
   const bool calc_plane_omat = v3d_cursor_snap_calc_plane();
 
   snap_data->is_enabled = true;
@@ -851,7 +858,7 @@ static bool v3d_cursor_snap_poll_fn(bContext *C)
   }
 
   RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  if (rv3d->rflag & RV3D_NAVIGATING) {
+  if (rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING) {
     /* Don't draw the cursor while navigating. It can be distracting. */
     return false;
   };
@@ -945,7 +952,7 @@ V3DSnapCursorState *ED_view3d_cursor_snap_state_active_get()
   if (data_intern->state_intern.is_empty()) {
     return &g_data_intern.state_default;
   }
-  return &(static_cast<SnapStateIntern *>(data_intern->state_intern.last))->snap_state;
+  return &(data_intern->state_intern.last())->snap_state;
 }
 
 void ED_view3d_cursor_snap_state_active_set(V3DSnapCursorState *state)
@@ -956,7 +963,7 @@ void ED_view3d_cursor_snap_state_active_set(V3DSnapCursorState *state)
   }
 
   SnapStateIntern *state_intern = STATE_INTERN_GET(state);
-  if (state_intern == static_cast<SnapStateIntern *>(g_data_intern.state_intern.last)) {
+  if (state_intern == g_data_intern.state_intern.last()) {
     return;
   }
 
@@ -978,19 +985,16 @@ static void v3d_cursor_snap_activate()
        * TODO: ED_view3d_cursor_snap_init */
 
 #ifdef USE_SNAP_DETECT_FROM_KEYMAP_HACK
-      wmKeyConfig *keyconf =
-          (static_cast<wmWindowManager *>(G.main->wm.first))->runtime->defaultconf;
+      wmKeyConfig *keyconf = (G.main->wm.first())->runtime->defaultconf;
 
       data_intern->keymap = WM_modalkeymap_find(keyconf, "Generic Gizmo Tweak Modal Map");
       RNA_enum_value_from_id(
-          static_cast<const EnumPropertyItem *>(data_intern->keymap->modal_items),
-          "SNAP_ON",
-          &data_intern->snap_on);
+          WM_modalkeymap_items(data_intern->keymap), "SNAP_ON", &data_intern->snap_on);
 #endif
       data_intern->is_initiated = true;
     }
 
-    wmPaintCursor *pc = WM_paint_cursor_activate(
+    wmCursorOverlay *pc = WM_cursor_overlay_activate(
         SPACE_VIEW3D, RGN_TYPE_WINDOW, v3d_cursor_snap_poll_fn, v3d_cursor_snap_draw_fn, nullptr);
     data_intern->handle = pc;
   }
@@ -1000,8 +1004,8 @@ static void v3d_cursor_snap_free()
 {
   SnapCursorDataIntern *data_intern = &g_data_intern;
   if (data_intern->handle) {
-    if (G_MAIN->wm.first) {
-      WM_paint_cursor_end(data_intern->handle);
+    if (G_MAIN->wm.first_) {
+      WM_cursor_overlay_end(data_intern->handle);
     }
     data_intern->handle = nullptr;
   }

@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup nodes
+ */
+
 #pragma once
 
 #include "NOD_nodes_srna.hh"
@@ -18,8 +22,8 @@ enum class CompositorNodesInputType {
   Value = 1,
 };
 
-extern const EnumPropertyItem compositor_nodes_input_type_items_fallback[];
-extern const EnumPropertyItem compositor_nodes_input_type_items_value[];
+extern const Span<EnumPropertyItem> compositor_nodes_input_type_items_fallback;
+extern const Span<EnumPropertyItem> compositor_nodes_input_type_items_value;
 
 std::shared_ptr<GeneratedTreeSrnaData> create_compositor_nodes_rna_for_strip_modifier(
     const bNodeTree &tree);

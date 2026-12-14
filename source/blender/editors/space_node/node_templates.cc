@@ -159,7 +159,7 @@ static void node_remove_linked(Main *bmain, bNodeTree *ntree, bNode *rem_node)
   }
 
   /* remove nodes */
-  for (node = static_cast<bNode *>(ntree->nodes.first); node; node = next) {
+  for (node = ntree->nodes.first(); node; node = next) {
     next = node->next;
 
     if (node->flag & NODE_TEST) {
@@ -219,16 +219,14 @@ static void node_socket_add_replace(const bContext *C,
   }
 
   /* find existing node that we can use */
-  for (node_from = static_cast<bNode *>(ntree->nodes.first); node_from;
-       node_from = node_from->next)
-  {
+  for (node_from = ntree->nodes.first(); node_from; node_from = node_from->next) {
     if (node_from->type_legacy == type) {
       break;
     }
   }
 
   if (node_from) {
-    if (node_from->inputs.first || node_from->typeinfo->draw_buttons ||
+    if (node_from->inputs.first() || node_from->typeinfo->draw_buttons ||
         node_from->typeinfo->draw_buttons_ex)
     {
       node_from = nullptr;
@@ -357,9 +355,8 @@ static Vector<NodeLinkItem> ui_node_link_items(NodeLinkArg *arg,
         /* NOTE: int stemp->type is not fully reliable, not used for node group
          * interface sockets. use the typeinfo->type instead.
          */
-        const bke::bNodeSocketType *typeinfo = iosock->socket_typeinfo();
-        item.socket_type = typeinfo->type;
-        item.socket_name = iosock->name;
+        item.socket_type = iosock->socket_typeinfo().type;
+        item.socket_name = iosock->name().c_str();
         item.node_name = ngroup.id.name + 2;
         item.ngroup = &ngroup;
 
@@ -437,7 +434,7 @@ static void ui_node_sock_name(const bNodeTree *ntree,
     bNode *node = sock->link->fromnode;
     const std::string node_name = bke::node_label(*ntree, *node);
 
-    if (node->inputs.is_empty() && node->outputs.first != node->outputs.last) {
+    if (node->inputs.is_empty() && node->outputs.first() != node->outputs.last()) {
       BLI_snprintf_utf8(name,
                         UI_MAX_NAME_STR,
                         "%s | %s",
@@ -702,7 +699,8 @@ void uiTemplateNodeLink(
   button_node_link_set(but, input, socket_col);
   button_drawflag_enable(but, ui::BUT_ICON_LEFT);
 
-  ui::button_poin_menu_argN_set(but, but, arg, MEM_delete_void, MEM_dupalloc_void);
+  ui::button_poin_menu_argN_set(
+      but, but, arg, ui::but_func_argN_free<NodeLinkArg>, ui::but_func_argN_copy<NodeLinkArg>);
 
   if (input->link && input->link->fromnode) {
     if (input->link->fromnode->flag & NODE_ACTIVE_TEXTURE) {
@@ -897,7 +895,7 @@ static void ui_node_draw_input(ui::Layout &layout,
          * - linked node has inputs
          * - linked node has dedicated button drawing
          * - linked node has dedicated socket drawing */
-        bool can_expand = lnode->inputs.first;
+        bool can_expand = lnode->inputs.first();
         if (lnode->type_legacy != NODE_GROUP) {
           if (lnode->typeinfo->draw_buttons) {
             can_expand = true;

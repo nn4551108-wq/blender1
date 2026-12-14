@@ -35,6 +35,7 @@
 #include "BKE_sound.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -162,8 +163,9 @@ static void SOUND_OT_open(wmOperatorType *ot)
                                  WM_FILESEL_FILEPATH | WM_FILESEL_RELPATH,
                                  FILE_DEFAULTDISPLAY,
                                  FILE_SORT_DEFAULT);
-  RNA_def_boolean(ot->srna, "cache", false, "Cache", "Cache the sound in memory");
-  RNA_def_boolean(ot->srna, "mono", false, "Mono", "Merge all the sound's channels into one");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("cache").label("Cache").description("Cache the sound in memory");
+  srna.add_bool("mono").label("Mono").description("Merge all the sound's channels into one");
 }
 
 static void SOUND_OT_open_mono(wmOperatorType *ot)
@@ -189,8 +191,9 @@ static void SOUND_OT_open_mono(wmOperatorType *ot)
                                  WM_FILESEL_FILEPATH | WM_FILESEL_RELPATH,
                                  FILE_DEFAULTDISPLAY,
                                  FILE_SORT_DEFAULT);
-  RNA_def_boolean(ot->srna, "cache", false, "Cache", "Cache the sound in memory");
-  RNA_def_boolean(ot->srna, "mono", true, "Mono", "Mixdown the sound to mono");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("cache").label("Cache").description("Cache the sound in memory");
+  srna.add_bool("mono").label("Mono").description("Mixdown the sound to mono").default_value(true);
 }
 
 /* ******************************************************* */
@@ -293,26 +296,24 @@ static void SOUND_OT_update_animation_flags(wmOperatorType *ot)
 
 /* ******************************************************* */
 
-static wmOperatorStatus sound_bake_animation_exec(bContext *C, wmOperator * /*op*/)
+static wmOperatorStatus sound_bake_animation_exec(bContext *C, wmOperator *op)
 {
+  Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   /* NOTE: We will be forcefully evaluating dependency graph at every frame, so no need to ensure
    * current scene state is evaluated as it will be lost anyway. */
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  int oldfra = scene->r.cfra;
-  int cfra;
+
+  /* A Mixdown of the Scene reads the animation that is replaced, stop it first. */
+  WM_jobs_kill_type(CTX_wm_manager(C), scene, WM_JOB_TYPE_SOUND_MIXDOWN);
 
   sound_update_animation_flags_exec(C, nullptr);
-
-  for (cfra = (scene->r.sfra > 0) ? (scene->r.sfra - 1) : 0; cfra <= scene->r.efra + 1; cfra++) {
-    scene->r.cfra = cfra;
-    /* Make sure the camera is updated, since it will affect stereo/surround output. */
-    BKE_scene_camera_switch_update(scene);
-    BKE_scene_graph_update_for_newframe(depsgraph);
+  if (!BKE_sound_bake_animation(bmain, scene, depsgraph, scene->r.sfra, scene->r.efra)) {
+    BKE_report(op->reports,
+               RPT_ERROR,
+               "Cannot update the audio animation cache while it is used for rendering");
+    return OPERATOR_CANCELLED;
   }
-
-  scene->r.cfra = oldfra;
-  BKE_scene_graph_update_for_newframe(depsgraph);
 
   return OPERATOR_FINISHED;
 }
@@ -354,6 +355,8 @@ struct SoundMixdownJobData {
   int bitrate = 0;
   int accuracy = 0;
   bool split = false;
+  /* The job reads the audio animation of the Scene, changes only mark it as outdated. */
+  std::shared_ptr<bke::SoundAnimationUse> animation_use;
 
   bool succeeded = false;
   std::string error_message;
@@ -392,28 +395,44 @@ static void sound_mixdown_startjob(void *customdata, wmJobWorkerStatus *worker_s
                                    worker_status);
 
   BKE_sound_reset_scene_specs(scene_eval);
+  /* Also in background mode, where the job doesn't end. */
+  mixdown_job_data->animation_use.reset();
 
   mixdown_job_data->succeeded = result;
   mixdown_job_data->error_message = error_message;
 }
 
-static void sound_mixdown_endjob(void *customdata)
+static void sound_mixdown_endjob_ex(SoundMixdownJobData *mixdown_job_data, ReportList *reports)
 {
-  SoundMixdownJobData *mixdown_job_data = static_cast<SoundMixdownJobData *>(customdata);
-
   if (mixdown_job_data->interface_locked) {
     WM_locked_interface_set(mixdown_job_data->wm, false);
   }
 
   if (!mixdown_job_data->succeeded) {
-    WM_global_report(RPT_ERROR, mixdown_job_data->error_message.c_str());
+    if (reports) {
+      BKE_report(reports, RPT_ERROR, mixdown_job_data->error_message.c_str());
+    }
+    else {
+      WM_global_report(RPT_ERROR, mixdown_job_data->error_message.c_str());
+    }
   }
+}
+
+static void sound_mixdown_endjob(void *customdata)
+{
+  SoundMixdownJobData *mixdown_job_data = static_cast<SoundMixdownJobData *>(customdata);
+  sound_mixdown_endjob_ex(mixdown_job_data, nullptr);
 }
 #endif
 
 static wmOperatorStatus sound_mixdown_exec(bContext *C, wmOperator *op)
 {
 #ifdef WITH_AUDASPACE
+  if (!RNA_struct_property_is_set_ex(op->ptr, "filepath", false)) {
+    BKE_report(op->reports, RPT_ERROR, "No filepath given");
+    return OPERATOR_CANCELLED;
+  }
+
   char filepath[FILE_MAX];
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   Scene *scene_eval = DEG_get_evaluated_scene(depsgraph);
@@ -423,16 +442,18 @@ static wmOperatorStatus sound_mixdown_exec(bContext *C, wmOperator *op)
   int bitrate, accuracy;
   aud::DeviceSpecs specs;
 
-  sound_bake_animation_exec(C, op);
+  if (sound_bake_animation_exec(C, op) == OPERATOR_CANCELLED) {
+    return OPERATOR_CANCELLED;
+  }
 
   RNA_string_get(op->ptr, "filepath", filepath);
   bitrate = RNA_int_get(op->ptr, "bitrate") * 1000;
   accuracy = RNA_int_get(op->ptr, "accuracy");
-  specs.format = aud::SampleFormat(RNA_enum_get(op->ptr, "format"));
-  aud::Container container = aud::Container(RNA_enum_get(op->ptr, "container"));
-  aud::Codec codec = aud::Codec(RNA_enum_get(op->ptr, "codec"));
+  specs.format = RNA_enum_get<aud::SampleFormat>(op->ptr, "format");
+  aud::Container container = RNA_enum_get<aud::Container>(op->ptr, "container");
+  aud::Codec codec = RNA_enum_get<aud::Codec>(op->ptr, "codec");
   bool split = RNA_boolean_get(op->ptr, "split_channels");
-  specs.channels = aud::Channels(RNA_enum_get(op->ptr, "channels"));
+  specs.channels = RNA_enum_get<aud::Channels>(op->ptr, "channels");
   specs.rate = RNA_int_get(op->ptr, "mixrate");
 
   BLI_path_abs(filepath, BKE_main_blendfile_path(bmain));
@@ -447,6 +468,7 @@ static wmOperatorStatus sound_mixdown_exec(bContext *C, wmOperator *op)
   mixdown_job_data->bitrate = bitrate;
   mixdown_job_data->accuracy = accuracy;
   mixdown_job_data->split = split;
+  mixdown_job_data->animation_use = BKE_sound_audio_animation_use(scene_eval);
 
   if (scene_eval->r.use_lock_interface) {
     WM_locked_interface_set(mixdown_job_data->wm, true);
@@ -455,20 +477,38 @@ static wmOperatorStatus sound_mixdown_exec(bContext *C, wmOperator *op)
     mixdown_job_data->interface_locked = true;
   }
 
-  wmJob *wm_job = WM_jobs_get(wm,
-                              CTX_wm_window(C),
-                              CTX_data_scene(C),
-                              "Rendering Audio...",
-                              WM_JOB_PROGRESS,
-                              WM_JOB_TYPE_SOUND_MIXDOWN);
+  if (op->flag & OP_IS_INVOKE) {
+    /* Non blocking call. For when the operator has been called from the GUI. */
+    wmJob *wm_job = WM_jobs_get(wm,
+                                CTX_wm_window(C),
+                                CTX_data_scene(C),
+                                "Rendering Audio...",
+                                WM_JOB_PROGRESS,
+                                WM_JOB_TYPE_SOUND_MIXDOWN);
 
-  WM_jobs_customdata_set(wm_job, mixdown_job_data, [](void *j) {
-    MEM_delete(static_cast<SoundMixdownJobData *>(j));
-  });
-  WM_jobs_timer(wm_job, 0.1, NC_SCENE | ND_SEQUENCER, NC_SCENE | ND_SEQUENCER);
-  WM_jobs_callbacks(wm_job, sound_mixdown_startjob, nullptr, nullptr, sound_mixdown_endjob);
+    WM_jobs_customdata_set(wm_job, mixdown_job_data, [](void *j) {
+      MEM_delete(static_cast<SoundMixdownJobData *>(j));
+    });
+    WM_jobs_timer(wm_job, 0.1, NC_SCENE | ND_SEQUENCER, NC_SCENE | ND_SEQUENCER);
+    WM_jobs_callbacks(wm_job, sound_mixdown_startjob, nullptr, nullptr, sound_mixdown_endjob);
 
-  WM_jobs_start(wm, wm_job);
+    WM_jobs_start(wm, wm_job);
+  }
+  else {
+    /* This is called directly from the exec operator, this operation is now blocking. */
+    wmJobWorkerStatus worker_status = {};
+
+    sound_mixdown_startjob(mixdown_job_data, &worker_status);
+    sound_mixdown_endjob_ex(mixdown_job_data, op->reports);
+    const bool succeeded = mixdown_job_data->succeeded;
+
+    MEM_delete(mixdown_job_data);
+
+    if (!succeeded) {
+      return OPERATOR_CANCELLED;
+    }
+  }
+
 #else  /* WITH_AUDASPACE */
   (void)C;
   (void)op;
@@ -490,7 +530,6 @@ static const EnumPropertyItem container_items[] = {
 #  endif
     {aud::CONTAINER_OGG, "OGG", 0, "OGG", "Xiph.Org Ogg Container"},
     {aud::CONTAINER_WAV, "WAV", 0, "WAV", "Waveform Audio File Format"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const char *snd_ext_sound[] = {
@@ -507,16 +546,15 @@ static const char *snd_ext_sound[] = {
 
 static bool sound_mixdown_check(bContext * /*C*/, wmOperator *op)
 {
-  aud::Container container = aud::Container(RNA_enum_get(op->ptr, "container"));
+  aud::Container container = RNA_enum_get<aud::Container>(op->ptr, "container");
 
   const char *extension = nullptr;
 
-  const EnumPropertyItem *item = container_items;
-  while (item->identifier != nullptr) {
-    if (item->value == container) {
+  for (const EnumPropertyItem &item : container_items) {
+    if (item.value == container) {
       const char **ext = snd_ext_sound;
       while (*ext != nullptr) {
-        if (STRCASEEQ(*ext + 1, item->name)) {
+        if (STRCASEEQ(*ext + 1, item.name)) {
           extension = *ext;
           break;
         }
@@ -524,7 +562,6 @@ static bool sound_mixdown_check(bContext * /*C*/, wmOperator *op)
         ext++;
       }
     }
-    item++;
   }
 
   if (extension) {
@@ -537,10 +574,10 @@ static bool sound_mixdown_check(bContext * /*C*/, wmOperator *op)
     RNA_property_string_get(op->ptr, prop, filepath);
 
     if (BLI_path_extension_check_array(filepath, snd_ext_sound)) {
-      check = BLI_path_extension_replace(filepath, FILE_MAX, extension);
+      check = BLI_path_extension_replace(filepath, extension);
     }
     else {
-      check = BLI_path_extension_ensure(filepath, FILE_MAX, extension);
+      check = BLI_path_extension_ensure(filepath, extension);
     }
 
     if (!check) {
@@ -586,20 +623,17 @@ static void sound_mixdown_draw(bContext *C, wmOperator *op)
       {aud::FORMAT_S32, "S32", 0, "S32", "32-bit signed"},
       {aud::FORMAT_FLOAT32, "F32", 0, "F32", "32-bit floating-point"},
       {aud::FORMAT_FLOAT64, "F64", 0, "F64", "64-bit floating-point"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem mp3_format_items[] = {
       {aud::FORMAT_S16, "S16", 0, "S16", "16-bit signed"},
       {aud::FORMAT_S32, "S32", 0, "S32", "32-bit signed"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
 #  ifdef WITH_SNDFILE
   static const EnumPropertyItem flac_format_items[] = {
       {aud::FORMAT_S16, "S16", 0, "S16", "16-bit signed"},
       {aud::FORMAT_S24, "S24", 0, "S24", "24-bit signed"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 #  endif
 
@@ -612,14 +646,12 @@ static void sound_mixdown_draw(bContext *C, wmOperator *op)
       {aud::CODEC_PCM, "PCM", 0, "PCM", "Pulse Code Modulation (RAW)"},
       {aud::CODEC_OPUS, "OPUS", 0, "Opus", "Opus Interactive Audio Codec"},
       {aud::CODEC_VORBIS, "VORBIS", 0, "Vorbis", "Xiph.Org Vorbis Codec"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem ogg_codec_items[] = {
       {aud::CODEC_FLAC, "FLAC", 0, "FLAC", "Free Lossless Audio Codec"},
       {aud::CODEC_OPUS, "OPUS", 0, "Opus", "Opus Interactive Audio Codec"},
       {aud::CODEC_VORBIS, "VORBIS", 0, "Vorbis", "Xiph.Org Vorbis Codec"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   ui::Layout &layout = *op->layout;
@@ -631,42 +663,42 @@ static void sound_mixdown_draw(bContext *C, wmOperator *op)
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
 
-  aud::Container container = aud::Container(RNA_enum_get(op->ptr, "container"));
-  aud::Codec codec = aud::Codec(RNA_enum_get(op->ptr, "codec"));
+  aud::Container container = RNA_enum_get<aud::Container>(op->ptr, "container");
+  aud::Codec codec = RNA_enum_get<aud::Codec>(op->ptr, "codec");
 
   prop_format = RNA_struct_find_property(op->ptr, "format");
   prop_codec = RNA_struct_find_property(op->ptr, "codec");
   prop_bitrate = RNA_struct_find_property(op->ptr, "bitrate");
 
-  RNA_def_property_clear_flag(prop_bitrate, PROP_HIDDEN);
-  RNA_def_property_flag(prop_codec, PROP_HIDDEN);
-  RNA_def_property_flag(prop_format, PROP_HIDDEN);
+  rna::PropertyBuilder(prop_bitrate).hidden(false);
+  rna::PropertyBuilder(prop_codec).hidden();
+  rna::PropertyBuilder(prop_format).hidden();
 
   switch (container) {
     case aud::CONTAINER_AAC:
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
       RNA_enum_set(op->ptr, "codec", aud::CODEC_AAC);
       RNA_enum_set(op->ptr, "format", aud::FORMAT_FLOAT32);
       break;
     case aud::CONTAINER_AC3:
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
       RNA_enum_set(op->ptr, "codec", aud::CODEC_AC3);
       RNA_enum_set(op->ptr, "format", aud::FORMAT_FLOAT32);
       break;
     case aud::CONTAINER_FLAC:
-      RNA_def_property_flag(prop_bitrate, PROP_HIDDEN);
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::PropertyBuilder(prop_bitrate).hidden();
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
       RNA_enum_set(op->ptr, "codec", aud::CODEC_FLAC);
 #  ifdef WITH_SNDFILE
-      RNA_def_property_clear_flag(prop_format, PROP_HIDDEN);
-      RNA_def_property_enum_items(prop_format, flac_format_items);
+      rna::PropertyBuilder(prop_format).hidden(false);
+      rna::EnumPropertyBuilder(prop_format).items(flac_format_items);
 #  else
       RNA_enum_set(op->ptr, "format", aud::FORMAT_S16);
 #  endif
       break;
     case aud::CONTAINER_MATROSKA:
-      RNA_def_property_clear_flag(prop_codec, PROP_HIDDEN);
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::PropertyBuilder(prop_codec).hidden(false);
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
 
       switch (codec) {
         case aud::CODEC_AAC:
@@ -676,20 +708,20 @@ static void sound_mixdown_draw(bContext *C, wmOperator *op)
           RNA_enum_set(op->ptr, "format", aud::FORMAT_FLOAT32);
           break;
         case aud::CODEC_FLAC:
-          RNA_def_property_flag(prop_bitrate, PROP_HIDDEN);
+          rna::PropertyBuilder(prop_bitrate).hidden();
           RNA_enum_set(op->ptr, "format", aud::FORMAT_S16);
           break;
         case aud::CODEC_MP2:
           RNA_enum_set(op->ptr, "format", aud::FORMAT_S16);
           break;
         case aud::CODEC_MP3:
-          RNA_def_property_enum_items(prop_format, mp3_format_items);
-          RNA_def_property_clear_flag(prop_format, PROP_HIDDEN);
+          rna::EnumPropertyBuilder(prop_format).items(mp3_format_items);
+          rna::PropertyBuilder(prop_format).hidden(false);
           break;
         case aud::CODEC_PCM:
-          RNA_def_property_flag(prop_bitrate, PROP_HIDDEN);
-          RNA_def_property_enum_items(prop_format, pcm_format_items);
-          RNA_def_property_clear_flag(prop_format, PROP_HIDDEN);
+          rna::PropertyBuilder(prop_bitrate).hidden();
+          rna::EnumPropertyBuilder(prop_format).items(pcm_format_items);
+          rna::PropertyBuilder(prop_format).hidden(false);
           break;
         case aud::CODEC_VORBIS:
           RNA_enum_set(op->ptr, "format", aud::FORMAT_S16);
@@ -702,24 +734,24 @@ static void sound_mixdown_draw(bContext *C, wmOperator *op)
     case aud::CONTAINER_MP2:
       RNA_enum_set(op->ptr, "format", aud::FORMAT_S16);
       RNA_enum_set(op->ptr, "codec", aud::CODEC_MP2);
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
       break;
     case aud::CONTAINER_MP3:
-      RNA_def_property_clear_flag(prop_format, PROP_HIDDEN);
-      RNA_def_property_enum_items(prop_format, mp3_format_items);
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::PropertyBuilder(prop_format).hidden(false);
+      rna::EnumPropertyBuilder(prop_format).items(mp3_format_items);
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
       RNA_enum_set(op->ptr, "codec", aud::CODEC_MP3);
       break;
     case aud::CONTAINER_OGG:
-      RNA_def_property_clear_flag(prop_codec, PROP_HIDDEN);
-      RNA_def_property_enum_items(prop_codec, ogg_codec_items);
+      rna::PropertyBuilder(prop_codec).hidden(false);
+      rna::EnumPropertyBuilder(prop_codec).items(ogg_codec_items);
       RNA_enum_set(op->ptr, "format", aud::FORMAT_S16);
       break;
     case aud::CONTAINER_WAV:
-      RNA_def_property_flag(prop_bitrate, PROP_HIDDEN);
-      RNA_def_property_clear_flag(prop_format, PROP_HIDDEN);
-      RNA_def_property_enum_items(prop_format, pcm_format_items);
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::PropertyBuilder(prop_bitrate).hidden();
+      rna::PropertyBuilder(prop_format).hidden(false);
+      rna::EnumPropertyBuilder(prop_format).items(pcm_format_items);
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
       RNA_enum_set(op->ptr, "codec", aud::CODEC_PCM);
       break;
     default:
@@ -749,7 +781,6 @@ static void SOUND_OT_mixdown(wmOperatorType *ot)
       {aud::FORMAT_S32, "S32", 0, "S32", "32-bit signed"},
       {aud::FORMAT_FLOAT32, "F32", 0, "F32", "32-bit floating-point"},
       {aud::FORMAT_FLOAT64, "F64", 0, "F64", "64-bit floating-point"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem codec_items[] = {
@@ -764,7 +795,6 @@ static void SOUND_OT_mixdown(wmOperatorType *ot)
 #  endif
       {aud::CODEC_PCM, "PCM", 0, "PCM", "Pulse Code Modulation (RAW)"},
       {aud::CODEC_VORBIS, "VORBIS", 0, "Vorbis", "Xiph.Org Vorbis Codec"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem channel_items[] = {
@@ -775,8 +805,7 @@ static void SOUND_OT_mixdown(wmOperatorType *ot)
       {aud::CHANNELS_SURROUND5, "SURROUND5", 0, "5 Channels", "5 channel surround sound"},
       {aud::CHANNELS_SURROUND51, "SURROUND51", 0, "5.1 Surround", "5.1 surround sound"},
       {aud::CHANNELS_SURROUND61, "SURROUND61", 0, "6.1 Surround", "6.1 surround sound"},
-      {aud::CHANNELS_SURROUND71, "SURROUND71", 0, "7.1 Surround", "7.1 surround sound"},
-      {0, nullptr, 0, nullptr, nullptr}};
+      {aud::CHANNELS_SURROUND71, "SURROUND71", 0, "7.1 Surround", "7.1 surround sound"}};
 
 #endif /* WITH_AUDASPACE */
 
@@ -804,42 +833,47 @@ static void SOUND_OT_mixdown(wmOperatorType *ot)
                                  WM_FILESEL_FILEPATH | WM_FILESEL_RELPATH | WM_FILESEL_SHOW_PROPS,
                                  FILE_DEFAULTDISPLAY,
                                  FILE_SORT_DEFAULT);
+  rna::StructBuilder srna = ot->srna;
 #ifdef WITH_AUDASPACE
-  RNA_def_int(
-      ot->srna,
-      "accuracy",
-      1024,
-      1,
-      16777216,
-      "Accuracy",
-      "Sample accuracy, important for animation data (the lower the value, the more accurate)",
-      1,
-      16777216);
-  RNA_def_enum(
-      ot->srna, "container", container_items, aud::CONTAINER_FLAC, "Container", "File format");
-  RNA_def_enum(ot->srna, "codec", codec_items, aud::CODEC_FLAC, "Codec", "Audio Codec");
-  RNA_def_enum(ot->srna,
-               "channels",
-               channel_items,
-               aud::CHANNELS_STEREO,
-               "Channels",
-               "Audio channel count");
-  RNA_def_enum(ot->srna, "format", format_items, aud::FORMAT_S16, "Format", "Sample format");
-  RNA_def_int(ot->srna,
-              "mixrate",
-              48000,
-              8000,
-              192000,
-              "Sample Rate",
-              "Sample rate in samples/s",
-              8000,
-              192000);
-  RNA_def_int(ot->srna, "bitrate", 192, 32, 512, "Bitrate", "Bitrate in kbit/s", 32, 512);
-  RNA_def_boolean(ot->srna,
-                  "split_channels",
-                  false,
-                  "Split channels",
-                  "Each channel will be rendered into a mono file");
+  srna.add_int("accuracy")
+      .label("Accuracy")
+      .description(
+          "Sample accuracy, important for animation data (the lower the value, the more accurate)")
+      .default_value(1024)
+      .range(1, 16777216);
+  srna.add_enum("container")
+      .label("Container")
+      .description("File format")
+      .items(container_items)
+      .default_value(aud::CONTAINER_FLAC);
+  srna.add_enum("codec")
+      .label("Codec")
+      .description("Audio Codec")
+      .items(codec_items)
+      .default_value(aud::CODEC_FLAC);
+  srna.add_enum("channels")
+      .label("Channels")
+      .description("Audio channel count")
+      .items(channel_items)
+      .default_value(aud::CHANNELS_STEREO);
+  srna.add_enum("format")
+      .label("Format")
+      .description("Sample format")
+      .items(format_items)
+      .default_value(aud::FORMAT_S16);
+  srna.add_int("mixrate")
+      .label("Sample Rate")
+      .description("Sample rate in samples/s")
+      .default_value(48000)
+      .range(8000, 192000);
+  srna.add_int("bitrate")
+      .label("Bitrate")
+      .description("Bitrate in kbit/s")
+      .default_value(192)
+      .range(32, 512);
+  srna.add_bool("split_channels")
+      .label("Split channels")
+      .description("Each channel will be rendered into a mono file");
 #endif /* WITH_AUDASPACE */
 }
 
@@ -983,11 +1017,17 @@ static void SOUND_OT_unpack(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(
-      ot->srna, "method", rna_enum_unpack_method_items, PF_USE_LOCAL, "Method", "How to unpack");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("method")
+      .label("Method")
+      .description("How to unpack")
+      .items(rna_enum_unpack_method_items)
+      .default_value(PF_USE_LOCAL);
   /* XXX: weak!, will fail with library, name collisions */
-  RNA_def_string(
-      ot->srna, "id", nullptr, MAX_ID_NAME - 2, "Sound Name", "Sound data-block name to unpack");
+  srna.add_string("id")
+      .label("Sound Name")
+      .description("Sound data-block name to unpack")
+      .maxlength(MAX_ID_NAME - 2);
 }
 
 /* ******************************************************* */

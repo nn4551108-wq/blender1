@@ -44,6 +44,7 @@
 #include "sculpt_undo.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "bmesh.hh"
@@ -96,10 +97,7 @@ static void finish_pivot_change(bContext *C, Object &ob)
 
   /* Update the viewport navigation rotation origin. */
   Paint *paint = BKE_paint_get_active_from_context(C);
-  bke::PaintRuntime *paint_runtime = paint->runtime;
-  paint_runtime->average_stroke_accum = ss.pivot_pos;
-  paint_runtime->average_stroke_counter = 1;
-  paint_runtime->last_stroke_valid = true;
+  bke::paint::stroke_set_location(*paint, ss.pivot_pos);
 
   ED_region_tag_redraw(region);
   WM_event_add_notifier(C, NC_GEOM | ND_SELECT, ob.data);
@@ -654,7 +652,7 @@ enum class PivotPositionMode {
   CursorSurface = 4,
 };
 
-static EnumPropertyItem prop_sculpt_pivot_position_types[] = {
+static const EnumPropertyItem prop_sculpt_pivot_position_types[] = {
     {int(PivotPositionMode::Origin),
      "ORIGIN",
      0,
@@ -680,7 +678,6 @@ static EnumPropertyItem prop_sculpt_pivot_position_types[] = {
      0,
      "Surface",
      "Sets the pivot position to the surface under the cursor"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static bool set_pivot_depends_on_cursor(bContext & /*C*/, wmOperatorType & /*ot*/, PointerRNA *ptr)
@@ -688,7 +685,7 @@ static bool set_pivot_depends_on_cursor(bContext & /*C*/, wmOperatorType & /*ot*
   if (!ptr) {
     return true;
   }
-  const PivotPositionMode mode = PivotPositionMode(RNA_enum_get(ptr, "mode"));
+  const PivotPositionMode mode = RNA_enum_get<PivotPositionMode>(ptr, "mode");
   return ELEM(mode, PivotPositionMode::CursorSurface, PivotPositionMode::ActiveVert);
 }
 
@@ -965,7 +962,7 @@ static wmOperatorStatus set_pivot_position_exec(bContext *C, wmOperator *op)
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   const ePaintSymmetryFlags symm = mesh_symmetry_xyz_get(ob);
 
-  const PivotPositionMode mode = PivotPositionMode(RNA_enum_get(op->ptr, "mode"));
+  const PivotPositionMode mode = RNA_enum_get<PivotPositionMode>(op->ptr, "mode");
 
   const View3D *v3d = CTX_wm_view3d(C);
   const Base *base = CTX_data_active_base(C);
@@ -994,9 +991,8 @@ static wmOperatorStatus set_pivot_position_exec(bContext *C, wmOperator *op)
     }
     case PivotPositionMode::CursorSurface: {
       const float2 mval(RNA_float_get(op->ptr, "mouse_x"), RNA_float_get(op->ptr, "mouse_y"));
-      float3 stroke_location;
-      if (stroke_get_location_bvh(C, stroke_location, mval, false)) {
-        ss.pivot_pos = stroke_location;
+      if (std::optional<float3> stroke_location = stroke_get_location_bvh(C, mval, false)) {
+        ss.pivot_pos = *stroke_location;
       }
       break;
     }
@@ -1021,7 +1017,7 @@ static bool set_pivot_position_poll_property(const bContext * /*C*/,
                                              const PropertyRNA *prop)
 {
   if (STRPREFIX(RNA_property_identifier(prop), "mouse_")) {
-    const PivotPositionMode mode = PivotPositionMode(RNA_enum_get(op->ptr, "mode"));
+    const PivotPositionMode mode = RNA_enum_get<PivotPositionMode>(op->ptr, "mode");
     return ELEM(mode, PivotPositionMode::CursorSurface, PivotPositionMode::ActiveVert);
   }
   return true;
@@ -1040,31 +1036,24 @@ void SCULPT_OT_set_pivot_position(wmOperatorType *ot)
   ot->poll_property = set_pivot_position_poll_property;
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-  RNA_def_enum(ot->srna,
-               "mode",
-               prop_sculpt_pivot_position_types,
-               int(PivotPositionMode::Unmasked),
-               "Mode",
-               "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("mode")
+      .label("Mode")
+      .items(prop_sculpt_pivot_position_types)
+      .default_value(int(PivotPositionMode::Unmasked));
 
-  RNA_def_float(ot->srna,
-                "mouse_x",
-                0.0f,
-                0.0f,
-                FLT_MAX,
-                "Mouse Position X",
-                "Position of the mouse used for \"Surface\" and \"Active Vertex\" mode",
-                0.0f,
-                10000.0f);
-  RNA_def_float(ot->srna,
-                "mouse_y",
-                0.0f,
-                0.0f,
-                FLT_MAX,
-                "Mouse Position Y",
-                "Position of the mouse used for \"Surface\" and \"Active Vertex\" mode",
-                0.0f,
-                10000.0f);
+  srna.add_float("mouse_x")
+      .label("Mouse Position X")
+      .description("Position of the mouse used for \"Surface\" and \"Active Vertex\" mode")
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.0f, 10000.0f)
+      .step(1);
+  srna.add_float("mouse_y")
+      .label("Mouse Position Y")
+      .description("Position of the mouse used for \"Surface\" and \"Active Vertex\" mode")
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.0f, 10000.0f)
+      .step(1);
 }
 
 }  // namespace blender::ed::sculpt_paint

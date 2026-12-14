@@ -15,6 +15,7 @@
 #include "BKE_context.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -64,8 +65,7 @@ static wmGizmo *wm_gizmo_create(const wmGizmoType *gzt, PointerRNA *properties)
   else {
     gz->properties = bke::idprop::create_group("wmGizmoProperties").release();
   }
-  *gz->ptr = RNA_pointer_create_discrete(
-      static_cast<ID *>(G_MAIN->wm.first), gzt->srna, gz->properties);
+  *gz->ptr = RNA_pointer_create_discrete(&G_MAIN->wm.first()->id, gzt->srna, gz->properties);
 
   WM_gizmo_properties_sanitize(gz->ptr, false);
 
@@ -507,7 +507,8 @@ int wm_gizmo_is_visible(wmGizmo *gz)
     return 0;
   }
   if ((gz->flag & WM_GIZMO_DRAW_HOVER) && !(gz->state & WM_GIZMO_STATE_HIGHLIGHT) &&
-      !(gz->state & WM_GIZMO_STATE_SELECT)) /* Still draw selected gizmos. */
+      /* Still draw selected gizmos. */
+      !(gz->state & WM_GIZMO_STATE_SELECT))
   {
     /* Update but don't draw. */
     return WM_GIZMO_IS_VISIBLE_UPDATE;
@@ -619,12 +620,7 @@ void WM_gizmo_properties_sanitize(PointerRNA *ptr, const bool no_context)
   RNA_STRUCT_BEGIN (ptr, prop) {
     switch (RNA_property_type(prop)) {
       case PROP_ENUM:
-        if (no_context) {
-          RNA_def_property_flag(prop, PROP_ENUM_NO_CONTEXT);
-        }
-        else {
-          RNA_def_property_clear_flag(prop, PROP_ENUM_NO_CONTEXT);
-        }
+        rna::EnumPropertyBuilder(prop).enum_no_context(no_context);
         break;
       case PROP_POINTER: {
         StructRNA *ptype = RNA_property_pointer_type(ptr, prop);

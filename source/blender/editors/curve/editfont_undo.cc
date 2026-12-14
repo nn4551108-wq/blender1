@@ -13,7 +13,6 @@
 
 #include "CLG_log.h"
 
-#include "BLI_array_utils_c.hh" /* For #BLI_array_is_zeroed. */
 #include "BLI_utildefines.hh"
 
 #include "DNA_curve_types.h"
@@ -83,7 +82,7 @@ static struct {
   /* We could have the undo API pass in the previous state, for now store a local list */
   ListBaseT<LinkData> local_links;
 
-} uf_arraystore = {{nullptr}};
+} uf_arraystore;
 
 /**
  * \param create: When false, only free the arrays.
@@ -253,7 +252,7 @@ static void undofont_to_editfont(UndoFont *uf, Curve *cu)
 
 static void *undofont_from_editfont(UndoFont *uf, Curve *cu)
 {
-  BLI_assert(BLI_array_is_zeroed(uf, 1));
+  BLI_assert(memory_is_zero(uf, sizeof(*uf)));
 
   const EditFont *ef = cu->editfont;
 
@@ -276,9 +275,7 @@ static void *undofont_from_editfont(UndoFont *uf, Curve *cu)
 #ifdef USE_ARRAY_STORE
   {
     const UndoFont *uf_ref = static_cast<const UndoFont *>(
-        uf_arraystore.local_links.last ?
-            (static_cast<LinkData *>(uf_arraystore.local_links.last))->data :
-            nullptr);
+        uf_arraystore.local_links.last() ? (uf_arraystore.local_links.last())->data : nullptr);
 
     /* Add ourselves. */
     BLI_addtail(&uf_arraystore.local_links, BLI_genericNodeN(uf));

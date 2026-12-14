@@ -61,14 +61,14 @@ static ImBuf *image_udim_gpu_cache_get(Image *image, ImageCacheKey key)
   return ibuf;
 }
 
-static ImBuf *image_udim_gpu_ibuf_get(Image *ima, const int udim_index)
+static ImBuf *image_udim_gpu_ibuf_get(Image *ima, const ImageUDIMTexture udim_type)
 {
-  return image_udim_gpu_cache_get(ima, ImageCacheKey{.index = udim_index});
+  return image_udim_gpu_cache_get(ima, ImageCacheKey{.udim_type = udim_type});
 }
 
-static ImBuf *image_udim_gpu_ibuf_ensure(Image *ima, const int udim_index)
+static ImBuf *image_udim_gpu_ibuf_ensure(Image *ima, const ImageUDIMTexture udim_type)
 {
-  ImageCacheKey key = {.index = udim_index};
+  ImageCacheKey key = {.udim_type = udim_type};
   ImBuf *ibuf = image_udim_gpu_cache_get(ima, key);
   if (ibuf == nullptr) {
     ibuf = IMB_allocImBuf(1, 1, ImBufFlags::Zero);
@@ -77,12 +77,12 @@ static ImBuf *image_udim_gpu_ibuf_ensure(Image *ima, const int udim_index)
   return ibuf;
 }
 
-static void image_udim_gpu_ibuf_remove(Image *ima, const int udim_index)
+static void image_udim_gpu_ibuf_remove(Image *ima, const ImageUDIMTexture udim_type)
 {
   if (ima->runtime->cache == nullptr) {
     return;
   }
-  ImageCacheKey key{.index = udim_index};
+  ImageCacheKey key{.udim_type = udim_type};
   IMB_cache_remove(ima->runtime->cache, &key);
 }
 
@@ -162,7 +162,7 @@ static gpu::Texture *gpu_texture_create_tile_mapping(Image *ima, gpu::Texture *t
 
   /* Determine maximum tile number. */
   BKE_image_sort_tiles(ima);
-  ImageTile *last_tile = static_cast<ImageTile *>(ima->tiles.last);
+  ImageTile *last_tile = ima->tiles.last();
   int max_tile = last_tile->tile_number - 1001;
 
   /* create image */
@@ -257,10 +257,10 @@ static gpu::Texture *gpu_texture_create_tile_array(Image *ima, ImBuf *main_ibuf)
   BLI_listbase_sort(&boxes, compare_packtile);
   int arraylayers = 0;
   /* Keep adding layers until all tiles are packed. */
-  while (boxes.first != nullptr) {
+  while (boxes.first() != nullptr) {
     ListBaseT<FixedSizeBoxPack> packed = {nullptr};
     BLI_box_pack_2d_fixedarea(&boxes, arraywidth, arrayheight, &packed);
-    BLI_assert(packed.first != nullptr);
+    BLI_assert(packed.first() != nullptr);
 
     for (const FixedSizeBoxPack &fixedpack : packed) {
       const PackTile *packtile = reinterpret_cast<const PackTile *>(&fixedpack);
@@ -460,11 +460,14 @@ static void image_gpu_atlas_try_partial_update(Image *image, ImageUser *iuser)
   if (image->source != IMA_SRC_TILED) {
     return;
   }
-  ImBuf *atlas_ibuf = image_udim_gpu_ibuf_get(image, IMA_INDEX_UDIM_ATLAS);
+  ImBuf *atlas_ibuf;
+  {
+    std::scoped_lock lock(image->runtime->cache_mutex);
+    atlas_ibuf = image_udim_gpu_ibuf_get(image, ImageUDIMTexture::Atlas);
+  }
   if (atlas_ibuf == nullptr) {
     return;
   }
-  gpu::Texture *atlas_tex = atlas_ibuf->gpu.texture;
 
   /* A resized tile invalidates the atlas packing and forces a rebuild of all tiles. */
   bool need_full_rebuild = false;
@@ -478,8 +481,8 @@ static void image_gpu_atlas_try_partial_update(Image *image, ImageUser *iuser)
   }
 
   /* Get changeset ID that we will update to, and last changeset ID. */
-  const int64_t new_changeset_id = BKE_image_partial_update_flush(image, &tile_user);
-  const int64_t last_changeset_id = atlas_ibuf->gpu.partial_update_changeset;
+  const imbuf::ChangesetID new_changeset_id = BKE_image_partial_update_flush(image, &tile_user);
+  const imbuf::ChangesetID last_changeset_id = atlas_ibuf->gpu.partial_update_changeset_id;
 
   for (ImageTile &tile : image->tiles) {
     tile_user.tile = tile.tile_number;
@@ -494,7 +497,10 @@ static void image_gpu_atlas_try_partial_update(Image *image, ImageUser *iuser)
         case Changes::Kind::Full:
           changes.set_all_chunks_modified();
           [[fallthrough]];
-        case Changes::Kind::Partial:
+        case Changes::Kind::Partial: {
+          std::scoped_lock gpu_lock(atlas_ibuf->gpu.mutex);
+          gpu::Texture *atlas_tex = atlas_ibuf->gpu.texture;
+
           if (atlas_tex != nullptr) {
             const bool store_premultiplied = BKE_image_has_gpu_texture_premultiplied_alpha(image,
                                                                                            ibuf);
@@ -507,6 +513,7 @@ static void image_gpu_atlas_try_partial_update(Image *image, ImageUser *iuser)
                                                  int2(tile.runtime.tilearray_size));
           }
           break;
+        }
         case Changes::Kind::None:
           break;
       }
@@ -518,7 +525,7 @@ static void image_gpu_atlas_try_partial_update(Image *image, ImageUser *iuser)
     }
   }
 
-  atlas_ibuf->gpu.partial_update_changeset = new_changeset_id;
+  atlas_ibuf->gpu.partial_update_changeset_id = new_changeset_id;
   IMB_freeImBuf(atlas_ibuf);
 
   if (need_full_rebuild) {
@@ -537,8 +544,8 @@ static ImageGPUTextures image_get_gpu_texture_tiled(Image *ima,
   ImBuf *atlas_ibuf, *mapping_ibuf;
   {
     std::scoped_lock lock(ima->runtime->cache_mutex);
-    atlas_ibuf = image_udim_gpu_ibuf_ensure(ima, IMA_INDEX_UDIM_ATLAS);
-    mapping_ibuf = image_udim_gpu_ibuf_ensure(ima, IMA_INDEX_UDIM_TILE_MAPPING);
+    atlas_ibuf = image_udim_gpu_ibuf_ensure(ima, ImageUDIMTexture::Atlas);
+    mapping_ibuf = image_udim_gpu_ibuf_ensure(ima, ImageUDIMTexture::TileMapping);
   }
 
   /* Update time for garbage collection. */
@@ -548,9 +555,9 @@ static ImageGPUTextures image_get_gpu_texture_tiled(Image *ima,
 
   /* Acquire textures if they exist. */
   result.texture = IMB_acquire_gpu_texture(
-      ima->id.name + 2, atlas_ibuf, false, false, false, true);
+      ima->id.name + 2, atlas_ibuf, GPUTextureCreateFlags::EnableMipmaps, true);
   result.tile_mapping = IMB_acquire_gpu_texture(
-      ima->id.name + 2, mapping_ibuf, false, false, false, true);
+      ima->id.name + 2, mapping_ibuf, GPUTextureCreateFlags::EnableMipmaps, true);
 
   if (try_only || (result.texture != nullptr && result.tile_mapping != nullptr)) {
     IMB_freeImBuf(atlas_ibuf);
@@ -569,7 +576,7 @@ static ImageGPUTextures image_get_gpu_texture_tiled(Image *ima,
   }
 
   /* Get changeset ID that we will update to. */
-  const int64_t new_changeset_id = BKE_image_partial_update_flush(ima, nullptr);
+  const imbuf::ChangesetID new_changeset_id = BKE_image_partial_update_flush(ima, nullptr);
 
   /* Acquire image buffer. */
   ImBuf *ibuf = BKE_image_acquire_ibuf(ima, iuser, nullptr);
@@ -622,8 +629,8 @@ static ImageGPUTextures image_get_gpu_texture_tiled(Image *ima,
   IMB_assign_gpu_texture(atlas_ibuf, atlas_tex);
   IMB_assign_gpu_texture(mapping_ibuf, mapping_tex);
 
-  atlas_ibuf->gpu.partial_update_changeset = new_changeset_id;
-  mapping_ibuf->gpu.partial_update_changeset = new_changeset_id;
+  atlas_ibuf->gpu.partial_update_changeset_id = new_changeset_id;
+  mapping_ibuf->gpu.partial_update_changeset_id = new_changeset_id;
 
   IMB_freeImBuf(atlas_ibuf);
   IMB_freeImBuf(mapping_ibuf);
@@ -652,15 +659,22 @@ static ImageGPUTextures image_get_gpu_texture_single(Image *ima,
   void *lock = nullptr;
   bool cpu_load_failed = false;
   ImBuf *ibuf = BKE_image_acquire_ibuf_gpu(
-      ima, iuser, use_viewers ? &lock : nullptr, &cpu_load_failed);
+      ima, iuser, use_viewers ? &lock : nullptr, &cpu_load_failed, try_only);
 
   bool gpu_load_failed = false;
   if (ibuf != nullptr && (!only_full_resolution || image_gpu_texture_fits_full_resolution(ibuf))) {
     /* Acquire a reference to the GPU texture. */
-    const bool use_high_bitdepth = (ima->flag & IMA_HIGH_BITDEPTH);
-    const bool store_premultiplied = BKE_image_has_gpu_texture_premultiplied_alpha(ima, ibuf);
+    GPUTextureCreateFlags texture_create_flags = GPUTextureCreateFlags::EnableMipmaps |
+                                                 GPUTextureCreateFlags::LimitSize;
+    if (ima->flag & IMA_HIGH_BITDEPTH) {
+      texture_create_flags |= GPUTextureCreateFlags::HighBitDepth;
+    }
+    if (BKE_image_has_gpu_texture_premultiplied_alpha(ima, ibuf)) {
+      texture_create_flags |= GPUTextureCreateFlags::Premultiplied;
+    }
+
     gpu::Texture *tex = IMB_acquire_gpu_texture(
-        ima->id.name + 2, ibuf, use_high_bitdepth, store_premultiplied, true, try_only);
+        ima->id.name + 2, ibuf, texture_create_flags, try_only);
     if (tex) {
       GPU_texture_original_size_set(tex, ibuf->x, ibuf->y);
       image_gpu_clear_load_error(ima);
@@ -687,7 +701,8 @@ static ImageGPUTextures image_get_gpu_texture_single(Image *ima,
                                                    ImageLoadError::LoadFailed;
     image_gpu_log_load_error_once(ima, iuser, error);
     ImBuf *error_ibuf = image_gpu_error_imbuf_ensure();
-    result.texture = IMB_acquire_gpu_texture(ima->id.name + 2, error_ibuf, false, false, false);
+    result.texture = IMB_acquire_gpu_texture(
+        ima->id.name + 2, error_ibuf, GPUTextureCreateFlags::EnableMipmaps);
   }
 
   return result;
@@ -803,8 +818,8 @@ void BKE_image_ensure_gpu_material_texture(Image *image,
 
 void BKE_image_free_gpu_udim_textures(Image *ima)
 {
-  image_udim_gpu_ibuf_remove(ima, IMA_INDEX_UDIM_ATLAS);
-  image_udim_gpu_ibuf_remove(ima, IMA_INDEX_UDIM_TILE_MAPPING);
+  image_udim_gpu_ibuf_remove(ima, ImageUDIMTexture::Atlas);
+  image_udim_gpu_ibuf_remove(ima, ImageUDIMTexture::TileMapping);
 }
 
 void BKE_image_free_gpu_texture_caches(Image *ima)

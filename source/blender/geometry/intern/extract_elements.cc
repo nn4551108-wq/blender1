@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup geo
+ */
+
 #include "GEO_extract_elements.hh"
 
 #include "BLI_index_mask.hh"
@@ -205,41 +209,40 @@ Array<Mesh *> extract_mesh_faces(const Mesh &mesh,
 
         bke::MutableAttributeAccessor element_attributes = element->attributes_for_write();
         for (const PropagationAttribute &src_attribute : propagation_attributes) {
-          bke::GSpanAttributeWriter dst = element_attributes.lookup_or_add_for_write_only_span(
-              src_attribute.name, src_attribute.domain, src_attribute.data_type);
-          if (!dst) {
-            continue;
-          }
-          switch (src_attribute.domain) {
-            case AttrDomain::Point: {
-              for (const int i : IndexRange(verts_num)) {
-                const int src_corner_i = src_face[i];
-                const int src_vert_i = src_corner_verts[src_corner_i];
-                src_attribute.data.get(src_vert_i, dst.span[i]);
+          if (bke::GSpanAttributeWriter dst = element_attributes.lookup_or_add_for_write_only_span(
+                  src_attribute.name, src_attribute.domain, src_attribute.data_type))
+          {
+            switch (src_attribute.domain) {
+              case AttrDomain::Point: {
+                for (const int i : IndexRange(verts_num)) {
+                  const int src_corner_i = src_face[i];
+                  const int src_vert_i = src_corner_verts[src_corner_i];
+                  src_attribute.data.get(src_vert_i, dst.span[i]);
+                }
+                break;
               }
-              break;
-            }
-            case AttrDomain::Edge: {
-              for (const int i : IndexRange(verts_num)) {
-                const int src_corner_i = src_face[i];
-                const int src_edge_i = src_corner_edges[src_corner_i];
-                src_attribute.data.get(src_edge_i, dst.span[i]);
+              case AttrDomain::Edge: {
+                for (const int i : IndexRange(verts_num)) {
+                  const int src_corner_i = src_face[i];
+                  const int src_edge_i = src_corner_edges[src_corner_i];
+                  src_attribute.data.get(src_edge_i, dst.span[i]);
+                }
+                break;
               }
-              break;
+              case AttrDomain::Corner: {
+                src_attribute.data.materialize_compressed(src_face, dst.span.data());
+                break;
+              }
+              case AttrDomain::Face: {
+                src_attribute.data.get(face_i, dst.span[0]);
+                break;
+              }
+              default:
+                BLI_assert_unreachable();
+                break;
             }
-            case AttrDomain::Corner: {
-              src_attribute.data.materialize_compressed(src_face, dst.span.data());
-              break;
-            }
-            case AttrDomain::Face: {
-              src_attribute.data.get(face_i, dst.span[0]);
-              break;
-            }
-            default:
-              BLI_assert_unreachable();
-              break;
+            dst.finish();
           }
-          dst.finish();
         }
         elements[element_i] = element;
       },
@@ -259,7 +262,7 @@ Array<PointCloud *> extract_pointcloud_points(const PointCloud &pointcloud,
 
   mask.foreach_index(
       [&](const int point_i, const int element_i) {
-        PointCloud *element = BKE_pointcloud_new_nomain(1);
+        PointCloud *element = BKE_pointcloud_new_nomain(pointcloud.type, 1);
         element->totcol = pointcloud.totcol;
         element->mat = MEM_dupalloc(pointcloud.mat);
 
@@ -285,31 +288,34 @@ Array<Curves *> extract_curves_points(const Curves &curves,
 
   const bke::CurvesGeometry &src_curves = curves.geometry.wrap();
   const bke::AttributeAccessor src_attributes = src_curves.attributes();
-  const Array<int> point_to_curve_map = src_curves.point_to_curve_map();
+  index_mask::foreach_segment_with_group(
+      mask,
+      src_curves.points_by_curve(),
+      [&](const IndexMaskSegment segment, const int64_t segment_pos, const int curve_i) {
+        for (const int64_t i : segment.index_range()) {
+          const int point_i = int(segment[i]);
+          const int64_t element_i = segment_pos + i;
 
-  mask.foreach_index(
-      [&](const int point_i, const int element_i) {
-        const int curve_i = point_to_curve_map[point_i];
+          /* Actual curve type is propagated below. */
+          Curves *element = bke::curves_new_nomain_single(1, CURVE_TYPE_POLY);
+          bke::curves_copy_parameters(curves, *element);
 
-        /* Actual curve type is propagated below. */
-        Curves *element = bke::curves_new_nomain_single(1, CURVE_TYPE_POLY);
-        bke::curves_copy_parameters(curves, *element);
-
-        bke::MutableAttributeAccessor element_attributes =
-            element->geometry.wrap().attributes_for_write();
-        bke::gather_attributes(src_attributes,
-                               AttrDomain::Point,
-                               AttrDomain::Point,
-                               attribute_filter,
-                               Span<int>{point_i},
-                               element_attributes);
-        bke::gather_attributes(src_attributes,
-                               AttrDomain::Curve,
-                               AttrDomain::Curve,
-                               attribute_filter,
-                               Span<int>{curve_i},
-                               element_attributes);
-        elements[element_i] = element;
+          bke::MutableAttributeAccessor element_attributes =
+              element->geometry.wrap().attributes_for_write();
+          bke::gather_attributes(src_attributes,
+                                 AttrDomain::Point,
+                                 AttrDomain::Point,
+                                 attribute_filter,
+                                 Span<int>{point_i},
+                                 element_attributes);
+          bke::gather_attributes(src_attributes,
+                                 AttrDomain::Curve,
+                                 AttrDomain::Curve,
+                                 attribute_filter,
+                                 Span<int>{curve_i},
+                                 element_attributes);
+          elements[element_i] = element;
+        }
       },
       exec_mode::grain_size(32));
 
@@ -445,45 +451,48 @@ Array<GreasePencil *> extract_greasepencil_layer_points(
   const bke::CurvesGeometry &src_curves = src_drawing.strokes();
   const bke::AttributeAccessor src_layer_attributes = grease_pencil.attributes();
   const bke::AttributeAccessor src_curves_attributes = src_curves.attributes();
-  const Array<int> point_to_curve_map = src_curves.point_to_curve_map();
-
   Array<GreasePencil *> elements(mask.size(), nullptr);
-  mask.foreach_index(
-      [&](const int point_i, const int element_i) {
-        const int curve_i = point_to_curve_map[point_i];
+  index_mask::foreach_segment_with_group(
+      mask,
+      src_curves.points_by_curve(),
+      [&](const IndexMaskSegment segment, const int64_t segment_pos, const int curve_i) {
+        for (const int64_t i : segment.index_range()) {
+          const int point_i = int(segment[i]);
+          const int64_t element_i = segment_pos + i;
 
-        GreasePencil *element = BKE_grease_pencil_new_nomain();
-        element->material_array = MEM_dupalloc(grease_pencil.material_array);
-        element->material_array_num = grease_pencil.material_array_num;
+          GreasePencil *element = BKE_grease_pencil_new_nomain();
+          element->material_array = MEM_dupalloc(grease_pencil.material_array);
+          element->material_array_num = grease_pencil.material_array_num;
 
-        Layer &new_layer = element->add_layer(src_layer.name());
-        Drawing &drawing = *element->insert_frame(new_layer, element->runtime->eval_frame);
-        bke::CurvesGeometry &new_curves = drawing.strokes_for_write();
-        new_curves.resize(1, 1);
-        new_curves.offsets_for_write().last() = 1;
+          Layer &new_layer = element->add_layer(src_layer.name());
+          Drawing &drawing = *element->insert_frame(new_layer, element->runtime->eval_frame);
+          bke::CurvesGeometry &new_curves = drawing.strokes_for_write();
+          new_curves.resize(1, 1);
+          new_curves.offsets_for_write().last() = 1;
 
-        bke::gather_attributes(src_curves_attributes,
-                               AttrDomain::Point,
-                               AttrDomain::Point,
-                               attribute_filter,
-                               Span<int>{point_i},
-                               new_curves.attributes_for_write());
-        bke::gather_attributes(src_curves_attributes,
-                               AttrDomain::Curve,
-                               AttrDomain::Curve,
-                               attribute_filter,
-                               Span<int>{curve_i},
-                               new_curves.attributes_for_write());
-        bke::gather_attributes(src_layer_attributes,
-                               AttrDomain::Layer,
-                               AttrDomain::Layer,
-                               attribute_filter,
-                               Span<int>{layer_i},
-                               element->attributes_for_write());
+          bke::gather_attributes(src_curves_attributes,
+                                 AttrDomain::Point,
+                                 AttrDomain::Point,
+                                 attribute_filter,
+                                 Span<int>{point_i},
+                                 new_curves.attributes_for_write());
+          bke::gather_attributes(src_curves_attributes,
+                                 AttrDomain::Curve,
+                                 AttrDomain::Curve,
+                                 attribute_filter,
+                                 Span<int>{curve_i},
+                                 new_curves.attributes_for_write());
+          bke::gather_attributes(src_layer_attributes,
+                                 AttrDomain::Layer,
+                                 AttrDomain::Layer,
+                                 attribute_filter,
+                                 Span<int>{layer_i},
+                                 element->attributes_for_write());
 
-        new_curves.update_curve_types();
+          new_curves.update_curve_types();
 
-        elements[element_i] = element;
+          elements[element_i] = element;
+        }
       },
       exec_mode::grain_size(32));
 

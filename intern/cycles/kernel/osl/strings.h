@@ -76,6 +76,7 @@ OSL_DEVICE_STRING(u_geom_numpolyvertices, "geom:numpolyvertices", 38204355148998
 OSL_DEVICE_STRING(u_geom_polyvertices, "geom:polyvertices", 1345577201967881769ull)
 OSL_DEVICE_STRING(u_geom_trianglevertices, "geom:trianglevertices", 17839267571524187074ull)
 OSL_DEVICE_STRING(u_geom_undisplaced, "geom:undisplaced", 12431586303019276305ull)
+OSL_DEVICE_STRING(u_geom_radiance, "geom:radiance", 14074080478119832841ull)
 OSL_DEVICE_STRING(u_is_curve, "geom:is_curve", 129742495633653138ull)
 OSL_DEVICE_STRING(u_is_point, "geom:is_point", 2511357849436175953ull)
 OSL_DEVICE_STRING(u_is_smooth, "geom:is_smooth", 857544214094480123ull)
@@ -124,6 +125,17 @@ OSL_DEVICE_STRING(u_v, "v", 5318568133543929321ull)
 
 OSL_DEVICE_STRING(u_scene_time, "scene:time", 18068208390528818485ull)
 OSL_DEVICE_STRING(u_scene_frame, "scene:frame", 4156453089429035495ull)
+
+OSL_DEVICE_STRING(u_beckmann, "beckmann", 14712237670914973463ull)
+OSL_DEVICE_STRING(u_ggx, "ggx", 11253504724482777663ull)
+OSL_DEVICE_STRING(u_multi_ggx, "multi_ggx", 16842698693386468366ull)
+OSL_DEVICE_STRING(u_single_ggx, "single_ggx", 5831584516734923948ull)
+
+OSL_DEVICE_STRING(u_ashikhmin_shirley, "ashikhmin_shirley", 11318482998918370922ull)
+OSL_DEVICE_STRING(u_burley, "burley", 186330084368958868ull)
+OSL_DEVICE_STRING(u_random_walk, "random_walk", 11360609267673527222ull)
+OSL_DEVICE_STRING(u_random_walk_skin, "random_walk_skin", 3096325052680726300ull)
+OSL_DEVICE_STRING(u_random_walk_legacy, "random_walk_legacy", 3162086485308246001ull)
 
 }  // namespace DeviceStrings
 

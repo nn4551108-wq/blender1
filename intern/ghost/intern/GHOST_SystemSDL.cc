@@ -168,7 +168,7 @@ GHOST_IContext *GHOST_SystemSDL::createOffscreenContext(GHOST_GPUSettings gpu_se
 #ifdef WITH_VULKAN_BACKEND
     case GHOST_kDrawingContextTypeVulkan: {
       GHOST_Context *context = new GHOST_ContextVK(
-          context_params_offscreen, nullptr, 1, 2, gpu_settings.preferred_device);
+          context_params_offscreen, nullptr, 1, 1, gpu_settings.preferred_device);
       if (context->initializeDrawingContext()) {
         return context;
       }
@@ -688,6 +688,9 @@ GHOST_TSuccess GHOST_SystemSDL::getCursorPosition(int32_t &x, int32_t &y) const
 {
   int x_win, y_win;
   SDL_Window *win = SDL_GetMouseFocus();
+  if (win == nullptr) {
+    return GHOST_kFailure;
+  }
   SDL_GetWindowPosition(win, &x_win, &y_win);
 
   float xf, yf;
@@ -702,6 +705,9 @@ GHOST_TSuccess GHOST_SystemSDL::setCursorPosition(int32_t x, int32_t y)
 {
   int x_win, y_win;
   SDL_Window *win = SDL_GetMouseFocus();
+  if (win == nullptr) {
+    return GHOST_kFailure;
+  }
   SDL_GetWindowPosition(win, &x_win, &y_win);
 
   SDL_WarpMouseInWindow(win, x - x_win, y - y_win);

@@ -11,7 +11,7 @@
  *
  * 1. Enable #PROP_PATH_SUPPORTS_TEMPLATES in its RNA property flags.
  * 2. Optionally set its RNA path template type (#PropertyPathTemplateType) via
- *    #RNA_def_property_path_template_type(), if you want it to have access to
+ *    #rna::PropertyBuilderBase::path_template_type(), if you want it to have access to
  *    any purpose-specific variables (see further below).
  * 3. Wherever the evaluated path is needed, generate an appropriate
  *    #VariableMap for it via the #BKE_add_template_variables_*() functions,
@@ -69,6 +69,7 @@
 
 #include "BLI_map.hh"
 #include "BLI_path_utils.hh"
+#include "BLI_span.hh"
 #include "BLI_string.hh"
 #include "BLI_string_ref.hh"
 #include "BLI_string_utils.hh"
@@ -309,6 +310,14 @@ std::optional<bke::path_templates::VariableMap> BKE_build_template_variables_for
     const bContext *C, PointerRNA *ptr, PropertyRNA *prop);
 
 /**
+ * Add project related variables.
+ *
+ * \see #BKE_path_apply_template()
+ */
+void BKE_add_template_variables_for_project(bke::path_templates::VariableMap &variables,
+                                            const bke::BlenderProject &project);
+
+/**
  * Add the general variables that should be available for all path templates.
  *
  * This is typically used when building a variable map to pass to
@@ -361,6 +370,11 @@ void BKE_add_template_variables_for_render_path(bke::path_templates::VariableMap
  */
 void BKE_add_template_variables_for_node(bke::path_templates::VariableMap &variables,
                                          const bNode &owning_node);
+
+/**
+ * Escape `{` and `}`, so #BKE_path_apply_template() does not treat them as templates.
+ */
+std::string BKE_path_template_escape(StringRef text);
 
 /**
  * Check if a path contains any templating syntax at all.
@@ -420,15 +434,14 @@ Vector<bke::path_templates::Error> BKE_path_validate_template(
  * - Format specifications that don't apply to the type of variable they're
  *   paired with.
  *
- * \param path_maxncpy: The maximum length that template expansion is allowed
- * to make the template-expanded path (in bytes), including the null terminator.
- * In general, this should be the size of the underlying allocation of `path`.
+ * \param path: Template expansion is limited to `path.size()` bytes,
+ * including the null terminator.
  *
  * \return On success, an empty vector. If there are errors, a vector of all
  * errors encountered.
  */
 Vector<bke::path_templates::Error> BKE_path_apply_template(
-    char *path, int path_maxncpy, const bke::path_templates::VariableMap &template_variables);
+    MutableCStr path, const bke::path_templates::VariableMap &template_variables);
 
 /**
  * Like `BKE_path_apply_template()`, but takes a heap-allocated path and may

@@ -14,9 +14,9 @@ endif()
 # or MINSIZEREL location, to the debug libs, which is not good as this will cause
 # all sorts of linking issues with MSVC. Map them explicitly to Release libs.
 # for further reading: https://gitlab.kitware.com/cmake/cmake/-/issues/20319
-set(CMAKE_MAP_IMPORTED_CONFIG_MINSIZEREL MinSizeRel RelWithDebInfo Release Debug)
-set(CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO RelWithDebInfo Release MinSizeRel Debug)
-set(CMAKE_MAP_IMPORTED_CONFIG_RELEASE Release RelWithDebInfo MinSizeRel Debug)
+set(CMAKE_MAP_IMPORTED_CONFIG_MINSIZEREL MinSizeRel RelWithDebInfo Release)
+set(CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO RelWithDebInfo Release MinSizeRel)
+set(CMAKE_MAP_IMPORTED_CONFIG_RELEASE Release RelWithDebInfo MinSizeRel)
 
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
   set(MSVC_CLANG ON)
@@ -422,6 +422,10 @@ if(WITH_MESHOPTIMIZER)
   find_package(meshoptimizer REQUIRED CONFIG)
 endif()
 
+if(WITH_KTX)
+  find_package(Ktx REQUIRED CONFIG)
+endif()
+
 windows_find_package(ZLIB) # We want to find before finding things that depend on it like PNG.
 windows_find_package(PNG)
 if(NOT PNG_FOUND)
@@ -450,6 +454,13 @@ endif()
 
 set(PTHREADS_INCLUDE_DIRS ${LIBDIR}/pthreads/include)
 set(PTHREADS_LIBRARIES ${LIBDIR}/pthreads/lib/pthreadVC3.lib)
+
+set(THORVG_INCLUDE_DIRS ${LIBDIR}/thorvg/include/thorvg-1)
+set(THORVG_LIBRARIES
+  optimized ${LIBDIR}/thorvg/lib/libthorvg-1.lib
+  debug ${LIBDIR}/thorvg/lib/libthorvg-1_d.lib
+)
+windows_find_package(ThorVG REQUIRED)
 
 set(FREETYPE ${LIBDIR}/freetype)
 set(FREETYPE_INCLUDE_DIRS
@@ -1149,6 +1160,8 @@ if((WITH_EMBREE AND EMBREE_SYCL_SUPPORT) OR (WITH_CYCLES AND WITH_CYCLES_DEVICE_
   )
   # Cycles doesn't currently support the OpenCL backend
   list(FILTER _sycl_unified_runtime_libraries_glob EXCLUDE REGEX "opencl")
+  # Only bundle the v2 Level Zero adapter, not the legacy ur_adapter_level_zero.dll (#159584).
+  list(FILTER _sycl_unified_runtime_libraries_glob EXCLUDE REGEX "ur_adapter_level_zerod?\\.dll")
 
   foreach(sycl_unified_runtime_library IN LISTS _sycl_unified_runtime_libraries_glob)
     # We do not know, which library we would discover first, debug or release, so we check for both.
@@ -1191,8 +1204,15 @@ if((WITH_EMBREE AND EMBREE_SYCL_SUPPORT) OR (WITH_CYCLES AND WITH_CYCLES_DEVICE_
 endif()
 
 if(WITH_TRACY)
-  set(Tracy_ROOT_DIR ${LIBDIR}/tracy)
   find_package(Tracy REQUIRED CONFIG)
+endif()
+
+if(WITH_JOLT)
+  find_package(Jolt REQUIRED CONFIG)
+endif()
+
+if(WITH_OPENTIMELINEIO)
+  find_package(OpenTimelineIO REQUIRED CONFIG)
 endif()
 
 # Add the MSVC directory to the path so when building with ASAN enabled tools such as

@@ -199,6 +199,12 @@ TEST_F(IDPropertySerializeTest, convert_idp_double_array_to_value)
       "my_double_array", {-16.8, -8.4, -4.2, -2.1, -1.0, 0.0, 1.0, 2.1, 4.2, 8.4, 16.8});
 }
 
+TEST_F(IDPropertySerializeTest, convert_idp_bool_array_to_value)
+{
+  test_array_to_value<bool, BooleanValue>("my_bool_array",
+                                          {true, true, false, true, false, false, true});
+}
+
 static std::unique_ptr<Value> parse_json(StringRef input)
 {
   std::stringstream is(input);
@@ -361,6 +367,16 @@ TEST_F(IDPropertySerializeTest, convert_idp_array_double_from_value)
       Vector<double>{42.43, 24.5, 35.8});
 }
 
+TEST_F(IDPropertySerializeTest, convert_idp_array_int_from_invalid_value)
+{
+  /* Mixing types (here, ints and floats) within a same array is not allowed, and parsing it will
+   * result in a `nullptr` IDProperty. */
+  std::unique_ptr<Value> value = parse_json(
+      R"([{"name":"MyArrayName","type":"IDP_ARRAY","subtype":"IDP_INT","value":[42, 24.0, 35]}])");
+  IDProperty *id_property = convert_from_serialize_value(*value);
+  EXPECT_EQ(id_property, nullptr);
+}
+
 TEST_F(IDPropertySerializeTest, convert_idp_multiple_from_value)
 {
   static const std::string input_json =
@@ -431,9 +447,7 @@ TEST_F(IDPropertySerializeTest, convert_idp_group_from_value)
   EXPECT_EQ(id_property->type, IDP_GROUP);
   EXPECT_EQ(id_property->data.group.count(), 1);
 
-  test_idprop(static_cast<IDProperty *>(id_property->data.group.first),
-              "dimensions",
-              Vector<float>{2.0f, 2.0f, 2.0f});
+  test_idprop(id_property->data.group.first(), "dimensions", Vector<float>{2.0f, 2.0f, 2.0f});
 
   IDP_FreeProperty(id_property);
 }

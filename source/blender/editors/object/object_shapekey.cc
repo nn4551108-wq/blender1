@@ -45,6 +45,7 @@
 #include "ED_object.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -180,7 +181,7 @@ void shape_key_mirror(
     float *fp1, *fp2;
     float tvec[3];
 
-    ED_mesh_mirror_spatial_table_begin(ob, nullptr, nullptr);
+    ED_mesh_mirror_spatial_table_begin(ob, nullptr);
 
     for (i1 = 0; i1 < mesh->verts_num; i1++) {
       i2 = mesh_get_x_mirror_vert(ob, nullptr, i1, use_topology);
@@ -383,11 +384,11 @@ void OBJECT_OT_shape_key_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(ot->srna,
-                  "from_mix",
-                  true,
-                  "From Mix",
-                  "Create a new shape key from the visual result of existing mix of keys");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("from_mix")
+      .label("From Mix")
+      .description("Create a new shape key from the visual result of existing mix of keys")
+      .default_value(true);
 }
 
 /** \} */
@@ -574,12 +575,11 @@ void OBJECT_OT_shape_key_remove(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "all", false, "All", "Remove all shape keys");
-  RNA_def_boolean(ot->srna,
-                  "apply_mix",
-                  false,
-                  "Apply Mix",
-                  "Apply current mix of shape keys to the geometry before removing them");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all").label("All").description("Remove all shape keys");
+  srna.add_bool("apply_mix")
+      .label("Apply Mix")
+      .description("Apply current mix of shape keys to the geometry before removing them");
 }
 
 /** \} */
@@ -715,12 +715,12 @@ void OBJECT_OT_shape_key_mirror(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(
-      ot->srna,
-      "use_topology",
-      false,
-      "Topology Mirror",
-      "Use topology based mirroring (for when both sides of mesh have matching, unique topology)");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_topology")
+      .label("Topology Mirror")
+      .description(
+          "Use topology based mirroring (for when both sides of mesh have matching, unique "
+          "topology)");
 }
 
 /** \} */
@@ -741,7 +741,7 @@ static wmOperatorStatus shape_key_move_exec(bContext *C, wmOperator *op)
   Object *ob = context_object(C);
 
   const Key &key = *BKE_key_from_object(ob);
-  const KeyBlockMove type = KeyBlockMove(RNA_enum_get(op->ptr, "type"));
+  const KeyBlockMove type = RNA_enum_get<KeyBlockMove>(op->ptr, "type");
   const int totkey = key.totkey;
   int new_index = 0;
   bool changed = false;
@@ -815,8 +815,7 @@ void OBJECT_OT_shape_key_move(wmOperatorType *ot)
       {KB_MOVE_TOP, "TOP", 0, "Top", "Top of the list"},
       {KB_MOVE_UP, "UP", 0, "Up", ""},
       {KB_MOVE_DOWN, "DOWN", 0, "Down", ""},
-      {KB_MOVE_BOTTOM, "BOTTOM", 0, "Bottom", "Bottom of the list"},
-      {0, nullptr, 0, nullptr, nullptr}};
+      {KB_MOVE_BOTTOM, "BOTTOM", 0, "Bottom", "Bottom of the list"}};
 
   /* identifiers */
   ot->name = "Move Shape Key";
@@ -830,7 +829,8 @@ void OBJECT_OT_shape_key_move(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_enum(ot->srna, "type", slot_move, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type").label("Type").items(slot_move);
 }
 
 /** \} */
@@ -895,7 +895,6 @@ void OBJECT_OT_shape_key_lock(wmOperatorType *ot)
   static const EnumPropertyItem shape_key_lock_actions[] = {
       {SHAPE_KEY_LOCK, "LOCK", 0, "Lock", "Lock all shape keys"},
       {SHAPE_KEY_UNLOCK, "UNLOCK", 0, "Unlock", "Unlock all shape keys"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -911,12 +910,12 @@ void OBJECT_OT_shape_key_lock(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_enum(ot->srna,
-               "action",
-               shape_key_lock_actions,
-               SHAPE_KEY_LOCK,
-               "Action",
-               "Lock action to execute on vertex groups");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("action")
+      .label("Action")
+      .description("Lock action to execute on vertex groups")
+      .items(shape_key_lock_actions)
+      .default_value(SHAPE_KEY_LOCK);
 }
 
 /** \} */
@@ -940,7 +939,7 @@ static wmOperatorStatus shape_key_make_basis_exec(bContext *C, wmOperator * /*op
 {
   Object *ob = context_object(C);
   Key *key = BKE_key_from_object(ob);
-  KeyBlock *old_basis_key = static_cast<KeyBlock *>(key->block.first);
+  KeyBlock *old_basis_key = key->block.first();
 
   /* Make the new basis by moving the active key to index 0. */
   const int from_index = -1; /* Interpreted as "the active key". */
@@ -958,7 +957,7 @@ static wmOperatorStatus shape_key_make_basis_exec(bContext *C, wmOperator * /*op
    * matter much, as it's treated as special anyway, but keeping it relative to another key makes
    * no sense. For the old basis key (which just became a normal key), it would otherwise still be
    * relative to itself, effectively disabling it. */
-  KeyBlock *new_basis_key = static_cast<KeyBlock *>(key->block.first);
+  KeyBlock *new_basis_key = key->block.first();
   new_basis_key->relative = 0;
   old_basis_key->relative = 0;
 
@@ -1041,7 +1040,7 @@ static wmOperatorStatus shape_key_apply_to_basis_exec(bContext *C, wmOperator *o
   Main *bmain = CTX_data_main(C);
   Object *ob = context_object(C);
   Key *key = BKE_key_from_object(ob);
-  KeyBlock *basis_key = static_cast<KeyBlock *>(key->block.first);
+  KeyBlock *basis_key = key->block.first();
   MutableSpan<float3> basis_data(static_cast<float3 *>(basis_key->data), basis_key->totelem);
   Mesh &mesh = id_cast<Mesh &>(*ob->data);
 

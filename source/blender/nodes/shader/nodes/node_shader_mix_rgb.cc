@@ -94,7 +94,7 @@ static int gpu_shader_mix_rgb(GPUMaterial *mat,
 
   const float min = 0.0f;
   const float max = 1.0f;
-  const GPUNodeLink *factor_link = in[0].link ? in[0].link : GPU_uniform(in[0].vec);
+  const GPUNodeLink *factor_link = in[0].link ? in[0].link : GPU_uniform(in[0]);
   GPU_link(mat, "clamp_value", factor_link, GPU_constant(&min), GPU_constant(&max), &in[0].link);
 
   int ret = GPU_stack_link(mat, node, name, in, out);
@@ -175,6 +175,9 @@ void register_node_type_sh_mix_rgb()
   ntype.gpu_fn = file_ns::gpu_shader_mix_rgb;
   ntype.build_multi_function = file_ns::sh_node_mix_rgb_build_multi_function;
   ntype.gather_link_search_ops = nullptr;
+  ntype.deduplicate_equal = bke::node_equal_common;
+  ntype.deduplicate_hash = bke::node_hash_common;
+
   bke::node_register_type(ntype);
 }
 

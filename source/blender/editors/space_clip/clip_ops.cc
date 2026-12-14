@@ -55,6 +55,7 @@
 #include "UI_interface.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -207,7 +208,7 @@ static wmOperatorStatus open_exec(bContext *C, wmOperator *op)
     RNA_property_collection_lookup_int(op->ptr, prop, 0, &fileptr);
     RNA_string_get(&fileptr, "name", file_only);
 
-    BLI_path_join(filepath, sizeof(filepath), dir_only, file_only);
+    BLI_path_join(filepath, dir_only, file_only);
   }
   else {
     BKE_report(op->reports, RPT_ERROR, "No files selected to be opened");
@@ -524,16 +525,12 @@ void CLIP_OT_view_pan(wmOperatorType *ot)
   ot->flag = OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_XY | OPTYPE_LOCK_BYPASS;
 
   /* properties */
-  RNA_def_float_vector(ot->srna,
-                       "offset",
-                       2,
-                       nullptr,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Offset",
-                       "Offset in floating-point units, 1.0 is the width and height of the image",
-                       -FLT_MAX,
-                       FLT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("offset", 2, PROP_XYZ)
+      .label("Offset")
+      .description("Offset in floating-point units, 1.0 is the width and height of the image")
+      .range(-FLT_MAX, FLT_MAX)
+      .step(1);
 }
 
 /** \} */
@@ -715,8 +712,6 @@ static void view_zoom_cancel(bContext *C, wmOperator *op)
 
 void CLIP_OT_view_zoom(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "View Zoom";
   ot->idname = "CLIP_OT_view_zoom";
@@ -733,16 +728,13 @@ void CLIP_OT_view_zoom(wmOperatorType *ot)
   ot->flag = OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_XY | OPTYPE_LOCK_BYPASS;
 
   /* properties */
-  prop = RNA_def_float(ot->srna,
-                       "factor",
-                       0.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Factor",
-                       "Zoom factor, values higher than 1.0 zoom in, lower values zoom out",
-                       -FLT_MAX,
-                       FLT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor")
+      .label("Factor")
+      .description("Zoom factor, values higher than 1.0 zoom in, lower values zoom out")
+      .range(-FLT_MAX, FLT_MAX)
+      .step(1)
+      .hidden();
 
   WM_operator_properties_use_cursor_init(ot);
 }
@@ -781,8 +773,6 @@ static wmOperatorStatus view_zoom_in_invoke(bContext *C, wmOperator *op, const w
 
 void CLIP_OT_view_zoom_in(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Zoom In";
   ot->idname = "CLIP_OT_view_zoom_in";
@@ -797,17 +787,14 @@ void CLIP_OT_view_zoom_in(wmOperatorType *ot)
   ot->flag = OPTYPE_LOCK_BYPASS;
 
   /* properties */
-  prop = RNA_def_float_vector(ot->srna,
-                              "location",
-                              2,
-                              nullptr,
-                              -FLT_MAX,
-                              FLT_MAX,
-                              "Location",
-                              "Cursor location in screen coordinates",
-                              -10.0f,
-                              10.0f);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("location", 2, PROP_XYZ)
+      .label("Location")
+      .description("Cursor location in screen coordinates")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-10.0f, 10.0f)
+      .step(1)
+      .hidden();
 }
 
 static wmOperatorStatus view_zoom_out_exec(bContext *C, wmOperator *op)
@@ -838,8 +825,6 @@ static wmOperatorStatus view_zoom_out_invoke(bContext *C, wmOperator *op, const 
 
 void CLIP_OT_view_zoom_out(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Zoom Out";
   ot->idname = "CLIP_OT_view_zoom_out";
@@ -854,17 +839,14 @@ void CLIP_OT_view_zoom_out(wmOperatorType *ot)
   ot->flag = OPTYPE_LOCK_BYPASS;
 
   /* properties */
-  prop = RNA_def_float_vector(ot->srna,
-                              "location",
-                              2,
-                              nullptr,
-                              -FLT_MAX,
-                              FLT_MAX,
-                              "Location",
-                              "Cursor location in normalized (0.0 to 1.0) coordinates",
-                              -10.0f,
-                              10.0f);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("location", 2, PROP_XYZ)
+      .label("Location")
+      .description("Cursor location in normalized (0.0 to 1.0) coordinates")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-10.0f, 10.0f)
+      .step(1)
+      .hidden();
 }
 
 /** \} */
@@ -903,15 +885,12 @@ void CLIP_OT_view_zoom_ratio(wmOperatorType *ot)
   ot->flag = OPTYPE_LOCK_BYPASS;
 
   /* properties */
-  RNA_def_float(ot->srna,
-                "ratio",
-                0.0f,
-                -FLT_MAX,
-                FLT_MAX,
-                "Ratio",
-                "Zoom ratio, 1.0 is 1:1, higher is zoomed in, lower is zoomed out",
-                -FLT_MAX,
-                FLT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("ratio")
+      .label("Ratio")
+      .description("Zoom ratio, 1.0 is 1:1, higher is zoomed in, lower is zoomed out")
+      .range(-FLT_MAX, FLT_MAX)
+      .step(1);
 }
 
 /** \} */
@@ -973,8 +952,6 @@ static wmOperatorStatus view_all_exec(bContext *C, wmOperator *op)
 
 void CLIP_OT_view_all(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Frame All";
   ot->idname = "CLIP_OT_view_all";
@@ -988,8 +965,8 @@ void CLIP_OT_view_all(wmOperatorType *ot)
   ot->flag = OPTYPE_LOCK_BYPASS;
 
   /* properties */
-  prop = RNA_def_boolean(ot->srna, "fit_view", false, "Fit View", "Fit frame to the viewport");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("fit_view").label("Fit View").description("Fit frame to the viewport").skip_save();
 }
 
 /** \} */
@@ -1175,10 +1152,11 @@ void CLIP_OT_change_frame(wmOperatorType *ot)
   ot->poll = change_frame_poll;
 
   /* flags */
-  ot->flag = OPTYPE_BLOCKING | OPTYPE_UNDO;
+  ot->flag = OPTYPE_BLOCKING | OPTYPE_UNDO | OPTYPE_GRAB_CURSOR_X;
 
   /* rna */
-  RNA_def_int(ot->srna, "frame", 0, MINAFRAME, MAXFRAME, "Frame", "", MINAFRAME, MAXFRAME);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("frame").label("Frame").range(MINAFRAME, MAXFRAME);
 }
 
 /** \} */
@@ -1380,7 +1358,7 @@ static void proxy_task_func(TaskPool *__restrict pool, void *task_data)
                                       ImBufFlags::ByteData | ImBufFlags::AlphaDetect,
                                       "proxy frame",
                                       nullptr,
-                                      data->clip->colorspace_settings.name);
+                                      &data->clip->colorspace_settings);
 
     BKE_movieclip_build_proxy_frame_for_ibuf(
         data->clip, ibuf, nullptr, cfra, data->build_sizes, data->build_count, false);
@@ -1595,7 +1573,7 @@ void CLIP_OT_rebuild_proxy(wmOperatorType *ot)
 static wmOperatorStatus mode_set_exec(bContext *C, wmOperator *op)
 {
   SpaceClip *sc = CTX_wm_space_clip(C);
-  const eSpaceClip_Mode mode = eSpaceClip_Mode(RNA_enum_get(op->ptr, "mode"));
+  const eSpaceClip_Mode mode = RNA_enum_get<eSpaceClip_Mode>(op->ptr, "mode");
 
   sc->mode = mode;
 
@@ -1622,9 +1600,12 @@ void CLIP_OT_mode_set(wmOperatorType *ot)
   ot->poll = ED_space_clip_poll;
 
   /* properties */
-  ot->prop = RNA_def_enum(
-      ot->srna, "mode", rna_enum_clip_editor_mode_items, SC_MODE_TRACKING, "Mode", "");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_MOVIECLIP);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Mode")
+                 .items(rna_enum_clip_editor_mode_items)
+                 .default_value(SC_MODE_TRACKING)
+                 .translation_context(BLT_I18NCONTEXT_ID_MOVIECLIP);
 }
 
 /** \} */
@@ -1693,7 +1674,7 @@ void CLIP_OT_view_ndof(wmOperatorType *ot)
 static wmOperatorStatus clip_prefetch_modal(bContext *C, wmOperator * /*op*/, const wmEvent *event)
 {
   /* no running blender, remove handler and pass through */
-  if (0 == WM_jobs_test(CTX_wm_manager(C), CTX_wm_area(C), WM_JOB_TYPE_CLIP_PREFETCH)) {
+  if (!WM_jobs_has_running(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_CLIP_PREFETCH)) {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
 
@@ -1830,16 +1811,13 @@ void CLIP_OT_cursor_set(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_float_vector(ot->srna,
-                       "location",
-                       2,
-                       nullptr,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Location",
-                       "Cursor location in normalized clip coordinates",
-                       -10.0f,
-                       10.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("location", 2, PROP_XYZ)
+      .label("Location")
+      .description("Cursor location in normalized clip coordinates")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-10.0f, 10.0f)
+      .step(1);
 }
 
 /** \} */

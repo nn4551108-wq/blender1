@@ -519,12 +519,8 @@ static void template_texture_user_menu(bContext *C, ui::Layout *layout, void * /
 
     ui::Button *but = uiDefIconTextBut(
         block, ui::ButtonType::But, user.icon, name, 0, 0, UI_UNIT_X * 4, UI_UNIT_Y, nullptr, "");
-    button_funcN_set(but,
-                     template_texture_select,
-                     MEM_new<ButsTextureUser>("ButsTextureUser", user),
-                     nullptr,
-                     ui::but_func_argN_free<ButsTextureUser>,
-                     ui::but_func_argN_copy<ButsTextureUser>);
+    button_funcN_set(
+        but, template_texture_select, MEM_new<ButsTextureUser>("ButsTextureUser", user), nullptr);
 
     last_category = user.category;
   }
@@ -590,7 +586,7 @@ static ScrArea *find_area_properties(const bContext *C)
   for (ScrArea &area : screen->areabase) {
     if (area.spacetype == SPACE_PROPERTIES) {
       /* Only if unpinned, or if pinned object matches. */
-      SpaceProperties *sbuts = static_cast<SpaceProperties *>(area.spacedata.first);
+      SpaceProperties *sbuts = area.spacedata.first_as<SpaceProperties>();
       ID *pinid = sbuts->pinid;
       if (pinid == nullptr || ((GS(pinid->name) == ID_OB) && id_cast<Object *>(pinid) == ob)) {
         return &area;
@@ -605,7 +601,7 @@ static SpaceProperties *find_space_properties(const bContext *C)
 {
   ScrArea *area = find_area_properties(C);
   if (area != nullptr) {
-    return static_cast<SpaceProperties *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceProperties>();
   }
 
   return nullptr;
@@ -622,14 +618,14 @@ static void template_texture_show(bContext *C, void *data_p, void *prop_p)
     return;
   }
 
-  SpaceProperties *sbuts = static_cast<SpaceProperties *>(area->spacedata.first);
+  SpaceProperties *sbuts = area->spacedata.first_as<SpaceProperties>();
   ButsContextTexture *ct = (sbuts) ? static_cast<ButsContextTexture *>(sbuts->texuser) : nullptr;
   if (!ct) {
     return;
   }
 
   ButsTextureUser *user;
-  for (user = static_cast<ButsTextureUser *>(ct->users.first); user; user = user->next) {
+  for (user = ct->users.first(); user; user = user->next) {
     if (user->ptr.data == data_p && user->prop == prop_p) {
       break;
     }
@@ -640,6 +636,7 @@ static void template_texture_show(bContext *C, void *data_p, void *prop_p)
     template_texture_select(C, user, nullptr);
 
     /* change context */
+    sbuts->visible_tabs |= (1 << BCONTEXT_TEXTURE);
     sbuts->mainb = BCONTEXT_TEXTURE;
     sbuts->mainbuser = sbuts->mainb;
     sbuts->preview = 1;
@@ -673,7 +670,7 @@ void uiTemplateTextureShow(ui::Layout *layout,
   ButsTextureUser *user;
   bool user_found = false;
   if (ct != nullptr) {
-    for (user = static_cast<ButsTextureUser *>(ct->users.first); user; user = user->next) {
+    for (user = ct->users.first(); user; user = user->next) {
       if (user->ptr.data == ptr->data && user->prop == prop) {
         user_found = true;
         break;

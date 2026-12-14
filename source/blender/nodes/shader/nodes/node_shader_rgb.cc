@@ -35,7 +35,7 @@ static int gpu_shader_rgb(GPUMaterial *mat,
                           GPUNodeStack * /*in*/,
                           GPUNodeStack *out)
 {
-  const bNodeSocket *socket = static_cast<bNodeSocket *>(node->outputs.first);
+  const bNodeSocket *socket = node->outputs.first();
   float *value = static_cast<bNodeSocketValueRGBA *>(socket->default_value)->value;
   return GPU_link(mat, "set_rgba", GPU_uniform(value), &out->link);
 }
@@ -65,6 +65,8 @@ void register_node_type_sh_rgb()
   ntype.declare = file_ns::node_declare;
   ntype.gpu_fn = file_ns::gpu_shader_rgb;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.deduplicate_equal = bke::node_equal_common;
+  ntype.deduplicate_hash = bke::node_hash_common;
 
   bke::node_register_type(ntype);
 }

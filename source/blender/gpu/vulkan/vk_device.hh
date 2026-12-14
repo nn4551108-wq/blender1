@@ -32,10 +32,6 @@ namespace blender::gpu {
 class VKBackend;
 
 struct VKExtensions {
-  /** Does the device support VkPhysicalDeviceVulkan12Features::shaderOutputViewportIndex. */
-  bool shader_output_viewport_index = false;
-  /** Does the device support VkPhysicalDeviceVulkan12Features::shaderOutputLayer. */
-  bool shader_output_layer = false;
   /**
    * Does the device support
    * VkPhysicalDeviceFragmentShaderBarycentricFeaturesKHR::fragmentShaderBarycentric.
@@ -49,7 +45,10 @@ struct VKExtensions {
   bool wide_lines = false;
 
   /**
-   * Does the device support VK_KHR_dynamic_rendering_local_read enabled.
+   * Does the device support VK_KHR_dynamic_rendering_local_read.
+   *
+   * When available, sub-pass inputs are read as input attachments (#subpassLoad) within a single
+   * rendering scope instead of being emulated by sampling the attachment outside of it.
    */
   bool dynamic_rendering_local_read = false;
 
@@ -107,10 +106,25 @@ struct VKExtensions {
   bool host_image_copy = false;
 
   /**
+   * Does the device support VK_EXT_shader_viewport_index_layer.
+   */
+  bool shader_viewport_index_layer = false;
+
+  /**
+   * Does the device support VK_KHR_spirv_1_4.
+   */
+  bool spirv_1_4 = false;
+
+  /**
    * Does the device support VkPhysicalDeviceFeatures::multiDrawIndirect.
    * When false, multi_draw_indirect is emulated with individual draw calls.
    */
   bool multi_draw_indirect = false;
+
+  /**
+   * Device supports `shaderClipDistance` feature.
+   */
+  bool shader_clip_distance = false;
 
   /** Log enabled features and extensions. */
   void log() const;
@@ -125,31 +139,22 @@ struct VKWorkarounds {
    */
   bool not_aligned_pixel_formats = false;
 
-  /** Log enabled workarounds. */
-  void log() const;
-};
-
-/**
- * Shared resources between contexts that run in the same thread.
- */
-class VKThreadData : public NonCopyable, NonMovable {
- public:
-  /** Thread ID this instance belongs to. */
-  pthread_t thread_id;
-  VKDescriptorPools descriptor_pools;
-  VKDescriptorSetTracker descriptor_set;
+  /**
+   * Some Qualcomm drivers keep command-buffer-local state written by `vkCmdSetViewport` across
+   * command buffer resets.
+   *
+   * When set, viewports and scissors are baked into the pipeline as static state and
+   * `vkCmdSetViewport`/`vkCmdSetScissor` are never used.
+   */
+  bool static_viewport_scissor = false;
 
   /**
-   * The current rendering depth.
-   *
-   * GPU_rendering_begin can be called multiple times forming a hierarchy. The same resource pool
-   * should be used for the whole hierarchy. rendering_depth is increased for every
-   * GPU_rendering_begin and decreased when GPU_rendering_end is called. Resources pools are cycled
-   * when the rendering_depth set to 0.
+   * Legacy AMD drivers do not perform sRGB conversions when clearing attachments.
    */
-  int32_t rendering_depth = 0;
+  bool missing_srgb_clear_conversion = false;
 
-  VKThreadData(VKDevice &device, pthread_t thread_id);
+  /** Log enabled workarounds. */
+  void log() const;
 };
 
 class VKDevice : public NonCopyable {
@@ -219,8 +224,6 @@ class VKDevice : public NonCopyable {
           VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR};
   /** Features support. */
   VkPhysicalDeviceFeatures vk_physical_device_features_ = {};
-  VkPhysicalDeviceVulkan11Features vk_physical_device_vulkan_11_features_ = {};
-  VkPhysicalDeviceVulkan12Features vk_physical_device_vulkan_12_features_ = {};
   VkPhysicalDeviceAccelerationStructureFeaturesKHR
       vk_physical_device_acceleration_structure_features_ = {
           VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR,
@@ -238,15 +241,13 @@ class VKDevice : public NonCopyable {
   std::string glsl_geom_patch_;
   std::string glsl_frag_patch_;
   std::string glsl_comp_patch_;
-  Vector<VKThreadData *> thread_data_;
 
   Shader *vk_backbuffer_blit_sh_ = nullptr;
 
  public:
   render_graph::VKResourceStateTracker resources;
   VKDiscardPool orphaned_data;
-  /** Discard pool for resources that could still be used during rendering. */
-  VKDiscardPool orphaned_data_render;
+  VKDescriptorPools descriptor_pools;
   VKPipelinePool pipelines;
   VKVertexInputDescriptionPool vertex_input_descriptions;
 
@@ -300,15 +301,6 @@ class VKDevice : public NonCopyable {
     return vk_physical_device_features_;
   }
 
-  const VkPhysicalDeviceVulkan11Features &physical_device_vulkan_11_features_get() const
-  {
-    return vk_physical_device_vulkan_11_features_;
-  }
-
-  const VkPhysicalDeviceVulkan12Features &physical_device_vulkan_12_features_get() const
-  {
-    return vk_physical_device_vulkan_12_features_;
-  }
   inline const VkPhysicalDeviceAccelerationStructureFeaturesKHR &
   physical_device_acceleration_structure_features_get() const
   {
@@ -390,6 +382,7 @@ class VKDevice : public NonCopyable {
   std::string glsl_fragment_patch_get(bool use_ray_query) const;
   std::string glsl_compute_patch_get(bool use_ray_query) const;
   shader::GeneratedSource extensions_define(StringRefNull stage_define, bool use_ray_query) const;
+  uint32_t glsl_patch_version_get(bool use_ray_query) const;
 
   /* -------------------------------------------------------------------- */
   /** \name Render graph
@@ -406,7 +399,7 @@ class VKDevice : public NonCopyable {
                                     VkSemaphore wait_semaphore,
                                     VkSemaphore signal_semaphore,
                                     VkFence signal_fence);
-  void wait_for_timeline(TimelineValue timeline);
+  bool wait_for_timeline(TimelineValue timeline);
   void wait_queue_idle();
 
   /**
@@ -416,7 +409,7 @@ class VKDevice : public NonCopyable {
   {
     BLI_assert(vk_timeline_semaphore_ != VK_NULL_HANDLE);
     TimelineValue current_timeline;
-    VkResult result = functions.vkGetSemaphoreCounterValue(
+    VkResult result = functions.vkGetSemaphoreCounterValueKHR(
         vk_device_, vk_timeline_semaphore_, &current_timeline);
     UNUSED_VARS(result);
     BLI_assert_msg(
@@ -434,11 +427,6 @@ class VKDevice : public NonCopyable {
   /* -------------------------------------------------------------------- */
   /** \name Resource management
    * \{ */
-
-  /**
-   * Get or create current thread data.
-   */
-  VKThreadData &current_thread_data();
 
   void context_register(VKContext &context);
   void context_unregister(VKContext &context);

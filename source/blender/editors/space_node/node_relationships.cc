@@ -34,6 +34,7 @@
 #include "ED_viewer_path.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -253,7 +254,7 @@ static bNodeSocket *best_socket_output(bNodeTree *ntree,
   /* Always allow linking to an reroute node. The socket type of the reroute sockets might change
    * after the link has been created. */
   if (node->is_reroute()) {
-    return static_cast<bNodeSocket *>(node->outputs.first);
+    return node->outputs.first();
   }
 
   return nullptr;
@@ -543,7 +544,7 @@ static bNodeSocket *node_link_viewer_get_socket(bNodeTree &ntree,
 {
   if (viewer_node.type_legacy != GEO_NODE_VIEWER) {
     /* In viewer nodes in the compositor, only the first input should be linked to. */
-    return static_cast<bNodeSocket *>(viewer_node.inputs.first);
+    return viewer_node.inputs.first();
   }
   if (!nodes::GeoViewerItemsAccessor::supports_socket_type(src_socket.typeinfo->type, ntree.type))
   {
@@ -1137,9 +1138,8 @@ static bNodeSocket *node_find_linkable_socket(const bNodeTree &ntree,
                                               const bNode *node,
                                               bNodeSocket *socket_to_match)
 {
-  bNodeSocket *first_socket = socket_to_match->in_out == SOCK_IN ?
-                                  static_cast<bNodeSocket *>(node->inputs.first) :
-                                  static_cast<bNodeSocket *>(node->outputs.first);
+  bNodeSocket *first_socket = socket_to_match->in_out == SOCK_IN ? node->inputs.first() :
+                                                                   node->outputs.first();
 
   bNodeSocket *socket = socket_to_match->next ? socket_to_match->next : first_socket;
   while (socket != socket_to_match) {
@@ -1234,7 +1234,7 @@ static void node_swap_links(bNodeLinkDrag &nldrag, bNodeTree &ntree)
   bNode *start_node = nldrag.start_node;
 
   if (linked_socket.is_input()) {
-    for (bNodeLink &link : ntree.links) {
+    for (bNodeLink &link : ntree.links.items_mutable()) {
       if (link.tosock != &linked_socket) {
         continue;
       }
@@ -1249,7 +1249,7 @@ static void node_swap_links(bNodeLinkDrag &nldrag, bNodeTree &ntree)
     }
   }
   else {
-    for (bNodeLink &link : ntree.links) {
+    for (bNodeLink &link : ntree.links.items_mutable()) {
       if (link.fromsock != &linked_socket) {
         continue;
       }
@@ -1550,7 +1550,6 @@ wmKeyMap *node_link_modal_keymap(wmKeyConfig *keyconf)
       {int(NodeLinkAction::Confirm), "CONFIRM", 0, "Confirm Link", ""},
       {int(NodeLinkAction::Cancel), "CANCEL", 0, "Cancel", ""},
       {int(NodeLinkAction::Swap), "SWAP", 0, "Swap Links", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_find(keyconf, "Node Link Modal Map");
@@ -1778,17 +1777,13 @@ void NODE_OT_link(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
-  RNA_def_boolean(ot->srna, "detach", false, "Detach", "Detach and redirect existing links");
-  RNA_def_float_array(ot->srna,
-                      "drag_start",
-                      2,
-                      nullptr,
-                      -UI_PRECISION_FLOAT_MAX,
-                      UI_PRECISION_FLOAT_MAX,
-                      "Drag Start",
-                      "The position of the mouse cursor at the start of the operation",
-                      -UI_PRECISION_FLOAT_MAX,
-                      UI_PRECISION_FLOAT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("detach").label("Detach").description("Detach and redirect existing links");
+  srna.add_float_array("drag_start", 2)
+      .label("Drag Start")
+      .description("The position of the mouse cursor at the start of the operation")
+      .range(-UI_PRECISION_FLOAT_MAX, UI_PRECISION_FLOAT_MAX)
+      .step(1);
 
   ui::view2d_edge_pan_operator_properties_ex(ot,
                                              NODE_EDGE_PAN_INSIDE_PAD,
@@ -1841,8 +1836,9 @@ void NODE_OT_link_make(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(
-      ot->srna, "replace", false, "Replace", "Replace socket connections with the new links");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("replace").label("Replace").description(
+      "Replace socket connections with the new links");
 }
 
 /** \} */
@@ -1935,12 +1931,15 @@ void NODE_OT_links_cut(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
 
   /* properties */
-  PropertyRNA *prop;
-  prop = RNA_def_collection_runtime(ot->srna, "path", RNA_OperatorMousePath, "Path", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_collection("path")
+      .struct_type(RNA_OperatorMousePath)
+      .label("Path")
+      .hidden()
+      .skip_save();
 
   /* internal */
-  RNA_def_int(ot->srna, "cursor", WM_CURSOR_KNIFE, 0, INT_MAX, "Cursor", "", 0, INT_MAX);
+  srna.add_int("cursor").label("Cursor").default_value(WM_CURSOR_KNIFE).range(0, INT_MAX);
 }
 
 /** \} */
@@ -2061,12 +2060,15 @@ void NODE_OT_links_mute(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
 
   /* properties */
-  PropertyRNA *prop;
-  prop = RNA_def_collection_runtime(ot->srna, "path", RNA_OperatorMousePath, "Path", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_collection("path")
+      .struct_type(RNA_OperatorMousePath)
+      .label("Path")
+      .hidden()
+      .skip_save();
 
   /* internal */
-  RNA_def_int(ot->srna, "cursor", WM_CURSOR_MUTE, 0, INT_MAX, "Cursor", "", 0, INT_MAX);
+  srna.add_int("cursor").label("Cursor").default_value(WM_CURSOR_MUTE).range(0, INT_MAX);
 }
 
 /** \} */
@@ -2083,7 +2085,7 @@ static wmOperatorStatus detach_links_exec(bContext *C, wmOperator * /*op*/)
   ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
 
   for (bNode *node : ntree.all_nodes()) {
-    if (node->flag & SELECT) {
+    if (node->is_selected()) {
       bke::node_internal_relink(ntree, *node);
     }
   }
@@ -2125,7 +2127,7 @@ static wmOperatorStatus node_parent_set_exec(bContext *C, wmOperator * /*op*/)
     if (node == frame) {
       continue;
     }
-    if (node->flag & NODE_SELECT) {
+    if (node->is_selected()) {
       bke::node_detach_node(ntree, *node);
       bke::node_attach_node(ntree, *node, *frame);
     }
@@ -2342,9 +2344,9 @@ static void join_group_inputs(bNodeTree &tree, VectorSet<bNode *> group_inputs, 
 
     /* Using runtime data directly because we know the parts that are used are still valid. */
     for (const int group_input_i : node->runtime->outputs.index_range().drop_back(1)) {
-      bool keep_socket = false;
       bNodeSocket &new_socket = *main_node->runtime->outputs[group_input_i];
       bNodeSocket &old_socket = *node->runtime->outputs[group_input_i];
+      bool keep_socket = (old_socket.flag & SOCK_HIDDEN) == 0;
       for (bNodeLink *link : old_link_map.lookup(&old_socket)) {
         bNodeSocket &to_socket = *link->tosock;
         if (used_link_targets.lookup(&new_socket).contains(&to_socket)) {
@@ -2355,10 +2357,13 @@ static void join_group_inputs(bNodeTree &tree, VectorSet<bNode *> group_inputs, 
         used_link_targets.add(&new_socket, &to_socket);
         link->fromsock = &new_socket;
         link->fromnode = main_node;
-        new_socket.flag &= ~SOCK_HIDDEN;
+        keep_socket = true;
         BKE_ntree_update_tag_link_changed(&tree);
       }
-      if (!keep_socket) {
+      if (keep_socket) {
+        new_socket.flag &= ~SOCK_HIDDEN;
+      }
+      else {
         old_socket.flag |= SOCK_HIDDEN;
       }
     }
@@ -2380,9 +2385,9 @@ static wmOperatorStatus node_join_nodes_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  if (std::all_of(selected_nodes.begin(), selected_nodes.end(), [](const bNode *node) {
-        return node->is_group_input();
-      }))
+  if (std::all_of(selected_nodes.begin(),
+                  selected_nodes.end(),
+                  [](const bNode *node) { return node->is_group_input(); }))
   {
     join_group_inputs(ntree, std::move(selected_nodes), active_node);
   }
@@ -2423,7 +2428,7 @@ static bNode *node_find_frame_to_attach(ARegion &region, bNodeTree &ntree, const
 
   for (bNode *frame : tree_draw_order_calc_nodes_reversed(ntree)) {
     /* skip selected, those are the nodes we want to attach */
-    if (!frame->is_frame() || (frame->flag & NODE_SELECT)) {
+    if (!frame->is_frame() || frame->is_selected()) {
       continue;
     }
     if (BLI_rctf_isect_pt_v(&frame->runtime->draw_bounds, cursor)) {
@@ -2468,7 +2473,7 @@ static wmOperatorStatus node_attach_invoke(bContext *C, wmOperator * /*op*/, con
   bool changed = false;
 
   for (bNode *node : tree_draw_order_calc_nodes_reversed(*snode.edittree)) {
-    if (!(node->flag & NODE_SELECT)) {
+    if (!node->is_selected()) {
       continue;
     }
     if (!can_attach_node_to_frame(*node, *frame)) {
@@ -2526,13 +2531,13 @@ static void node_detach_recursive(bNodeTree &ntree,
     if (detach_states[node->parent->index()].descendent) {
       detach_states[node->index()].descendent = true;
     }
-    else if (node->flag & NODE_SELECT) {
+    else if (node->is_selected()) {
       /* If parent is not a descendant of a selected node, detach. */
       bke::node_detach_node(ntree, *node);
       detach_states[node->index()].descendent = true;
     }
   }
-  else if (node->flag & NODE_SELECT) {
+  else if (node->is_selected()) {
     detach_states[node->index()].descendent = true;
   }
 }
@@ -2584,7 +2589,7 @@ static bNode *get_selected_node_for_insertion(bNodeTree &node_tree)
   bNode *selected_node = nullptr;
   int selected_node_count = 0;
   for (bNode *node : node_tree.all_nodes()) {
-    if (node->flag & SELECT) {
+    if (node->is_selected()) {
       selected_node = node;
       selected_node_count++;
     }
@@ -2719,7 +2724,7 @@ void node_insert_on_frame_flag_set(SpaceNode &snode, ARegion &region, const int2
     return;
   }
   for (const bNode *node : snode.edittree->all_nodes()) {
-    if (!(node->flag & NODE_SELECT)) {
+    if (!node->is_selected()) {
       continue;
     }
     if (!can_attach_node_to_frame(*node, *frame)) {
@@ -2745,15 +2750,14 @@ void node_insert_on_link_flags_clear(bNodeTree &node_tree)
 
 void node_insert_on_link_flags(Main &bmain, SpaceNode &snode, bool is_new_node)
 {
-  bNodeTree &node_tree = *snode.edittree;
-  node_tree.ensure_topology_cache();
-  bNode *node_to_insert = get_selected_node_for_insertion(node_tree);
+  bNodeTree &ntree = *snode.edittree;
+  ntree.ensure_topology_cache();
+  bNode *node_to_insert = get_selected_node_for_insertion(ntree);
   if (!node_to_insert) {
     return;
   }
 
   /* Find link to insert on. */
-  bNodeTree &ntree = *snode.edittree;
   bNodeLink *old_link = nullptr;
   for (bNodeLink &link : ntree.links) {
     if (link.flag & NODE_LINK_INSERT_TARGET) {
@@ -2763,7 +2767,7 @@ void node_insert_on_link_flags(Main &bmain, SpaceNode &snode, bool is_new_node)
       break;
     }
   }
-  node_insert_on_link_flags_clear(node_tree);
+  node_insert_on_link_flags_clear(ntree);
   if (old_link == nullptr) {
     return;
   }
@@ -2859,6 +2863,7 @@ static int get_main_socket_priority(const bNodeSocket *socket)
 {
   switch (socket->type) {
     case SOCK_CUSTOM:
+    case SOCK_DYNAMIC:
       return 0;
     case SOCK_MENU:
       return 1;
@@ -3009,16 +3014,18 @@ static bool node_link_insert_offset_ntree(NodeInsertOfsData *iofsd, const bool r
   const float back_gap = right_alignment ? gap_left : gap_right;
   const float min_margin = U.node_margin * UI_SCALE_FAC;
 
-  const bool need_offset_insert = back_gap < min_margin;
-  const bool need_offset_side = (front_gap < min_margin) ||
-                                (back_gap + front_gap) < min_margin * 2;
+  const bool need_offset_side = (back_gap + front_gap) < min_margin * 2;
+  const bool need_front_offset_insert = back_gap < min_margin;
+  const bool need_back_offset_insert = !need_offset_side && front_gap < min_margin;
 
-  if (!(need_offset_insert || need_offset_side)) {
+  if (!(need_front_offset_insert || need_back_offset_insert || need_offset_side)) {
     return false;
   }
 
-  const float insert_node_offset = (min_margin - back_gap) * float(need_offset_insert);
-  const float side_offset = min_margin - front_gap + insert_node_offset;
+  const float front_offset = (min_margin - back_gap) * float(need_front_offset_insert);
+  const float back_offset = (front_gap - min_margin) * float(need_back_offset_insert);
+  const float insert_node_offset = need_front_offset_insert ? front_offset : back_offset;
+  const float side_offset = min_margin - front_gap + front_offset;
 
   const float shift_sign = right_alignment ? 1.0f : -1.0f;
 

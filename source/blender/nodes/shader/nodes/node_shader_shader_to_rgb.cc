@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup shdnodes
+ */
+
 #include "node_shader_util.hh"
 
 namespace blender {
@@ -23,7 +27,8 @@ static int node_shader_gpu_shadertorgb(GPUMaterial *mat,
 {
   GPU_material_flag_set(mat, GPU_MATFLAG_SHADER_TO_RGBA);
 
-  return GPU_stack_link(mat, node, "node_shader_to_rgba", in, out);
+  return GPU_stack_link(
+      mat, node, "node_shader_to_rgba", in, out, GPU_kernel_globals(), GPU_shading_data());
 }
 
 }  // namespace nodes::node_shader_shader_to_rgb_cc
@@ -46,6 +51,8 @@ void register_node_type_sh_shadertorgb()
   ntype.declare = file_ns::node_declare;
   ntype.add_ui_poll = object_eevee_shader_nodes_poll;
   ntype.gpu_fn = file_ns::node_shader_gpu_shadertorgb;
+  ntype.deduplicate_equal = bke::node_equal_common;
+  ntype.deduplicate_hash = bke::node_hash_common;
 
   bke::node_register_type(ntype);
 }

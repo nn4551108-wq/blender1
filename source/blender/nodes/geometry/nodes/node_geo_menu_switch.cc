@@ -346,10 +346,10 @@ class LazyFunctionForMenuSwitchNode : public LazyFunction {
   {
     SocketValueVariant condition_variant = params.get_input<SocketValueVariant>(0);
     if (condition_variant.is_context_dependent_field() && can_be_field_) {
-      this->execute_field(condition_variant.get<Field<MenuValue>>(), params);
+      this->execute_field(condition_variant.ensure_type<Field<MenuValue>>(), params);
     }
     else {
-      this->execute_single(condition_variant.get<MenuValue>(), params);
+      this->execute_single(condition_variant.ensure_type<MenuValue>(), params);
     }
   }
 
@@ -407,7 +407,7 @@ class LazyFunctionForMenuSwitchNode : public LazyFunction {
     fn::FieldOperationPtr operation = FieldOperation::from(std::move(multi_function),
                                                            std::move(item_fields));
 
-    params.set_output(0, SocketValueVariant::From(GField(operation, 0)));
+    params.set_output(0, SocketValueVariant::from(GField(operation, 0)));
   }
 };
 
@@ -441,7 +441,7 @@ class LazyFunctionMenuSwitchBooleanOutputs : public LazyFunction {
     GeoNodesUserData *user_data = dynamic_cast<GeoNodesUserData *>(context.user_data);
     SocketValueVariant condition_variant = params.get_input<SocketValueVariant>(0);
     if (condition_variant.is_single()) {
-      this->execute_single(condition_variant.get<MenuValue>(), params);
+      this->execute_single(condition_variant.ensure_type<MenuValue>(), params);
       return;
     }
 
@@ -505,7 +505,7 @@ class LazyFunctionForMenuSwitchSocketUsage : public lf::LazyFunction {
       }
     }
     else {
-      const MenuValue value = condition_variant.get<MenuValue>();
+      const MenuValue value = condition_variant.copy_as<MenuValue>();
       for (const int i : IndexRange(enum_def_.items_num)) {
         const NodeEnumItem &enum_item = enum_def_.items()[i];
         params.set_output(i, value.value == enum_item.identifier);
@@ -550,6 +550,11 @@ class MenuSwitchOperation : public NodeOperation {
       value_output.allocate_invalid();
     }
   }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
+  }
 };
 
 static NodeOperation *get_compositor_operation(Context &context, const bNode &node)
@@ -571,7 +576,7 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
         tree, node, [&](PointerRNA *item_ptr) {
           panel->use_property_split_set(true);
           panel->use_property_decorate_set(false);
-          panel->prop(item_ptr, "description", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+          panel->textbox(C, item_ptr, "description");
         });
   }
 }
@@ -605,26 +610,27 @@ static const bNodeSocket *node_internally_linked_input(const bNodeTree & /*tree*
   if (storage.enum_definition.items_num == 0) {
     return nullptr;
   }
-  if (&output_socket == node.outputs.first) {
+  if (&output_socket == node.outputs.first_) {
     /* Default to the first enum item input. */
     return &node.input_socket(1);
   }
   return nullptr;
 }
 
-static const EnumPropertyItem *data_type_items_callback(bContext * /*C*/,
-                                                        PointerRNA *ptr,
-                                                        PropertyRNA * /*prop*/,
-                                                        bool *r_free)
+static Span<EnumPropertyItem> data_type_items_callback(bContext * /*C*/,
+                                                       PointerRNA *ptr,
+                                                       PropertyRNA * /*prop*/,
+                                                       Vector<EnumPropertyItem> &r_items)
 {
-  *r_free = true;
   const bNodeTree &ntree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
   bke::bNodeTreeType *ntree_type = ntree.typeinfo;
   return enum_items_filter(
-      rna_enum_node_socket_data_type_items, [&](const EnumPropertyItem &item) -> bool {
+      rna_enum_node_socket_data_type_items,
+      [&](const EnumPropertyItem &item) -> bool {
         bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(item.value);
         return ntree_type->valid_socket_type(ntree_type, socket_type);
-      });
+      },
+      r_items);
 }
 
 static void node_rna(StructRNA *srna)

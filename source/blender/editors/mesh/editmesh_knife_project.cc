@@ -27,6 +27,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_types.hh"
@@ -71,7 +72,7 @@ static void knifeproject_poly_from_object(const bContext *C,
     const float4x4 projmat = ED_view3d_ob_project_mat_get(
         static_cast<RegionView3D *>(region->regiondata), ob);
 
-    if (nurbslist.first) {
+    if (nurbslist.first_) {
       for (Nurb &nu : nurbslist) {
         if (nu.bp) {
           int a;
@@ -130,16 +131,17 @@ static wmOperatorStatus knifeproject_exec(bContext *C, wmOperator *op)
 
   for (Object *obedit : objects) {
     ED_view3d_viewcontext_init_object(&vc, obedit);
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     /* select only tagged faces */
-    BM_mesh_elem_hflag_disable_all(em->bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
+    BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
 
-    EDBM_selectmode_disable(scene, em, SCE_SELECT_VERTEX, SCE_SELECT_EDGE);
+    EDBM_selectmode_disable(scene, em, bm, SCE_SELECT_VERTEX, SCE_SELECT_EDGE);
 
-    BM_mesh_elem_hflag_enable_test(em->bm, BM_FACE, BM_ELEM_SELECT, true, false, BM_ELEM_TAG);
+    BM_mesh_elem_hflag_enable_test(bm, BM_FACE, BM_ELEM_SELECT, true, false, BM_ELEM_TAG);
 
-    BM_mesh_select_mode_flush(em->bm);
+    BM_mesh_select_mode_flush(bm);
   }
 
   return OPERATOR_FINISHED;
@@ -160,11 +162,10 @@ void MESH_OT_knife_project(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* parameters */
-  RNA_def_boolean(ot->srna,
-                  "cut_through",
-                  false,
-                  "Cut Through",
-                  "Cut through all faces, not just visible ones");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("cut_through")
+      .label("Cut Through")
+      .description("Cut through all faces, not just visible ones");
 }
 
 }  // namespace blender

@@ -26,8 +26,12 @@
  * they share common sub-fields and a common context.
  */
 
+#include <variant>
+
 #include "BLI_cache_mutex.hh"
 #include "BLI_implicit_sharing_ptr.hh"
+#include "BLI_map.hh"
+#include "BLI_vector_set.hh"
 
 #include "FN_multi_function.hh"
 
@@ -173,6 +177,8 @@ class GField {
   /** Utility to access a specific input type if this field is just an input. */
   template<typename InputT> const InputT *get_input_if() const;
 
+  const void *get_if_constant() const;
+
   /**
    * This only implements shallow comparison. A more deep comparison could reveal that two fields
    * are semantically the same even if this comparison is false. Deep comparison is much more
@@ -226,6 +232,10 @@ template<typename T> class Field {
 
   /** This is implicitly cast to #GField which is always valid. */
   operator const GField &() const;
+
+  /** Easily check if the field has a specific constant value. */
+  bool is_constant(const T &value) const;
+  const T *get_if_constant() const;
 
   /** These are the same as the corresponding #GField methods. */
   bool depends_on_input() const;
@@ -282,6 +292,11 @@ class GFieldRef {
 };
 
 /**
+ * The values of a field input in a specific context.
+ */
+using FieldInputValues = std::variant<GVArray>;
+
+/**
  * A field is always evaluated in some context. This context determines the value of the field
  * inputs.
  */
@@ -289,9 +304,9 @@ class FieldContext {
  public:
   virtual ~FieldContext() = default;
 
-  virtual GVArray get_varray_for_input(const FieldInput &field_input,
-                                       const IndexMask &mask,
-                                       ResourceScope &scope) const;
+  virtual FieldInputValues get_values_for_input(const FieldInput &field_input,
+                                                const IndexMask &mask,
+                                                ResourceScope &scope) const;
 };
 
 /**
@@ -364,12 +379,16 @@ class FieldInput : public ImplicitSharingMixin {
    */
   virtual void foreach_recursive_field(FunctionRef<void(const GField &)> fn) const;
 
+  struct GetValuesParams {
+    const FieldContext &context;
+    const IndexMask &mask;
+    ResourceScope &scope;
+  };
+
   /**
-   * Output a virtual array for the given index mask in the given context.
+   * The values for the given index mask in the given context.
    */
-  virtual GVArray get_varray_for_context(const FieldContext &context,
-                                         const IndexMask &mask,
-                                         ResourceScope &scope) const = 0;
+  virtual FieldInputValues get_values_for_context(const GetValuesParams &params) const = 0;
 
   void delete_self() override;
 };
@@ -430,9 +449,7 @@ class IndexFieldInput final : public FieldInput {
 
   static GVArray get_index_varray(const IndexMask &mask);
 
-  GVArray get_varray_for_context(const FieldContext &context,
-                                 const IndexMask &mask,
-                                 ResourceScope &scope) const final;
+  FieldInputValues get_values_for_context(const GetValuesParams &params) const final;
 
   void hash_unique(UniqueHashBytes &hash, FieldHashDeep &deep_hash_cache) const override;
 
@@ -626,9 +643,42 @@ template<typename InputT> inline const InputT *GField::get_input_if() const
   return nullptr;
 }
 
+inline const void *GField::get_if_constant() const
+{
+  return std::visit(
+      []<typename T>(const T &v) -> const void * {
+        if constexpr (is_same_any_v<T, Input, MultiFn>) {
+          return nullptr;
+        }
+        else if constexpr (std::is_same_v<T, FieldRef>) {
+          return v.field_ref->get_if_constant();
+        }
+        else {
+          return v.value;
+        }
+      },
+      variant_);
+}
+
 template<typename T> template<typename InputT> inline const InputT *Field<T>::get_input_if() const
 {
   return field_.get_input_if<InputT>();
+}
+
+template<typename T> inline const T *Field<T>::get_if_constant() const
+{
+  if (const void *value = field_.get_if_constant()) {
+    return static_cast<const T *>(value);
+  }
+  return nullptr;
+}
+
+template<typename T> inline bool Field<T>::is_constant(const T &value) const
+{
+  if (const T *constant = this->get_if_constant()) {
+    return *constant == value;
+  }
+  return false;
 }
 
 inline Span<GField> FieldOperation::inputs() const

@@ -127,7 +127,8 @@ static void node_rna(StructRNA *srna)
                     rna_enum_volume_grid_data_type_items,
                     NOD_inline_enum_accessors(custom1),
                     VOLUME_GRID_FLOAT,
-                    grid_data_type_socket_items_filter_fn);
+                    grid_data_type_socket_items_filter_fn)
+      .translation_context(BLT_I18NCONTEXT_ID_VOLUME);
 }
 
 static void node_register()

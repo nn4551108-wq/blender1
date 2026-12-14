@@ -25,6 +25,7 @@
 #include "ED_select_utils.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "info_intern.hh"
@@ -192,11 +193,12 @@ void INFO_OT_select_pick(wmOperatorType *ot)
   // ot->flag = OPTYPE_REGISTER;
 
   /* properties */
-  PropertyRNA *prop;
-  RNA_def_int(
-      ot->srna, "report_index", 0, 0, INT_MAX, "Report", "Index of the report", 0, INT_MAX);
-  prop = RNA_def_boolean(ot->srna, "extend", false, "Extend", "Extend report selection");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("report_index")
+      .label("Report")
+      .description("Index of the report")
+      .range(0, INT_MAX);
+  srna.add_bool("extend").label("Extend").description("Extend report selection").skip_save();
 }
 
 static wmOperatorStatus report_select_all_exec(bContext *C, wmOperator *op)
@@ -240,7 +242,7 @@ static wmOperatorStatus box_select_exec(bContext *C, wmOperator *op)
 
   WM_operator_properties_border_to_rcti(op, &rect);
 
-  const eSelectOp sel_op = eSelectOp(RNA_enum_get(op->ptr, "mode"));
+  const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const int select = (sel_op != SEL_OP_SUB);
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     for (Report &report : reports->list) {
@@ -324,7 +326,7 @@ static wmOperatorStatus report_delete_exec(bContext *C, wmOperator * /*op*/)
 
   Report *report, *report_next;
 
-  for (report = static_cast<Report *>(reports->list.first); report;) {
+  for (report = reports->list.first(); report;) {
     report_next = report->next;
 
     if ((report->type & report_mask) && (report->flag & SELECT)) {

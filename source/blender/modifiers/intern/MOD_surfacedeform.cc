@@ -7,6 +7,7 @@
  */
 
 #include "BKE_bvh.hh"
+#include "BLI_math_base.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_task_c.hh"
@@ -690,9 +691,9 @@ BLI_INLINE SDefBindWeightData *computeBindWeights(SDefBindCalcData *const data,
             /* When inside, interpolate to centroid-based scale close to the center. */
             float min_dist = min_ff(bpoly->scales[0], bpoly->scales[1]);
 
-            bpoly->scale_mid = interpf(bpoly->scale_mid,
-                                       (bpoly->scales[0] + bpoly->scales[1]) / 2,
-                                       min_ff(bpoly->weight_dist_proj / min_dist, 1));
+            bpoly->scale_mid = math::interpolate((bpoly->scales[0] + bpoly->scales[1]) / 2,
+                                                 bpoly->scale_mid,
+                                                 min_ff(bpoly->weight_dist_proj / min_dist, 1));
           }
 
           /* Verify that the additional computed values are valid. */
@@ -816,11 +817,11 @@ BLI_INLINE SDefBindWeightData *computeBindWeights(SDefBindCalcData *const data,
 
       /* Compute interpolated scale (no longer need the individual scales,
        * so simply storing the result over the scale in index zero) */
-      bpoly->scales[0] = interpf(bpoly->scale_mid,
-                                 interpf(bpoly->scales[!bpoly->dominant_edge],
-                                         bpoly->scales[bpoly->dominant_edge],
-                                         scale_weight),
-                                 bpoly->dominant_angle_weight);
+      bpoly->scales[0] = math::interpolate(math::interpolate(bpoly->scales[bpoly->dominant_edge],
+                                                             bpoly->scales[!bpoly->dominant_edge],
+                                                             scale_weight),
+                                           bpoly->scale_mid,
+                                           bpoly->dominant_angle_weight);
 
       /* Scale the point distance weights, and introduce falloff */
       bpoly->weight_dist_proj /= bpoly->scales[0];
@@ -1635,28 +1636,29 @@ static void panel_register(ARegionType *region_type)
 
 static void blend_write(BlendWriter *writer, const ID *id_owner, const ModifierData *md)
 {
-  SurfaceDeformModifierData smd = *reinterpret_cast<const SurfaceDeformModifierData *>(md);
-  const bool is_undo = BLO_write_is_undo(writer);
-
-  if (ID_IS_OVERRIDE_LIBRARY(id_owner) && !is_undo) {
+  const SurfaceDeformModifierData *smd = reinterpret_cast<const SurfaceDeformModifierData *>(md);
+  const bool is_undo = writer->is_undo();
+  const bool without_bind_data = ID_IS_OVERRIDE_LIBRARY(id_owner) && !is_undo &&
+                                 (md->flag & eModifierFlag_OverrideLibrary_Local) == 0;
+  if (without_bind_data) {
+    /* Modifier coming from linked data cannot be bound from an override, so we can remove all
+     * binding data, can save a significant amount of memory. */
     BLI_assert(!ID_IS_LINKED(id_owner));
-    const bool is_local = (md->flag & eModifierFlag_OverrideLibrary_Local) != 0;
-    if (!is_local) {
-      /* Modifier coming from linked data cannot be bound from an override, so we can remove all
-       * binding data, can save a significant amount of memory. */
-      smd.bind_verts_num = 0;
-      smd.verts = nullptr;
-      smd.verts_sharing_info = nullptr;
-    }
+    writer->write_struct(smd, [](BlendStructWriter<SurfaceDeformModifierData> &struct_writer) {
+      struct_writer.shallow_data.bind_verts_num = 0;
+      struct_writer.shallow_data.verts = nullptr;
+      struct_writer.shallow_data.verts_sharing_info = nullptr;
+    });
+    return;
   }
 
-  if (smd.verts != nullptr) {
-    BLO_write_shared(
-        writer, smd.verts, sizeof(SDefVert) * smd.bind_verts_num, smd.verts_sharing_info, [&]() {
-          SDefVert *bind_verts = smd.verts;
-          writer->write_struct_array(smd.bind_verts_num, bind_verts);
+  if (smd->verts != nullptr) {
+    writer->write_shared(
+        smd->verts, sizeof(SDefVert) * smd->bind_verts_num, smd->verts_sharing_info, [&]() {
+          const SDefVert *bind_verts = smd->verts;
+          writer->write_struct_array(smd->bind_verts_num, bind_verts);
 
-          for (int i = 0; i < smd.bind_verts_num; i++) {
+          for (int i = 0; i < smd->bind_verts_num; i++) {
             writer->write_struct_array(bind_verts[i].binds_num, bind_verts[i].binds);
 
             if (bind_verts[i].binds) {
@@ -1680,7 +1682,7 @@ static void blend_write(BlendWriter *writer, const ID *id_owner, const ModifierD
         });
   }
 
-  writer->write_struct_at_address(md, &smd);
+  writer->write_struct(smd);
 }
 
 static void blend_read(BlendDataReader *reader, ModifierData *md)

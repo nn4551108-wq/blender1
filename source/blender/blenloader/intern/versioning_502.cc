@@ -8,6 +8,8 @@
 
 #define DNA_DEPRECATED_ALLOW
 
+#include <fmt/format.h>
+
 #include "NOD_geometry_nodes_srna.hh"
 
 #include "DNA_ID.h"
@@ -43,6 +45,7 @@
 #include "BKE_node.hh"
 #include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
+#include "BKE_paint.hh"
 #include "BKE_report.hh"
 
 #include "SEQ_effects.hh"
@@ -111,7 +114,8 @@ static void version_geometry_nodes_properties(FileData &fd,
   IDProperty *inputs = bke::idprop::create_group("inputs").release();
   IDP_AddToGroup(system_props, inputs);
 
-  const std::string inputs_path_prefix = fmt::format("modifiers[\"{}\"]", nmd.modifier.name);
+  const std::string inputs_path_prefix = fmt::format("modifiers[\"{}\"]",
+                                                     BLI_str_escape(nmd.modifier.name));
   const DriverMap driver_map = BKE_animdata_build_driver_target_map(bmain);
   for (const bNodeTreeInterfaceSocket *input : ntree.interface_inputs()) {
     const StringRefNull identifier = input->identifier;
@@ -358,7 +362,7 @@ static void fix_single_point_curves_custom_knots(Main *bmain)
    * CU_NURB_CUSTOM was set alongside other flags and knotsu/knotsv was left null,
    * causing a crash when opening these files in newer versions. */
   for (Curve &cu : bmain->curves) {
-    for (Nurb *nu = static_cast<Nurb *>(cu.nurb.first); nu != nullptr; nu = nu->next) {
+    for (Nurb *nu = cu.nurb.first(); nu != nullptr; nu = nu->next) {
       if (nu->knotsu == nullptr && (nu->flagu & CU_NURB_CUSTOM)) {
         nu->flagu &= (CU_NURB_CYCLIC | CU_NURB_BEZIER | CU_NURB_ENDPOINT);
       }
@@ -662,7 +666,7 @@ void blo_do_versions_502(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
       if (scene.toolsettings->sculpt) {
         Sculpt &sculpt = *scene.toolsettings->sculpt;
         MeshAutomaskingSettings *settings = MEM_new<MeshAutomaskingSettings>(__func__);
-        settings->flags = sculpt.automasking_flags;
+        settings->flags = eAutomasking_flag(sculpt.automasking_flags);
         settings->boundary_edges_propagation_steps =
             sculpt.automasking_boundary_edges_propagation_steps;
         settings->cavity_blur_steps = sculpt.automasking_cavity_blur_steps;
@@ -687,12 +691,15 @@ void blo_do_versions_502(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 502, 20)) {
     for (Brush &brush : bmain->brushes) {
-      if (brush.ob_mode != OB_MODE_SCULPT) {
+      if (!(brush.ob_mode & OB_MODE_SCULPT)) {
         continue;
+      }
+      if (brush.automasking_cavity_curve == nullptr) {
+        brush.automasking_cavity_curve = BKE_sculpt_default_cavity_curve();
       }
 
       brush.mesh_automasking_settings = MEM_new<MeshAutomaskingSettings>(__func__);
-      brush.mesh_automasking_settings->flags = brush.automasking_flags;
+      brush.mesh_automasking_settings->flags = eAutomasking_flag(brush.automasking_flags);
       brush.mesh_automasking_settings->boundary_edges_propagation_steps =
           brush.automasking_boundary_edges_propagation_steps;
       brush.mesh_automasking_settings->cavity_blur_steps = brush.automasking_cavity_blur_steps;
@@ -798,8 +805,8 @@ void blo_do_versions_502(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
           if (sl.spacetype != SPACE_SEQ) {
             continue;
           }
-          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                           &sl.regionbase;
+          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                            &sl.regionbase;
           ARegion *scrubbing_region = do_versions_add_region_if_not_found(
               regionbase, RGN_TYPE_SCRUBBING, "Scrubbing Region", RGN_TYPE_FOOTER);
           if (scrubbing_region) {

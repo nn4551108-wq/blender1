@@ -889,6 +889,8 @@ gpu::Texture *GPU_texture_create_error(int dimension, bool array);
  * This internally increment the reference counter.
  * This avoids the texture being free between the time it is referenced by the drawing logic and
  * the time it is actually dereferenced.
+ *
+ * Thread-safe, internally synchronized.
  */
 void GPU_texture_ref(gpu::Texture *texture);
 
@@ -896,6 +898,8 @@ void GPU_texture_ref(gpu::Texture *texture);
  * This internally decrement the reference counter.
  * If the reference counter is 1 when calling this function the #gpu::Texture will be
  * freed.
+ *
+ * Thread-safe, internally synchronized.
  */
 void GPU_texture_free(gpu::Texture *texture);
 
@@ -1026,8 +1030,10 @@ eGPUTextureUsage GPU_texture_mipmap_usage(gpu::TextureFormat format);
  */
 void GPU_texture_update_mipmap_chain(gpu::Texture *texture);
 
-/** Chunk size for partial updates of the mipmaps, must match #MIPMAP_UPDATE_CHUNK_SIZE in
- * GPU_shader_shared.hh. */
+/**
+ * Chunk size for partial updates of the mipmaps, must match #MIPMAP_UPDATE_CHUNK_SIZE in
+ * GPU_shader_shared.hh.
+ */
 constexpr int GPU_TEXTURE_MIPMAP_UPDATE_CHUNK_SIZE = 256;
 
 /**

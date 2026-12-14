@@ -30,6 +30,9 @@ struct ScreenAnimData {
   ViewLayer *view_layer;
   /* For sequencer scenes, account for scene syncing during playback. */
   bool do_scene_syncing;
+  /* Use the strip range during playback if a scene strip is under the playhead at playback start.
+   */
+  bool use_seq_scenestrip_range;
 
   short redraws;
   /** Flags for playback */
@@ -81,46 +84,6 @@ struct PreScrubbingState {
 };
 
 /* ----------------------------------------------------- */
-
-/** Enum for Action Zone Edges. Which edge of area is action zone. */
-enum AZEdge {
-  /** Region located on the left, _right_ edge is action zone.
-   * Region minimized to the top left */
-  AE_RIGHT_TO_TOPLEFT,
-  /** Region located on the right, _left_ edge is action zone.
-   * Region minimized to the top right */
-  AE_LEFT_TO_TOPRIGHT,
-  /** Region located at the bottom, _top_ edge is action zone.
-   * Region minimized to the bottom right */
-  AE_TOP_TO_BOTTOMRIGHT,
-  /** Region located at the top, _bottom_ edge is action zone.
-   * Region minimized to the top left */
-  AE_BOTTOM_TO_TOPLEFT,
-};
-
-enum AZScrollDirection {
-  AZ_SCROLL_VERT,
-  AZ_SCROLL_HOR,
-};
-
-/** For editing areas/regions. */
-struct AZone {
-  AZone *next, *prev;
-  ARegion *region;
-  int type;
-
-  union {
-    /** Region-AZone, which of the edges (only for #AZONE_REGION). */
-    AZEdge edge;
-    AZScrollDirection direction;
-  };
-  /** For drawing. */
-  short x1, y1, x2, y2;
-  /** For clip. */
-  rcti rect;
-  /** For fade in/out. */
-  float alpha;
-};
 
 /** Action-Zone Type: #AZone.type */
 enum {

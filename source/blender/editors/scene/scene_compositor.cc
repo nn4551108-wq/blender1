@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup edscene
+ */
+
 #include "BLI_listbase.hh"
 #include "BLI_string_utf8.hh"
 
@@ -13,6 +17,7 @@
 #include "DNA_windowmanager_types.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -54,9 +59,9 @@
 
 namespace blender {
 
-/* --------------------------------------------------------------------
- * Operator utilities.
- */
+/* -------------------------------------------------------------------- */
+/** \name Operator Utilities
+ * \{ */
 
 /* If the "name" property is not set, fill the name property with the name of the effect with a UI
  * panel below the mouse cursor, unless a specific effect is set with a context pointer. Used in
@@ -99,14 +104,16 @@ static wmOperatorStatus compositor_effect_invoke_properties_with_hover(bContext 
   return OPERATOR_FINISHED;
 }
 
-/* --------------------------------------------------------------------
- * Add Effect Operator.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Add Effect Operator
+ * \{ */
 
 static wmOperatorStatus add_compositor_effect_exec(bContext *C, wmOperator * /*op*/)
 {
   Scene *scene = CTX_data_scene(C);
-  bke::compositor::new_effect(*scene, "Effect");
+  bke::compositor::new_effect(*scene, "Scene Effect");
 
   WM_event_add_notifier(C, NC_SCENE | ND_COMPO_RESULT, scene);
 
@@ -115,18 +122,20 @@ static wmOperatorStatus add_compositor_effect_exec(bContext *C, wmOperator * /*o
 
 static void SCENE_OT_add_compositor_effect(wmOperatorType *ot)
 {
-  ot->name = "Add Scene Compositor Effect";
+  ot->name = "Add Scene Effect";
   ot->idname = "SCENE_OT_add_compositor_effect";
-  ot->description = "Add a scene compositor effect to the scene";
+  ot->description = "Add a compositor effect to the scene";
 
   ot->exec = add_compositor_effect_exec;
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 }
 
-/* --------------------------------------------------------------------
- * Remove Effect Operator.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Remove Effect Operator
+ * \{ */
 
 static wmOperatorStatus remove_compositor_effect_exec(bContext *C, wmOperator *op)
 {
@@ -162,25 +171,29 @@ static wmOperatorStatus remove_compositor_effect_invoke(bContext *C,
 
 static void SCENE_OT_remove_compositor_effect(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
-  ot->name = "Remove Scene Compositor Effect";
+  ot->name = "Remove Scene Effect";
   ot->idname = "SCENE_OT_remove_compositor_effect";
-  ot->description = "Remove a scene compositor effect from the scene";
+  ot->description = "Remove a scene effect from the scene";
 
   ot->invoke = remove_compositor_effect_invoke;
   ot->exec = remove_compositor_effect_exec;
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_string(
-      ot->srna, "name", "Name", MAX_NAME, "Name", "Name of the effect to remove");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("name")
+      .label("Name")
+      .description("Name of the effect to remove")
+      .maxlength(MAX_NAME)
+      .default_value("Name")
+      .hidden();
 }
 
-/* --------------------------------------------------------------------
- * Duplicate Effect Operator.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Duplicate Effect Operator
+ * \{ */
 
 static wmOperatorStatus duplicate_compositor_effect_exec(bContext *C, wmOperator *op)
 {
@@ -226,28 +239,29 @@ static wmOperatorStatus duplicate_compositor_effect_invoke(bContext *C,
 
 static void SCENE_OT_duplicate_compositor_effect(wmOperatorType *ot)
 {
-  ot->name = "Duplicate Scene Compositor Effect";
+  ot->name = "Duplicate Scene Effect";
   ot->idname = "SCENE_OT_duplicate_compositor_effect";
-  ot->description = "Duplicate the active or the given scene compositor effect";
+  ot->description = "Duplicate the active or the given scene effect";
 
   ot->invoke = duplicate_compositor_effect_invoke;
   ot->exec = duplicate_compositor_effect_exec;
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_string(
-      ot->srna,
-      "name",
-      nullptr,
-      MAX_NAME,
-      "Name",
-      "Name of the effect to duplicate. If empty duplicate the active effect");
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_string("name")
+                 .label("Name")
+                 .description(
+                     "Name of the effect to duplicate. If empty duplicate the active effect")
+                 .maxlength(MAX_NAME)
+                 .hidden();
 }
 
-/* --------------------------------------------------------------------
- * Move Effect To Index Operator.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Move Effect to Index Operator
+ * \{ */
 
 static wmOperatorStatus move_compositor_effect_to_index_exec(bContext *C, wmOperator *op)
 {
@@ -283,10 +297,10 @@ static wmOperatorStatus move_compositor_effect_to_index_invoke(bContext *C,
 
 static void SCENE_OT_move_compositor_effect_to_index(wmOperatorType *ot)
 {
-  ot->name = "Move Active Scene Compositor Effect to Index";
+  ot->name = "Move Active Scene Effect to Index";
   ot->description =
-      "Change the scene compositor effect's index in the stack so it evaluates after the set "
-      "number of others";
+      "Change the scene effect's index in the stack so it evaluates after the set number of "
+      "others";
   ot->idname = "SCENE_OT_move_compositor_effect_to_index";
 
   ot->invoke = move_compositor_effect_to_index_invoke;
@@ -294,16 +308,23 @@ static void SCENE_OT_move_compositor_effect_to_index(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  PropertyRNA *prop;
-  prop = RNA_def_string(ot->srna, "name", nullptr, MAX_NAME, "Name", "Name of the effect to edit");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  RNA_def_int(
-      ot->srna, "index", 0, 0, INT_MAX, "Index", "The index to move the effect to", 0, INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("name")
+      .label("Name")
+      .description("Name of the effect to edit")
+      .maxlength(MAX_NAME)
+      .hidden();
+  srna.add_int("index")
+      .label("Index")
+      .description("The index to move the effect to")
+      .range(0, INT_MAX);
 }
 
-/* --------------------------------------------------------------------
- * Set Active Effect Operator.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Set Active Effect Operator
+ * \{ */
 
 static wmOperatorStatus set_active_compositor_effect_exec(bContext *C, wmOperator *op)
 {
@@ -335,8 +356,8 @@ static wmOperatorStatus set_active_compositor_effect_invoke(bContext *C,
 
 static void SCENE_OT_set_active_compositor_effect(wmOperatorType *ot)
 {
-  ot->name = "Set Active Scene Compositor Effect";
-  ot->description = "Set the given scene compositor effect as the active one";
+  ot->name = "Set Active Scene Effect";
+  ot->description = "Set the given scene effect as the active one";
   ot->idname = "SCENE_OT_set_active_compositor_effect";
 
   ot->invoke = set_active_compositor_effect_invoke;
@@ -344,14 +365,19 @@ static void SCENE_OT_set_active_compositor_effect(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  ot->prop = RNA_def_string(
-      ot->srna, "name", nullptr, MAX_NAME, "Name", "Name of the strip effect to edit");
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_string("name")
+                 .label("Name")
+                 .description("Name of the strip effect to edit")
+                 .maxlength(MAX_NAME)
+                 .hidden();
 }
 
-/* --------------------------------------------------------------------
- * New Compositor Effect Node Group Operator.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name New Compositor Effect Node Group Operator
+ * \{ */
 
 static wmOperatorStatus new_compositor_effect_node_group_exec(bContext *C, wmOperator * /*op*/)
 {
@@ -366,16 +392,22 @@ static wmOperatorStatus new_compositor_effect_node_group_exec(bContext *C, wmOpe
   bke::node_update_asset_metadata(*node_group);
 
   Scene *scene = CTX_data_scene(C);
-  SceneCompositorEffect *active_effect = bke::compositor::get_active_effect(*scene);
-  if (!active_effect) {
-    SceneCompositorEffect &effect = bke::compositor::new_effect(*scene, "Effect");
-    active_effect = &effect;
+
+  SceneCompositorEffect *effect = nullptr;
+  if (PointerRNA ctx_ptr = CTX_data_pointer_get_type(C, "effect", RNA_SceneCompositorEffect)) {
+    effect = static_cast<SceneCompositorEffect *>(ctx_ptr.data);
+  }
+  else {
+    effect = bke::compositor::get_active_effect(*scene);
+  }
+  if (!effect) {
+    effect = &bke::compositor::new_effect(*scene, "Scene Effect");
   }
 
-  if (active_effect->node_group) {
-    id_us_min(&active_effect->node_group->id);
+  if (effect->node_group) {
+    id_us_min(&effect->node_group->id);
   }
-  active_effect->node_group = node_group;
+  effect->node_group = node_group;
 
   DEG_relations_tag_update(bmain);
   DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
@@ -386,24 +418,31 @@ static wmOperatorStatus new_compositor_effect_node_group_exec(bContext *C, wmOpe
 
 static void SCENE_OT_new_compositor_effect_node_group(wmOperatorType *ot)
 {
-  ot->name = "New Scene Compositor Effect Node Group";
+  ot->name = "New Scene Effect Node Group";
   ot->idname = "SCENE_OT_new_compositor_effect_node_group";
-  ot->description =
-      "Create a new compositor node group and assign it to the active scene compositor effect";
+  ot->description = "Create a new compositor node group and assign it to the scene effect";
 
   ot->exec = new_compositor_effect_node_group_exec;
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 }
 
-/* --------------------------------------------------------------------
- * Duplicate Compositor Effect Node Group Operator.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Duplicate Compositor Effect Node Group Operator
+ * \{ */
 
 static wmOperatorStatus duplicate_compositor_effect_node_group_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_scene(C);
-  SceneCompositorEffect *effect = bke::compositor::get_active_effect(*scene);
+  SceneCompositorEffect *effect = nullptr;
+  if (PointerRNA ctx_ptr = CTX_data_pointer_get_type(C, "effect", RNA_SceneCompositorEffect)) {
+    effect = static_cast<SceneCompositorEffect *>(ctx_ptr.data);
+  }
+  else {
+    effect = bke::compositor::get_active_effect(*scene);
+  }
   if (!effect) {
     BKE_report(op->reports, RPT_ERROR, "No active effect to duplicate");
     return OPERATOR_CANCELLED;
@@ -434,20 +473,21 @@ static wmOperatorStatus duplicate_compositor_effect_node_group_exec(bContext *C,
 
 static void SCENE_OT_duplicate_compositor_effect_node_group(wmOperatorType *ot)
 {
-  ot->name = "Duplicate Compositor Effect Node Group";
+  ot->name = "Duplicate Scene Effect Node Group";
   ot->idname = "SCENE_OT_duplicate_compositor_effect_node_group";
   ot->description =
-      "Duplicate the active scene compositor effect node group and assign the new node group to "
-      "the effect";
+      "Duplicate the scene effect node group and assign the new node group to the effect";
 
   ot->exec = duplicate_compositor_effect_node_group_exec;
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 }
 
-/* --------------------------------------------------------------------
- * Add Compositor Effect Node Group Asset Operator.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Add Compositor Effect Node Group Asset Operator
+ * \{ */
 
 static bNodeTree *get_asset_or_local_node_group(const bContext &C,
                                                 PointerRNA &ptr,
@@ -528,8 +568,8 @@ static std::string add_compositor_effect_node_group_asset_get_description(
 
 static void SCENE_OT_add_compositor_effect_node_group_asset(wmOperatorType *ot)
 {
-  ot->name = "Add Scene Compositor Effect Node Group Asset";
-  ot->description = "Add a scene compositor effect to the scene with a node group asset";
+  ot->name = "Add Scene Effect Node Group Asset";
+  ot->description = "Add a scene effect with a node group asset";
   ot->idname = "SCENE_OT_add_compositor_effect_node_group_asset";
 
   ot->exec = add_compositor_effect_node_group_asset_exec;
@@ -537,13 +577,15 @@ static void SCENE_OT_add_compositor_effect_node_group_asset(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::asset::operator_asset_reference_props_register(*ot->srna);
+  ed::asset::operator_asset_reference_props_register(ot->srna);
   WM_operator_properties_id_lookup(ot, false);
 }
 
-/* --------------------------------------------------------------------
- * Root Asset Catalogues Menu.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Root Asset Catalogs Menu
+ * \{ */
 
 static ed::asset::AssetItemTree &get_static_item_tree()
 {
@@ -632,9 +674,11 @@ static MenuType SCENE_MT_add_compositor_effect_root_catalogs()
   return type;
 }
 
-/* --------------------------------------------------------------------
- * Catalogue Assets Menu.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Catalog Assets Menu
+ * \{ */
 
 static void catalog_assets_draw(const bContext *C, Menu *menu)
 {
@@ -688,9 +732,11 @@ static MenuType SCENE_MT_add_compositor_effect_catalog_assets()
   return type;
 }
 
-/* --------------------------------------------------------------------
- * Unassigned Assets Menu.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Unassigned Assets Menu
+ * \{ */
 
 static void unassigned_assets_draw(const bContext *C, Menu *menu)
 {
@@ -743,9 +789,11 @@ static MenuType SCENE_MT_add_compositor_effect_unassigned_assets()
   return type;
 }
 
-/* --------------------------------------------------------------------
- * Operator Registration.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Operator Registration
+ * \{ */
 
 void ED_operatortypes_scene_compositor()
 {
@@ -759,9 +807,11 @@ void ED_operatortypes_scene_compositor()
   WM_operatortype_append(SCENE_OT_add_compositor_effect_node_group_asset);
 }
 
-/* --------------------------------------------------------------------
- * Menu Registration.
- */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Menu Registration
+ * \{ */
 
 void ED_menutypes_scene_compositor()
 {
@@ -769,5 +819,7 @@ void ED_menutypes_scene_compositor()
   WM_menutype_add(MEM_new<MenuType>(__func__, SCENE_MT_add_compositor_effect_catalog_assets()));
   WM_menutype_add(MEM_new<MenuType>(__func__, SCENE_MT_add_compositor_effect_unassigned_assets()));
 }
+
+/** \} */
 
 }  // namespace blender

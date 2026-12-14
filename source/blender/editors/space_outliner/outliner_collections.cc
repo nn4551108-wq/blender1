@@ -39,6 +39,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -240,16 +241,31 @@ static wmOperatorStatus collection_new_exec(bContext *C, wmOperator *op)
                                                                  TSE_ACTIVE))
     {
       collection = outliner_collection_from_tree_element(active_te);
-      if (active_te->idcode == ID_OB) {
-        collection = BKE_collection_object_find(
-            bmain, scene, nullptr, reinterpret_cast<Object *>(active_te->store_elem->id));
+      if (!collection && active_te->idcode == ID_OB) {
+        /* Try to place the new collection in the same collection as the active object. */
+        for (const TreeElement *parent = active_te->parent; parent; parent = parent->parent) {
+          /* Walk the parents until we find a collection, allowing to find the selected tree
+           * element collection even if the actual object is linked into multiple collections. */
+          collection = outliner_collection_from_tree_element(parent);
+          if (collection) {
+            break;
+          }
+        }
+        if (!collection) {
+          /* Default back to looking up the collection from the object, used in rare case, such as
+           * when collection visibility is hidden in the outliner. */
+          collection = BKE_collection_object_find(
+              bmain, scene, nullptr, reinterpret_cast<Object *>(active_te->store_elem->id));
+        }
       }
+    }
+    if (!collection && view_layer->active_collection) {
+      collection = view_layer->active_collection->collection;
     }
   }
 
   if (collection == nullptr || !ID_IS_EDITABLE(collection) || ID_IS_OVERRIDE_LIBRARY(collection)) {
-    collection = view_layer->active_collection ? view_layer->active_collection->collection :
-                                                 scene->master_collection;
+    collection = scene->master_collection;
   }
 
   if (!ID_IS_EDITABLE(scene) || ID_IS_OVERRIDE_LIBRARY(scene)) {
@@ -259,26 +275,38 @@ static wmOperatorStatus collection_new_exec(bContext *C, wmOperator *op)
 
   Collection *new_collection = BKE_collection_add(bmain, collection, nullptr);
   new_collection->color_tag = collection->color_tag;
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  if (LayerCollection *layer_collection = BKE_layer_collection_first_from_scene_collection(
-          view_layer, new_collection))
-  {
-    BKE_layer_collection_activate(view_layer, layer_collection);
-    ED_outliner_select_sync_from_collection_tag(C);
-    ED_outliner_select_sync_flag_outliners(C);
-  }
 
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  /* Tag region for redraw to ensure tree rebuilding isn't skipped in #outliner_build_tree(). */
+  ED_region_tag_redraw(region);
   outliner_build_tree(bmain, workspace, scene, view_layer, space_outliner, region);
-  bool is_textbut_set = false;
+
+  TreeElement *new_collection_te = nullptr;
   tree_iterator::all(space_outliner->runtime->tree, [&](TreeElement *te) {
-    TreeStoreElem *tselem = TREESTORE(te);
-    if (Collection *collection = outliner_collection_from_tree_element(te)) {
-      if ((new_collection == collection) && !is_textbut_set) {
-        tselem->flag |= TSE_TEXTBUT;
-        is_textbut_set = true;
-      }
+    if (!new_collection_te && outliner_collection_from_tree_element(te) == new_collection) {
+      new_collection_te = te;
     }
   });
+
+  if (new_collection_te) {
+    if (RNA_boolean_get(op->ptr, "rename")) {
+      TREESTORE(new_collection_te)->flag |= TSE_TEXTBUT;
+    }
+
+    /* Only *select* the new collection, do not make it active. This allows keeping the
+     * current active collection as the parent for subsequent nested collection creation. */
+    outliner_item_select(C, space_outliner, new_collection_te, OL_ITEM_SELECT);
+
+    /* As we altered the selection state by selecting the newly created collection, which
+     * deselected other objects, sync outliner selection with other editors. */
+    ED_outliner_select_sync_from_outliner(C, space_outliner);
+
+    /* Manually scroll to the newly created collection. Not using the more common
+     * ED_outliner_select_sync_* tagging logic, which relies on the element being active. */
+    if (space_outliner->flag & SO_SCROLL_TO_ACTIVE) {
+      outliner_scroll_to_element(space_outliner, region, new_collection_te);
+    }
+  }
 
   DEG_id_tag_update(&collection->id, ID_RECALC_SYNC_TO_EVAL);
   DEG_relations_tag_update(bmain);
@@ -288,24 +316,48 @@ static wmOperatorStatus collection_new_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
+static std::string collection_new_get_description(bContext * /*C*/,
+                                                  wmOperatorType * /*ot */,
+                                                  PointerRNA *properties)
+{
+  const bool nested = RNA_boolean_get(properties, "nested");
+  if (!nested) {
+    return TIP_("Add a new collection as a child of the scene collection");
+  }
+
+  /* Use default description. */
+  return "";
+}
+
 void OUTLINER_OT_collection_new(wmOperatorType *ot)
 {
   /* identifiers */
   ot->name = "New Collection";
   ot->idname = "OUTLINER_OT_collection_new";
-  ot->description = "Add a new collection inside selected collection";
+  ot->description = "Add a new collection as a child of the active collection";
 
   /* API callbacks. */
   ot->exec = collection_new_exec;
   ot->poll = collection_new_poll;
+  ot->get_description = collection_new_get_description;
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "nested", true, "Nested", "Add as child of selected collection");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("nested")
+      .label("Nested")
+      .description("Add as child of the active collection")
+      .default_value(true)
+      .skip_save();
+
+  srna.add_bool("rename")
+      .label("Rename")
+      .description("Rename collection on creation")
+      .default_value(true)
+      .skip_save();
 }
 
 /** \} */
@@ -534,7 +586,7 @@ static wmOperatorStatus collection_objects_select_exec(bContext *C, wmOperator *
                          outliner_collect_selected_collections,
                          &selected_collections);
 
-  if (selected_collections.selected_array.first == nullptr) {
+  if (selected_collections.selected_array.first_ == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1116,7 +1168,7 @@ static wmOperatorStatus collection_isolate_exec(bContext *C, wmOperator *op)
   outliner_tree_traverse(space_outliner,
                          &space_outliner->runtime->tree,
                          0,
-                         TSE_SELECTED,
+                         extend ? TSE_SELECTED : TSE_ACTIVE,
                          layer_collection_collect_data_to_edit,
                          &data);
 
@@ -1173,9 +1225,11 @@ void OUTLINER_OT_collection_isolate(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "extend", false, "Extend", "Extend current visible collections");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("extend")
+      .label("Extend")
+      .description("Extend current visible collections")
+      .skip_save();
 }
 
 static bool collection_show_poll(bContext *C)
@@ -1572,9 +1626,11 @@ void OUTLINER_OT_hide(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_boolean(
-      ot->srna, "unselected", false, "Unselected", "Hide unselected objects");
-  RNA_def_property_flag(ot->prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_bool("unselected")
+                 .label("Unselected")
+                 .description("Hide unselected objects")
+                 .skip_save();
 }
 
 static wmOperatorStatus outliner_unhide_all_exec(bContext *C, wmOperator * /*op*/)
@@ -1584,7 +1640,7 @@ static wmOperatorStatus outliner_unhide_all_exec(bContext *C, wmOperator * /*op*
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
   /* Unhide all the collections. */
-  LayerCollection *lc_master = static_cast<LayerCollection *>(view_layer->layer_collections.first);
+  LayerCollection *lc_master = view_layer->layer_collections.first();
   for (LayerCollection &lc_iter : lc_master->layer_collections) {
     BKE_layer_collection_set_flag(&lc_iter, LAYER_COLLECTION_HIDE, false);
   }
@@ -1627,7 +1683,7 @@ static wmOperatorStatus outliner_color_tag_set_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_scene(C);
   SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  const CollectionColorTag color_tag = CollectionColorTag(RNA_enum_get(op->ptr, "color"));
+  const CollectionColorTag color_tag = RNA_enum_get<CollectionColorTag>(op->ptr, "color");
 
   IDsSelectedData selected{};
 
@@ -1697,8 +1753,11 @@ void OUTLINER_OT_collection_color_tag_set(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_enum(
-      ot->srna, "color", rna_enum_collection_color_items, COLLECTION_COLOR_NONE, "Color Tag", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("color")
+      .label("Color Tag")
+      .items(rna_enum_collection_color_items)
+      .default_value(COLLECTION_COLOR_NONE);
 }
 
 /** \} */

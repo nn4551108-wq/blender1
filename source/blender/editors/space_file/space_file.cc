@@ -142,7 +142,7 @@ static void file_free(SpaceLink *sl)
 /* spacetype; init callback, area size changes, screen set, etc */
 static void file_init(wmWindowManager * /*wm*/, ScrArea *area)
 {
-  SpaceFile *sfile = static_cast<SpaceFile *>(area->spacedata.first);
+  SpaceFile *sfile = area->spacedata.first_as<SpaceFile>();
 
   if (sfile->layout) {
     sfile->layout->dirty = true;
@@ -158,12 +158,15 @@ static void file_init(wmWindowManager * /*wm*/, ScrArea *area)
 
 static void file_exit(wmWindowManager *wm, ScrArea *area)
 {
-  SpaceFile *sfile = static_cast<SpaceFile *>(area->spacedata.first);
+  SpaceFile *sfile = area->spacedata.first_as<SpaceFile>();
 
   if (sfile->previews_timer) {
     WM_event_timer_remove_notifier(wm, nullptr, sfile->previews_timer);
     sfile->previews_timer = nullptr;
   }
+
+  wmWindow *win = WM_window_find_by_area(wm, area);
+  file_params_smoothscroll_timer_clear(wm, win, sfile);
 
   ED_fileselect_exit(wm, sfile);
 }
@@ -386,12 +389,12 @@ static void file_listener(const wmSpaceTypeListenerParams *listener_params)
 {
   ScrArea *area = listener_params->area;
   const wmNotifier *wmn = listener_params->notifier;
-  SpaceFile *sfile = static_cast<SpaceFile *>(area->spacedata.first);
+  SpaceFile *sfile = area->spacedata.first_as<SpaceFile>();
 
   /* context changes */
   switch (wmn->category) {
     case NC_UI:
-      if (wmn->data == ND_UI_LANG && sfile) {
+      if (wmn->data == ND_UI_LANG && sfile && sfile->files) {
         filelist_tag_force_reset(sfile->files);
       }
       break;
@@ -434,7 +437,7 @@ static void file_listener(const wmSpaceTypeListenerParams *listener_params)
             FileSelectParams *params = ED_fileselect_get_active_params(sfile);
             params->rename_id = active_file_id;
             file_params_invoke_rename_postscroll(
-                static_cast<wmWindowManager *>(G_MAIN->wm.first), listener_params->window, sfile);
+                G_MAIN->wm.first(), listener_params->window, sfile);
           }
 
           /* Force list to update sorting (with a full reset for now). */
@@ -522,7 +525,7 @@ static void file_main_region_message_subscribe(const wmRegionMessageSubscribePar
   bScreen *screen = params->screen;
   ScrArea *area = params->area;
   ARegion *region = params->region;
-  SpaceFile *sfile = static_cast<SpaceFile *>(area->spacedata.first);
+  SpaceFile *sfile = area->spacedata.first_as<SpaceFile>();
 
   FileSelectParams *file_params = ED_fileselect_ensure_active_params(sfile);
   /* This is a bit odd that a region owns the subscriber for an area,
@@ -732,20 +735,20 @@ static void file_keymap(wmKeyConfig *keyconf)
 
 static bool file_region_poll(const RegionPollParams *params)
 {
-  const SpaceFile *sfile = static_cast<SpaceFile *>(params->area->spacedata.first);
+  const SpaceFile *sfile = params->area->spacedata.first_as<SpaceFile>();
   /* Always visible except when browsing assets. */
   return sfile->browse_mode != FILE_BROWSE_MODE_ASSETS;
 }
 
 static bool file_tool_props_region_poll(const RegionPollParams *params)
 {
-  const SpaceFile *sfile = static_cast<SpaceFile *>(params->area->spacedata.first);
+  const SpaceFile *sfile = params->area->spacedata.first_as<SpaceFile>();
   return (sfile->browse_mode == FILE_BROWSE_MODE_ASSETS) || (sfile->op != nullptr);
 }
 
 static bool file_execution_region_poll(const RegionPollParams *params)
 {
-  const SpaceFile *sfile = static_cast<SpaceFile *>(params->area->spacedata.first);
+  const SpaceFile *sfile = params->area->spacedata.first_as<SpaceFile>();
   return sfile->op != nullptr;
 }
 
@@ -899,28 +902,35 @@ static void file_dropboxes()
 
 static int file_space_subtype_get(ScrArea *area)
 {
-  SpaceFile *sfile = static_cast<SpaceFile *>(area->spacedata.first);
+  SpaceFile *sfile = area->spacedata.first_as<SpaceFile>();
   return sfile->browse_mode;
 }
 
 static void file_space_subtype_set(ScrArea *area, int value)
 {
-  SpaceFile *sfile = static_cast<SpaceFile *>(area->spacedata.first);
+  SpaceFile *sfile = area->spacedata.first_as<SpaceFile>();
   /* Force re-init. */
   for (ARegion &region : area->regionbase) {
     region.v2d.flag &= ~V2D_IS_INIT;
   }
+
+  /* Exit all data specific to the current browse mode when that changes. */
+  if (sfile->browse_mode != eFileBrowse_Mode(value)) {
+    wmWindowManager *wm = G_MAIN->wm.first();
+    file_exit(wm, area);
+  }
+
   sfile->browse_mode = eFileBrowse_Mode(value);
 }
 
-static void file_space_subtype_item_extend(bContext * /*C*/, EnumPropertyItem **item, int *totitem)
+static void file_space_subtype_item_extend(bContext * /*C*/, Vector<EnumPropertyItem> &item)
 {
-  RNA_enum_items_add(item, totitem, rna_enum_space_file_browse_mode_items);
+  item.extend(rna_enum_space_file_browse_mode_items);
 }
 
 static StringRefNull file_space_name_get(const ScrArea *area)
 {
-  SpaceFile *sfile = static_cast<SpaceFile *>(area->spacedata.first);
+  SpaceFile *sfile = area->spacedata.first_as<SpaceFile>();
   const int index = RNA_enum_from_value(rna_enum_space_file_browse_mode_items, sfile->browse_mode);
   const EnumPropertyItem item = rna_enum_space_file_browse_mode_items[index];
   return item.name;
@@ -928,7 +938,7 @@ static StringRefNull file_space_name_get(const ScrArea *area)
 
 static int file_space_icon_get(const ScrArea *area)
 {
-  SpaceFile *sfile = static_cast<SpaceFile *>(area->spacedata.first);
+  SpaceFile *sfile = area->spacedata.first_as<SpaceFile>();
   const int index = RNA_enum_from_value(rna_enum_space_file_browse_mode_items, sfile->browse_mode);
   const EnumPropertyItem item = rna_enum_space_file_browse_mode_items[index];
   return item.icon;
@@ -1006,11 +1016,14 @@ static void file_space_blend_read_after_liblink(BlendLibReader * /*reader*/,
   sfile->tags |= FILE_TAG_REBUILD_MAIN_FILES;
 }
 
-static void file_space_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void file_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
+  BlendWriter *writer = screen_writer.writer;
   SpaceFile *sfile = reinterpret_cast<SpaceFile *>(sl);
 
-  writer->write_struct_cast<SpaceFile>(sl);
+  writer->write_struct_cast<SpaceFile>(sl, [](BlendStructWriter<SpaceFile> &struct_writer) {
+    struct_writer.shallow_data.runtime = nullptr;
+  });
   if (sfile->params) {
     writer->write_struct(sfile->params);
   }
@@ -1026,6 +1039,7 @@ void ED_spacetype_file()
 
   st->spaceid = SPACE_FILE;
   STRNCPY_UTF8(st->name, "File");
+  st->struct_size = sizeof(SpaceFile);
 
   st->create = file_create;
   st->free = file_free;
@@ -1147,7 +1161,7 @@ void ED_file_read_bookmarks()
   if (blendfile_path && blendfile_path[0]) {
     /* Folder containing the currently-loaded Blend file. */
     char dir[FILE_MAX];
-    BLI_path_split_dir_part(blendfile_path, dir, sizeof(dir));
+    BLI_path_split_dir_part(blendfile_path, dir);
     fsmenu_insert_entry(fsmenu,
                         FS_CATEGORY_SYSTEM_BOOKMARKS,
                         dir,
@@ -1161,7 +1175,7 @@ void ED_file_read_bookmarks()
 
   if (cfgdir.has_value()) {
     char filepath[FILE_MAX];
-    BLI_path_join(filepath, sizeof(filepath), cfgdir->c_str(), BLENDER_BOOKMARK_FILE);
+    BLI_path_join(filepath, cfgdir->c_str(), BLENDER_BOOKMARK_FILE);
     fsmenu_read_bookmarks(fsmenu, filepath);
   }
 }

@@ -8,6 +8,7 @@
  * \ingroup bke
  */
 
+#include "BLI_array.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_span.hh"
 #include "BLI_string_ref.hh"
@@ -40,9 +41,17 @@ struct bContext;
 
 namespace bke {
 
+enum class FCurveRuntimeFlag : int8_t {
+  /* Set by internal processes to skip this FCurve later down the line. The exact meaning of "skip"
+     depends on the place this is used in. */
+  SKIP = 1 << 0,
+};
+ENUM_OPERATORS(FCurveRuntimeFlag);
+
 struct FCurveRuntime {
   /** Value stored from last time curve was evaluated (not threadsafe, debug display only!). */
   float curval = 0;
+  FCurveRuntimeFlag flag = FCurveRuntimeFlag(0);
 
   /** Cached parsed RNA path, computed eagerly when the string path is changed. */
   std::optional<ParsedRNAPath<>> parsed_rna_path;
@@ -87,7 +96,8 @@ struct FModifierTypeInfo {
   void (*copy_data)(FModifier *fcm, const FModifier *src);
   /**
    * Set settings for data that will be used for FCuModifier.data
-   * (memory already allocated using #MEM_new_zeroed). */
+   * (memory already allocated using #MEM_new_zeroed).
+   */
   void (*new_data)(void *mdata);
   /** Verifies that the modifier settings are valid */
   void (*verify_data)(FModifier *fcm);

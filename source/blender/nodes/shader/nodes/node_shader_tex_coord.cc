@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup shdnodes
+ */
+
 #include "node_shader_util.hh"
 
 #include "DNA_customdata_types.h"
@@ -49,7 +53,16 @@ static int node_shader_gpu_tex_coord(GPUMaterial *mat,
   GPUNodeLink *orco = out[0].hasoutput ? GPU_attribute(mat, CD_ORCO, "") : GPU_constant(zero);
   GPUNodeLink *mtface = GPU_attribute(mat, CD_AUTO_FROM_NAME, "");
 
-  GPU_stack_link(mat, node, "node_tex_coord", in, out, inv_obmat, orco, mtface);
+  GPU_stack_link(mat,
+                 node,
+                 "node_tex_coord",
+                 in,
+                 out,
+                 inv_obmat,
+                 orco,
+                 mtface,
+                 GPU_kernel_globals(),
+                 GPU_shading_data());
 
   for (const auto [i, sock] : node->outputs.enumerate()) {
     node_shader_gpu_bump_tex_coord(mat, node, &out[i].link);
@@ -118,6 +131,8 @@ void register_node_type_sh_tex_coord()
   ntype.draw_buttons = file_ns::node_shader_buts_tex_coord;
   ntype.gpu_fn = file_ns::node_shader_gpu_tex_coord;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.deduplicate_equal = bke::node_equal_common;
+  ntype.deduplicate_hash = bke::node_hash_common;
 
   bke::node_register_type(ntype);
 }

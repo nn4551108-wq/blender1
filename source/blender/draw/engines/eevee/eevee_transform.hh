@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup eevee
+ */
+
 #pragma once
 
 #include "GPU_shader_shared_utils.hh"
@@ -13,7 +17,7 @@ namespace blender::eevee {
 /**
  * The #Transform class is used to store object transforms in a compact manner (row major).
  */
-struct [[host_shared]] Transform {
+struct Transform {
   /* The transform is stored transposed for compactness. */
   float4 x;
   float4 y;

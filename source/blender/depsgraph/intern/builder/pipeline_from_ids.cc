@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup depsgraph
+ */
+
 #include "pipeline_from_ids.h"
 
 #include "DNA_layer_types.h"
@@ -35,8 +39,9 @@ class DepsgraphFromIDsNodeBuilder : public DepsgraphNodeBuilder {
   DepsgraphFromIDsNodeBuilder(Main *bmain,
                               Depsgraph *graph,
                               DepsgraphBuilderCache *cache,
+                              std::shared_ptr<bke::dynoverride::DepsgraphCtx> dynamic_override_ctx,
                               Span<ID *> ids)
-      : DepsgraphNodeBuilder(bmain, graph, cache), filter_(ids)
+      : DepsgraphNodeBuilder(bmain, graph, cache, dynamic_override_ctx), filter_(ids)
   {
   }
 
@@ -54,11 +59,13 @@ class DepsgraphFromIDsNodeBuilder : public DepsgraphNodeBuilder {
 
 class DepsgraphFromIDsRelationBuilder : public DepsgraphRelationBuilder {
  public:
-  DepsgraphFromIDsRelationBuilder(Main *bmain,
-                                  Depsgraph *graph,
-                                  DepsgraphBuilderCache *cache,
-                                  Span<ID *> ids)
-      : DepsgraphRelationBuilder(bmain, graph, cache), filter_(ids)
+  DepsgraphFromIDsRelationBuilder(
+      Main *bmain,
+      Depsgraph *graph,
+      DepsgraphBuilderCache *cache,
+      std::shared_ptr<bke::dynoverride::DepsgraphCtx> dynamic_override_ctx,
+      Span<ID *> ids)
+      : DepsgraphRelationBuilder(bmain, graph, cache, dynamic_override_ctx), filter_(ids)
   {
   }
 
@@ -83,13 +90,14 @@ FromIDsBuilderPipeline::FromIDsBuilderPipeline(blender::Depsgraph *graph, Span<I
 
 std::unique_ptr<DepsgraphNodeBuilder> FromIDsBuilderPipeline::construct_node_builder()
 {
-  return std::make_unique<DepsgraphFromIDsNodeBuilder>(bmain_, deg_graph_, &builder_cache_, ids_);
+  return std::make_unique<DepsgraphFromIDsNodeBuilder>(
+      bmain_, deg_graph_, &builder_cache_, dynamic_override_ctx_, ids_);
 }
 
 std::unique_ptr<DepsgraphRelationBuilder> FromIDsBuilderPipeline::construct_relation_builder()
 {
   return std::make_unique<DepsgraphFromIDsRelationBuilder>(
-      bmain_, deg_graph_, &builder_cache_, ids_);
+      bmain_, deg_graph_, &builder_cache_, dynamic_override_ctx_, ids_);
 }
 
 void FromIDsBuilderPipeline::build_nodes(DepsgraphNodeBuilder &node_builder)

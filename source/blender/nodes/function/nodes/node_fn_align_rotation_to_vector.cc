@@ -227,7 +227,6 @@ static void node_rna(StructRNA *srna)
       {int(math::Axis::X), "X", ICON_NONE, "X", "Align the X axis with the vector"},
       {int(math::Axis::Y), "Y", ICON_NONE, "Y", "Align the Y axis with the vector"},
       {int(math::Axis::Z), "Z", ICON_NONE, "Z", "Align the Z axis with the vector"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   RNA_def_node_enum(srna,
@@ -235,7 +234,8 @@ static void node_rna(StructRNA *srna)
                     "Axis",
                     "Axis to align to the vector",
                     axis_items,
-                    NOD_inline_enum_accessors(custom1));
+                    NOD_inline_enum_accessors(custom1),
+                    int(math::Axis::Z));
 
   static const EnumPropertyItem pivot_axis_items[] = {
       {FN_NODE_ALIGN_EULER_TO_VECTOR_PIVOT_AXIS_AUTO,
@@ -258,7 +258,6 @@ static void node_rna(StructRNA *srna)
        ICON_NONE,
        "Z",
        "Rotate around the local Z axis"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   RNA_def_node_enum(srna,

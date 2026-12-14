@@ -49,32 +49,25 @@ void search_link_ops_for_tool_node(GatherLinkSearchOpParams &params);
 
 void node_geo_sdf_grid_error_not_levelset(GeoNodeExecParams &params);
 
-void get_closest_in_bvhtree(bke::BVHTreeFromMesh &tree_data,
-                            const VArray<float3> &positions,
-                            const IndexMask &mask,
-                            MutableSpan<int> r_indices,
-                            MutableSpan<float> r_distances_sq,
-                            MutableSpan<float3> r_positions);
-
 namespace enums {
 
-const EnumPropertyItem *attribute_type_type_with_socket_fn(bContext * /*C*/,
-                                                           PointerRNA * /*ptr*/,
-                                                           PropertyRNA * /*prop*/,
-                                                           bool *r_free);
+Span<EnumPropertyItem> attribute_type_type_with_socket_fn(bContext * /*C*/,
+                                                          PointerRNA * /*ptr*/,
+                                                          PropertyRNA * /*prop*/,
+                                                          Vector<EnumPropertyItem> &r_items);
 
 bool generic_attribute_type_supported(const EnumPropertyItem &item);
 
 }  // namespace enums
 
-const EnumPropertyItem *grid_data_type_socket_items_filter_fn(bContext *C,
-                                                              PointerRNA *ptr,
-                                                              PropertyRNA *prop,
-                                                              bool *r_free);
-const EnumPropertyItem *grid_socket_type_items_filter_fn(bContext *C,
-                                                         PointerRNA *ptr,
-                                                         PropertyRNA *prop,
-                                                         bool *r_free);
+Span<EnumPropertyItem> grid_data_type_socket_items_filter_fn(bContext *C,
+                                                             PointerRNA *ptr,
+                                                             PropertyRNA *prop,
+                                                             Vector<EnumPropertyItem> &r_items);
+Span<EnumPropertyItem> grid_socket_type_items_filter_fn(bContext *C,
+                                                        PointerRNA *ptr,
+                                                        PropertyRNA *prop,
+                                                        Vector<EnumPropertyItem> &r_items);
 
 void node_geo_exec_with_missing_openvdb(GeoNodeExecParams &params);
 

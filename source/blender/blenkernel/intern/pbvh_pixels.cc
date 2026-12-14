@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup bke
+ */
+
 #include <fmt/format.h>
 
 #include "BKE_attribute.hh"
@@ -240,10 +244,10 @@ inline void foreach_uv_triangle(const uv_islands::MeshData &mesh_data,
   const float2 uvs[3] = {mesh_data.uv_map[corner_tri[0]],
                          mesh_data.uv_map[corner_tri[1]],
                          mesh_data.uv_map[corner_tri[2]]};
-  fn(uvs, int(mesh_data.uv_island_ids[tri]));
+  fn(uvs, int(mesh_data.uv_island_ids[tri]), true);
 
   for (const BorderTriangle &border_tri : border_tris[tri]) {
-    fn(border_tri.uvs, border_tri.uv_island_index);
+    fn(border_tri.uvs, border_tri.uv_island_index, false);
   }
 }
 
@@ -251,7 +255,7 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
                              const uv_islands::UVIslandsMask &uv_masks,
                              const GroupedSpan<BorderTriangle> border_tris,
                              Image &image,
-                             ImageUser &image_user,
+                             const ImageUser &image_user,
                              MeshNode &node,
                              PixelNode &pixel_node)
 {
@@ -262,10 +266,12 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
 
   Vector<int> tri_indices;
   Vector<float3x3> pixel_to_position;
+  BitVector<> original_tris;
 
   /* Assuming a quad mesh, we'll have at least 2 * faces entries. */
   tri_indices.reserve(node.faces().size() * 2);
   pixel_to_position.reserve(node.faces().size() * 2);
+  original_tris.reserve(node.faces().size() * 2);
 
   /* For multiple UDIM tiles, compute which ones this node overlaps with. */
   const bool multi_tile = BLI_listbase_count(&image.tiles) > 1;
@@ -280,7 +286,10 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
     for (const int face : node.faces()) {
       for (const int tri : bke::mesh::face_triangles_range(mesh_data.faces, face)) {
         foreach_uv_triangle(
-            mesh_data, border_tris, tri, [&](const float2 uvs[3], const int /*island_index*/) {
+            mesh_data,
+            border_tris,
+            tri,
+            [&](const float2 uvs[3], const int /*island_index*/, const bool /*is_original*/) {
               float2 uv_min(FLT_MAX);
               float2 uv_max(-FLT_MAX);
               for (int i = 0; i < 3; i++) {
@@ -300,6 +309,7 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
     }
   }
 
+  ImageUser tile_user = image_user;
   for (ImageTile &tile : image.tiles) {
     image::ImageTileWrapper image_tile(&tile);
     const int2 tile_offset_i = image_tile.get_tile_offset();
@@ -317,8 +327,8 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
       continue;
     }
 
-    image_user.tile = image_tile.get_tile_number();
-    ImBuf *image_buffer = BKE_image_acquire_ibuf(&image, &image_user, nullptr);
+    tile_user.tile = image_tile.get_tile_number();
+    ImBuf *image_buffer = BKE_image_acquire_ibuf(&image, &tile_user, nullptr);
     if (image_buffer == nullptr) {
       continue;
     }
@@ -332,7 +342,10 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
     for (const int face : node.faces()) {
       for (const int tri : bke::mesh::face_triangles_range(mesh_data.faces, face)) {
         foreach_uv_triangle(
-            mesh_data, border_tris, tri, [&](const float2 tri_uvs[3], const int island_index) {
+            mesh_data,
+            border_tris,
+            tri,
+            [&](const float2 tri_uvs[3], const int island_index, const bool is_original) {
               float2 uvs[3] = {
                   tri_uvs[0] - tile_offset,
                   tri_uvs[1] - tile_offset,
@@ -350,6 +363,7 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
               tri_indices.append(tri);
               pixel_to_position.append(
                   calc_pixel_to_position_map(mesh_data, tri, uvs, inv_w, inv_h));
+              original_tris.append(is_original);
             });
       }
     }
@@ -362,6 +376,7 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
     build_pixel_row_runs(build_rows, tile_data);
 
     BLI_assert(pixel_to_position.size() == tri_indices.size());
+    BLI_assert(original_tris.size() == tri_indices.size());
 
     pixel_node.tiles.append(tile_data);
   }
@@ -369,6 +384,7 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
   /* Assign to Array, to avoid wasting reserved space. */
   pixel_node.uv_primitives.tri_indices = tri_indices.as_span();
   pixel_node.uv_primitives.pixel_to_position = pixel_to_position.as_span();
+  pixel_node.uv_primitives.original_tris = original_tris;
 }
 
 /**
@@ -406,7 +422,7 @@ static IndexMask find_nodes_to_update(Tree &pbvh, IndexMaskMemory &memory)
   return nodes_to_update;
 }
 
-static void apply_watertight_check(Tree &pbvh, Image &image, ImageUser &image_user)
+static void apply_watertight_check(Tree &pbvh, Image &image, const ImageUser &image_user)
 {
   ImageUser watertight = image_user;
   for (ImageTile &tile_data : image.tiles) {
@@ -463,7 +479,7 @@ static bool update_pixels(const Depsgraph &depsgraph,
                           const Object &object,
                           Tree &pbvh,
                           Image &image,
-                          ImageUser &image_user)
+                          const ImageUser &image_user)
 {
   IndexMaskMemory memory;
   const IndexMask nodes_to_update = find_nodes_to_update(pbvh, memory);
@@ -575,35 +591,15 @@ PixelData &data_get(Tree &pbvh)
   return *data;
 }
 
-/* TODO: This is a awkward to have to re-iterate over the image tiles to find the matching tile.
- * Investigate storing the pointer on the `UDIMTilePixels` struct instead, or storing this as a
- * second map in `ImageData` */
-static std::optional<image::ImageTileWrapper> find_image_tile(Image &image,
-                                                              const image::TileNumber tile_number)
-{
-  for (ImageTile &image_tile : image.tiles) {
-    image::ImageTileWrapper wrapper = image::ImageTileWrapper(&image_tile);
-    if (wrapper.get_tile_number() == tile_number) {
-      return std::make_optional(wrapper);
-    }
-  }
-  /* Logically, we should be unable to reference a image_tile here without having first gotten it
-   * from the image tile itself. */
-  BLI_assert(0);
-  return std::nullopt;
-}
-
 void mark_image_dirty(bke::pbvh::Node & /*node*/,
                       PixelNode &pixel_node,
-                      Image &image,
                       Map<image::TileNumber, ImBuf *> &buffers)
 {
   PRF_scope(ProfileCategory::Editor);
   if (pixel_node.flags.dirty) {
     for (UDIMTilePixels &tile : pixel_node.tiles) {
-      std::optional<image::ImageTileWrapper> image_tile = find_image_tile(image, tile.tile_number);
       ImBuf *image_buffer = buffers.lookup_default(tile.tile_number, nullptr);
-      if (image_buffer == nullptr || !image_tile) {
+      if (image_buffer == nullptr) {
         continue;
       }
 
@@ -622,7 +618,10 @@ void collect_dirty_tiles(PixelNode &node, Vector<image::TileNumber> &r_dirty_til
 
 namespace bke::pbvh {
 
-void build_pixels(const Depsgraph &depsgraph, Object &object, Image &image, ImageUser &image_user)
+void build_pixels(const Depsgraph &depsgraph,
+                  Object &object,
+                  Image &image,
+                  const ImageUser &image_user)
 {
   PRF_scope(ProfileCategory::Editor);
   Tree &pbvh = *object::pbvh_get(object);

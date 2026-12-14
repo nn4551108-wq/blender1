@@ -12,7 +12,6 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_ghash.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_color_c.hh"
 #include "BLI_math_vector_c.hh"
@@ -41,6 +40,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "IMB_colormanagement.hh"
@@ -60,14 +60,10 @@ static wmOperatorStatus brush_scale_size_exec(bContext *C, wmOperator *op)
   Brush *brush = BKE_paint_brush(paint);
   float scalar = RNA_float_get(op->ptr, "scalar");
 
-  /* Grease Pencil brushes in Paint mode do not use unified size. */
-  const bool use_unified_size = !(brush && brush->gpencil_settings &&
-                                  brush->ob_mode == OB_MODE_PAINT_GREASE_PENCIL);
-
   if (brush) {
     /* Pixel diameter. */
     {
-      const int old_size = (use_unified_size) ? BKE_brush_size_get(paint, brush) : brush->size;
+      const int old_size = BKE_brush_size_get(paint, brush);
       int size = int(scalar * old_size);
 
       if (abs(old_size - size) < U.pixelsize) {
@@ -79,30 +75,16 @@ static wmOperatorStatus brush_scale_size_exec(bContext *C, wmOperator *op)
         }
       }
 
-      if (use_unified_size) {
-        BKE_brush_size_set(paint, brush, size);
-      }
-      else {
-        brush->size = max_ii(size, 1);
-        BKE_brush_tag_unsaved_changes(brush);
-      }
+      BKE_brush_size_set(paint, brush, size);
     }
 
     /* Unprojected diameter. */
     {
-      float unprojected_size = scalar * (use_unified_size ?
-                                             BKE_brush_unprojected_size_get(paint, brush) :
-                                             brush->unprojected_size);
+      float unprojected_size = scalar * BKE_brush_unprojected_size_get(paint, brush);
 
       unprojected_size = std::max(unprojected_size, 0.001f);
 
-      if (use_unified_size) {
-        BKE_brush_unprojected_size_set(paint, brush, unprojected_size);
-      }
-      else {
-        brush->unprojected_size = unprojected_size;
-        BKE_brush_tag_unsaved_changes(brush);
-      }
+      BKE_brush_unprojected_size_set(paint, brush, unprojected_size);
     }
 
     WM_main_add_notifier(NC_BRUSH | NA_EDITED, brush);
@@ -124,7 +106,13 @@ static void BRUSH_OT_scale_size(wmOperatorType *ot)
   /* flags */
   ot->flag = 0;
 
-  RNA_def_float(ot->srna, "scalar", 1, 0, 2, "Scalar", "Factor to scale brush size by", 0, 2);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("scalar")
+      .label("Scalar")
+      .description("Factor to scale brush size by")
+      .default_value(1)
+      .range(0, 2)
+      .step(1);
 }
 
 /***** Stencil Control *****/
@@ -172,10 +160,10 @@ static void stencil_set_target(StencilControlData *scd)
   if (scd->mask) {
     copy_v2_v2(scd->init_sdim, br->mask_stencil_dimension);
     copy_v2_v2(scd->init_spos, br->mask_stencil_pos);
-    scd->init_rot = br->mask_mtex.rot;
 
+    scd->init_rot = br->mask_mtex.stencil_angle;
     scd->dim_target = br->mask_stencil_dimension;
-    scd->rot_target = &br->mask_mtex.rot;
+    scd->rot_target = &br->mask_mtex.stencil_angle;
     scd->pos_target = br->mask_stencil_pos;
 
     sub_v2_v2v2(mdiff, scd->init_mouse, br->mask_stencil_pos);
@@ -183,10 +171,10 @@ static void stencil_set_target(StencilControlData *scd)
   else {
     copy_v2_v2(scd->init_sdim, br->stencil_dimension);
     copy_v2_v2(scd->init_spos, br->stencil_pos);
-    scd->init_rot = br->mtex.rot;
 
+    scd->init_rot = br->mtex.stencil_angle;
     scd->dim_target = br->stencil_dimension;
-    scd->rot_target = &br->mtex.rot;
+    scd->rot_target = &br->mtex.stencil_angle;
     scd->pos_target = br->stencil_pos;
 
     sub_v2_v2v2(mdiff, scd->init_mouse, br->stencil_pos);
@@ -225,7 +213,7 @@ static wmOperatorStatus stencil_control_invoke(bContext *C, wmOperator *op, cons
 
   stencil_set_target(scd);
 
-  scd->mode = StencilControlMode(RNA_enum_get(op->ptr, "mode"));
+  scd->mode = RNA_enum_get<StencilControlMode>(op->ptr, "mode");
   scd->launch_event = WM_userdef_event_type_from_keymap_type(event->type);
   scd->area_size[0] = region->winx;
   scd->area_size[1] = region->winy;
@@ -384,13 +372,11 @@ static void BRUSH_OT_stencil_control(wmOperatorType *ot)
       {STENCIL_TRANSLATE, "TRANSLATION", 0, "Translation", ""},
       {STENCIL_SCALE, "SCALE", 0, "Scale", ""},
       {STENCIL_ROTATE, "ROTATION", 0, "Rotation", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem stencil_texture_items[] = {
       {STENCIL_PRIMARY, "PRIMARY", 0, "Primary", ""},
       {STENCIL_SECONDARY, "SECONDARY", 0, "Secondary", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
   /* identifiers */
   ot->name = "Stencil Brush Control";
@@ -406,11 +392,19 @@ static void BRUSH_OT_stencil_control(wmOperatorType *ot)
   /* flags */
   ot->flag = 0;
 
-  PropertyRNA *prop;
-  prop = RNA_def_enum(ot->srna, "mode", stencil_control_items, STENCIL_TRANSLATE, "Tool", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-  prop = RNA_def_enum(ot->srna, "texmode", stencil_texture_items, STENCIL_PRIMARY, "Tool", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("mode")
+      .label("Tool")
+      .items(stencil_control_items)
+      .default_value(STENCIL_TRANSLATE)
+      .hidden()
+      .skip_save();
+  srna.add_enum("texmode")
+      .label("Tool")
+      .items(stencil_texture_items)
+      .default_value(STENCIL_PRIMARY)
+      .hidden()
+      .skip_save();
 }
 
 static wmOperatorStatus stencil_fit_image_aspect_exec(bContext *C, wmOperator *op)
@@ -485,10 +479,18 @@ static void BRUSH_OT_stencil_fit_image_aspect(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna, "use_repeat", true, "Use Repeat", "Use repeat mapping values");
-  RNA_def_boolean(ot->srna, "use_scale", true, "Use Scale", "Use texture scale values");
-  RNA_def_boolean(
-      ot->srna, "mask", false, "Modify Mask Stencil", "Modify either the primary or mask stencil");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_repeat")
+      .label("Use Repeat")
+      .description("Use repeat mapping values")
+      .default_value(true);
+  srna.add_bool("use_scale")
+      .label("Use Scale")
+      .description("Use texture scale values")
+      .default_value(true);
+  srna.add_bool("mask")
+      .label("Modify Mask Stencil")
+      .description("Modify either the primary or mask stencil");
 }
 
 static wmOperatorStatus stencil_reset_transform_exec(bContext *C, wmOperator *op)
@@ -502,22 +504,20 @@ static wmOperatorStatus stencil_reset_transform_exec(bContext *C, wmOperator *op
   }
 
   if (do_mask) {
+    br->mask_mtex.stencil_angle = 0;
     br->mask_stencil_pos[0] = 256;
     br->mask_stencil_pos[1] = 256;
 
     br->mask_stencil_dimension[0] = 256;
     br->mask_stencil_dimension[1] = 256;
-
-    br->mask_mtex.rot = 0;
   }
   else {
+    br->mtex.stencil_angle = 0;
     br->stencil_pos[0] = 256;
     br->stencil_pos[1] = 256;
 
     br->stencil_dimension[0] = 256;
     br->stencil_dimension[1] = 256;
-
-    br->mtex.rot = 0;
   }
 
   BKE_brush_tag_unsaved_changes(br);
@@ -540,8 +540,10 @@ static void BRUSH_OT_stencil_reset_transform(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(
-      ot->srna, "mask", false, "Modify Mask Stencil", "Modify either the primary or mask stencil");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("mask")
+      .label("Modify Mask Stencil")
+      .description("Modify either the primary or mask stencil");
 }
 
 /**************************** registration **********************************/
@@ -676,8 +678,7 @@ void ED_operatortypes_paint()
 static wmKeyMap *paint_stroke_modal_keymap(wmKeyConfig *keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
-      {PAINT_STROKE_MODAL_CANCEL, "CANCEL", 0, "Cancel", "Cancel and undo a stroke in progress"},
-      {0}};
+      {PAINT_STROKE_MODAL_CANCEL, "CANCEL", 0, "Cancel", "Cancel and undo a stroke in progress"}};
 
   static const char *name = "Paint Stroke Modal";
 

@@ -39,8 +39,6 @@
 #include "RNA_path.hh"
 #include "RNA_prototypes.hh"
 
-#include "atomic_ops.h"
-
 #include "CLG_log.h"
 
 #include "DEG_depsgraph_query.hh"
@@ -50,6 +48,7 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 
 namespace blender {
@@ -1005,7 +1004,7 @@ void driver_variable_name_validate(DriverVar *dvar)
 
 void driver_variable_unique_name(DriverVar *dvar)
 {
-  ListBaseT<DriverVar> variables = {dvar, dvar};
+  ListBaseT<DriverVar> variables = BLI_listbase_from_link(dvar);
   BLI_uniquename(&variables, dvar, dvar->name, '_', offsetof(DriverVar, name), sizeof(dvar->name));
 }
 
@@ -1052,7 +1051,7 @@ void fcurve_free_driver(FCurve *fcu)
   driver = fcu->driver;
 
   /* Free driver targets. */
-  for (dvar = static_cast<DriverVar *>(driver->variables.first); dvar; dvar = dvarn) {
+  for (dvar = driver->variables.first(); dvar; dvar = dvarn) {
     dvarn = dvar->next;
     driver_free_variable_ex(driver, dvar);
   }
@@ -1195,7 +1194,8 @@ static bool driver_compile_simple_expr(ChannelDriver *driver)
 
   /* Store the result if the field is still nullptr, or discard
    * it if another thread got here first. */
-  if (atomic_cas_ptr(reinterpret_cast<void **>(&driver->expr_simple), nullptr, expr) != nullptr) {
+  ExprPyLike_Parsed *expected = nullptr;
+  if (!std::atomic_ref(driver->expr_simple).compare_exchange_strong(expected, expr)) {
     BLI_expr_pylike_free(expr);
   }
 
@@ -1319,7 +1319,7 @@ static void evaluate_driver_sum(const AnimationEvalContext *anim_eval_context,
   /* Check how many variables there are first (i.e. just one?). */
   if (driver->variables.is_single()) {
     /* Just one target, so just use that. */
-    dvar = static_cast<DriverVar *>(driver->variables.first);
+    dvar = driver->variables.first();
     driver->curval = driver_get_variable_value(anim_eval_context, driver, dvar);
     return;
   }

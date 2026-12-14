@@ -118,6 +118,7 @@ static bool exr_has_alpha(MultiPartInputFile &file);
 static bool exr_has_channels(MultiPartInputFile &file);
 static bool imb_exr_is_multi(MultiPartInputFile &file);
 static const ColorSpace *imb_exr_part_colorspace(const Header &header);
+static const Header &imb_exr_colorspace_header(const MultiPartInputFile &file);
 
 /* XYZ with Illuminant E */
 static Imf::Chromaticities CHROMATICITIES_XYZ_E{
@@ -417,6 +418,15 @@ static float compression_half_max(const int compression, const int quality)
   return HALF_MAX;
 }
 
+static int openexr_compression_for_data_colorspace(const int compression)
+{
+  /* Still write data passes lossless when using lossy compression. */
+  if (ELEM(compression, R_IMF_EXR_CODEC_DWAA, R_IMF_EXR_CODEC_DWAB)) {
+    return R_IMF_EXR_CODEC_ZIP;
+  }
+  return compression;
+}
+
 static void openexr_header_compression(Header *header, int compression, int quality)
 {
   switch (compression) {
@@ -495,6 +505,12 @@ static int openexr_header_get_compression(const Header &header)
     case HTJ2K32_COMPRESSION:
       return R_IMF_EXR_CODEC_HTJ2K;
 #endif
+#if COMBINED_OPENEXR_VERSION >= 30500
+    case LJ2K_COMPRESSION:
+      return R_IMF_EXR_CODEC_HTJ2K;
+    case ZSTD_COMPRESSION:
+      return R_IMF_EXR_CODEC_ZIP;
+#endif
     case NUM_COMPRESSION_METHODS:
       return R_IMF_EXR_CODEC_NONE;
   }
@@ -515,10 +531,17 @@ static bool openexr_metadata_skip_read(const char *name, const bool is_multi)
 static bool openexr_metadata_skip_write(const char *name, const bool is_multi)
 {
   /* Do not blindly pass along compression or colorInteropID, as they might have changed
-   * and will already be written when appropriate.
+   * and will already be written when appropriate. Same for metadata about the software
+   * that wrote the file and the type (scanline, tiled, deep).
    *
    * Multi-layer name and view are skipped, see #openexr_metadata_skip_read. */
-  return STR_ELEM(name, "compression", "colorInteropID") ||
+  return STR_ELEM(name,
+                  "compression",
+                  "colorInteropID",
+                  "framesPerSecond",
+                  "Software",
+                  "BlenderMultiChannel",
+                  "type") ||
          (is_multi && STR_ELEM(name, "name", "view"));
 }
 
@@ -543,6 +566,16 @@ static void openexr_header_metadata_pixelinfo(Header *header, const double ppm[2
     /* Convert meters to inches. */
     addXDensity(*header, ppm[0] * 0.0254);
     header->pixelAspectRatio() = math::safe_divide(ppm[1], ppm[0]);
+  }
+}
+
+static void openexr_header_metadata_fps(Header *header, const int frs, const float frs_base)
+{
+  if (frs > 0) {
+    const Rational fps = (frs_base == 1.001f) ? Rational(frs * 1000, 1001) :
+                                                Rational(double(frs) / double(frs_base));
+
+    header->insert("framesPerSecond", TypedAttribute<Rational>(fps));
   }
 }
 
@@ -657,7 +690,8 @@ static void save_setup_header(const ImBuf *ibuf,
   const int compression = ibuf->foptions.flag & OPENEXR_CODEC_MASK;
   openexr_header_compression(&header, compression, ibuf->foptions.quality);
   openexr_header_metadata_global(&header, ibuf->metadata());
-  openexr_header_metadata_pixelinfo(&header, ibuf->ppm);
+  openexr_header_metadata_pixelinfo(&header, ibuf->meta.ppm);
+  openexr_header_metadata_fps(&header, ibuf->meta.frs_sec, ibuf->meta.frs_sec_base);
   openexr_header_metadata_colorspace(&header, ibuf);
 
   /* create channels */
@@ -842,8 +876,10 @@ struct ExrReadHandle {
   Vector<ExrChannel> channels;
   /** Layers and passes. */
   Vector<ExrLayer> layers;
-  /** True once the layer/pass info has been parsed from the file header.
-   * Parsing is deferred to the first call that needs its. */
+  /**
+   * True once the layer/pass info has been parsed from the file header.
+   * Parsing is deferred to the first call that needs its.
+   */
   bool channels_parsed = false;
 };
 
@@ -986,7 +1022,7 @@ void IMB_exr_write_pass(ExrWriteHandle *handle,
     echan.ystride = ystride;
     /* This is used for writing, the data should not be modified. ????????? */
     echan.rect = const_cast<float *>(rect + channel);
-    echan.use_half_float = use_half_float;
+    echan.use_half_float = use_half_float && !IMB_colormanagement_space_is_data(echan.colorspace);
   }
 
   CLOG_DEBUG(&LOG, "Added pass %s %s", layerpassname.c_str(), channelnames.c_str());
@@ -1006,10 +1042,10 @@ static void openexr_header_metadata_multi(ExrWriteHandle *handle,
   BKE_stamp_info_callback(
       &header,
       const_cast<StampData *>(stamp),
-      [](void *data, const char *propname, char *prop, int /*len*/) {
+      [](void *data, const char *propname, MutableCStr prop) {
         if (!openexr_metadata_skip_write(propname, true)) {
           Header *header = (Header *)data;
-          header->insert(propname, StringAttribute(prop));
+          header->insert(propname, StringAttribute(prop.data()));
         }
       },
       false);
@@ -1019,7 +1055,7 @@ bool IMB_exr_write_end(ExrWriteHandle *handle,
                        const char *filepath,
                        int width,
                        int height,
-                       const double ppm[2],
+                       const ImBufMetadata *meta,
                        int compress,
                        int quality,
                        const StampData *stamp)
@@ -1041,7 +1077,7 @@ bool IMB_exr_write_end(ExrWriteHandle *handle,
     openexr_header_compression(&header, compress, quality);
     handle->half_max_val = compression_half_max(compress, quality);
 
-    openexr_header_metadata_pixelinfo(&header, ppm);
+    openexr_header_metadata_pixelinfo(&header, meta->ppm);
 
     if (!handle->write_multipart) {
       /* If we're writing single part, we can only add one colorspace even if there are
@@ -1075,6 +1111,7 @@ bool IMB_exr_write_end(ExrWriteHandle *handle,
          * be bad to duplicate many times. */
         if (part_headers.is_empty()) {
           openexr_header_metadata_multi(handle, part_header, stamp);
+          openexr_header_metadata_fps(&part_header, meta->frs_sec, meta->frs_sec_base);
         }
 
         /* When writing multipart, set name, view, type and colorspace in each part.
@@ -1088,6 +1125,11 @@ bool IMB_exr_write_end(ExrWriteHandle *handle,
           }
           part_header.insert("type", StringAttribute(SCANLINEIMAGE));
           openexr_header_metadata_colorspace(&part_header, echan.colorspace);
+
+          if (echan.colorspace && IMB_colormanagement_space_is_data(echan.colorspace)) {
+            openexr_header_compression(
+                &part_header, openexr_compression_for_data_colorspace(compress), quality);
+          }
         }
 
         part_headers.append(std::move(part_header));
@@ -1428,7 +1470,7 @@ void IMB_exr_read_passes(ExrReadHandle *handle,
           if (entry.ibuf == nullptr) {
             break;
           }
-          entry.ibuf->color_mode = IMB_color_mode_from_channels(pass.totchan);
+          entry.ibuf->color_mode = IMB_color_mode_from_channels(pass.totchan, entry.chan_id);
           if (!IMB_alloc_float_pixels(entry.ibuf, pass.totchan)) {
             IMB_freeImBuf(entry.ibuf);
             entry.ibuf = nullptr;
@@ -1520,17 +1562,18 @@ static bool imb_exr_multi_read_single_pass(ExrReadHandle *handle, ImBuf *ibuf)
       combined = &info;
       break;
     }
-    if (rgb == nullptr && (info.chan_id == "RGBA" || info.chan_id == "RGB")) {
+    if (rgb == nullptr && ELEM(info.chan_id, "RGBA", "RGB")) {
       rgb = &info;
     }
   }
   ExrPassInfo *chosen = combined ? combined : rgb ? rgb : &passes.first();
 
-  /* Read pixels. */
-  if (!IMB_alloc_float_pixels(ibuf, chosen->channels)) {
+  /* Read pixels, as 1, 3 or 4 channels. */
+  const int channels = ELEM(chosen->channels, 1, 3, 4) ? chosen->channels : 3;
+  if (!IMB_alloc_float_pixels(ibuf, channels)) {
     return false;
   }
-  ibuf->color_mode = IMB_color_mode_from_channels(chosen->channels);
+  ibuf->color_mode = IMB_color_mode_from_channels(channels, chosen->chan_id);
   chosen->ibuf = ibuf;
 
   MutableSpan<ExrPassInfo> single(chosen, 1);
@@ -1563,48 +1606,43 @@ static int imb_exr_split_token(const char *str, const char *end, const char **to
   return int(end - *token);
 }
 
-static void imb_exr_pass_name_from_channel(char *passname,
+static void imb_exr_pass_name_from_channel(MutableCStr passname,
                                            const ExrChannel &echan,
                                            const char *channelname,
                                            const bool has_xyz_channels)
 {
-  const int passname_maxncpy = EXR_TOT_MAXNAME;
-
   if (echan.chan_id == 'Z' && (!has_xyz_channels || BLI_strcaseeq(channelname, "depth"))) {
-    BLI_strncpy(passname, "Depth", passname_maxncpy);
+    STRNCPY_UTF8(passname, "Depth");
   }
   else if (echan.chan_id == 'Y' && !has_xyz_channels) {
-    BLI_strncpy(passname, channelname, passname_maxncpy);
+    STRNCPY_UTF8(passname, channelname);
   }
   else if (ELEM(echan.chan_id, 'R', 'G', 'B', 'A', 'V', 'X', 'Y', 'Z')) {
-    BLI_strncpy(passname, "Combined", passname_maxncpy);
+    STRNCPY_UTF8(passname, "Combined");
   }
   else {
-    BLI_strncpy(passname, channelname, passname_maxncpy);
+    STRNCPY_UTF8(passname, channelname);
   }
 }
 
-static void imb_exr_pass_name_from_channel_name(char *passname,
+static void imb_exr_pass_name_from_channel_name(MutableCStr passname,
                                                 const ExrChannel & /*echan*/,
                                                 const char *channelname,
                                                 const bool /*has_xyz_channels*/)
 {
-  const int passname_maxncpy = EXR_TOT_MAXNAME;
-
   /* TODO: Are special tricks similar to imb_exr_pass_name_from_channel() needed here?
    * Note that unknown passes are default to chan_id='X'. The place where this function is called
    * is when the channel name is more than 1 character, so perhaps using just channel ID is not
    * fully correct here. */
 
-  BLI_strncpy(passname, channelname, passname_maxncpy);
+  STRNCPY_UTF8(passname, channelname);
 }
 
 static int imb_exr_split_channel_name(ExrChannel &echan,
-                                      char *layname,
-                                      char *passname,
+                                      MutableCStr layname,
+                                      MutableCStr passname,
                                       bool has_xyz_channels)
 {
-  const int layname_maxncpy = EXR_TOT_MAXNAME;
   const char *name = echan.name.c_str();
   const char *end = name + strlen(name);
   const char *token;
@@ -1631,7 +1669,7 @@ static int imb_exr_split_channel_name(ExrChannel &echan,
   }
 
   char channelname[EXR_TOT_MAXNAME];
-  BLI_strncpy(channelname, token, std::min(len + 1, sizeof(channelname)));
+  STRNCPY_UTF8(MutableCStr(channelname).take_front(len + 1), token);
 
   if (len == 1) {
     echan.chan_id = BLI_toupper_ascii(channelname[0]);
@@ -1683,7 +1721,7 @@ static int imb_exr_split_channel_name(ExrChannel &echan,
       CLOG_ERROR(&LOG, "Multilayer read: bad channel name: %s", name);
       return 0;
     }
-    BLI_strncpy(passname, token, len + 1);
+    STRNCPY_UTF8(passname.take_front(len + 1), token);
     end -= len + 1; /* +1 to skip '.' separator */
   }
   else {
@@ -1693,7 +1731,7 @@ static int imb_exr_split_channel_name(ExrChannel &echan,
 
   /* all preceding tokens combined as layer name */
   if (end > name) {
-    BLI_strncpy(layname, name, std::min(layname_maxncpy, int(end - name) + 1));
+    STRNCPY_UTF8(layname.take_front(int(end - name) + 1), name);
   }
   else {
     layname[0] = '\0';
@@ -1763,7 +1801,7 @@ static bool exr_has_xyz_channels(ExrReadHandle *exr_handle)
 static Vector<ExrChannel> exr_channels_in_multi_part_file(const MultiPartInputFile &file)
 {
   Vector<ExrChannel> channels;
-  const ColorSpace *global_colorspace = imb_exr_part_colorspace(file.header(0));
+  const ColorSpace *global_colorspace = imb_exr_part_colorspace(imb_exr_colorspace_header(file));
 
   /* Get channels from each part. */
   for (int p = 0; p < file.parts(); p++) {
@@ -1871,8 +1909,8 @@ static bool imb_exr_multilayer_ensure_channels_parsed(ExrReadHandle *handle)
 
       if (view[0] != '\0') {
         char tmp_pass[EXR_PASS_MAXNAME];
-        SNPRINTF(tmp_pass, "%s.%s", passname, view);
-        STRNCPY(passname, tmp_pass);
+        SNPRINTF_UTF8(tmp_pass, "%s.%s", passname, view);
+        STRNCPY_UTF8(passname, tmp_pass);
       }
 
       ExrLayer *lay = imb_exr_get_layer(handle, layname);
@@ -2076,9 +2114,9 @@ static const char *exr_unknown_channel_name(MultiPartInputFile &file)
   return header.channels().begin().name();
 }
 
-static bool exr_is_half_float(MultiPartInputFile &file)
+static bool exr_is_half_float(const Header &header)
 {
-  const ChannelList &channels = file.header(0).channels();
+  const ChannelList &channels = header.channels();
   for (ChannelList::ConstIterator i = channels.begin(); i != channels.end(); ++i) {
     const Channel &channel = i.channel();
     if (channel.type != HALF) {
@@ -2216,6 +2254,26 @@ static const ColorSpace *imb_exr_part_colorspace(const Header &header)
   return IMB_colormanagement_space_get_named(colorspace.metadata_colorspace);
 }
 
+static const Header &imb_exr_colorspace_header(const MultiPartInputFile &file)
+{
+  /* For multi-part files, find the first header with a non-data colorspace,
+   * and use that as the colorspace for all color passes.
+   *
+   * The color interop forum recommendation say the colorInteropID of later
+   * parts should not be different than the first part, except if it's missing
+   * or set to data. This fits for Blender image datablocks, which also have
+   * one colorspace but individual passes may be marked as data. */
+  for (int p = 0; p < file.parts(); p++) {
+    const ColorSpace *colorspace = imb_exr_part_colorspace(file.header(p));
+    if (colorspace && !IMB_colormanagement_space_is_data(colorspace)) {
+      return file.header(p);
+    }
+  }
+
+  /* No representative colorspace found, fall back to the first header. */
+  return file.header(0);
+}
+
 static bool exr_get_ppm(MultiPartInputFile &file, double ppm[2])
 {
   try {
@@ -2237,9 +2295,41 @@ static bool exr_get_ppm(MultiPartInputFile &file, double ppm[2])
   }
 }
 
-bool IMB_exr_get_ppm(ExrReadHandle *handle, double ppm[2])
+static bool exr_get_fps(const MultiPartInputFile &file, int *frs, float *frs_base)
 {
-  return exr_get_ppm(*handle->ifile, ppm);
+  try {
+    const Header &header = file.header(0);
+    if (!hasFramesPerSecond(header)) {
+      return false;
+    }
+    const Imf::Rational fps = framesPerSecond(header);
+    if (fps.n <= 0 || fps.d == 0) {
+      return false;
+    }
+    *frs = fps.n;
+    *frs_base = float(fps.d);
+    return true;
+  }
+  catch (const std::exception &exc) {
+    CLOG_ERROR(&LOG, "%s: %s", __func__, exc.what());
+    return false;
+  }
+  catch (...) { /* Catch-all for RTTI or symbol visibility mismatches. */
+    CLOG_ERROR(&LOG, "Unknown error in %s", __func__);
+    return false;
+  }
+}
+
+bool IMB_exr_get_image_metadata(ExrReadHandle *handle, ImBufMetadata *meta)
+{
+  if (handle == nullptr || meta == nullptr) {
+    return false;
+  }
+
+  exr_get_ppm(*handle->ifile, meta->ppm);
+  exr_get_fps(*handle->ifile, &meta->frs_sec, &meta->frs_sec_base);
+
+  return true;
 }
 
 static void get_exr_display_window(const MultiPartInputFile &file,
@@ -2283,7 +2373,8 @@ static void imb_exr_set_ibuf_display_window(MultiPartInputFile &file, ImBuf *ibu
 {
   ibuf->flags |= ImBufFlags::HasDisplayWindow;
   get_exr_display_window(file, ibuf->display_size, ibuf->display_offset, ibuf->data_offset);
-  exr_get_ppm(file, ibuf->ppm);
+  exr_get_ppm(file, ibuf->meta.ppm);
+  exr_get_fps(file, &ibuf->meta.frs_sec, &ibuf->meta.frs_sec_base);
 }
 
 ExrReadHandle *IMB_exr_open_multilayer(const char *filepath)
@@ -2365,15 +2456,16 @@ ImBuf *imb_load_openexr(const uchar *mem,
 
     {
       const bool is_alpha = exr_has_alpha(*file);
+      const Header &colorspace_header = imb_exr_colorspace_header(*file);
 
-      ibuf = IMB_allocImBuf(width, height, ImBufFlags::Zero);
+      ibuf = IMB_allocImBuf(width, height, flags & ImBufFlags::PoolPixels);
       ibuf->color_mode = is_alpha ? ImColorMode::RGBA : ImColorMode::RGB;
-      ibuf->foptions.flag |= exr_is_half_float(*file) ? OPENEXR_HALF : 0;
-      ibuf->foptions.flag |= openexr_header_get_compression(file_header);
+      ibuf->foptions.flag |= exr_is_half_float(colorspace_header) ? OPENEXR_HALF : 0;
+      ibuf->foptions.flag |= openexr_header_get_compression(colorspace_header);
 
       imb_exr_set_ibuf_display_window(*file, ibuf);
 
-      imb_exr_set_known_colorspace(file_header, r_colorspace);
+      imb_exr_set_known_colorspace(colorspace_header, r_colorspace);
 
       ibuf->ftype = IMB_FTYPE_OPENEXR;
 

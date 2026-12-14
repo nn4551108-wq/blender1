@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup edobj
+ */
+
 #include "object_intern.hh"
 
 #include "DNA_mesh_types.h"
@@ -10,6 +14,7 @@
 #include "DNA_space_types.h"
 #include "DNA_windowmanager_types.h"
 
+#include "BKE_attribute.hh"
 #include "BKE_context.hh"
 #include "BKE_customdata.hh"
 #include "BKE_main.hh"
@@ -26,6 +31,7 @@
 #include "ED_sculpt.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -94,7 +100,7 @@ void OBJECT_OT_multires_higher_levels_delete(wmOperatorType *ot)
 /** \name Multires Subdivide Operator
  * \{ */
 
-static EnumPropertyItem prop_multires_subdivide_mode_type[] = {
+static const EnumPropertyItem prop_multires_subdivide_mode_type[] = {
     {int8_t(MultiresSubdivideModeType::CatmullClark),
      "CATMULL_CLARK",
      0,
@@ -110,7 +116,6 @@ static EnumPropertyItem prop_multires_subdivide_mode_type[] = {
      0,
      "Linear",
      "Create a new level using linear interpolation of the sculpted displacement"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus multires_subdivide_exec(bContext *C, wmOperator *op)
@@ -123,20 +128,22 @@ static wmOperatorStatus multires_subdivide_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  const MultiresSubdivideModeType subdivide_mode = MultiresSubdivideModeType(
-      RNA_enum_get(op->ptr, "mode"));
+  const MultiresSubdivideModeType subdivide_mode = RNA_enum_get<MultiresSubdivideModeType>(op->ptr,
+                                                                                           "mode");
   multiresModifier_subdivide(object, mmd, subdivide_mode);
+
+  Mesh *mesh = id_cast<Mesh *>(object->data);
+  if (mesh->attributes().contains(".sculpt_mask") &&
+      !CustomData_has_layer(&mesh->corner_data, CD_GRID_PAINT_MASK))
+  {
+    BKE_sculpt_mask_layers_ensure(
+        CTX_data_ensure_evaluated_depsgraph(C), CTX_data_main(C), object, mmd);
+  }
 
   iter_other(CTX_data_main(C), object, true, multires_update_totlevels, &mmd->totlvl);
 
   DEG_id_tag_update(&object->id, ID_RECALC_GEOMETRY);
   WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, object);
-
-  if (object->mode & OB_MODE_SCULPT) {
-    /* ensure that grid paint mask layer is created */
-    BKE_sculpt_mask_layers_ensure(
-        CTX_data_ensure_evaluated_depsgraph(C), CTX_data_main(C), object, mmd);
-  }
 
   return OPERATOR_FINISHED;
 }
@@ -164,12 +171,12 @@ void OBJECT_OT_multires_subdivide(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
   edit_modifier_properties(ot);
-  RNA_def_enum(ot->srna,
-               "mode",
-               prop_multires_subdivide_mode_type,
-               int8_t(MultiresSubdivideModeType::CatmullClark),
-               "Subdivision Mode",
-               "How the mesh is going to be subdivided to create a new level");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("mode")
+      .label("Subdivision Mode")
+      .description("How the mesh is going to be subdivided to create a new level")
+      .items(prop_multires_subdivide_mode_type)
+      .default_value(int8_t(MultiresSubdivideModeType::CatmullClark));
 }
 
 /** \} */
@@ -430,14 +437,16 @@ void OBJECT_OT_multires_base_apply(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_INTERNAL;
   edit_modifier_properties(ot);
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna,
-      "apply_heuristic",
-      true,
-      "Apply Subdivision Heuristic",
-      "Whether or not the final base mesh positions will be slightly altered to account for a new "
-      "subdivision modifier being added");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("apply_heuristic")
+      .label("Apply Subdivision Heuristic")
+      .description(
+          "Whether or not the final base mesh positions will be slightly altered to account for a "
+          "new "
+          "subdivision modifier being added")
+      .default_value(true)
+      .hidden()
+      .skip_save();
 }
 
 /** \} */

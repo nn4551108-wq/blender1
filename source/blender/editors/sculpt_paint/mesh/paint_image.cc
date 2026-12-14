@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "DNA_space_types.h"
 #include "MEM_guardedalloc.h"
 
 #include "BLI_listbase.hh"
@@ -66,9 +67,12 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "IMB_colormanagement.hh"
+
+#include "mesh_paint.hh"
 
 #include "../paint_intern.hh"
 
@@ -154,7 +158,7 @@ void imapaint_image_update(ImBuf *ibuf)
    * make sure that partial updating is working but uses more GPU memory as the gpu texture will
    * have 4 channels. When so the whole texture needs to be re-uploaded to the GPU using the new
    * texture format. */
-  if (ibuf->color_mode == ImColorMode::BW) {
+  if (ELEM(ibuf->color_mode, ImColorMode::BW, ImColorMode::BW_A)) {
     ibuf->color_mode = ImColorMode::RGBA;
     IMB_partial_update_mark_full(ibuf);
     return;
@@ -426,7 +430,7 @@ bool get_imapaint_zoom(bContext *C, float *zoomx, float *zoomy)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_IMAGE) {
-    SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+    SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
     if (sima->mode == SI_MODE_PAINT) {
       ARegion *region = CTX_wm_region(C);
       ED_space_image_get_zoom(sima, region, zoomx, zoomy);
@@ -451,9 +455,9 @@ static void toggle_paint_cursor(Scene &scene, bool enable)
   Paint &p = settings->imapaint.paint;
 
   if (p.runtime->paint_cursor && !enable) {
-    WM_paint_cursor_end(static_cast<wmPaintCursor *>(p.runtime->paint_cursor));
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(p.runtime->paint_cursor));
     p.runtime->paint_cursor = nullptr;
-    paint_cursor_delete_textures();
+    bke::paint::cursor_reinitialize_textures(p);
   }
   else if (enable) {
     ED_paint_cursor_start(&p, ED_image_tools_paint_poll);
@@ -471,7 +475,7 @@ void ED_space_image_paint_update(Main *bmain, wmWindowManager *wm, Scene *scene)
 
     for (ScrArea &area : screen->areabase) {
       if (area.spacetype == SPACE_IMAGE) {
-        if ((static_cast<SpaceImage *>(area.spacedata.first))->mode == SI_MODE_PAINT) {
+        if ((area.spacedata.first_as<SpaceImage>())->mode == SI_MODE_PAINT) {
           enabled = true;
         }
       }
@@ -484,7 +488,7 @@ void ED_space_image_paint_update(Main *bmain, wmWindowManager *wm, Scene *scene)
     ED_paint_cursor_start(&imapaint->paint, ED_image_tools_paint_poll);
   }
   else {
-    paint_cursor_delete_textures();
+    bke::paint::cursor_reinitialize_textures(imapaint->paint);
   }
 }
 
@@ -598,16 +602,13 @@ void PAINT_OT_grab_clone(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* properties */
-  RNA_def_float_vector(ot->srna,
-                       "delta",
-                       2,
-                       nullptr,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Delta",
-                       "Delta offset of clone image in 0.0 to 1.0 coordinates",
-                       -1.0f,
-                       1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("delta", 2, PROP_XYZ)
+      .label("Delta")
+      .description("Delta offset of clone image in 0.0 to 1.0 coordinates")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */
@@ -647,24 +648,26 @@ void ED_object_texture_paint_mode_enter_ex(Main &bmain,
     ED_space_image_sync(&bmain, ima, false);
   }
 
-  ob.mode |= OB_MODE_TEXTURE_PAINT;
+  if (USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
+    ed::sculpt_paint::mode_enter_generic(bmain, depsgraph, scene, ob, OB_MODE_TEXTURE_PAINT);
+  }
+  else {
+    ob.mode |= OB_MODE_TEXTURE_PAINT;
+    BKE_paint_init(&bmain, &scene, PaintMode::Texture3D);
+    BKE_paint_brushes_validate(&bmain, &imapaint.paint);
+    toggle_paint_cursor(scene, true);
 
-  BKE_paint_init(&bmain, &scene, PaintMode::Texture3D);
+    Mesh *mesh = BKE_mesh_from_object(&ob);
+    BLI_assert(mesh != nullptr);
+    DEG_id_tag_update(&mesh->id, ID_RECALC_SYNC_TO_EVAL);
 
-  BKE_paint_brushes_validate(&bmain, &imapaint.paint);
+    /* Ensure we have evaluated data for bounding box. */
+    BKE_scene_graph_evaluated_ensure(&depsgraph, &bmain);
 
-  toggle_paint_cursor(scene, true);
-
-  Mesh *mesh = BKE_mesh_from_object(&ob);
-  BLI_assert(mesh != nullptr);
-  DEG_id_tag_update(&mesh->id, ID_RECALC_SYNC_TO_EVAL);
-
-  /* Ensure we have evaluated data for bounding box. */
-  BKE_scene_graph_evaluated_ensure(&depsgraph, &bmain);
-
-  /* Set pivot to bounding box center. */
-  Object *ob_eval = DEG_get_evaluated(&depsgraph, &ob);
-  paint_init_pivot(ob_eval ? ob_eval : &ob, &scene, &imapaint.paint);
+    /* Set pivot to bounding box center. */
+    Object *ob_eval = DEG_get_evaluated(&depsgraph, &ob);
+    paint_init_pivot(ob_eval ? ob_eval : &ob, &scene, &imapaint.paint);
+  }
 
   WM_main_add_notifier(NC_SCENE | ND_MODE, &scene);
 }
@@ -681,9 +684,14 @@ void ED_object_texture_paint_mode_enter(bContext *C)
 
 void ED_object_texture_paint_mode_exit_ex(Main & /*bmain*/, Scene &scene, Object &ob)
 {
-  ob.mode &= ~OB_MODE_TEXTURE_PAINT;
+  if (USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
+    ed::sculpt_paint::mode_exit_generic(scene, ob, OB_MODE_TEXTURE_PAINT);
+  }
+  else {
+    ob.mode &= ~OB_MODE_TEXTURE_PAINT;
 
-  toggle_paint_cursor(scene, false);
+    toggle_paint_cursor(scene, false);
+  }
 
   Mesh *mesh = BKE_mesh_from_object(&ob);
   BLI_assert(mesh != nullptr);
@@ -862,7 +870,7 @@ static bool texture_paint_object_poll(bContext *C)
   return false;
 }
 
-float3 seed_hsv_jitter()
+float3 BKE_paint_seed_hsv_jitter()
 {
   RandomNumberGenerator rng = RandomNumberGenerator::from_random_seed();
   return float3{rng.get_float(), rng.get_float(), rng.get_float()};

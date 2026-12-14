@@ -117,6 +117,11 @@ static void filelist_readjob_update(void *flrjv)
     filelist_clear_ex(flrj->filelist, false, true, false);
 
     flrj->filelist->flags |= (FL_NEED_SORTING | FL_NEED_FILTERING);
+
+    /* The job tagged these entries with the glob it started with. */
+    if (!STREQ(flrj->tmp_filelist->filter_glob, flrj->filelist->filter_glob)) {
+      flrj->filelist->flags |= FL_NEED_RESET_GLOB;
+    }
   }
 
   /* if no new_entries_num, this is NOP */
@@ -274,7 +279,7 @@ void filelist_readjob_stop(FileList *filelist, wmWindowManager *wm)
 
 int filelist_readjob_running(FileList *filelist, wmWindowManager *wm)
 {
-  return WM_jobs_test(wm, filelist, filelist_jobtype_get(filelist));
+  return WM_jobs_has_running(wm, filelist, filelist_jobtype_get(filelist));
 }
 
 }  // namespace blender

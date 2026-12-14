@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "BLI_bitmap.hh"
+#include "BLI_bit_vector.hh"
 #include "BLI_memblock.hh"
 
 #include "DNA_shader_fx_types.h"
@@ -41,7 +41,21 @@ struct View3D;
 /* used to expand VBOs. Size has a big impact in the speed */
 #define GPENCIL_VBO_BLOCK_SIZE 128
 
-#define GP_MAX_MASKBITS 256
+#define GPENCIL_SIMPLIFY(scene) \
+  ((scene->r.mode & R_SIMPLIFY) && (scene->r.simplify_gpencil & SIMPLIFY_GPENCIL_ENABLE))
+#define GPENCIL_SIMPLIFY_ONPLAY(playing) \
+  (((playing == true) && (scene->r.simplify_gpencil & SIMPLIFY_GPENCIL_ON_PLAY)) || \
+   ((scene->r.simplify_gpencil & SIMPLIFY_GPENCIL_ON_PLAY) == 0))
+#define GPENCIL_SIMPLIFY_FILL(scene, playing) \
+  ((GPENCIL_SIMPLIFY_ONPLAY(playing) && GPENCIL_SIMPLIFY(scene) && \
+    (scene->r.simplify_gpencil & SIMPLIFY_GPENCIL_FILL)))
+#define GPENCIL_SIMPLIFY_FX(scene, playing) \
+  ((GPENCIL_SIMPLIFY_ONPLAY(playing) && GPENCIL_SIMPLIFY(scene) && \
+    (scene->r.simplify_gpencil & SIMPLIFY_GPENCIL_FX)))
+#define GPENCIL_SIMPLIFY_TINT(scene) \
+  (GPENCIL_SIMPLIFY(scene) && (scene->r.simplify_gpencil & SIMPLIFY_GPENCIL_TINT))
+#define GPENCIL_SIMPLIFY_AA(scene) \
+  (GPENCIL_SIMPLIFY(scene) && (scene->r.simplify_gpencil & SIMPLIFY_GPENCIL_AA))
 
 namespace draw::gpencil {
 
@@ -86,8 +100,8 @@ struct tLayer {
   /** Blend pass to composite onto the target buffer (blends modes). NULL if not needed. */
   ::std::unique_ptr<PassSimple> blend_ps;
   /** Layer id of the mask. */
-  BLI_bitmap *mask_bits;
-  BLI_bitmap *mask_invert_bits;
+  BitVector<> mask_bits;
+  BitVector<> mask_invert_bits;
   /** Index in the layer list. Used as id for masking. */
   int layer_id;
   /** True if this pass is part of the onion skinning. */
@@ -196,8 +210,6 @@ struct Instance final : public DrawEngine {
   struct BLI_memblock *gp_material_pool = BLI_memblock_create(sizeof(MaterialPool));
   /* LightPool */
   struct BLI_memblock *gp_light_pool = BLI_memblock_create(sizeof(LightPool));
-  /* BLI_bitmap */
-  struct BLI_memblock *gp_maskbit_pool = BLI_memblock_create(BLI_BITMAP_SIZE(GP_MAX_MASKBITS));
 
   const DRWContext *draw_ctx = nullptr;
 
@@ -308,12 +320,13 @@ struct Instance final : public DrawEngine {
   float vertex_paint_opacity;
   /* Force 3D depth rendering. */
   bool force_stroke_order_3d;
+  /* Clipping boundary for render border (`xmin, ymin, xmax, ymax` in pixel coords). */
+  float4 clipping_rect;
 
   ~Instance() final
   {
     BLI_memblock_destroy(gp_light_pool, light_pool_free);
     BLI_memblock_destroy(gp_material_pool, material_pool_free);
-    BLI_memblock_destroy(gp_maskbit_pool, nullptr);
     BLI_memblock_destroy(gp_object_pool, nullptr);
     delete gp_layer_pool;
     delete gp_vfx_pool;

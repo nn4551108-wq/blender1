@@ -15,6 +15,7 @@
 #include "MEM_guardedalloc.h"
 
 #include "DNA_collection_types.h"
+#include "DNA_dynamic_override_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
@@ -63,26 +64,26 @@ static CLG_LogRef LOG = {"context"};
 /* struct */
 
 struct bContext {
-  int thread;
+  int thread = 0;
 
   /* windowmanager context */
   struct {
-    wmWindowManager *manager;
-    wmWindow *window;
-    WorkSpace *workspace;
-    bScreen *screen;
-    ScrArea *area;
-    ARegion *region;
-    ARegion *region_popup;
-    wmGizmoGroup *gizmo_group;
-    const bContextStore *store;
+    wmWindowManager *manager = nullptr;
+    wmWindow *window = nullptr;
+    WorkSpace *workspace = nullptr;
+    bScreen *screen = nullptr;
+    ScrArea *area = nullptr;
+    ARegion *region = nullptr;
+    ARegion *region_popup = nullptr;
+    wmGizmoGroup *gizmo_group = nullptr;
+    const bContextStore *store = nullptr;
 
     /* Operator poll. */
     /**
-     * Store the reason the poll function fails (static string, not allocated).
-     * For more advanced formatting use `operator_poll_msg_dyn_params`.
+     * Store the reason the poll function fails.
+     * For more advanced or dynamic formatting, use `operator_poll_msg_dyn_params`.
      */
-    const char *operator_poll_msg;
+    std::optional<std::string> operator_poll_msg = {};
     /**
      * Store values to dynamically to create the string (called when a tool-tip is shown).
      */
@@ -91,26 +92,26 @@ struct bContext {
 
   /* data context */
   struct {
-    Main *main;
-    Scene *scene;
+    Main *main = nullptr;
+    Scene *scene = nullptr;
 
-    int recursion;
+    int recursion = 0;
 
     /** Flag to disallow using the UI context for data retrieval. */
-    bool ui_data_access_deny;
+    bool ui_data_access_deny = false;
 
     /** True if python is initialized. */
-    bool py_init;
-    void *py_context;
+    bool py_init = false;
+    void *py_context = nullptr;
     /**
      * If we need to remove members, do so in a copy
      * (keep this to check if the copy needs freeing).
      */
-    void *py_context_orig;
+    void *py_context_orig = nullptr;
     /** Logging control flags (access, hide_missing). */
-    CTX_LogFlag log_flag;
+    CTX_LogFlag log_flag = {};
     /** Optional flag to disallow writing via RNA. */
-    const bool *rna_disallow_writes;
+    const bool *rna_disallow_writes = nullptr;
   } data;
 };
 
@@ -118,23 +119,21 @@ struct bContext {
 
 bContext *CTX_create()
 {
-  bContext *C = MEM_new_zeroed<bContext>(__func__);
+  bContext *C = MEM_new<bContext>(__func__);
   return C;
 }
 
 bContext *CTX_copy(const bContext *C)
 {
-  bContext *newC = MEM_new_zeroed<bContext>(__func__);
-  *newC = *C;
-
-  memset(&newC->wm.operator_poll_msg_dyn_params, 0, sizeof(newC->wm.operator_poll_msg_dyn_params));
-
+  bContext *newC = MEM_new<bContext>(__func__, *C);
+  /* This may contain a dynamically allocated data, which cannot be shallow-copied, reset. */
+  newC->wm.operator_poll_msg_dyn_params = {};
   return newC;
 }
 
 void CTX_free(bContext *C)
 {
-  /* This may contain a dynamically allocated message, free. */
+  /* This may contain a dynamically allocated data, free. */
   CTX_wm_operator_poll_msg_clear(C);
 
   MEM_delete(C);
@@ -318,8 +317,7 @@ static std::string ctx_result_brief_repr(const bContextDataResult &result)
           if (name_prop) {
             char name_buf[256];
             PointerRNA ptr_copy = result.ptr; /* Make a non-const copy. */
-            char *name = RNA_property_string_get_alloc(
-                &ptr_copy, name_prop, name_buf, sizeof(name_buf), nullptr);
+            char *name = RNA_property_string_get_alloc(&ptr_copy, name_prop, name_buf, nullptr);
             if (name && name[0] != '\0') {
               member_name = name;
               if (name != name_buf) {
@@ -805,7 +803,7 @@ ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext *C,
     iterprop = RNA_struct_iterator_property(ctx_ptr.type);
 
     RNA_PROP_BEGIN (&ctx_ptr, itemptr, iterprop) {
-      name = RNA_struct_name_get_alloc(&itemptr, name_buf, sizeof(name_buf), &namelen);
+      name = RNA_struct_name_get_alloc(&itemptr, name_buf, &namelen);
       data_dir_add(&lb, name, use_all);
       if (name != name_buf) {
         MEM_delete(name);
@@ -961,7 +959,7 @@ ScrArea *CTX_wm_area(const bContext *C)
 SpaceLink *CTX_wm_space_data(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
-  return (area) ? static_cast<SpaceLink *>(area->spacedata.first) : nullptr;
+  return (area) ? area->spacedata.first() : nullptr;
 }
 
 ARegion *CTX_wm_region(const bContext *C)
@@ -1003,7 +1001,7 @@ View3D *CTX_wm_view3d(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_VIEW3D) {
-    return static_cast<View3D *>(area->spacedata.first);
+    return area->spacedata.first_as<View3D>();
   }
   return nullptr;
 }
@@ -1025,7 +1023,7 @@ SpaceText *CTX_wm_space_text(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_TEXT) {
-    return static_cast<SpaceText *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceText>();
   }
   return nullptr;
 }
@@ -1034,7 +1032,7 @@ SpaceConsole *CTX_wm_space_console(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_CONSOLE) {
-    return static_cast<SpaceConsole *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceConsole>();
   }
   return nullptr;
 }
@@ -1043,7 +1041,7 @@ SpaceImage *CTX_wm_space_image(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_IMAGE) {
-    return static_cast<SpaceImage *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceImage>();
   }
   return nullptr;
 }
@@ -1052,7 +1050,7 @@ SpaceProperties *CTX_wm_space_properties(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_PROPERTIES) {
-    return static_cast<SpaceProperties *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceProperties>();
   }
   return nullptr;
 }
@@ -1061,7 +1059,7 @@ SpaceFile *CTX_wm_space_file(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_FILE) {
-    return static_cast<SpaceFile *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceFile>();
   }
   return nullptr;
 }
@@ -1070,7 +1068,7 @@ SpaceSeq *CTX_wm_space_seq(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_SEQ) {
-    return static_cast<SpaceSeq *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceSeq>();
   }
   return nullptr;
 }
@@ -1079,7 +1077,7 @@ SpaceOutliner *CTX_wm_space_outliner(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_OUTLINER) {
-    return static_cast<SpaceOutliner *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceOutliner>();
   }
   return nullptr;
 }
@@ -1088,7 +1086,7 @@ SpaceNla *CTX_wm_space_nla(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_NLA) {
-    return static_cast<SpaceNla *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceNla>();
   }
   return nullptr;
 }
@@ -1097,7 +1095,7 @@ SpaceNode *CTX_wm_space_node(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_NODE) {
-    return static_cast<SpaceNode *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceNode>();
   }
   return nullptr;
 }
@@ -1106,7 +1104,7 @@ SpaceGraph *CTX_wm_space_graph(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_GRAPH) {
-    return static_cast<SpaceGraph *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceGraph>();
   }
   return nullptr;
 }
@@ -1115,7 +1113,7 @@ SpaceAction *CTX_wm_space_action(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_ACTION) {
-    return static_cast<SpaceAction *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceAction>();
   }
   return nullptr;
 }
@@ -1124,7 +1122,7 @@ SpaceInfo *CTX_wm_space_info(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_INFO) {
-    return static_cast<SpaceInfo *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceInfo>();
   }
   return nullptr;
 }
@@ -1133,7 +1131,7 @@ SpaceUserPref *CTX_wm_space_userpref(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_USERPREF) {
-    return static_cast<SpaceUserPref *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceUserPref>();
   }
   return nullptr;
 }
@@ -1142,7 +1140,7 @@ SpaceClip *CTX_wm_space_clip(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_CLIP) {
-    return static_cast<SpaceClip *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceClip>();
   }
   return nullptr;
 }
@@ -1151,7 +1149,7 @@ SpaceTopBar *CTX_wm_space_topbar(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_TOPBAR) {
-    return static_cast<SpaceTopBar *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceTopBar>();
   }
   return nullptr;
 }
@@ -1160,7 +1158,7 @@ SpaceSpreadsheet *CTX_wm_space_spreadsheet(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_SPREADSHEET) {
-    return static_cast<SpaceSpreadsheet *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceSpreadsheet>();
   }
   return nullptr;
 }
@@ -1169,7 +1167,7 @@ SpaceProject *CTX_wm_space_project(const bContext *C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_PROJECT) {
-    return static_cast<SpaceProject *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceProject>();
   }
   return nullptr;
 }
@@ -1273,9 +1271,15 @@ void CTX_wm_operator_poll_msg_clear(bContext *C)
   params->free_fn = nullptr;
   params->user_data = nullptr;
 
-  C->wm.operator_poll_msg = nullptr;
+  C->wm.operator_poll_msg = {};
 }
 void CTX_wm_operator_poll_msg_set(bContext *C, const char *msg)
+{
+  CTX_wm_operator_poll_msg_clear(C);
+
+  C->wm.operator_poll_msg = msg ? std::make_optional(msg) : std::nullopt;
+}
+void CTX_wm_operator_poll_msg_set(bContext *C, const StringRef msg)
 {
   CTX_wm_operator_poll_msg_clear(C);
 
@@ -1301,7 +1305,7 @@ const char *CTX_wm_operator_poll_msg_get(bContext *C, bool *r_free)
   }
 
   *r_free = false;
-  return IFACE_(C->wm.operator_poll_msg);
+  return C->wm.operator_poll_msg ? IFACE_(C->wm.operator_poll_msg->c_str()) : nullptr;
 }
 
 /* data context */
@@ -1343,6 +1347,17 @@ Scene *CTX_data_sequencer_scene(const bContext *C)
     return workspace->sequencer_scene;
   }
   return nullptr;
+}
+
+DynamicOverride *CTX_data_dynamic_override(const bContext *C)
+{
+  DynamicOverride *dynoverride;
+  if (ctx_data_pointer_verify(C, "dynamic_override", reinterpret_cast<void **>(&dynoverride))) {
+    return dynoverride;
+  }
+
+  /* TODO: Check active collection first, and active viewlayer, in the future (see #132565). */
+  return C->data.scene->dynamic_override;
 }
 
 ViewLayer *CTX_data_view_layer(const bContext *C)

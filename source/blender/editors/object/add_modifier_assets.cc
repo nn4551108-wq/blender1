@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup edobj
+ */
+
 #include "AS_asset_catalog.hh"
 #include "AS_asset_catalog_tree.hh"
 #include "AS_asset_library.hh"
@@ -27,6 +31,7 @@
 #include "BLT_translation.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 
 #include "ED_asset.hh"
 #include "ED_asset_menu_utils.hh"
@@ -368,7 +373,7 @@ static void OBJECT_OT_modifier_add_node_group(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  asset::operator_asset_reference_props_register(*ot->srna);
+  asset::operator_asset_reference_props_register(ot->srna);
   WM_operator_properties_id_lookup(ot, false);
   modifier_register_use_selected_objects_prop(ot);
 }
@@ -413,11 +418,17 @@ void object_modifier_add_asset_register()
   WM_operatortype_append(OBJECT_OT_modifier_add_node_group);
 }
 
-void ui_template_modifier_asset_menu_items(ui::Layout &layout,
+void ui_template_modifier_asset_menu_items(const bContext &C,
+                                           ui::Layout &layout,
                                            const StringRef catalog_path,
                                            const bool skip_essentials)
 {
   asset::AssetItemTree &tree = *get_static_item_tree();
+  tree = build_catalog_tree(C);
+  if (tree.catalogs.is_empty() && all_loading_finished()) {
+    return;
+  }
+
   const asset_system::AssetCatalogTreeItem *item = tree.catalogs.find_root_item(catalog_path);
   if (!item) {
     return;

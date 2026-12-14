@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup nodes
+ */
+
 #include <optional>
 #include <regex>
 
@@ -584,11 +588,11 @@ class SocketUsageInferencerImpl {
   {
     const NodeInContext node = socket.owner_node();
     Vector<const bNodeSocket *> dependent_sockets;
-    for (const bNodeLink &internal_link : node->internal_links()) {
-      if (internal_link.fromsock != socket.socket) {
+    for (const bNodeInternalLink &internal_link : node->internal_links()) {
+      if (internal_link.in != socket.socket) {
         continue;
       }
-      dependent_sockets.append(internal_link.tosock);
+      dependent_sockets.append(internal_link.out);
     }
     this->usage_task__with_dependent_sockets(socket, dependent_sockets, {}, socket.context);
   }
@@ -711,6 +715,26 @@ class SocketUsageInferencerImpl {
         this->disabled_output_task__with_origin_socket(socket, node.input_socket(0));
         break;
       }
+      case GEO_NODE_SWITCH: {
+        this->disabled_output_task__output__generic_switch(
+            socket, switch_node_inference_utils::is_socket_selected__switch);
+        break;
+      }
+      case GEO_NODE_INDEX_SWITCH: {
+        this->disabled_output_task__output__generic_switch(
+            socket, switch_node_inference_utils::is_socket_selected__index_switch);
+        break;
+      }
+      case GEO_NODE_MENU_SWITCH: {
+        if (socket->index() >= 1) {
+          /* The boolean outputs are always used. */
+          all_socket_disable_states_.add_new(socket, false);
+          break;
+        }
+        this->disabled_output_task__output__generic_switch(
+            socket, switch_node_inference_utils::is_socket_selected__menu_switch);
+        break;
+      }
       default: {
         if (node->is_type("NodeEnableOutput"_ustr)) {
           this->disabled_output_task__output__enable_output_node(socket);
@@ -743,12 +767,11 @@ class SocketUsageInferencerImpl {
   void disabled_output_task__output__muted_node(const SocketInContext &socket)
   {
     const NodeInContext node = socket.owner_node();
-    for (const bNodeLink &internal_link : node->internal_links()) {
-      if (internal_link.tosock != socket.socket) {
+    for (const bNodeInternalLink &internal_link : node->internal_links()) {
+      if (internal_link.out != socket.socket) {
         continue;
       }
-      this->disabled_output_task__with_origin_socket(socket,
-                                                     {socket.context, internal_link.fromsock});
+      this->disabled_output_task__with_origin_socket(socket, {socket.context, internal_link.in});
       return;
     }
     all_socket_disable_states_.add_new(socket, false);
@@ -777,6 +800,46 @@ class SocketUsageInferencerImpl {
     const SocketInContext origin_socket{&group_context,
                                         &group_output_node->input_socket(socket->index())};
     this->disabled_output_task__with_origin_socket(socket, origin_socket);
+  }
+
+  void disabled_output_task__output__generic_switch(
+      const SocketInContext &socket,
+      const FunctionRef<bool(const SocketInContext &socket, const InferenceValue &condition)>
+          is_selected_socket)
+  {
+    const NodeInContext node = socket.owner_node();
+    BLI_assert(node->input_sockets().size() >= 1);
+    BLI_assert(node->output_sockets().size() >= 1);
+
+    if (socket->type == SOCK_CUSTOM && STREQ(socket->idname, "NodeSocketVirtual")) {
+      all_socket_disable_states_.add_new(socket, false);
+      return;
+    }
+    const SocketInContext condition_socket{socket.context,
+                                           get_first_available_bsocket(node->input_sockets())};
+    const InferenceValue condition_value = this->get_socket_value(condition_socket);
+    if (condition_value.is_unknown()) {
+      all_socket_disable_states_.add_new(socket, false);
+      return;
+    }
+    for (const bNodeSocket *input_socket : node->input_sockets()) {
+      if (!input_socket->is_available()) {
+        continue;
+      }
+      if (input_socket->type == SOCK_CUSTOM && STREQ(input_socket->idname, "NodeSocketVirtual")) {
+        continue;
+      }
+      if (input_socket == condition_socket.socket) {
+        continue;
+      }
+      const SocketInContext origin_socket{socket.context, input_socket};
+      const bool is_selected = is_selected_socket(origin_socket, condition_value);
+      if (is_selected) {
+        this->disabled_output_task__with_origin_socket(socket, origin_socket);
+        return;
+      }
+    }
+    all_socket_disable_states_.add_new(socket, false);
   }
 
   void disabled_output_task__output__enable_output_node(const SocketInContext &socket)
@@ -1004,43 +1067,15 @@ void infer_group_interface_usage(const bNodeTree &group,
   }
 }
 
-void infer_group_interface_inputs_usage(const bNodeTree &group,
-                                        Span<const bNodeSocket *> input_sockets,
-                                        MutableSpan<SocketUsage> r_input_usages)
-{
-  BLI_assert(group.interface_inputs().size() == input_sockets.size());
-
-  AlignedBuffer<1024, 8> allocator_buffer;
-  ResourceScope scope(allocator_buffer);
-
-  Array<InferenceValue> input_values(input_sockets.size(), InferenceValue::Unknown());
-  for (const int i : input_sockets.index_range()) {
-    const bNodeSocket &socket = *input_sockets[i];
-    if (socket.is_directly_linked()) {
-      continue;
-    }
-
-    const bke::bNodeSocketType &stype = *socket.typeinfo;
-    const CPPType *base_type = stype.base_cpp_type;
-    if (base_type == nullptr) {
-      continue;
-    }
-    void *value = scope.allocate_owned(*base_type);
-    stype.get_base_cpp_value(socket.default_value, value);
-    input_values[i] = InferenceValue::from_primitive(value);
-  }
-
-  infer_group_interface_usage(group, input_values, r_input_usages, {});  // TODO
-}
-
-void infer_group_interface_inputs_usage(const bNodeTree &group,
+void infer_group_interface_inputs_usage(const ValueInferenceContext inference_context,
+                                        const bNodeTree &group,
                                         const PointerRNA &properties_ptr,
                                         MutableSpan<SocketUsage> r_input_usages,
                                         std::optional<MutableSpan<SocketUsage>> r_output_usages)
 {
   ResourceScope scope;
-  const Vector<InferenceValue> group_input_values =
-      nodes::get_geometry_nodes_input_inference_values(group, properties_ptr, scope);
+  const Vector<InferenceValue> group_input_values = nodes::get_input_inference_values(
+      inference_context, group, properties_ptr, scope);
   nodes::socket_usage_inference::infer_group_interface_usage(
       group, group_input_values, r_input_usages, r_output_usages);
 }

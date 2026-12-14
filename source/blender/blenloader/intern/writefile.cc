@@ -125,6 +125,7 @@
 #include "BKE_lib_query.hh"
 #include "BKE_library.hh"
 #include "BKE_main.hh"
+#include "BKE_main_idmap.hh"
 #include "BKE_main_namemap.hh"
 #include "BKE_node.hh"
 #include "BKE_packedFile.hh"
@@ -222,11 +223,12 @@ bool RawWriteWrap::write(const void *buf, size_t buf_len)
 
 class ZstdWriteWrap : public WriteWrap {
   struct ZstdFrame {
-    const void *uncompressed_data = nullptr;
+    Array<std::byte, 0> uncompressed_data;
     uint32_t uncompressed_size = 0;
 
+    /** Allocated with the worst-case compressed size, only the first #compressed_size are used. */
+    Array<std::byte, 0> compressed_data;
     uint32_t compressed_size = 0;
-    const void *compressed_data = nullptr;
 
     /**
      * Marker that the related compression task is done.
@@ -308,17 +310,14 @@ void ZstdWriteWrap::compress_task_run(TaskPool *pool, void *taskdata)
   auto *frame = static_cast<ZstdFrame *>(taskdata);
   auto *ww = static_cast<ZstdWriteWrap *>(BLI_task_pool_user_data(pool));
 
-  size_t out_buf_len = ZSTD_compressBound(frame->uncompressed_size);
-  void *out_buf = MEM_new_uninitialized(out_buf_len, "Zstd out buffer");
-  const size_t out_size = ZSTD_compress(out_buf,
-                                        out_buf_len,
-                                        frame->uncompressed_data,
-                                        frame->uncompressed_size,
+  frame->compressed_data.reinitialize(ZSTD_compressBound(frame->uncompressed_data.size()));
+  const size_t out_size = ZSTD_compress(frame->compressed_data.data(),
+                                        frame->compressed_data.size(),
+                                        frame->uncompressed_data.data(),
+                                        frame->uncompressed_data.size(),
                                         ZSTD_COMPRESSION_LEVEL);
-  MEM_delete_void(frame->uncompressed_data);
-  frame->uncompressed_data = nullptr;
+  frame->uncompressed_data = {};
 
-  frame->compressed_data = out_buf;
   /* Do not store 'error code' size, as its value will be out of uint32_t range. The size value
    * is not used in case an error has occurred anyway (compressed frames are not written, and
    * neither is the final seek table). */
@@ -342,14 +341,15 @@ void ZstdWriteWrap::write_compressed_frames()
     }
     if (!write_error) [[likely]] {
       BLI_assert(frame->compressed_size > 0);
-      const bool has_error = !base_wrap.write(frame->compressed_data, frame->compressed_size);
+      const bool has_error = !base_wrap.write(frame->compressed_data.data(),
+                                              frame->compressed_size);
       if (has_error) [[unlikely]] {
         write_error = true;
       }
     }
     next_frame++;
-    BLI_assert(frame->uncompressed_data == nullptr);
-    MEM_SAFE_DELETE_VOID(frame->compressed_data);
+    BLI_assert(frame->uncompressed_data.is_empty());
+    frame->compressed_data = {};
   }
 }
 
@@ -422,11 +422,8 @@ bool ZstdWriteWrap::write(const void *buf, const size_t buf_len)
     return false;
   }
 
-  void *uncompressed_data = MEM_new_uninitialized(buf_len, __func__);
-  memcpy(uncompressed_data, buf, buf_len);
-
   auto task = std::make_unique<ZstdFrame>();
-  task->uncompressed_data = uncompressed_data;
+  task->uncompressed_data = Span(static_cast<const std::byte *>(buf), int64_t(buf_len));
   task->uncompressed_size = uint32_t(buf_len);
   ZstdFrame *frame_p = task.get();
 
@@ -443,13 +440,15 @@ bool ZstdWriteWrap::write(const void *buf, const size_t buf_len)
 /** \name Write Data Type & Functions
  * \{ */
 
-static WriteData *writedata_new(WriteWrap *ww)
+static WriteData *writedata_new(WriteWrap *ww, Main *bmain)
 {
   WriteData *wd = MEM_new<WriteData>(__func__);
 
+  wd->bmain = bmain;
   wd->timestamp_init = BLI_time_now_seconds();
 
   wd->sdna = DNA_sdna_current_get();
+  wd->sdna_structs_to_write = Array<bool>(wd->sdna->structs.size(), false);
   wd->stable_address_ids.sdna_pointers = std::make_unique<dna::pointers::PointersInDNA>(*wd->sdna);
 
   wd->ww = ww;
@@ -499,6 +498,9 @@ static void writedata_free(WriteData *wd)
 {
   if (wd->buffer.buf) {
     MEM_delete(wd->buffer.buf);
+  }
+  if (wd->idmap) {
+    BKE_main_idmap_destroy(wd->idmap);
   }
   MEM_delete(wd);
 }
@@ -582,9 +584,9 @@ static void mywrite(WriteData *wd, const void *adr, size_t len)
  * \param current: The current memory file (can be nullptr).
  * \warning Talks to other functions with global parameters
  */
-static WriteData *mywrite_begin(WriteWrap *ww, MemFile *compare, MemFile *current)
+static WriteData *mywrite_begin(WriteWrap *ww, MemFile *compare, MemFile *current, Main *bmain)
 {
-  WriteData *wd = writedata_new(ww);
+  WriteData *wd = writedata_new(ww, bmain);
 
   if (current != nullptr) {
     BLO_memfile_write_init(wd, &wd->mem, current, compare);
@@ -729,8 +731,7 @@ static void mywrite_id_end(WriteData *wd, ID * /*id*/)
      *
      * So we can clear the stable address ids after each ID writing. This makes the mapping even
      * smaller, and ensures that data dynamically generated on write (which may re-use the same
-     * addresses between different IDs) do not trigger the assert in
-     * `BLO_write_generated_pointer_tag`.
+     * addresses between different IDs) do not trigger the assert in `generated_pointer_tag`.
      *
      * Note that `WriteDataStableAddressIDs::used_ids` and
      * `WriteDataStableAddressIDs::next_id_hint` are kept, to ensure generated address ids are
@@ -816,7 +817,8 @@ static void write_bhead(WriteData *wd, const BHead &bhead)
 
 /**
  * This bit is used to mark address ids that are generated for pointers during undo (when writing
- * undo steps, most addresses are used as-is). */
+ * undo steps, most addresses are used as-is).
+ */
 constexpr uint64_t generated_address_id_on_undo_flag = uint64_t(1) << 63;
 /** Mask to remove bits form the generated hash values used as stable addresses. */
 constexpr uint64_t generated_address_id_mask = generated_address_id_on_undo_flag;
@@ -856,7 +858,7 @@ static uint64_t get_address_id_int(WriteData &wd, const void *address)
     return 0;
   }
   /* In undo case, addresses are kept as-is, unless they have been tagged by specific functions
-   * like `BLO_write_generated_pointer_tag`, in which case their value will already be in the
+   * like `generated_pointer_tag`, in which case their value will already be in the
    * `pointer_map`. */
   if (wd.use_memfile) {
     return wd.stable_address_ids.pointer_map.lookup_default_as(
@@ -906,6 +908,8 @@ static void writestruct_at_address_nr(WriteData *wd,
     return;
   }
 
+  wd->sdna_structs_to_write[struct_nr] = true;
+
   const int64_t len_in_bytes = nr * DNA_struct_size(wd->sdna, struct_nr);
   if (!SYSTEM_SUPPORTS_WRITING_FILE_VERSION_1 ||
       USER_DEVELOPER_TOOL_TEST(&U, write_legacy_blend_file_format))
@@ -941,7 +945,7 @@ static void writestruct_at_address_nr(WriteData *wd,
     if (has_custom_fn) {
       for (const int i : IndexRange(nr)) {
         const int offset = i * struct_info.size_in_bytes;
-        BlendStructWriter struct_writer(
+        BlendStructWriterVoid struct_writer(
             *wd,
             struct_nr,
             {static_cast<char *>(POINTER_OFFSET(buffer, offset)), struct_info.size_in_bytes});
@@ -983,20 +987,7 @@ static void writestruct_at_address_nr(WriteData *wd,
   mywrite(wd, data_to_write, size_t(bh.len));
 }
 
-void BlendStructWriter::runtime_ptr(const int64_t offset)
-{
-#ifndef NDEBUG
-  const dna::pointers::StructInfo &struct_info =
-      wd_->stable_address_ids.sdna_pointers->get_for_struct(struct_nr_);
-  BLI_assert(struct_info.has_pointer_at_offset(offset));
-#else
-  UNUSED_VARS_NDEBUG(struct_nr_);
-#endif
-
-  data_.slice(offset, sizeof(void *)).fill(0);
-}
-
-void BlendStructWriter::generated_ptr(const int64_t offset)
+void BlendStructWriterVoid::generated_ptr(const int64_t offset)
 {
   if (!wd_->use_memfile) {
     /* When writing to file, all pointers are remapped to stable pointers. */
@@ -1015,7 +1006,7 @@ void BlendStructWriter::generated_ptr(const int64_t offset)
   if (!*p_ptr) {
     return;
   }
-  /* Should exist if #BLO_write_generated_pointer_tag has been called before. */
+  /* Should exist if #generated_pointer_tag has been called before. */
   BLI_assert(wd_->stable_address_ids.pointer_map.contains(*p_ptr));
   const void *p_ptr_address_id = get_address_id(*wd_, *p_ptr);
   *p_ptr = p_ptr_address_id;
@@ -1093,7 +1084,16 @@ static void writedata(
   bh.len = int64_t(len);
 
   if (wd->debug_dst) {
-    write_raw_data_in_debug_file(wd, len, address_id, adr);
+    if (filecode == BLO_CODE_DNA1) {
+      const char *error_message = nullptr;
+      const std::unique_ptr<SDNA> sdna = DNA_sdna_from_data(
+          data, int(len), false, false, &error_message);
+      BLI_assert_msg(sdna, error_message ? error_message : "Failed to parse encoded SDNA");
+      DNA_sdna_print(*sdna, *wd->debug_dst);
+    }
+    else {
+      write_raw_data_in_debug_file(wd, len, address_id, data);
+    }
   }
 
   write_bhead(wd, bh);
@@ -1114,7 +1114,7 @@ static void writelist_nr(WriteData *wd,
                          const ListBase *lb,
                          const BlendStructWriterFn fn)
 {
-  const Link *link = static_cast<Link *>(lb->first);
+  const Link *link = static_cast<Link *>(lb->first_);
 
   while (link) {
     writestruct_nr(wd, filecode, struct_nr, 1, link, fn);
@@ -1171,12 +1171,12 @@ static void current_screen_compat(Main *mainvar,
 
   /* Find a global current screen in the first open window, to have
    * a reasonable default for reading in older versions. */
-  wm = static_cast<wmWindowManager *>(mainvar->wm.first);
+  wm = mainvar->wm.first();
 
   if (wm) {
     if (use_active_win) {
       /* Write the active window into the file, needed for multi-window undo #43424. */
-      for (window = static_cast<wmWindow *>(wm->windows.first); window; window = window->next) {
+      for (window = wm->windows.first(); window; window = window->next) {
         if (window->active) {
           break;
         }
@@ -1184,11 +1184,11 @@ static void current_screen_compat(Main *mainvar,
 
       /* Fallback. */
       if (window == nullptr) {
-        window = static_cast<wmWindow *>(wm->windows.first);
+        window = wm->windows.first();
       }
     }
     else {
-      window = static_cast<wmWindow *>(wm->windows.first);
+      window = wm->windows.first();
     }
   }
 
@@ -1243,6 +1243,30 @@ static void write_keymapitem(BlendWriter *writer, const wmKeyMapItem *kmi)
 
 static void write_userdef(BlendWriter *writer, const UserDef *userdef)
 {
+  /* Filter out temporary/non user defined asset libraries. */
+  ListBaseT<bUserAssetLibrary> asset_libraries_filtered = {nullptr, nullptr};
+  ListBaseT<bUserAssetLibrary> asset_libraries_backup = userdef->asset_libraries;
+
+  for (const bUserAssetLibrary &asset_library_ref : userdef->asset_libraries) {
+    if (asset_library_ref.flag & ASSET_LIBRARY_PROJECT_DEFINED) {
+      /* Do not save project defined asset libraries. */
+      continue;
+    }
+
+    bUserAssetLibrary *copied_item = MEM_new<bUserAssetLibrary>(__func__);
+    *copied_item = asset_library_ref;
+    BLI_addtail(&asset_libraries_filtered, copied_item);
+  }
+
+  ListBaseT<bUserAssetLibrary> *asset_libraries = const_cast<ListBaseT<bUserAssetLibrary> *>(
+      &userdef->asset_libraries);
+  /* Remap the first and last pointers of `userdef->asset_libraries`.
+   * #writestruct will write out the pointers in here so make sure they are the same as our
+   * filtered list.
+   */
+  asset_libraries->first_ = asset_libraries_filtered.first();
+  asset_libraries->last_ = asset_libraries_filtered.last();
+
   writestruct(writer->wd, BLO_CODE_USER, UserDef, 1, userdef, nullptr);
 
   for (const bTheme &btheme : userdef->themes) {
@@ -1313,10 +1337,13 @@ static void write_userdef(BlendWriter *writer, const UserDef *userdef)
     writer->write_struct(&script_dir);
   }
 
-  for (const bUserAssetLibrary &asset_library_ref : userdef->asset_libraries) {
+  for (const bUserAssetLibrary &asset_library_ref : asset_libraries_filtered) {
     writer->write_struct(&asset_library_ref);
     BKE_preferences_asset_library_write_data(writer, &asset_library_ref);
   }
+  BLI_freelistN(&asset_libraries_filtered);
+  asset_libraries->first_ = asset_libraries_backup.first();
+  asset_libraries->last_ = asset_libraries_backup.last();
 
   for (const bUserExtensionRepo &repo_ref : userdef->extension_repos) {
     writer->write_struct(&repo_ref);
@@ -1340,7 +1367,7 @@ static void write_id(WriteData *wd, ID *id)
   const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(id);
   mywrite_id_begin(wd, id);
   if (id_type->blend_write != nullptr) {
-    BlendWriter writer = {wd};
+    BlendWriter writer(wd);
     BLO_Write_IDBuffer id_buffer{*id, wd->use_memfile, false};
     id_type->blend_write(&writer, id_buffer.get(), id);
   }
@@ -1354,7 +1381,7 @@ static void write_id_placeholder(WriteData *wd, ID *id)
   /* Only copy required data for the placeholder ID. */
   BLO_Write_IDBuffer id_buffer{*id, wd->use_memfile, true};
 
-  writestruct_at_address(wd, ID_LINK_PLACEHOLDER, ID, 1, id, &id_buffer, nullptr);
+  writestruct_at_address(wd, ID_LINK_PLACEHOLDER, ID, 1, id, id_buffer.get(), nullptr);
 
   mywrite_id_end(wd, id);
 }
@@ -1390,6 +1417,9 @@ static bool write_library_if_needed(WriteData *wd,
         ids_used_from_library.append(id);
         continue;
       }
+      /* NOTE: If we ever want to support writing (and then linking) directly linked data for
+       * copy-paste, we need to also consider linked IDs flagged with `ID_FLAG_CLIPBOARD_MARK` as
+       * used here. */
       if ((id->tag & ID_TAG_INDIRECT) && (id->flag & ID_FLAG_INDIRECT_WEAK_LINK)) {
         ids_used_from_library.append(id);
         continue;
@@ -1606,6 +1636,11 @@ BLO_Write_IDBuffer::BLO_Write_IDBuffer(ID &id, const bool is_undo, const bool is
   const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(&id);
   ID *temp_id = static_cast<ID *>(buffer_.buffer());
 
+  /* Note: Missing linked IDs have no liboverride data by definition, but will still have the
+   * `ID_FLAG_LIB_OVERRIDE_REAL` set to preserve this information in the written placeholder. */
+  BLI_assert(ID_IS_OVERRIDE_LIBRARY_REAL(&id) || (id.tag & ID_TAG_MISSING) != 0 ||
+             (id.override_library == nullptr && (id.flag & ID_FLAG_LIB_OVERRIDE_REAL) == 0));
+
   if (is_undo) {
     /* Record the changes that happened up to this undo push in
      * recalc_up_to_undo_push, and clear `recalc_after_undo_push` again
@@ -1617,51 +1652,21 @@ BLO_Write_IDBuffer::BLO_Write_IDBuffer(ID &id, const bool is_undo, const bool is
   /* Copy ID data itself into buffer, to be able to freely modify it. */
 
   if (is_placeholder) {
-    /* For placeholders (references to linked data), zero-initialize, and only explicitly copy the
-     * very small subset of required data. */
-    *temp_id = ID{};
-    temp_id->lib = id.lib;
-    STRNCPY(temp_id->name, id.name);
-    temp_id->flag = id.flag;
-    temp_id->session_uid = id.session_uid;
-    if (is_undo) {
-      temp_id->recalc_up_to_undo_push = id.recalc_up_to_undo_push;
-      temp_id->tag = id.tag & ID_TAG_KEEP_ON_UNDO;
-    }
+    /* For placeholders (references to linked data), only preserve the very small subset of
+     * required data. */
+    *temp_id = id;
+    BKE_libblock_link_placeholder_clear_data(*temp_id, is_undo);
     return;
   }
 
-  /* Regular 'full' ID writing, copy everything, then clear some runtime data irrelevant in the
-   * blendfile. */
+  /* Common ID-header runtime fields are cleared when the ID is written via
+   * #BlendWriter::write_id_struct. The shallow copy here is still necessary because some functions
+   * like #mesh_blend_write still override the data. */
   memcpy(temp_id, &id, id_type->struct_size);
-
-  /* Clear runtime data to reduce false detection of changed data in undo/redo context. */
-  if (is_undo) {
-    temp_id->tag &= ID_TAG_KEEP_ON_UNDO;
-  }
-  else {
-    temp_id->tag = 0;
-  }
-  temp_id->us = 0;
-  temp_id->icon_id = 0;
-  temp_id->runtime = nullptr;
-  /* Those listbase data change every time we add/remove an ID, and also often when
-   * renaming one (due to re-sorting). This avoids generating a lot of false 'is changed'
-   * detections between undo steps. */
-  temp_id->prev = nullptr;
-  temp_id->next = nullptr;
-  /* Those runtime pointers should never be set during writing stage, but just in case clear
-   * them too. */
-  temp_id->orig_id = nullptr;
-  temp_id->newid = nullptr;
-  /* Even though in theory we could be able to preserve this python instance across undo even
-   * when we need to re-read the ID into its original address, this is currently cleared in
-   * #direct_link_id_common in `readfile.cc` anyway. */
-  temp_id->py_instance = nullptr;
 }
 
 BLO_Write_IDBuffer::BLO_Write_IDBuffer(ID &id, BlendWriter *writer)
-    : BLO_Write_IDBuffer(id, BLO_write_is_undo(writer), false)
+    : BLO_Write_IDBuffer(id, writer->is_undo(), false)
 {
 }
 
@@ -1816,10 +1821,10 @@ static bool write_file_handle(Main *mainvar,
 {
   WriteData *wd;
 
-  wd = mywrite_begin(ww, compare, current);
+  wd = mywrite_begin(ww, compare, current, mainvar);
   wd->debug_dst = debug_dst;
   wd->filepath = filepath;
-  BlendWriter writer = {wd};
+  BlendWriter writer(wd);
 
   BKE_main_view_layers_synced_ensure(mainvar);
 
@@ -1871,11 +1876,19 @@ static bool write_file_handle(Main *mainvar,
     write_userdef(&writer, &U);
   }
 
-  /* Write DNA last, because (to be implemented) test for which structs are written.
+  /* Write SDNA last so that we know which structs are actually used and only write those.
    *
-   * Note that we *borrow* the pointer to 'DNAstr',
-   * so writing each time uses the same address and doesn't cause unnecessary undo overhead. */
-  writedata(wd, BLO_CODE_DNA1, size_t(wd->sdna->data_size), wd->sdna->data);
+   * Writing SDNA last has the downside that when opening the file one has to traverse the entire
+   * file once first to find the SDNA. In the future one could also use a heuristic to decide
+   * whether it's worth writing a partial SDNA to save space. For larger files, one could also just
+   * write the entire SDNA at the start.*/
+  if (wd->use_memfile) {
+    writedata(wd, BLO_CODE_DNA1, size_t(wd->sdna->data_size), wd->sdna->data);
+  }
+  else {
+    const Vector<uint8_t> dna_data = DNA_sdna_encode_subset(*wd->sdna, wd->sdna_structs_to_write);
+    writedata(wd, BLO_CODE_DNA1, dna_data.size(), dna_data.data());
+  }
 
   /* End of file. */
   BHead bhead{};
@@ -2054,13 +2067,13 @@ static bool BLO_write_file_impl(Main *mainvar,
 
     /* Normalize the paths in case there is some subtle difference (so they can be compared). */
     if (relbase_valid) {
-      BLI_path_split_dir_part(mainvar->filepath, dir_src, sizeof(dir_src));
+      BLI_path_split_dir_part(mainvar->filepath, dir_src);
       BLI_path_normalize(dir_src);
     }
     else {
       dir_src[0] = '\0';
     }
-    BLI_path_split_dir_part(filepath, dir_dst, sizeof(dir_dst));
+    BLI_path_split_dir_part(filepath, dir_dst);
     BLI_path_normalize(dir_dst);
 
     /* Only for relative, not relative-all, as this means making existing paths relative. */
@@ -2203,6 +2216,13 @@ bool BLO_write_file_mem(Main *mainvar, MemFile *compare, MemFile *current, const
       mainvar, nullptr, "", compare, current, write_flags, use_userdef, nullptr, nullptr);
 
   return (err == 0);
+}
+
+BlendWriter::BlendWriter(WriteData *wd) : wd(wd) {}
+
+bool BlendWriter::is_undo() const
+{
+  return this->wd->use_memfile;
 }
 
 /*
@@ -2365,38 +2385,51 @@ void BlendWriter::write_string(const char *data)
   }
 }
 
-void BLO_write_generated_pointer_tag(BlendWriter *writer, const void *data)
+void BlendWriter::generated_pointer_tag(const void *data)
 {
   if (!data) {
     return;
   }
-  if (!BLO_write_is_undo(writer)) {
+  if (!this->is_undo()) {
     return;
   }
-  const uint64_t address_id = get_address_id_for_undo(*writer->wd);
+  const uint64_t address_id = get_address_id_for_undo(*this->wd);
   /* Check that the pointer has not been written before it was tagged as being generated. */
-  BLI_assert(writer->wd->stable_address_ids.pointer_map.lookup_default(data, address_id) ==
+  BLI_assert(this->wd->stable_address_ids.pointer_map.lookup_default(data, address_id) ==
              address_id);
-  writer->wd->stable_address_ids.pointer_map.add(data, address_id);
+  this->wd->stable_address_ids.pointer_map.add(data, address_id);
 }
 
-StringRefNull BLO_write_filepath(const BlendWriter *writer)
+IDNameLib_Map *BlendWriter::idmap()
 {
-  return writer->wd->filepath;
+  if (!this->wd->bmain) {
+    return nullptr;
+  }
+  if (!this->wd->idmap) {
+    this->wd->idmap = BKE_main_idmap_create(this->wd->bmain,
+                                            /*create_valid_ids_set=*/false,
+                                            /*old_bmain=*/nullptr,
+                                            MAIN_IDMAP_TYPE_UID);
+  }
+  return this->wd->idmap;
 }
 
-void BLO_write_shared(BlendWriter *writer,
-                      const void *data,
-                      const size_t approximate_size_in_bytes,
-                      const ImplicitSharingInfo *sharing_info,
-                      const FunctionRef<void()> write_fn)
+StringRefNull BlendWriter::filepath() const
+{
+  return this->wd->filepath;
+}
+
+void BlendWriter::write_shared(const void *data,
+                               const size_t approximate_size_in_bytes,
+                               const ImplicitSharingInfo *sharing_info,
+                               const FunctionRef<void()> write_fn)
 {
   if (data == nullptr) {
     return;
   }
-  const uint64_t address_id = get_address_id_int(*writer->wd, data);
-  if (BLO_write_is_undo(writer)) {
-    MemFile &memfile = *writer->wd->mem.written_memfile;
+  const uint64_t address_id = get_address_id_int(*this->wd, data);
+  if (this->is_undo()) {
+    MemFile &memfile = *this->wd->mem.written_memfile;
     if (sharing_info != nullptr) {
       if (memfile.shared_storage == nullptr) {
         memfile.shared_storage = MEM_new<MemFileSharedStorage>(__func__);
@@ -2412,17 +2445,12 @@ void BLO_write_shared(BlendWriter *writer,
     }
   }
   if (sharing_info != nullptr) {
-    if (!writer->wd->per_id_written_shared_addresses.add(data)) {
+    if (!this->wd->per_id_written_shared_addresses.add(data)) {
       /* Was written already. */
       return;
     }
   }
   write_fn();
-}
-
-bool BLO_write_is_undo(BlendWriter *writer)
-{
-  return writer->wd->use_memfile;
 }
 
 /** \} */

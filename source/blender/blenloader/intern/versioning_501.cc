@@ -582,8 +582,11 @@ static void free_compositor_forward_compatibility_storage(bNode &node)
 
 static void convert_brush_flags_to_type(Brush &brush)
 {
-  if (brush.flag & BRUSH_UNUSED_1) {
-    brush.flag &= ~BRUSH_UNUSED_1;
+  /* BRUSH_AIRBRUSH was replaced with BRUSH_UNUSED_1 in 29c9353429f4b60c6e4ad234a4d6392a1f513079
+   * and subsequently re-used for BRUSH_HARDNESS_PRESSURE in 5.3 subversion 22. */
+  constexpr eBrushFlags BRUSH_AIRBRUSH = eBrushFlags(1 << 0);
+  if (brush.flag & BRUSH_AIRBRUSH) {
+    brush.flag &= ~BRUSH_AIRBRUSH;
     brush.stroke_method = BRUSH_STROKE_AIRBRUSH;
   }
   else if (brush.flag & BRUSH_UNUSED_2) {
@@ -624,7 +627,7 @@ void do_versions_after_linking_501(FileData *fd, Main *bmain)
         for (SpaceLink &space : area.spacedata) {
           if (space.spacetype == SPACE_NODE) {
             SpaceNode *space_node = reinterpret_cast<SpaceNode *>(&space);
-            bNodeTreePath *path = static_cast<bNodeTreePath *>(space_node->treepath.last);
+            bNodeTreePath *path = space_node->treepath.last();
             if (space_node->nodetree && path) {
               space_node->nodetree->active_viewer_key = path->parent_key;
             }
@@ -796,14 +799,7 @@ void blo_do_versions_501(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   FOREACH_NODETREE_BEGIN (bmain, node_tree, id) {
     if (node_tree->type == NTREE_COMPOSIT) {
       for (bNode &node : node_tree->nodes) {
-        if (ELEM(node.type_legacy, CMP_NODE_IMAGE, CMP_NODE_R_LAYERS)) {
-          for (bNodeSocket &socket : node.outputs) {
-            if (socket.storage) {
-              MEM_delete_void(socket.storage);
-              socket.storage = nullptr;
-            }
-          }
-        }
+        bke::node_free_legacy_socket_storage(node);
       }
     }
   }

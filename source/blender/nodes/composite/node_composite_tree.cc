@@ -111,7 +111,7 @@ static void update(bNodeTree *ntree)
 }
 
 static bool composite_node_tree_socket_type_valid(bke::bNodeTreeType * /*ntreetype*/,
-                                                  bke::bNodeSocketType *socket_type)
+                                                  const bke::bNodeSocketType *socket_type)
 {
   return bke::node_is_static_socket_type(*socket_type) && ELEM(socket_type->type,
                                                                SOCK_FLOAT,
@@ -126,7 +126,8 @@ static bool composite_node_tree_socket_type_valid(bke::bNodeTreeType * /*ntreety
                                                                SOCK_STRING,
                                                                SOCK_OBJECT,
                                                                SOCK_FONT,
-                                                               SOCK_BUNDLE);
+                                                               SOCK_BUNDLE,
+                                                               SOCK_CLOSURE);
 }
 
 /**
@@ -200,7 +201,7 @@ void ntreeCompositTagRender(Scene *scene)
    * This is still rather weak though,
    * ideally render struct would store its own main AND original G_MAIN. */
 
-  for (Scene *sce_iter = static_cast<Scene *>(G_MAIN->scenes.first); sce_iter;
+  for (Scene *sce_iter = G_MAIN->scenes.first(); sce_iter;
        sce_iter = static_cast<Scene *>(sce_iter->id.next))
   {
     for (const SceneCompositorEffect &effect : sce_iter->compositor_effects) {

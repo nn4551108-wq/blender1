@@ -50,6 +50,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -572,7 +573,7 @@ static char *font_select_to_buffer(Object *obedit)
 
   const size_t len_utf8 = BLI_str_utf32_as_utf8_len_ex(text_buf, text_buf_len + 1);
   char *buf = MEM_new_array_uninitialized<char>(len_utf8 + 1, __func__);
-  BLI_str_utf32_as_utf8(buf, text_buf, len_utf8);
+  BLI_str_utf32_as_utf8(MutableCStr(buf, len_utf8 + 1), text_buf);
   return buf;
 }
 
@@ -585,18 +586,17 @@ static char *font_select_to_buffer(Object *obedit)
 static wmOperatorStatus paste_from_file(bContext *C, ReportList *reports, const char *filepath)
 {
   Object *obedit = CTX_data_edit_object(C);
-  char *strp;
-  size_t filelen;
   wmOperatorStatus retval;
 
-  strp = BLI_file_read_text_as_mem(filepath, 1, &filelen);
-  if (strp == nullptr) {
+  std::optional<Vector<char>> buffer = BLI_file_read_text_as_mem(filepath, 1);
+  if (!buffer) {
     BKE_reportf(reports, RPT_ERROR, "Failed to open file '%s'", filepath);
     return OPERATOR_CANCELLED;
   }
-  strp[filelen] = 0;
+  const size_t filelen = buffer->size();
+  buffer->append('\0');
 
-  if (font_paste_utf8(C, strp, filelen)) {
+  if (font_paste_utf8(C, buffer->data(), filelen)) {
     text_update_edited(C, obedit, FO_EDIT);
     retval = OPERATOR_FINISHED;
   }
@@ -604,8 +604,6 @@ static wmOperatorStatus paste_from_file(bContext *C, ReportList *reports, const 
     BKE_reportf(reports, RPT_ERROR, "File too long %s", filepath);
     retval = OPERATOR_CANCELLED;
   }
-
-  MEM_delete(strp);
 
   return retval;
 }
@@ -685,7 +683,7 @@ static void text_insert_unicode_confirm(bContext *C, void *arg_block, void *arg_
   }
 
   uint val = strtoul(edit_string, nullptr, 16);
-  if (val > 31 && val < 0x10FFFF) {
+  if (val > 31 && BLI_str_utf32_char_is_valid(val)) {
     Object *obedit = CTX_data_edit_object(C);
     if (obedit) {
       const char32_t utf32[2] = {val, 0};
@@ -913,7 +911,7 @@ void ED_text_to_object(bContext *C, const Text *text, const bool split_lines)
   float offset[3];
   int linenum = 0;
 
-  if (!text || !text->lines.first) {
+  if (!text || !text->lines.first_) {
     return;
   }
 
@@ -944,8 +942,7 @@ void ED_text_to_object(bContext *C, const Text *text, const bool split_lines)
     offset[1] = 0.0f;
     offset[2] = 0.0f;
 
-    txt_add_object(
-        C, static_cast<const TextLine *>(text->lines.first), text->lines.count(), offset);
+    txt_add_object(C, text->lines.first(), text->lines.count(), offset);
   }
 
   DEG_relations_tag_update(bmain);
@@ -963,7 +960,6 @@ static const EnumPropertyItem style_items[] = {
     {CU_CHINFO_ITALIC, "ITALIC", 0, "Italic", ""},
     {CU_CHINFO_UNDERLINE, "UNDERLINE", 0, "Underline", ""},
     {CU_CHINFO_SMALLCAPS, "SMALL_CAPS", 0, "Small Caps", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus set_style(bContext *C, const eCharInfoFlag style, const bool clear)
@@ -994,7 +990,7 @@ static wmOperatorStatus set_style(bContext *C, const eCharInfoFlag style, const 
 
 static wmOperatorStatus set_style_exec(bContext *C, wmOperator *op)
 {
-  const eCharInfoFlag style = eCharInfoFlag(RNA_enum_get(op->ptr, "style"));
+  const eCharInfoFlag style = RNA_enum_get<eCharInfoFlag>(op->ptr, "style");
   const bool clear = RNA_boolean_get(op->ptr, "clear");
 
   return set_style(C, style, clear);
@@ -1015,9 +1011,13 @@ void FONT_OT_style_set(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(
-      ot->srna, "style", style_items, CU_CHINFO_BOLD, "Style", "Style to set selection to");
-  RNA_def_boolean(ot->srna, "clear", false, "Clear", "Clear style rather than setting it");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("style")
+      .label("Style")
+      .description("Style to set selection to")
+      .items(style_items)
+      .default_value(CU_CHINFO_BOLD);
+  srna.add_bool("clear").label("Clear").description("Clear style rather than setting it");
 }
 
 /** \} */
@@ -1032,7 +1032,7 @@ static wmOperatorStatus toggle_style_exec(bContext *C, wmOperator *op)
   Curve *cu = id_cast<Curve *>(obedit->data);
   int clear, selstart, selend;
 
-  const eCharInfoFlag style = eCharInfoFlag(RNA_enum_get(op->ptr, "style"));
+  const eCharInfoFlag style = RNA_enum_get<eCharInfoFlag>(op->ptr, "style");
   cu->curinfo.flag ^= style;
   if (BKE_vfont_select_get(cu, &selstart, &selend)) {
     clear = (cu->curinfo.flag & style) == eCharInfoFlag{};
@@ -1056,8 +1056,12 @@ void FONT_OT_style_toggle(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(
-      ot->srna, "style", style_items, CU_CHINFO_BOLD, "Style", "Style to set selection to");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("style")
+      .label("Style")
+      .description("Style to set selection to")
+      .items(style_items)
+      .default_value(CU_CHINFO_BOLD);
 }
 
 /** \} */
@@ -1125,7 +1129,7 @@ static void copy_selection(Object *obedit)
     /* system clipboard */
     buf = MEM_new_array_uninitialized<char>(len_utf8 + 1, __func__);
     if (buf) {
-      BLI_str_utf32_as_utf8(buf, text_buf, len_utf8 + 1);
+      BLI_str_utf32_as_utf8(MutableCStr(buf, len_utf8 + 1), text_buf);
       WM_clipboard_text_set(buf, false);
       MEM_delete(buf);
     }
@@ -1247,7 +1251,7 @@ static wmOperatorStatus paste_text_exec(bContext *C, wmOperator *op)
       return OPERATOR_CANCELLED;
     }
 
-    BLI_str_utf32_as_utf8(clipboard_vfont.buf, text_buf, len_utf8 + 1);
+    BLI_str_utf32_as_utf8(MutableCStr(clipboard_vfont.buf, len_utf8 + 1), text_buf);
   }
 
   if (clipboard_vfont.buf && STREQ(clipboard_vfont.buf, clipboard_system.buf)) {
@@ -1298,13 +1302,11 @@ void FONT_OT_text_paste(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  PropertyRNA *prop;
-  prop = RNA_def_boolean(ot->srna,
-                         "selection",
-                         false,
-                         "Selection",
-                         "Paste text selected elsewhere rather than copied (X11/Wayland only)");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("selection")
+      .label("Selection")
+      .description("Paste text selected elsewhere rather than copied (X11/Wayland only)")
+      .skip_save();
 }
 
 /** \} */
@@ -1326,7 +1328,6 @@ static const EnumPropertyItem move_type_items[] = {
     {NEXT_LINE, "NEXT_LINE", 0, "Next Line", ""},
     {PREV_PAGE, "PREVIOUS_PAGE", 0, "Previous Page", ""},
     {NEXT_PAGE, "NEXT_PAGE", 0, "Next Page", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /**
@@ -1512,7 +1513,12 @@ void FONT_OT_move(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(ot->srna, "type", move_type_items, LINE_BEGIN, "Type", "Where to move cursor to");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Where to move cursor to")
+      .items(move_type_items)
+      .default_value(LINE_BEGIN);
 }
 
 /** \} */
@@ -1543,12 +1549,12 @@ void FONT_OT_move_select(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(ot->srna,
-               "type",
-               move_type_items,
-               LINE_BEGIN,
-               "Type",
-               "Where to move cursor to, to make a selection");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Where to move cursor to, to make a selection")
+      .items(move_type_items)
+      .default_value(LINE_BEGIN);
 }
 
 /** \} */
@@ -1607,15 +1613,13 @@ void FONT_OT_change_spacing(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_float(ot->srna,
-                "delta",
-                1.0,
-                0.0,
-                0.0,
-                "Delta",
-                "Amount to decrease or increase character spacing with",
-                0.0,
-                0.0);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("delta")
+      .label("Delta")
+      .description("Amount to decrease or increase character spacing with")
+      .default_value(1.0)
+      .soft_range(0.0, 0.0)
+      .step(1);
 }
 
 /** \} */
@@ -1639,7 +1643,7 @@ static wmOperatorStatus change_character_exec(bContext *C, wmOperator *op)
   character += delta;
   CLAMP(character, 0, 255);
 
-  if (character == ef->textbuf[ef->pos - 1]) {
+  if (ELEM(character, 0, ef->textbuf[ef->pos - 1])) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1665,15 +1669,12 @@ void FONT_OT_change_character(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_int(ot->srna,
-              "delta",
-              1,
-              -255,
-              255,
-              "Delta",
-              "Number to increase or decrease character code with",
-              -255,
-              255);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("delta")
+      .label("Delta")
+      .description("Number to increase or decrease character code with")
+      .default_value(1)
+      .range(-255, 255);
 }
 
 /** \} */
@@ -1726,7 +1727,6 @@ static const EnumPropertyItem delete_type_items[] = {
     {DEL_SELECTION, "SELECTION", 0, "Selection", ""},
     {DEL_NEXT_SEL, "NEXT_OR_SELECTION", 0, "Next or Selection", ""},
     {DEL_PREV_SEL, "PREVIOUS_OR_SELECTION", 0, "Previous or Selection", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus delete_exec(bContext *C, wmOperator *op)
@@ -1864,12 +1864,12 @@ void FONT_OT_delete(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(ot->srna,
-               "type",
-               delete_type_items,
-               DEL_PREV_CHAR,
-               "Type",
-               "Which part of the text to delete");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Which part of the text to delete")
+      .items(delete_type_items)
+      .default_value(DEL_PREV_CHAR);
 }
 
 /** \} */
@@ -1892,15 +1892,16 @@ static wmOperatorStatus insert_text_exec(bContext *C, wmOperator *op)
   len = BLI_strlen_utf8(inserted_utf8.c_str());
 
   inserted_text = MEM_new_array_zeroed<char32_t>((len + 1), "FONT_insert_text");
-  len = BLI_str_utf8_as_utf32(inserted_text, inserted_utf8.c_str(), MAXTEXT);
+  len = BLI_str_utf8_as_utf32(inserted_text, inserted_utf8.c_str(), len + 1);
 
+  int inserted_len = 0;
   for (a = 0; a < len; a++) {
-    insert_into_textbuf(obedit, inserted_text[a]);
+    inserted_len += insert_into_textbuf(obedit, inserted_text[a]);
   }
 
   MEM_delete(inserted_text);
 
-  kill_selection(obedit, len);
+  kill_selection(obedit, inserted_len);
   text_update_edited(C, obedit, FO_EDIT);
 
   return OPERATOR_FINISHED;
@@ -1961,6 +1962,7 @@ static wmOperatorStatus insert_text_invoke(bContext *C, wmOperator *op, const wm
     }
     else {
       BLI_assert(event->utf8_buf[0]);
+      int inserted_len = 0;
       if (accentcode) {
         if (ef->pos > 0) {
           inserted_text[0] = findaccent(ef->textbuf[ef->pos - 1],
@@ -1971,14 +1973,14 @@ static wmOperatorStatus insert_text_invoke(bContext *C, wmOperator *op, const wm
       }
       else if (event->utf8_buf[0]) {
         inserted_text[0] = BLI_str_utf8_as_unicode_or_error(event->utf8_buf);
-        insert_into_textbuf(obedit, inserted_text[0]);
+        inserted_len = insert_into_textbuf(obedit, inserted_text[0]);
         accentcode = false;
       }
       else {
         BLI_assert(0);
       }
 
-      kill_selection(obedit, 1);
+      kill_selection(obedit, inserted_len);
       text_update_edited(C, obedit, FO_EDIT);
     }
   }
@@ -1990,7 +1992,7 @@ static wmOperatorStatus insert_text_invoke(bContext *C, wmOperator *op, const wm
     /* Store as UTF8 in RNA string. */
     char inserted_utf8[8] = {0};
 
-    BLI_str_utf32_as_utf8(inserted_utf8, inserted_text, sizeof(inserted_utf8));
+    BLI_str_utf32_as_utf8(inserted_utf8, inserted_text);
     RNA_string_set(op->ptr, "text", inserted_utf8);
   }
 
@@ -2013,13 +2015,12 @@ void FONT_OT_text_insert(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_string(ot->srna, "text", nullptr, 0, "Text", "Text to insert at the cursor position");
-  RNA_def_boolean(
-      ot->srna,
-      "accent",
-      false,
-      "Accent Mode",
-      "Next typed character will strike through previous, for special character input");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("text").label("Text").description("Text to insert at the cursor position");
+  srna.add_bool("accent")
+      .label("Accent Mode")
+      .description(
+          "Next typed character will strike through previous, for special character input");
 }
 
 /** \} */
@@ -2254,7 +2255,8 @@ void FONT_OT_textbox_remove(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_int(ot->srna, "index", 0, 0, INT_MAX, "Index", "The current text box", 0, INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("index").label("Index").description("The current text box").range(0, INT_MAX);
 }
 
 /** \} */
@@ -2319,7 +2321,7 @@ void ED_curve_editfont_load(Object *obedit)
   cu->str = MEM_new_array_uninitialized<char>(cu->len + sizeof(char32_t), "str");
 
   /* Copy the wchar to UTF8. */
-  BLI_str_utf32_as_utf8(cu->str, ef->textbuf, cu->len + 1);
+  BLI_str_utf32_as_utf8(MutableCStr(cu->str, cu->len + 1), ef->textbuf);
 
   if (cu->strinfo) {
     MEM_delete(cu->strinfo);
@@ -2347,7 +2349,6 @@ void ED_curve_editfont_free(Object *obedit)
 static const EnumPropertyItem case_items[] = {
     {CASE_LOWER, "LOWER", 0, "Lower", ""},
     {CASE_UPPER, "UPPER", 0, "Upper", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus set_case(bContext *C, int ccase)
@@ -2378,8 +2379,6 @@ static wmOperatorStatus set_case_exec(bContext *C, wmOperator *op)
 
 void FONT_OT_case_set(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Set Case";
   ot->description = "Set font case";
@@ -2393,8 +2392,13 @@ void FONT_OT_case_set(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(ot->srna, "case", case_items, CASE_LOWER, "Case", "Lower or upper case");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_TEXT);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("case")
+      .label("Case")
+      .description("Lower or upper case")
+      .items(case_items)
+      .default_value(CASE_LOWER)
+      .translation_context(BLT_I18NCONTEXT_ID_TEXT);
 }
 
 /** \} */
@@ -2438,7 +2442,11 @@ void FONT_OT_case_toggle(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 }
 
-/* **************** Open Font ************** */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Open Font
+ * \{ */
 
 static void font_ui_template_init(bContext *C, wmOperator *op)
 {
@@ -2522,7 +2530,7 @@ static wmOperatorStatus open_invoke(bContext *C, wmOperator *op, const wmEvent *
   }
   else {
     STRNCPY(filepath, U.fontdir);
-    BLI_path_slash_ensure(filepath, sizeof(filepath));
+    BLI_path_slash_ensure(filepath);
     /* The file selector will expand the blend-file relative prefix. */
   }
   RNA_property_string_set(op->ptr, prop_filepath, filepath);
@@ -2560,7 +2568,7 @@ void FONT_OT_open(wmOperatorType *ot)
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Delete Operator
+/** \name Unlink Font Operator
  * \{ */
 
 static wmOperatorStatus font_unlink_exec(bContext *C, wmOperator *op)
@@ -2595,6 +2603,11 @@ void FONT_OT_unlink(wmOperatorType *ot)
   /* API callbacks. */
   ot->exec = font_unlink_exec;
 }
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Select Pick
+ * \{ */
 
 bool ED_curve_editfont_select_pick(
     bContext *C,

@@ -214,7 +214,7 @@ class GetBundleItemOperation : public NodeOperation {
     }
 
     if (bundle_output.should_compute()) {
-      if (this->get_input("Remove").get_single_value<bool>()) {
+      if (this->get_input("Remove").get_single_value_default<bool>()) {
         bundle.ensure_mutable_inplace().remove_path(split_path.value());
       }
       bundle_output.allocate_single_value();
@@ -225,6 +225,11 @@ class GetBundleItemOperation : public NodeOperation {
       exists_output.allocate_single_value();
       exists_output.set_single_value(true);
     }
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
   }
 };
 
@@ -242,14 +247,18 @@ static void node_rna(StructRNA *srna)
                     rna_enum_node_socket_data_type_items,
                     NOD_storage_enum_accessors(socket_type),
                     SOCK_FLOAT,
-                    [](bContext * /*C*/, PointerRNA *ptr, PropertyRNA * /*prop*/, bool *r_free) {
-                      *r_free = true;
+                    [](bContext * /*C*/,
+                       PointerRNA *ptr,
+                       PropertyRNA * /*prop*/,
+                       Vector<EnumPropertyItem> &r_items) -> Span<EnumPropertyItem> {
                       const bNodeTree &ntree = *id_cast<const bNodeTree *>(ptr->owner_id);
-                      return enum_items_filter(rna_enum_node_socket_data_type_items,
-                                               [&](const EnumPropertyItem &item) -> bool {
-                                                 return socket_type_supported_in_bundle(
-                                                     eNodeSocketDatatype(item.value), ntree.type);
-                                               });
+                      return enum_items_filter(
+                          rna_enum_node_socket_data_type_items,
+                          [&](const EnumPropertyItem &item) -> bool {
+                            return socket_type_supported_in_bundle(eNodeSocketDatatype(item.value),
+                                                                   ntree.type);
+                          },
+                          r_items);
                     });
   RNA_def_node_enum(srna,
                     "structure_type",
@@ -273,8 +282,10 @@ static void node_register()
   ntype.draw_buttons = node_layout;
   ntype.draw_buttons_ex = node_layout_ex;
   ntype.get_compositor_operation = get_compositor_operation;
-  bke::node_type_storage(
-      ntype, "NodeGetBundleItem", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGetBundleItem",
+                         node_free_standard_storage<NodeGetBundleItem>,
+                         node_copy_standard_storage<NodeGetBundleItem>);
   bke::node_register_type(ntype);
 
   node_rna(ntype.rna_ext.srna);

@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup spnode
+ */
+
 #include "AS_asset_catalog.hh"
 #include "AS_asset_catalog_tree.hh"
 #include "AS_asset_library.hh"
@@ -105,6 +109,9 @@ static Set<StringRef> get_builtin_menus(const int tree_type)
               "Mesh/UV",
               "Point",
               "Volume",
+              "Volume/Read",
+              "Volume/Sample",
+              "Volume/Write",
               "Volume/Operations",
               "Volume/Primitives",
               "Simulation",
@@ -116,9 +123,11 @@ static Set<StringRef> get_builtin_menus(const int tree_type)
               "Utilities/Text",
               "Utilities/Vector",
               "Utilities/Field",
+              "Utilities/List",
               "Utilities/Math",
               "Utilities/Matrix",
               "Utilities/Rotation",
+              "Utilities/Sound",
               "Utilities/Deprecated",
               "Group",
               "Layout"};
@@ -138,19 +147,28 @@ static Set<StringRef> get_builtin_menus(const int tree_type)
               "Transform",
               "Texture",
               "Utilities",
+              "Utilities/Bundle",
+              "Utilities/Closure",
               "Utilities/Math",
+              "Utilities/Matrix",
+              "Utilities/Rotation",
+              "Utilities/Text",
               "Utilities/Vector",
               "Group",
               "Layout"};
     case NTREE_SHADER:
       return {"Input",
+              "Input/Constant",
               "Output",
               "Shader",
               "Displacement",
               "Color",
               "Texture",
               "Utilities",
+              "Utilities/Bundle",
+              "Utilities/Closure",
               "Utilities/Math",
+              "Utilities/Text",
               "Utilities/Vector",
               "Group",
               "Layout"};

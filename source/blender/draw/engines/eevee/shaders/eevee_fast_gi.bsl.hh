@@ -25,12 +25,12 @@
 #include "eevee_ray_types_lib.bsl.hh"
 #include "eevee_reverse_z_lib.bsl.hh"
 #include "eevee_sampling_lib.bsl.hh"
-#include "eevee_spherical_harmonics.bsl.hh"
 #include "eevee_uniform.bsl.hh"
 #include "eevee_utility_tx.bsl.hh"
-#include "gpu_shader_math_matrix_transform_lib.glsl"
-#include "gpu_shader_math_vector_lib.glsl"
-#include "gpu_shader_utildefines_lib.glsl"
+#include "gpu_shader_math_matrix_transform.bsl.hh"
+#include "gpu_shader_math_spherical_harmonics.bsl.hh"
+#include "gpu_shader_math_vector.bsl.hh"
+#include "gpu_shader_utildefines.bsl.hh"
 
 namespace eevee {
 
@@ -175,7 +175,7 @@ SphericalHarmonicL1<float4> select_result<SphericalHarmonicL1<float4>>(
  * If `reversed` is set to true, the input normal must be negated.
  */
 template<typename ResultT>
-ResultT eval([[resource_table]] const Uniform &uni,
+ResultT eval(const Uniform &uni,
              const ViewMatrices view,
              ScreenThicknessParameters thickness_params,
              sampler2D hiz_tx,
@@ -282,7 +282,7 @@ ResultT eval([[resource_table]] const Uniform &uni,
         /* Bias depth a bit to avoid self shadowing issues. */
         constexpr float bias = 2.0f * 2.4e-7f;
         const float sample_depth_front = sample_depth + (reversed ? -bias : bias);
-        const float sample_depth_back = sample_depth + (reversed ? 0.0 : sample_thickness);
+        const float sample_depth_back = sample_depth + (reversed ? 0.0f : sample_thickness);
 
         float3 vP_sample_front = view.point_screen_to_view(float3(sample_uv, sample_depth_front));
         float3 vP_sample_back = view.point_screen_to_view(float3(sample_uv, sample_depth_back));
@@ -444,9 +444,7 @@ struct SampleInput {
   [[sampler(9)]] const sampler2D fast_gi_radiance_3_tx;
   [[sampler(10)]] const sampler2D screen_normal_tx;
 
-  float3 sample_normal_get([[resource_table]] const draw::View &views,
-                           int2 texel,
-                           bool &is_processed) const
+  float3 sample_normal_get(const draw::View &views, int2 texel, bool &is_processed) const
   {
     float4 normal = texelFetch(screen_normal_tx, texel, 0);
     is_processed = (normal.w != 0.0f);
@@ -454,8 +452,8 @@ struct SampleInput {
   }
 
   /* Used for denoise. */
-  float sample_weight_get([[resource_table]] const Uniform &uni,
-                          [[resource_table]] const draw::View &views,
+  float sample_weight_get(const Uniform &uni,
+                          const draw::View &views,
                           sampler2D hiz_tx,
                           float3 center_N,
                           float3 center_P,
@@ -486,8 +484,8 @@ struct SampleInput {
   }
 
   /* Used for resolve. */
-  float sample_weight_get([[resource_table]] const Uniform &uni,
-                          [[resource_table]] const draw::View &views,
+  float sample_weight_get(const Uniform &uni,
+                          const draw::View &views,
                           float3 center_N,
                           float3 center_P,
                           int2 center_texel,
@@ -629,7 +627,7 @@ void setup([[global_invocation_id]] const uint3 global_id,
   /* Note we have to manually unroll the loop because of lack of image array.
    * Using a macro isn't compatible with BSL processing. */
   {
-    constexpr uint lod = 1;
+    constexpr uint lod = 1u;
     if (all(equal(local_id.xy & ((1u << lod) - 1u), uint2(0)))) {
       uint stride = (1u << (lod - 1u));
       float3 normal_avg = (srt.neigbhor_data[local_id.y][local_id.x] +
@@ -637,13 +635,13 @@ void setup([[global_invocation_id]] const uint3 global_id,
                            srt.neigbhor_data[local_id.y][local_id.x + stride] +
                            srt.neigbhor_data[local_id.y + stride][local_id.x + stride]) *
                           0.25f;
-      imageStoreFast(srt.out_normal_mip1, texel >> lod, float4(normal_avg, 0.0));
+      imageStoreFast(srt.out_normal_mip1, texel >> lod, float4(normal_avg, 0.0f));
       srt.neigbhor_data[local_id.y][local_id.x] = normal_avg;
     }
   }
   barrier();
   {
-    constexpr uint lod = 2;
+    constexpr uint lod = 2u;
     if (all(equal(local_id.xy & ((1u << lod) - 1u), uint2(0)))) {
       uint stride = (1u << (lod - 1u));
       float3 normal_avg = (srt.neigbhor_data[local_id.y][local_id.x] +
@@ -651,13 +649,13 @@ void setup([[global_invocation_id]] const uint3 global_id,
                            srt.neigbhor_data[local_id.y][local_id.x + stride] +
                            srt.neigbhor_data[local_id.y + stride][local_id.x + stride]) *
                           0.25f;
-      imageStoreFast(srt.out_normal_mip2, texel >> lod, float4(normal_avg, 0.0));
+      imageStoreFast(srt.out_normal_mip2, texel >> lod, float4(normal_avg, 0.0f));
       srt.neigbhor_data[local_id.y][local_id.x] = normal_avg;
     }
   }
   barrier();
   {
-    constexpr uint lod = 3;
+    constexpr uint lod = 3u;
     if (all(equal(local_id.xy & ((1u << lod) - 1u), uint2(0)))) {
       uint stride = (1u << (lod - 1u));
       float3 normal_avg = (srt.neigbhor_data[local_id.y][local_id.x] +
@@ -665,7 +663,7 @@ void setup([[global_invocation_id]] const uint3 global_id,
                            srt.neigbhor_data[local_id.y][local_id.x + stride] +
                            srt.neigbhor_data[local_id.y + stride][local_id.x + stride]) *
                           0.25f;
-      imageStoreFast(srt.out_normal_mip3, texel >> lod, float4(normal_avg, 0.0));
+      imageStoreFast(srt.out_normal_mip3, texel >> lod, float4(normal_avg, 0.0f));
     }
   }
   barrier();
@@ -686,7 +684,7 @@ void setup([[global_invocation_id]] const uint3 global_id,
 
   /* Downsample mip0 to the 3 other mips. */
   {
-    constexpr uint lod = 1;
+    constexpr uint lod = 1u;
     if (all(equal(local_id.xy & ((1u << lod) - 1u), uint2(0)))) {
       uint stride = (1u << (lod - 1u));
       float3 radiance_avg = (srt.neigbhor_data[local_id.y][local_id.x] +
@@ -694,13 +692,13 @@ void setup([[global_invocation_id]] const uint3 global_id,
                              srt.neigbhor_data[local_id.y][local_id.x + stride] +
                              srt.neigbhor_data[local_id.y + stride][local_id.x + stride]) *
                             0.25f;
-      imageStoreFast(srt.out_radiance_mip1, texel >> lod, float4(radiance_avg, 0.0));
+      imageStoreFast(srt.out_radiance_mip1, texel >> lod, float4(radiance_avg, 0.0f));
       srt.neigbhor_data[local_id.y][local_id.x] = radiance_avg;
     }
   }
   barrier();
   {
-    constexpr uint lod = 2;
+    constexpr uint lod = 2u;
     if (all(equal(local_id.xy & ((1u << lod) - 1u), uint2(0)))) {
       uint stride = (1u << (lod - 1u));
       float3 radiance_avg = (srt.neigbhor_data[local_id.y][local_id.x] +
@@ -708,13 +706,13 @@ void setup([[global_invocation_id]] const uint3 global_id,
                              srt.neigbhor_data[local_id.y][local_id.x + stride] +
                              srt.neigbhor_data[local_id.y + stride][local_id.x + stride]) *
                             0.25f;
-      imageStoreFast(srt.out_radiance_mip2, texel >> lod, float4(radiance_avg, 0.0));
+      imageStoreFast(srt.out_radiance_mip2, texel >> lod, float4(radiance_avg, 0.0f));
       srt.neigbhor_data[local_id.y][local_id.x] = radiance_avg;
     }
   }
   barrier();
   {
-    constexpr uint lod = 3;
+    constexpr uint lod = 3u;
     if (all(equal(local_id.xy & ((1u << lod) - 1u), uint2(0)))) {
       uint stride = (1u << (lod - 1u));
       float3 radiance_avg = (srt.neigbhor_data[local_id.y][local_id.x] +
@@ -722,7 +720,7 @@ void setup([[global_invocation_id]] const uint3 global_id,
                              srt.neigbhor_data[local_id.y][local_id.x + stride] +
                              srt.neigbhor_data[local_id.y + stride][local_id.x + stride]) *
                             0.25f;
-      imageStoreFast(srt.out_radiance_mip3, texel >> lod, float4(radiance_avg, 0.0));
+      imageStoreFast(srt.out_radiance_mip3, texel >> lod, float4(radiance_avg, 0.0f));
     }
   }
 }
@@ -759,7 +757,7 @@ void scan([[work_group_id]] const uint3 group_id,
           [[resource_table]] SampleOutput &sh_out,
           [[resource_table]] Constants &constants)
 {
-  constexpr uint tile_size = RAYTRACE_GROUP_SIZE;
+  constexpr uint tile_size = uint(RAYTRACE_GROUP_SIZE);
   uint2 tile_coord = unpackUvec2x16(tiles.tiles_coord_buf[group_id.x]);
   int2 texel = int2(local_id.xy + tile_coord * tile_size);
 
@@ -832,7 +830,7 @@ void denoise([[work_group_id]] const uint3 group_id,
              [[resource_table]] const draw::View &views,
              [[resource_table]] Tiles &tiles)
 {
-  constexpr uint tile_size = RAYTRACE_GROUP_SIZE;
+  constexpr uint tile_size = uint(RAYTRACE_GROUP_SIZE);
   uint2 tile_coord = unpackUvec2x16(tiles.tiles_coord_buf[group_id.x]);
   int2 texel = int2(local_id.xy + tile_coord * tile_size);
 
@@ -897,13 +895,14 @@ void resolve([[work_group_id]] const uint3 group_id,
              [[local_invocation_id]] const uint3 local_id,
              [[resource_table]] const Tiles &tiles,
              [[resource_table]] const SampleInput &sh_in,
+             [[resource_table]] const UtilityTexture &util_tx,
              [[resource_table]] Resolve &srt,
              [[resource_table]] const gbuffer::Reader &reader,
              [[resource_table]] const Uniform &uni,
              [[resource_table]] const draw::View &views,
              [[resource_table]] const LightprobeRenderData &lightprobes)
 {
-  constexpr uint tile_size = RAYTRACE_GROUP_SIZE;
+  constexpr uint tile_size = uint(RAYTRACE_GROUP_SIZE);
   uint2 tile_coord = unpackUvec2x16(tiles.tiles_coord_buf[group_id.x]);
   int2 texel_fullres = int2(local_id.xy + tile_coord * tile_size);
 
@@ -983,9 +982,9 @@ void resolve([[work_group_id]] const uint3 group_id,
   /* Unroll needed for gbuf.layer access. */
   for (int i = 0; i < 3 /* GBUFFER_LAYER_MAX */; i++) [[unroll]] {
     if (i < closure_count) {
-      ClosureUndetermined cl = gbuf.layer[i];
+      BsdfClosure cl = gbuf.layer[i];
 
-      float roughness = closure_apparent_roughness_get(cl);
+      float roughness = cl.perceived_roughness();
 
       float mix_fac = saturate(roughness * uni.raytrace_buf.roughness_mask_scale -
                                uni.raytrace_buf.roughness_mask_bias);
@@ -993,7 +992,7 @@ void resolve([[work_group_id]] const uint3 group_id,
       bool use_fast_gi = mix_fac > 0.0f;
 
       if (use_fast_gi) {
-        LightProbeRay ray = bxdf_lightprobe_ray(cl, P, V, thickness);
+        LightProbeRay ray = bxdf_lightprobe_ray(util_tx, cl, P, V, thickness);
 
         float3 L = ray.dominant_direction;
 
@@ -1013,7 +1012,7 @@ void resolve([[work_group_id]] const uint3 group_id,
           /* We only recorded visibility and radiance for the upper hemisphere.
            * Discard result for transmission closures. */
           distant_radiance_visibility = 1.0f;
-          radiance = float3(0.0);
+          radiance = float3(0.0f);
         }
 
         /* Apply missing distant lighting. */

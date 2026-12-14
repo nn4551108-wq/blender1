@@ -33,11 +33,15 @@ class MTLVertBuf : public VertBuf {
   gpu::MTLBuffer *vbo_ = nullptr;
   /** Texture used if the buffer is bound as buffer texture. Init on first use. */
   gpu::Texture *buffer_texture_ = nullptr;
-  /** Defines whether the buffer handle is wrapped by this MTLVertBuf, i.e. we do not own it and
-   * should not free it. */
+  /**
+   * Defines whether the buffer handle is wrapped by this MTLVertBuf, i.e. we do not own it and
+   * should not free it.
+   */
   bool is_wrapper_ = false;
-  /** Requested allocation size for Metal buffer.
-   * Differs from raw buffer size as alignment is not included. */
+  /**
+   * Requested allocation size for Metal buffer.
+   * Differs from raw buffer size as alignment is not included.
+   */
   uint64_t alloc_size_ = 0;
   /** Whether existing allocation has been submitted for use by the GPU. */
   bool contents_in_flight_ = false;
@@ -60,21 +64,17 @@ class MTLVertBuf : public VertBuf {
   void bind();
   void flag_used();
 
-  void update_sub(uint start, uint len, const void *data) override;
-  void copy_sub(VertBuf &source_buf,
-                uint source_first_vertex,
-                uint dest_first_vertex,
-                uint vertex_len) override;
+  bool update_sub(uint start, uint len, const void *data) override;
+  void copy_sub(VertBuf &source_buf, Span<VertBufCopyRange> ranges) override;
 
-  void read(void *data) const override;
+  bool read(void *data) const override;
 
   void wrap_handle(uint64_t handle) override;
 
  protected:
   void acquire_data() override;
-  void resize_data() override;
   void release_data() override;
-  void upload_data() override;
+  bool upload_data() override;
   void bind_as_ssbo(uint binding) override;
   void bind_as_texture(uint binding) override;
 

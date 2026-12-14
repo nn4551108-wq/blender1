@@ -26,7 +26,11 @@
 #include "BKE_report.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
+
+#include "UI_interface_layout.hh"
+#include "UI_resources.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
@@ -60,12 +64,12 @@ namespace blender {
 
 bool ED_armature_selectresult_is_bone(const GPUSelectResult &hit_result)
 {
-  /* A selectable bone should have a "sub_object_id" been encodedin the select id. */
+  /* A selectable bone should have a "sub_object_id" been encoded in the select id. */
   if ((hit_result.id & 0xFFFF0000) == 0) {
     return false;
   }
-  /* A selectable bone should be dawn with either BONESEL_ROOT, BONESEL_TIP or BONESEL_BONE encded
-   * in the select id. */
+  /* A selectable bone should be dawn with either:
+   * #BONESEL_ROOT, #BONESEL_TIP or #BONESEL_BONE encoded in the select id. */
   if ((hit_result.id & BONESEL_ANY) == 0) {
     return false;
   }
@@ -568,7 +572,8 @@ void ARMATURE_OT_select_linked(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* Leave disabled by default as this matches pose mode. */
-  RNA_def_boolean(ot->srna, "all_forks", false, "All Forks", "Follow forks in the parents chain");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all_forks").label("All Forks").description("Follow forks in the parents chain");
 }
 
 /** \} */
@@ -632,9 +637,10 @@ void ARMATURE_OT_select_linked_pick(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna, "deselect", false, "Deselect", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("deselect").label("Deselect");
   /* Leave disabled by default as this matches pose mode. */
-  RNA_def_boolean(ot->srna, "all_forks", false, "All Forks", "Follow forks in the parents chain");
+  srna.add_bool("all_forks").label("All Forks").description("Follow forks in the parents chain");
 }
 
 /** \} */
@@ -1446,6 +1452,81 @@ void ARMATURE_OT_select_all(wmOperatorType *ot)
 }
 
 /** \} */
+/* -------------------------------------------------------------------- */
+/** \name Select Deform Operator
+ * \{ */
+
+enum class BoneDeform { NO_DEFORM = 0, DEFORM = 1 };
+
+static wmOperatorStatus armature_select_deform_exec(bContext *C, wmOperator *op)
+{
+  const Main *bmain = CTX_data_main(C);
+  const Scene *scene = CTX_data_scene(C);
+  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
+      *bmain, scene, view_layer, CTX_wm_view3d(C));
+
+  const BoneDeform mode = RNA_enum_get<BoneDeform>(op->ptr, "deform");
+
+  for (Object *ob : objects) {
+    bArmature *arm = id_cast<bArmature *>(ob->data);
+    bool changed = false;
+
+    ED_armature_edit_deselect_all_visible(ob);
+
+    for (EditBone &ebone : *arm->edbo) {
+      if (!animrig::bone_is_visible(arm, &ebone)) {
+        continue;
+      }
+
+      const bool is_deform = !(ebone.flag & BONE_NO_DEFORM);
+      const bool select = is_deform == (mode == BoneDeform::DEFORM);
+      if (select) {
+        ED_armature_ebone_select_set(&ebone, true);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, ob);
+      DEG_id_tag_update(&ob->id, ID_RECALC_SYNC_TO_EVAL);
+    }
+  }
+
+  return OPERATOR_FINISHED;
+}
+
+void ARMATURE_OT_select_deform(wmOperatorType *ot)
+{
+  ot->name = "Select Deform Bones";
+  ot->idname = "ARMATURE_OT_select_deform";
+  ot->description = "Select bones the have the deform option enabled (or disabled)";
+
+  ot->exec = armature_select_deform_exec;
+  ot->poll = ED_operator_editarmature;
+
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  static const EnumPropertyItem deform_items[] = {
+      {int(BoneDeform::NO_DEFORM),
+       "NO_DEFORM",
+       0,
+       "Disabled",
+       "Select bones that have the 'deform' option disabled"},
+      {int(BoneDeform::DEFORM),
+       "DEFORM",
+       0,
+       "Enabled",
+       "Select bones that have the 'deform' option enabled"}};
+
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("deform")
+      .label("Deform")
+      .items(deform_items)
+      .default_value(int(BoneDeform::DEFORM));
+}
+
+/** \} */
 
 /* -------------------------------------------------------------------- */
 /** \name Select More/Less Implementation
@@ -1641,7 +1722,6 @@ static const EnumPropertyItem prop_similar_types[] = {
     {SIMEDBONE_COLLECTION, "BONE_COLLECTION", 0, "Bone Collection", ""},
     {SIMEDBONE_COLOR, "COLOR", 0, "Color", ""},
     {SIMEDBONE_SHAPE, "SHAPE", 0, "Shape", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static float bone_length_squared_worldspace_get(Object *ob, EditBone *ebone)
@@ -2055,6 +2135,18 @@ static wmOperatorStatus armature_select_similar_exec(bContext *C, wmOperator *op
   return OPERATOR_FINISHED;
 }
 
+static void select_similar_ui(bContext * /*C*/, wmOperator *op)
+{
+  ui::Layout &layout = *op->layout;
+  layout.use_property_split_set(true);
+
+  const int type = RNA_enum_get(op->ptr, "type");
+  layout.prop(op->ptr, "type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  if (ELEM(type, SIMEDBONE_LENGTH, SIMEDBONE_DIRECTION)) {
+    layout.prop(op->ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+}
+
 void ARMATURE_OT_select_similar(wmOperatorType *ot)
 {
   /* identifiers */
@@ -2065,14 +2157,19 @@ void ARMATURE_OT_select_similar(wmOperatorType *ot)
   ot->invoke = WM_menu_invoke;
   ot->exec = armature_select_similar_exec;
   ot->poll = ED_operator_editarmature;
+  ot->ui = select_similar_ui;
   ot->description = "Select similar bones by property types";
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_similar_types, SIMEDBONE_LENGTH, "Type", "");
-  RNA_def_float(ot->srna, "threshold", 0.1f, 0.0f, 1.0f, "Threshold", "", 0.0f, 1.0f);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(prop_similar_types)
+                 .default_value(SIMEDBONE_LENGTH);
+  srna.add_float("threshold").label("Threshold").default_value(0.1f).range(0.0f, 1.0f).step(1);
 }
 
 /** \} */
@@ -2165,7 +2262,6 @@ void ARMATURE_OT_select_hierarchy(wmOperatorType *ot)
   static const EnumPropertyItem direction_items[] = {
       {BONE_SELECT_PARENT, "PARENT", 0, "Select Parent", ""},
       {BONE_SELECT_CHILD, "CHILD", 0, "Select Child", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -2181,8 +2277,12 @@ void ARMATURE_OT_select_hierarchy(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_enum(ot->srna, "direction", direction_items, BONE_SELECT_PARENT, "Direction", "");
-  RNA_def_boolean(ot->srna, "extend", false, "Extend", "Extend the selection");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .items(direction_items)
+      .default_value(BONE_SELECT_PARENT);
+  srna.add_bool("extend").label("Extend").description("Extend the selection");
 }
 
 /** \} */
@@ -2269,9 +2369,9 @@ void ARMATURE_OT_select_mirror(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(
-      ot->srna, "only_active", false, "Active Only", "Only operate on the active bone");
-  RNA_def_boolean(ot->srna, "extend", false, "Extend", "Extend the selection");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("only_active").label("Active Only").description("Only operate on the active bone");
+  srna.add_bool("extend").label("Extend").description("Extend the selection");
 }
 
 /** \} */

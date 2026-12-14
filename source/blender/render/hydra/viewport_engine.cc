@@ -234,8 +234,7 @@ void ViewportEngine::render()
 
   char elapsed_time[32];
 
-  BLI_timecode_string_from_time_simple(
-      elapsed_time, sizeof(elapsed_time), BLI_time_now_seconds() - time_begin_);
+  BLI_timecode_string_from_time_simple(elapsed_time, BLI_time_now_seconds() - time_begin_);
 
   float percent_done = renderer_percent_done();
   if (!render_task_delegate_->is_converged()) {
@@ -254,6 +253,15 @@ void ViewportEngine::render(bContext *context)
 {
   context_ = context;
   render();
+}
+
+const Object *ViewportEngine::camera_object() const
+{
+  const View3D *v3d = context_ ? CTX_wm_view3d(context_) : nullptr;
+  if (v3d && v3d->camera) {
+    return DEG_get_evaluated(depsgraph_, v3d->camera);
+  }
+  return scene_->camera;
 }
 
 void ViewportEngine::notify_status(float /*progress*/,

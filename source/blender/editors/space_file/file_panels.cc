@@ -21,6 +21,7 @@
 #include "MEM_guardedalloc.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -77,7 +78,7 @@ static void file_panel_operator(const bContext *C, Panel *panel)
   for (int i = 0; i < ARRAY_SIZE(hide); i++) {
     PropertyRNA *prop = RNA_struct_find_property(op->ptr, hide[i]);
     if (prop && !(RNA_property_flag(prop) & PROP_HIDDEN)) {
-      RNA_def_property_flag(prop, PROP_HIDDEN);
+      rna::PropertyBuilder(prop).hidden();
       hidden_override[i] = true;
     }
   }
@@ -92,7 +93,7 @@ static void file_panel_operator(const bContext *C, Panel *panel)
   for (int i = 0; i < ARRAY_SIZE(hide); i++) {
     PropertyRNA *prop = RNA_struct_find_property(op->ptr, hide[i]);
     if (prop && hidden_override[i]) {
-      RNA_def_property_clear_flag(prop, PROP_HIDDEN);
+      rna::PropertyBuilder(prop).hidden(false);
     }
   }
 
@@ -182,7 +183,7 @@ static void file_panel_execution_buttons_draw(const bContext *C, Panel *panel)
   button_func_complete_set(but, autocomplete_file, nullptr);
   /* silly workaround calling NFunc to ensure this does not get called
    * immediate apply_but_func but only after button deactivates */
-  button_funcN_set(but, file_filename_enter_handle, nullptr, but);
+  button_funcN_set(but, file_filename_enter_handle, nullptr, but, nullptr, nullptr);
 
   if (params->flag & FILE_CHECK_EXISTING) {
     but_extra_rna_ptr = button_extra_operator_icon_add(

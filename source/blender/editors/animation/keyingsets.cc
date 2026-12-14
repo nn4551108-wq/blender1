@@ -35,6 +35,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_path.hh"
@@ -66,7 +67,7 @@ static bool keyingset_poll_active_edit(bContext *C)
   }
 
   /* There must be an active KeyingSet (and KeyingSets). */
-  return ((scene->active_keyingset > 0) && (scene->keyingsets.first));
+  return ((scene->active_keyingset > 0) && (scene->keyingsets.first_));
 }
 
 /* poll callback for editing active KeyingSet Path */
@@ -85,7 +86,7 @@ static bool keyingset_poll_activePath_edit(bContext *C)
       BLI_findlink(&scene->keyingsets, scene->active_keyingset - 1));
 
   /* there must be an active KeyingSet and an active path */
-  return ((keyingset) && (keyingset->paths.first) && (keyingset->active_path > 0));
+  return ((keyingset) && (keyingset->paths.first_) && (keyingset->active_path > 0));
 }
 
 /* Add a Default (Empty) Keying Set ------------------------- */
@@ -274,31 +275,34 @@ static wmOperatorStatus add_keyingset_button_exec(bContext *C, wmOperator *op)
   /* Verify the Keying Set to use:
    * - use the active one for now (more control over this can be added later)
    * - add a new one if it doesn't exist
+   * - only add keying set when this operation is run on top of an animatable property
    */
-  KeyingSet *keyingset = nullptr;
-  Scene *scene = CTX_data_scene(C);
-  if (scene->active_keyingset == 0) {
-    /* Validate flags
-     * - absolute KeyingSets should be created by default
-     */
-    const eKS_Settings flag = KEYINGSET_ABSOLUTE;
+  const auto get_or_create_keyingset = [&]() -> KeyingSet * {
+    KeyingSet *keyingset = nullptr;
+    Scene *scene = CTX_data_scene(C);
+    if (scene->active_keyingset == 0) {
+      /* Validate flags
+       * - absolute KeyingSets should be created by default
+       */
+      const eKS_Settings flag = KEYINGSET_ABSOLUTE;
 
-    const eInsertKeyFlags keyingflag = animrig::get_keyframing_flags(scene);
+      const eInsertKeyFlags keyingflag = animrig::get_keyframing_flags(scene);
 
-    /* Call the API func, and set the active keyingset index. */
-    keyingset = BKE_keyingset_add(
-        &scene->keyingsets, "ButtonKeyingSet", "Button Keying Set", flag, keyingflag);
+      /* Call the API func, and set the active keyingset index. */
+      keyingset = BKE_keyingset_add(
+          &scene->keyingsets, "ButtonKeyingSet", "Button Keying Set", flag, keyingflag);
 
-    scene->active_keyingset = scene->keyingsets.count();
-  }
-  else if (scene->active_keyingset < 0) {
-    BKE_report(op->reports, RPT_ERROR, "Cannot add property to built in keying set");
-    return OPERATOR_CANCELLED;
-  }
-  else {
-    keyingset = static_cast<KeyingSet *>(
-        BLI_findlink(&scene->keyingsets, scene->active_keyingset - 1));
-  }
+      scene->active_keyingset = scene->keyingsets.count();
+    }
+    else if (scene->active_keyingset < 0) {
+      return nullptr;
+    }
+    else {
+      keyingset = static_cast<KeyingSet *>(
+          BLI_findlink(&scene->keyingsets, scene->active_keyingset - 1));
+    }
+    return keyingset;
+  };
 
   /* Check if property is able to be added. */
   const bool all = RNA_boolean_get(op->ptr, "all");
@@ -315,19 +319,22 @@ static wmOperatorStatus add_keyingset_button_exec(bContext *C, wmOperator *op)
         index = 0;
       }
 
+      KeyingSet *keyingset = get_or_create_keyingset();
+      if (!keyingset) {
+        BKE_report(op->reports, RPT_ERROR, "Cannot add property to built in keying set");
+        return OPERATOR_CANCELLED;
+      }
+
       /* Add path to this setting. */
       BKE_keyingset_add_path(
           keyingset, ptr.owner_id, nullptr, path->c_str(), index, pflag, KSP_GROUP_KSNAME);
       keyingset->active_path = keyingset->paths.count();
+
+      WM_event_add_notifier(C, NC_SCENE | ND_KEYINGSET, nullptr);
+      /* Show notification/report header, so that users notice that something changed. */
+      BKE_reportf(op->reports, RPT_INFO, "Property added to Keying Set: '%s'", keyingset->name);
       changed = true;
     }
-  }
-
-  if (changed) {
-    WM_event_add_notifier(C, NC_SCENE | ND_KEYINGSET, nullptr);
-
-    /* Show notification/report header, so that users notice that something changed. */
-    BKE_reportf(op->reports, RPT_INFO, "Property added to Keying Set: '%s'", keyingset->name);
   }
 
   return (changed) ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
@@ -348,7 +355,11 @@ void ANIM_OT_keyingset_button_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* Properties. */
-  RNA_def_boolean(ot->srna, "all", true, "All", "Add all elements of the array to a Keying Set");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all")
+      .label("All")
+      .description("Add all elements of the array to a Keying Set")
+      .default_value(true);
 }
 
 /* Remove from KeyingSet Button Operator ------------------------ */
@@ -454,7 +465,7 @@ static wmOperatorStatus keyingset_active_menu_exec(bContext *C, wmOperator *op)
 }
 
 /* Build the enum for all keyingsets except the active keyingset. */
-static void build_keyingset_enum(bContext *C, EnumPropertyItem **item, int *totitem, bool *r_free)
+static void build_keyingset_enum(bContext *C, Vector<EnumPropertyItem> &item)
 {
   /* user-defined Keying Sets
    * - these are listed in the order in which they were defined for the active scene
@@ -464,8 +475,8 @@ static void build_keyingset_enum(bContext *C, EnumPropertyItem **item, int *toti
   Scene *scene = CTX_data_scene(C);
   KeyingSet *keyingset;
   int enum_index = 1;
-  if (scene->keyingsets.first) {
-    for (keyingset = static_cast<KeyingSet *>(scene->keyingsets.first); keyingset;
+  if (scene->keyingsets.first_) {
+    for (keyingset = scene->keyingsets.first(); keyingset;
          keyingset = keyingset->next, enum_index++)
     {
       if (ANIM_keyingset_context_ok_poll(C, keyingset)) {
@@ -473,16 +484,16 @@ static void build_keyingset_enum(bContext *C, EnumPropertyItem **item, int *toti
         item_tmp.name = keyingset->name;
         item_tmp.description = keyingset->description;
         item_tmp.value = enum_index;
-        RNA_enum_item_add(item, totitem, &item_tmp);
+        item.append(item_tmp);
       }
     }
 
-    RNA_enum_item_add_separator(item, totitem);
+    RNA_enum_item_add_separator(item);
   }
 
   /* Builtin Keying Sets. */
   enum_index = -1;
-  for (keyingset = static_cast<KeyingSet *>(builtin_keyingsets.first); keyingset;
+  for (keyingset = builtin_keyingsets.first(); keyingset;
        keyingset = keyingset->next, enum_index--)
   {
     /* Only show KeyingSet if context is suitable. */
@@ -491,18 +502,15 @@ static void build_keyingset_enum(bContext *C, EnumPropertyItem **item, int *toti
       item_tmp.name = keyingset->name;
       item_tmp.description = keyingset->description;
       item_tmp.value = enum_index;
-      RNA_enum_item_add(item, totitem, &item_tmp);
+      item.append(item_tmp);
     }
   }
-
-  RNA_enum_item_end(item, totitem);
-  *r_free = true;
 }
 
-static const EnumPropertyItem *keyingset_set_active_enum_itemf(bContext *C,
-                                                               PointerRNA * /*ptr*/,
-                                                               PropertyRNA * /*prop*/,
-                                                               bool *r_free)
+static Span<EnumPropertyItem> keyingset_set_active_enum_itemf(bContext *C,
+                                                              PointerRNA * /*ptr*/,
+                                                              PropertyRNA * /*prop*/,
+                                                              Vector<EnumPropertyItem> &r_items)
 {
   if (C == nullptr) {
     return rna_enum_dummy_DEFAULT_items;
@@ -512,27 +520,24 @@ static const EnumPropertyItem *keyingset_set_active_enum_itemf(bContext *C,
    * - only include entry if it exists
    */
   Scene *scene = CTX_data_scene(C);
-  EnumPropertyItem *item = nullptr, item_tmp = {0};
-  int totitem = 0;
+  EnumPropertyItem item_tmp = {0};
   if (scene->active_keyingset) {
     /* Active Keying Set. */
     item_tmp.identifier = "__ACTIVE__";
     item_tmp.name = "Clear Active Keying Set";
     item_tmp.value = 0;
-    RNA_enum_item_add(&item, &totitem, &item_tmp);
+    r_items.append(item_tmp);
 
-    RNA_enum_item_add_separator(&item, &totitem);
+    RNA_enum_item_add_separator(r_items);
   }
 
-  build_keyingset_enum(C, &item, &totitem, r_free);
+  build_keyingset_enum(C, r_items);
 
-  return item;
+  return r_items;
 }
 
 void ANIM_OT_keying_set_active_set(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* Identifiers. */
   ot->name = "Set Active Keying Set";
   ot->idname = "ANIM_OT_keying_set_active_set";
@@ -547,9 +552,12 @@ void ANIM_OT_keying_set_active_set(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* Keyingset to use (dynamic enum). */
-  prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_dummy_DEFAULT_items, 0, "Keying Set", "The Keying Set to use");
-  RNA_def_enum_funcs(prop, keyingset_set_active_enum_itemf);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Keying Set")
+      .description("The Keying Set to use")
+      .items(rna_enum_dummy_DEFAULT_items)
+      .items_func(keyingset_set_active_enum_itemf);
 }
 
 /* ******************************************* */
@@ -609,7 +617,7 @@ static void anim_keyingset_visit_for_search_impl(
   }
 
   /* User-defined Keying Sets. */
-  if (scene && scene->keyingsets.first) {
+  if (scene && scene->keyingsets.first_) {
     for (KeyingSet &keyingset : scene->keyingsets) {
       if (use_poll && !ANIM_keyingset_context_ok_poll(const_cast<bContext *>(C), &keyingset)) {
         continue;
@@ -654,10 +662,10 @@ void ANIM_keyingset_visit_for_search_no_poll(
 
 /* Menu of All Keying Sets ----------------------------- */
 
-const EnumPropertyItem *ANIM_keying_sets_enum_itemf(bContext *C,
-                                                    PointerRNA * /*ptr*/,
-                                                    PropertyRNA * /*prop*/,
-                                                    bool *r_free)
+Span<EnumPropertyItem> ANIM_keying_sets_enum_itemf(bContext *C,
+                                                   PointerRNA * /*ptr*/,
+                                                   PropertyRNA * /*prop*/,
+                                                   Vector<EnumPropertyItem> &r_items)
 {
   if (C == nullptr) {
     return rna_enum_dummy_DEFAULT_items;
@@ -667,21 +675,20 @@ const EnumPropertyItem *ANIM_keying_sets_enum_itemf(bContext *C,
    * - only include entry if it exists
    */
   Scene *scene = CTX_data_scene(C);
-  EnumPropertyItem *item = nullptr, item_tmp = {0};
-  int totitem = 0;
+  EnumPropertyItem item_tmp = {0};
   if (scene->active_keyingset) {
     /* Active Keying Set. */
     item_tmp.identifier = "__ACTIVE__";
     item_tmp.name = "Active Keying Set";
     item_tmp.value = 0;
-    RNA_enum_item_add(&item, &totitem, &item_tmp);
+    r_items.append(item_tmp);
 
-    RNA_enum_item_add_separator(&item, &totitem);
+    RNA_enum_item_add_separator(r_items);
   }
 
-  build_keyingset_enum(C, &item, &totitem, r_free);
+  build_keyingset_enum(C, r_items);
 
-  return item;
+  return r_items;
 }
 
 KeyingSet *ANIM_keyingset_get_from_enum_type(Scene *scene, int type)

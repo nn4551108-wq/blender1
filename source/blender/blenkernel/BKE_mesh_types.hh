@@ -9,17 +9,20 @@
  */
 
 #include <memory>
+#include <optional>
 #include <variant>
 
 #include "BLI_array.hh"
 #include "BLI_bit_vector.hh"
 #include "BLI_bounds_types.hh"
+#include "BLI_cache_mutex.hh"
 #include "BLI_implicit_sharing.hh"
 #include "BLI_index_mask.hh"
 #include "BLI_kdopbvh.hh"
 #include "BLI_linear_allocator.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_mutex.hh"
+#include "BLI_ranked_bit_span.hh"
 #include "BLI_shared_cache.hh"
 #include "BLI_vector.hh"
 #include "BLI_vector_set.hh"
@@ -31,14 +34,14 @@
 
 namespace blender {
 
-struct BMEditMesh;
+struct EditMesh;
 struct BVHTree;
 struct Mesh;
 class ShrinkwrapBoundaryData;
 struct SubdivCCG;
 struct SubsurfRuntimeData;
 namespace bke {
-struct EditMeshData;
+struct MeshWrapperCacheData;
 }  // namespace bke
 namespace bke::bake {
 struct BakeMaterialsList;
@@ -108,16 +111,25 @@ class NormalsCache {
 };
 
 struct TrianglesCache {
+  /** The triangulation for the current positions and topology. */
   SharedCache<Array<int3>> data;
-  bool frozen = false;
-  bool dirty_while_frozen = false;
+  /** The triangulation used instead of #data while frozen. */
+  std::optional<SharedCache<Array<int3>>> frozen;
 
   /** Delay applying dirty tags from #tag_dirty() until #unfreeze is called. */
   void freeze();
-  /** Apply dirty tags from after #freeze, and make future dirty tags apply immediately. */
+  /** Use the triangulation for the current positions again. */
   void unfreeze();
-  /** Call instead of `data.tag_dirty()`. */
-  void tag_dirty();
+  /** Discard the triangulation, even while frozen, because it doesn't match the topology. */
+  void tag_topology_changed();
+};
+
+/** Storage for the #RankedBitSpan returned by #Mesh::corner_to_face_map(). */
+struct CornerToFaceMapCache {
+  /** A set bit at the last corner of every face. */
+  BitVector<0> face_ends;
+  /** See #RankedBitSpan::int_offsets_num. */
+  Array<int> int_offsets;
 };
 
 struct MeshGroup {
@@ -161,7 +173,7 @@ struct MeshRuntime {
    *   the whole struct and making sure the reference is valid.
    * \note When the object is available, the preferred access method is #BKE_editmesh_from_object.
    */
-  std::shared_ptr<BMEditMesh> edit_mesh;
+  std::shared_ptr<EditMesh> edit_mesh;
 
   /**
    * A cache of bounds shared between data-blocks with unchanged positions. When changing positions
@@ -170,10 +182,10 @@ struct MeshRuntime {
   SharedCache<Bounds<float3>> bounds_cache;
 
   /**
-   * Lazily initialized SoA data from the #edit_mesh field in #Mesh. Used when the mesh is a BMesh
-   * wrapper (#ME_WRAPPER_TYPE_BMESH).
+   * Lazily initialized SoA data from the #edit_mesh field in #Mesh. Used when the mesh is a
+   * BMesh wrapper (#ME_WRAPPER_TYPE_BMESH).
    */
-  std::unique_ptr<EditMeshData> edit_data;
+  std::unique_ptr<MeshWrapperCacheData> bmesh_wrapper_data;
 
   /**
    * Data used to efficiently draw the mesh in the viewport, especially useful when
@@ -186,7 +198,6 @@ struct MeshRuntime {
   /** Cache for triangle to original face index map, accessed with #Mesh::corner_tri_faces(). */
   SharedCache<Array<int>> corner_tri_faces_cache;
 
-  SharedCache<std::unique_ptr<BVHTree, BVHTreeDeleter>> bvh_cache_verts;
   SharedCache<std::unique_ptr<BVHTree, BVHTreeDeleter>> bvh_cache_edges;
   SharedCache<std::unique_ptr<BVHTree, BVHTreeDeleter>> bvh_cache_faces;
   SharedCache<std::unique_ptr<BVHTree, BVHTreeDeleter>> bvh_cache_corner_tris;
@@ -196,10 +207,21 @@ struct MeshRuntime {
   SharedCache<std::unique_ptr<BVHTree, BVHTreeDeleter>> bvh_cache_loose_edges;
   SharedCache<std::unique_ptr<BVHTree, BVHTreeDeleter>> bvh_cache_loose_edges_no_hidden;
 
-  SharedCache<bke::bvh::Tree> bvh_embree_cache;
+  SharedCache<bke::bvh::Tree> bvh_embree_tris_cache;
+  SharedCache<bke::bvh::Tree> bvh_embree_verts_cache;
+  SharedCache<bke::bvh::Tree> bvh_embree_edges_cache;
 
   SharedCache<std::optional<int>> max_material_index;
   SharedCache<VectorSet<int>> used_material_indices;
+
+  /**
+   * Material index caches read from the edit mode #BMesh, used instead of the caches above when
+   * #BKE_editmesh_bmesh_get gives as BMesh. They are not shared with copies.
+   */
+  std::optional<int> bmesh_max_material_index;
+  CacheMutex bmesh_max_material_index_mutex;
+  VectorSet<int> bmesh_used_material_indices;
+  CacheMutex bmesh_used_material_indices_mutex;
 
   /** Needed in case we need to lazily initialize the mesh. */
   CustomData_MeshMasks cd_mask_extra = {};
@@ -258,8 +280,12 @@ struct MeshRuntime {
   SharedCache<Array<int>> vert_to_face_map_cache;
   /** Cache of indices for vert to corner map. */
   SharedCache<Array<int>> vert_to_corner_map_cache;
-  /** Cache of face indices for each face corner. */
-  SharedCache<Array<int>> corner_to_face_map_cache;
+  /** Cache of the face for each face corner. See #Mesh::corner_to_face_map(). */
+  SharedCache<CornerToFaceMapCache> corner_to_face_map_cache;
+  /** Cache of offsets for the edge to corner map. */
+  SharedCache<Array<int>> edge_to_corner_offset_cache;
+  /** Cache of indices for the edge to corner map. */
+  SharedCache<Array<int>> edge_to_corner_map_cache;
   /** Cache of data about edges not used by faces. See #Mesh::loose_edges(). */
   SharedCache<LooseGeomCache> loose_edges_cache;
   /** Cache of data about vertices not used by edges. See #Mesh::loose_verts(). */

@@ -12,7 +12,8 @@
 
 #include "BLI_utildefines.hh"
 
-#include "BLI_bitmap.hh"
+#include "BLI_array_utils.hh"
+#include "BLI_bit_vector.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
@@ -128,7 +129,7 @@ static Mesh *mesh_remove_doubles_on_axis(Mesh *result,
                                          const float axis_offset[3],
                                          const float merge_threshold)
 {
-  BLI_bitmap *vert_tag = BLI_BITMAP_NEW(totvert, __func__);
+  BitVector<> vert_tag(totvert);
 
   const float merge_threshold_sq = square_f(merge_threshold);
   const bool use_offset = axis_offset != nullptr;
@@ -146,7 +147,7 @@ static Mesh *mesh_remove_doubles_on_axis(Mesh *result,
     }
     const float dist_sq = len_squared_v3v3(axis_co, vert_positions_new[i]);
     if (dist_sq <= merge_threshold_sq) {
-      BLI_BITMAP_ENABLE(vert_tag, i);
+      vert_tag[i].set();
       tot_doubles += 1;
       copy_v3_v3(vert_positions_new[i], axis_co);
     }
@@ -155,11 +156,12 @@ static Mesh *mesh_remove_doubles_on_axis(Mesh *result,
   if (tot_doubles != 0) {
     uint tot = totvert * step_tot;
     int *full_doubles_map = MEM_new_array_uninitialized<int>(tot, __func__);
-    std::fill_n(full_doubles_map, int(tot), -1);
+    /* Vertices that aren't merged point at themselves, as #geometry::mesh_merge_verts expects. */
+    array_utils::fill_index_range(MutableSpan<int>{full_doubles_map, int64_t(tot)});
 
     uint tot_doubles_left = tot_doubles;
     for (uint i = 0; i < totvert; i += 1) {
-      if (BLI_BITMAP_TEST(vert_tag, i)) {
+      if (vert_tag[i]) {
         int *doubles_map = &full_doubles_map[totvert + i];
         for (uint step = 1; step < step_tot; step += 1) {
           *doubles_map = int(i);
@@ -177,15 +179,13 @@ static Mesh *mesh_remove_doubles_on_axis(Mesh *result,
     /* TODO(mano-wii): Polygons with all vertices merged are the ones that form duplicates.
      * Therefore the duplicate face test can be skipped. */
     result = geometry::mesh_merge_verts(*tmp,
-                                        MutableSpan<int>{full_doubles_map, result->verts_num},
+                                        Span<int>{full_doubles_map, result->verts_num},
                                         int(tot_doubles * (step_tot - 1)),
                                         false);
 
     BKE_id_free(nullptr, tmp);
     MEM_delete(full_doubles_map);
   }
-
-  MEM_delete(vert_tag);
 
   return result;
 }
@@ -406,7 +406,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   MutableSpan<int> corner_verts_new = result->corner_verts_for_write();
   MutableSpan<int> corner_edges_new = result->corner_edges_for_write();
   bke::MutableAttributeAccessor attributes = result->attributes_for_write();
-  bke::SpanAttributeWriter<bool> sharp_faces = attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter<bool> sharp_faces = attributes.ensure_for_write_span<bool>(
       "sharp_face", bke::AttrDomain::Face);
 
   if (!CustomData_has_layer(&result->face_data, CD_ORIGINDEX)) {
@@ -802,6 +802,13 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
       edge_new++;
     }
   }
+  for (const StringRef name : {"skin_modifier_root", "skin_modifier_loose"}) {
+    bke::SpanAttributeWriter<bool> attr = attributes.lookup_for_write_span<bool>(name);
+    if (attr && attr.domain == bke::AttrDomain::Point) {
+      attr.span.drop_front(totvert).fill(false);
+      attr.finish();
+    }
+  }
 
   /* we can avoid if using vert alloc trick */
   if (vert_connect) {
@@ -831,7 +838,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
                                                                     bke::AttrDomain::Face);
 
   bke::MutableAttributeAccessor dst_attributes = result->attributes_for_write();
-  bke::SpanAttributeWriter dst_material_index = dst_attributes.lookup_or_add_for_write_span<int>(
+  bke::SpanAttributeWriter dst_material_index = dst_attributes.ensure_for_write_span<int>(
       "material_index", bke::AttrDomain::Face);
 
   for (uint i = 0; i < totedge; i++, med_new_firstloop++) {
