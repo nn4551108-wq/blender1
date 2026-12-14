@@ -887,31 +887,35 @@ void *MetalDeviceQueue::native_queue()
 
 id<MTLComputeCommandEncoder> MetalDeviceQueue::native_compute_encoder()
 {
-  close_compute_encoder();
-  close_blit_encoder();
+  @autoreleasepool {
+    close_compute_encoder();
+    close_blit_encoder();
 
-  if (!mtlCommandBuffer_) {
-    mtlCommandBuffer_ = [mtlCommandQueue_ commandBuffer];
-    [mtlCommandBuffer_ retain];
+    if (!mtlCommandBuffer_) {
+      mtlCommandBuffer_ = [mtlCommandQueue_ commandBuffer];
+      [mtlCommandBuffer_ retain];
+    }
+    
+    mtlComputeEncoder_ = [mtlCommandBuffer_ computeCommandEncoder];
+    [mtlComputeEncoder_ retain];
+
+    return mtlComputeEncoder_;
   }
-  
-  mtlComputeEncoder_ = [mtlCommandBuffer_ computeCommandEncoder];
-  [mtlComputeEncoder_ retain];
-
-  return mtlComputeEncoder_;
 }
 
 id<MTLCommandBuffer> MetalDeviceQueue::native_command_buffer()
 {
-  close_compute_encoder();
-  close_blit_encoder();
-  
-  if (!mtlCommandBuffer_) {
-    mtlCommandBuffer_ = [mtlCommandQueue_ commandBuffer];
-    [mtlCommandBuffer_ retain];
+  @autoreleasepool {
+    close_compute_encoder();
+    close_blit_encoder();
+    
+    if (!mtlCommandBuffer_) {
+      mtlCommandBuffer_ = [mtlCommandQueue_ commandBuffer];
+      [mtlCommandBuffer_ retain];
+    }
+    
+    return mtlCommandBuffer_;
   }
-  
-  return mtlCommandBuffer_;
 }
 
 unique_ptr<DeviceGraphicsInterop> MetalDeviceQueue::graphics_interop_create()

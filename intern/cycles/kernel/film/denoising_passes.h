@@ -143,6 +143,7 @@ ccl_device_forceinline void film_write_denoising_features_surface(KernelGlobals 
   /* Fraction of non-transparent closures, for smooth blending at transparent surfaces. */
   const float transparent_weight = average(transparent_albedo);
   const float total_weight = sum_weight + transparent_weight;
+  const float opaque_fraction = (total_weight > 0.0f) ? (sum_weight / total_weight) : 1.0f;
 
   /* Blend between writing features at this bounce vs. deferring to the next bounce based
    * on the proportion of diffuse closures. Smoothly transition between 0.0 and 0.5 diffuse
@@ -174,8 +175,13 @@ ccl_device_forceinline void film_write_denoising_features_surface(KernelGlobals 
   if (is_first_bounce || follow_reflections) {
     if (is_first_bounce || (follow_reflections && !use_normalized_depth)) {
       if (kernel_data.film.pass_denoising_depth != PASS_UNUSED) {
-        const float denoising_depth = denoising_depth_compute(
+        float denoising_depth = denoising_depth_compute(
             kg, state, sd, denoising_feature_throughput, follow_reflections);
+        
+        if (use_normalized_depth) {
+          denoising_depth *= opaque_fraction;
+        }
+        
         film_write_pass_float(buffer + kernel_data.film.pass_denoising_depth, denoising_depth);
       }
     }
@@ -190,8 +196,6 @@ ccl_device_forceinline void film_write_denoising_features_surface(KernelGlobals 
         const Transform worldtocamera = kernel_data.cam.worldtocamera;
         denoising_normal = transform_direction(&worldtocamera, normal);
       }
-      
-      const float opaque_fraction = (total_weight > 0.0f) ? (sum_weight / total_weight) : 1.0f;
 
       denoising_normal = ensure_finite(denoising_normal * opaque_fraction * feature_weight *
                                        average(denoising_feature_throughput));
@@ -384,53 +388,58 @@ ccl_device_forceinline void film_write_denoising_features_background(KernelGloba
   if (kernel_data.film.pass_denoising_depth != PASS_UNUSED) {
     const Spectrum denoising_feature_throughput = INTEGRATOR_STATE(
         state, path, denoising_feature_throughput);
+    
+    if (kernel_data.film.denoising_pass_options_flag & DENOISING_PASS_USE_NORMALIZED_DEPTH) {
+      film_write_pass_float(buffer + kernel_data.film.pass_denoising_depth,
+                                ensure_finite(average(denoising_feature_throughput)));
+    } else {
+      /* Transparent surfaces and volumes keep `bounce == 0` and the first of them already wrote the
+       * near clip distance as part of their depth segment. */
+      const bool wrote_first_segment = INTEGRATOR_STATE(state, path, transparent_bounce) != 0 ||
+                                       INTEGRATOR_STATE(state, path, volume_bounds_bounce) != 0;
 
-    /* Transparent surfaces and volumes keep `bounce == 0` and the first of them already wrote the
-     * near clip distance as part of their depth segment. */
-    const bool wrote_first_segment = INTEGRATOR_STATE(state, path, transparent_bounce) != 0 ||
-                                     INTEGRATOR_STATE(state, path, volume_bounds_bounce) != 0;
-
-    float farclip_depth;
-    /* Add nearclip only when the depth is measured from the camera and nothing was written yet.
-     * Skip it for orthographic cameras (nearclip < 0.0f), when cliplength is FLT_MAX (to avoid
-     * numerical issues), or once the first segment already covered the near clip distance. */
-    if (kernel_data.cam.nearclip < 0.0f || kernel_data.cam.cliplength == FLT_MAX ||
-        wrote_first_segment)
-    {
-      farclip_depth = kernel_data.cam.cliplength;
-    }
-    else {
-      farclip_depth = kernel_data.cam.nearclip + kernel_data.cam.cliplength;
-    }
-
-    if (kernel_data.cam.cliplength == FLT_MAX) {
-      film_overwrite_pass_float(buffer + kernel_data.film.pass_denoising_depth, farclip_depth);
-    }
-    else {
-      /* No shading point at the background, so use the ray directly. Transparent surfaces and
-       * volume boundaries keep `bounce == 0` and only advance `tmin`, leaving the ray origin and
-       * direction unchanged, so `ray_P` is still the camera near clip point. */
-      const float3 ray_P = INTEGRATOR_STATE(state, ray, P);
-      const float3 ray_D = INTEGRATOR_STATE(state, ray, D);
-
-      /* Only cover the distance not already written for this path, so the accumulated value stays
-       * within [near, far]. A ray reaching the background directly has not written any depth. */
-      if (wrote_first_segment) {
-        const float3 prev_P = ray_P + ray_D * INTEGRATOR_STATE(state, ray, tmin);
-        farclip_depth -= camera_z_depth(kg, prev_P) - camera_z_depth(kg, ray_P);
+      float farclip_depth;
+      /* Add nearclip only when the depth is measured from the camera and nothing was written yet.
+       * Skip it for orthographic cameras (nearclip < 0.0f), when cliplength is FLT_MAX (to avoid
+       * numerical issues), or once the first segment already covered the near clip distance. */
+      if (kernel_data.cam.nearclip < 0.0f || kernel_data.cam.cliplength == FLT_MAX ||
+          wrote_first_segment)
+      {
+        farclip_depth = kernel_data.cam.cliplength;
+      }
+      else {
+        farclip_depth = kernel_data.cam.nearclip + kernel_data.cam.cliplength;
       }
 
-      /* Convert the camera z distance to a ray length if necessary. */
-      const bool follow_reflections = (kernel_data.film.denoising_pass_options_flag &
-                                       DENOISING_PASS_FOLLOW_REFLECTIONS) != 0;
-      if (follow_reflections && kernel_data.cam.type == CAMERA_PERSPECTIVE) {
-        const Transform cameratoworld = kernel_data.cam.cameratoworld;
-        const float3 camD = make_float3(cameratoworld.x.z, cameratoworld.y.z, cameratoworld.z.z);
-        farclip_depth = farclip_depth / dot(ray_D, camD);
+      if (kernel_data.cam.cliplength == FLT_MAX) {
+        film_overwrite_pass_float(buffer + kernel_data.film.pass_denoising_depth, farclip_depth);
       }
+      else {
+        /* No shading point at the background, so use the ray directly. Transparent surfaces and
+         * volume boundaries keep `bounce == 0` and only advance `tmin`, leaving the ray origin and
+         * direction unchanged, so `ray_P` is still the camera near clip point. */
+        const float3 ray_P = INTEGRATOR_STATE(state, ray, P);
+        const float3 ray_D = INTEGRATOR_STATE(state, ray, D);
 
-      farclip_depth = ensure_finite(farclip_depth * average(denoising_feature_throughput));
-      film_write_pass_float(buffer + kernel_data.film.pass_denoising_depth, farclip_depth);
+        /* Only cover the distance not already written for this path, so the accumulated value stays
+         * within [near, far]. A ray reaching the background directly has not written any depth. */
+        if (wrote_first_segment) {
+          const float3 prev_P = ray_P + ray_D * INTEGRATOR_STATE(state, ray, tmin);
+          farclip_depth -= camera_z_depth(kg, prev_P) - camera_z_depth(kg, ray_P);
+        }
+
+        /* Convert the camera z distance to a ray length if necessary. */
+        const bool follow_reflections = (kernel_data.film.denoising_pass_options_flag &
+                                         DENOISING_PASS_FOLLOW_REFLECTIONS) != 0;
+        if (follow_reflections && kernel_data.cam.type == CAMERA_PERSPECTIVE) {
+          const Transform cameratoworld = kernel_data.cam.cameratoworld;
+          const float3 camD = make_float3(cameratoworld.x.z, cameratoworld.y.z, cameratoworld.z.z);
+          farclip_depth = farclip_depth / dot(ray_D, camD);
+        }
+
+        farclip_depth = ensure_finite(farclip_depth * average(denoising_feature_throughput));
+        film_write_pass_float(buffer + kernel_data.film.pass_denoising_depth, farclip_depth);
+      }
     }
   }
 

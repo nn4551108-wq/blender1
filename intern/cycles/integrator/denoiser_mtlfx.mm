@@ -23,6 +23,11 @@ MetalFXDenoiser::MetalFXDenoiser(Device *denoiser_device, const DenoiseParams &p
   
 }
 
+static PassType get_actual_display_pass_type(const BufferParams &buffer_params)
+{
+  return buffer_params.get_actual_display_pass(PASS_COMBINED, PassMode::DENOISED)->type;
+}
+
 void MetalFXDenoiser::mtlfx_release_resource(void *&resource)
 {
   if (resource) {
@@ -170,27 +175,28 @@ bool MetalFXDenoiser::denoise_create_if_needed(DenoiseContext &context)
     
     // After textures are created, load the shader libraries for texture processing.
     
-    if (!color_pre_pso) {
+    if (!color_pre_pso || !color_post_pso || !guiding_pre_pso) {
       NSError *error = nil;
       id<MTLLibrary> library = [device newLibraryWithSource: @(texture_process_kernels)
                                                     options: nil
                                                       error: &error];
       
-      if (error) NSLog(@"%@", error);
-      if (!library) NSLog(@"%@", error);
-      
+      if (!library) {
+        NSLog(@"Failed to compile MetalFX kernels: %@", error);
+        return false;
+      }
+            
       color_pre_fn = (id<MTLFunction>) [library newFunctionWithName: @"filter_color_preprocess"];
-      color_pre_pso = [device newComputePipelineStateWithFunction: (id<MTLFunction>) color_pre_fn error: &error];
-      
       guiding_pre_fn = (id<MTLFunction>) [library newFunctionWithName: @"filter_guiding_preprocess"];
-      guiding_pre_pso = [device newComputePipelineStateWithFunction: (id<MTLFunction>) guiding_pre_fn error: &error];
-      
       color_post_fn = (id<MTLFunction>) [library newFunctionWithName: @"filter_color_postprocess"];
-      color_post_pso = [device newComputePipelineStateWithFunction: (id<MTLFunction>) color_post_fn error: &error];
       
       [library release];
       
-      if (error) {
+      color_pre_pso = [device newComputePipelineStateWithFunction: (id<MTLFunction>) color_pre_fn error: &error];
+      guiding_pre_pso = [device newComputePipelineStateWithFunction: (id<MTLFunction>) guiding_pre_fn error: &error];
+      color_post_pso = [device newComputePipelineStateWithFunction: (id<MTLFunction>) color_post_fn error: &error];
+      
+      if (!color_pre_pso || !color_post_pso || !guiding_pre_pso) {
         return false;
       }
     }
@@ -213,8 +219,8 @@ bool MetalFXDenoiser::denoise_configure_if_needed(DenoiseContext & /*context*/)
 
 bool MetalFXDenoiser::denoise_filter_color_preprocess(const DenoiseContext &context, const DenoisePass &pass)
 {
-  if (pass.type != PASS_COMBINED) {
-    return true;
+  if (pass.type != get_actual_display_pass_type(context.buffer_params)) {
+    return DenoiserGPU::denoise_filter_color_preprocess(context, pass);
   }
   
   MetalDeviceQueue *queue = static_cast<MetalDeviceQueue *>(denoiser_queue_.get());
@@ -312,7 +318,7 @@ bool MetalFXDenoiser::denoise_filter_guiding_preprocess(DenoiseContext &context)
 bool MetalFXDenoiser::denoise_filter_color_postprocess(const DenoiseContext &context, const DenoisePass &pass)
 {
   if (pass.type != PASS_COMBINED) {
-    return DenoiserGPU::denoise_filter_color_preprocess(context, pass);
+    return DenoiserGPU::denoise_filter_color_postprocess(context, pass);
   }
   
   MetalDeviceQueue *queue = static_cast<MetalDeviceQueue *>(denoiser_queue_.get());
@@ -356,7 +362,7 @@ bool MetalFXDenoiser::denoise_filter_color_postprocess(const DenoiseContext &con
 
 bool MetalFXDenoiser::denoise_run(const DenoiseContext &context, const DenoisePass &pass)
 {
-  if (pass.type != PASS_COMBINED) {
+  if (pass.type != get_actual_display_pass_type(context.buffer_params)) {
     return true;
   }
   
@@ -388,7 +394,9 @@ bool MetalFXDenoiser::denoise_run(const DenoiseContext &context, const DenoisePa
   denoiser.viewToClipMatrix  = matrix_from_transform(view_to_clip(camera_));
   denoiser.shouldResetHistory = should_reset_history;
   
-  [denoiser encodeToCommandBuffer: command_buffer];
+  @autoreleasepool {
+    [denoiser encodeToCommandBuffer: command_buffer];
+  }
   
   should_reset_history = false;
 
