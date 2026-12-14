@@ -604,43 +604,37 @@ void nodes::gpu_field::add_map_range_gpu_functions(StaticFunctionsGPUBuilder &bu
   add_float_linear(true);
 
   const auto add_float_stepped = [&](const bool clamp) {
-    builder.add(*node_shader_map_range_cc::get_float_fn(NODE_MAP_RANGE_STEPPED, clamp),
-                [link_float_factor, link_float_lerp, clamp](MultiFunctionGPULinkParams &params) {
-                  GPUNodeLink *factor = nullptr;
-                  GPUNodeLink *steps_plus_one = nullptr;
-                  GPUNodeLink *scaled = nullptr;
-                  GPUNodeLink *floored = nullptr;
-                  if (!link_float_factor(params.graph,
-                                         params.inputs[0],
-                                         params.inputs[1],
-                                         params.inputs[2],
-                                         &factor) ||
-                      !GPU_node_graph_link(params.graph,
-                                           "math_add",
-                                           {params.inputs[5], GPU_constant(1.0f), GPU_constant(0.0f)},
-                                           {&steps_plus_one}) ||
-                      !GPU_node_graph_link(params.graph,
-                                           "math_multiply",
-                                           {factor, steps_plus_one, GPU_constant(0.0f)},
-                                           {&scaled}) ||
-                      !GPU_node_graph_link(params.graph,
-                                           "math_floor",
-                                           {scaled, GPU_constant(0.0f), GPU_constant(0.0f)},
-                                           {&floored}) ||
-                      !GPU_node_graph_link(params.graph,
-                                           "math_divide",
-                                           {floored, params.inputs[5], GPU_constant(0.0f)},
-                                           {&factor}))
-                  {
-                    return false;
-                  }
-                  return link_float_lerp(params.graph,
-                                         factor,
-                                         params.inputs[3],
-                                         params.inputs[4],
-                                         clamp,
-                                         &params.outputs[0]);
-                });
+    builder.add(
+        *node_shader_map_range_cc::get_float_fn(NODE_MAP_RANGE_STEPPED, clamp),
+        [link_float_factor, link_float_lerp, clamp](MultiFunctionGPULinkParams &params) {
+          GPUNodeLink *factor = nullptr;
+          GPUNodeLink *steps_plus_one = nullptr;
+          GPUNodeLink *scaled = nullptr;
+          GPUNodeLink *floored = nullptr;
+          if (!link_float_factor(
+                  params.graph, params.inputs[0], params.inputs[1], params.inputs[2], &factor) ||
+              !GPU_node_graph_link(params.graph,
+                                   "math_add",
+                                   {params.inputs[5], GPU_constant(1.0f), GPU_constant(0.0f)},
+                                   {&steps_plus_one}) ||
+              !GPU_node_graph_link(params.graph,
+                                   "math_multiply",
+                                   {factor, steps_plus_one, GPU_constant(0.0f)},
+                                   {&scaled}) ||
+              !GPU_node_graph_link(params.graph,
+                                   "math_floor",
+                                   {scaled, GPU_constant(0.0f), GPU_constant(0.0f)},
+                                   {&floored}) ||
+              !GPU_node_graph_link(params.graph,
+                                   "math_divide",
+                                   {floored, params.inputs[5], GPU_constant(0.0f)},
+                                   {&factor}))
+          {
+            return false;
+          }
+          return link_float_lerp(
+              params.graph, factor, params.inputs[3], params.inputs[4], clamp, &params.outputs[0]);
+        });
   };
   add_float_stepped(false);
   add_float_stepped(true);
@@ -675,12 +669,8 @@ void nodes::gpu_field::add_map_range_gpu_functions(StaticFunctionsGPUBuilder &bu
         {
           return false;
         }
-        return link_float_lerp(params.graph,
-                               factor,
-                               params.inputs[3],
-                               params.inputs[4],
-                               false,
-                               &params.outputs[0]);
+        return link_float_lerp(
+            params.graph, factor, params.inputs[3], params.inputs[4], false, &params.outputs[0]);
       });
 
   builder.add(
@@ -720,12 +710,8 @@ void nodes::gpu_field::add_map_range_gpu_functions(StaticFunctionsGPUBuilder &bu
         {
           return false;
         }
-        return link_float_lerp(params.graph,
-                               factor,
-                               params.inputs[3],
-                               params.inputs[4],
-                               false,
-                               &params.outputs[0]);
+        return link_float_lerp(
+            params.graph, factor, params.inputs[3], params.inputs[4], false, &params.outputs[0]);
       });
 }
 

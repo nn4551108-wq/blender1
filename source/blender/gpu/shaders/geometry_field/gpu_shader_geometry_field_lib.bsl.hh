@@ -184,20 +184,16 @@ struct Output {
 
   [[storage(0, write),
     condition(output_type_0 == GEOMETRY_FIELD_TYPE_FLOAT)]] float (&output_float_0)[];
-  [[storage(0, write),
-    condition(output_type_0 == GEOMETRY_FIELD_TYPE_INT)]] int (&output_int_0)[];
+  [[storage(0, write), condition(output_type_0 == GEOMETRY_FIELD_TYPE_INT)]] int (&output_int_0)[];
   [[storage(1, write),
     condition(output_type_1 == GEOMETRY_FIELD_TYPE_FLOAT)]] float (&output_float_1)[];
-  [[storage(1, write),
-    condition(output_type_1 == GEOMETRY_FIELD_TYPE_INT)]] int (&output_int_1)[];
+  [[storage(1, write), condition(output_type_1 == GEOMETRY_FIELD_TYPE_INT)]] int (&output_int_1)[];
   [[storage(2, write),
     condition(output_type_2 == GEOMETRY_FIELD_TYPE_FLOAT)]] float (&output_float_2)[];
-  [[storage(2, write),
-    condition(output_type_2 == GEOMETRY_FIELD_TYPE_INT)]] int (&output_int_2)[];
+  [[storage(2, write), condition(output_type_2 == GEOMETRY_FIELD_TYPE_INT)]] int (&output_int_2)[];
   [[storage(3, write),
     condition(output_type_3 == GEOMETRY_FIELD_TYPE_FLOAT)]] float (&output_float_3)[];
-  [[storage(3, write),
-    condition(output_type_3 == GEOMETRY_FIELD_TYPE_INT)]] int (&output_int_3)[];
+  [[storage(3, write), condition(output_type_3 == GEOMETRY_FIELD_TYPE_INT)]] int (&output_int_3)[];
 };
 
 /** All resources of the field evaluation, passed explicitly to the generated #nodetree_field. */
@@ -382,8 +378,7 @@ float geometry_field_safe_pow(float base, float exponent)
   }
   if (base == 0.0f) {
     const bool base_neg_zero = (floatBitsToUint(base) & 0x80000000u) != 0u;
-    const bool is_odd_int = (floor(exponent) == exponent) &&
-                            (fract(abs(exponent) * 0.5f) != 0.0f);
+    const bool is_odd_int = (floor(exponent) == exponent) && (fract(abs(exponent) * 0.5f) != 0.0f);
     if (exponent > 0.0f) {
       return 0.0f;
     }
@@ -756,8 +751,7 @@ void node_geometry_field_integer_math_lcm(int a, int b, int /*c*/, int &result)
  * HDR, negative, and out-of-range inputs) without altering shared shader node color utilities. */
 
 [[node]]
-void node_geometry_field_separate_color_rgb(
-    float4 color, float &r, float &g, float &b, float &a)
+void node_geometry_field_separate_color_rgb(float4 color, float &r, float &g, float &b, float &a)
 {
   r = color.r;
   g = color.g;
@@ -766,8 +760,7 @@ void node_geometry_field_separate_color_rgb(
 }
 
 [[node]]
-void node_geometry_field_separate_color_hsv(
-    float4 color, float &h, float &s, float &v, float &a)
+void node_geometry_field_separate_color_hsv(float4 color, float &h, float &s, float &v, float &a)
 {
   float r = color.r;
   float g = color.g;
@@ -797,8 +790,7 @@ void node_geometry_field_separate_color_hsv(
 }
 
 [[node]]
-void node_geometry_field_separate_color_hsl(
-    float4 color, float &h, float &s, float &l, float &a)
+void node_geometry_field_separate_color_hsl(float4 color, float &h, float &s, float &l, float &a)
 {
   float r = color.r;
   float g = color.g;
@@ -829,37 +821,29 @@ void node_geometry_field_separate_color_hsl(
 }
 
 [[node]]
-void node_geometry_field_combine_color_rgb(
-    float r, float g, float b, float a, float4 &color)
+void node_geometry_field_combine_color_rgb(float r, float g, float b, float a, float4 &color)
 {
   color = float4(r, g, b, a);
 }
 
 [[node]]
-void node_geometry_field_combine_color_hsv(
-    float h, float s, float v, float a, float4 &color)
+void node_geometry_field_combine_color_hsv(float h, float s, float v, float a, float4 &color)
 {
   float nr = clamp(abs(h * 6.0f - 3.0f) - 1.0f, 0.0f, 1.0f);
   float ng = clamp(2.0f - abs(h * 6.0f - 2.0f), 0.0f, 1.0f);
   float nb = clamp(2.0f - abs(h * 6.0f - 4.0f), 0.0f, 1.0f);
 
-  color = float4(((nr - 1.0f) * s + 1.0f) * v,
-                 ((ng - 1.0f) * s + 1.0f) * v,
-                 ((nb - 1.0f) * s + 1.0f) * v,
-                 a);
+  color = float4(
+      ((nr - 1.0f) * s + 1.0f) * v, ((ng - 1.0f) * s + 1.0f) * v, ((nb - 1.0f) * s + 1.0f) * v, a);
 }
 
 [[node]]
-void node_geometry_field_combine_color_hsl(
-    float h, float s, float l, float a, float4 &color)
+void node_geometry_field_combine_color_hsl(float h, float s, float l, float a, float4 &color)
 {
   float nr = clamp(abs(h * 6.0f - 3.0f) - 1.0f, 0.0f, 1.0f);
   float ng = clamp(2.0f - abs(h * 6.0f - 2.0f), 0.0f, 1.0f);
   float nb = clamp(2.0f - abs(h * 6.0f - 4.0f), 0.0f, 1.0f);
   float chroma = (1.0f - abs(2.0f * l - 1.0f)) * s;
 
-  color = float4((nr - 0.5f) * chroma + l,
-                 (ng - 0.5f) * chroma + l,
-                 (nb - 0.5f) * chroma + l,
-                 a);
+  color = float4((nr - 0.5f) * chroma + l, (ng - 0.5f) * chroma + l, (nb - 0.5f) * chroma + l, a);
 }

@@ -191,11 +191,11 @@ static void node_geo_exec(GeoNodeExecParams params)
       {
         if (geometry_set.has(type)) {
           GeometryComponent &component = geometry_set.get_component_for_write(type);
-          const bool stored =
-              (gpu_field::is_forced() &&
-               gpu_field::try_capture_fields_on_gpu(
-                   component, {name}, domain, selection, {field})[0]) ||
-              bke::try_capture_field_on_geometry(component, name, domain, selection, field);
+          const bool stored = (gpu_field::is_forced() &&
+                               gpu_field::try_capture_fields_on_gpu(
+                                   component, {name}, domain, selection, {field})[0]) ||
+                              bke::try_capture_field_on_geometry(
+                                  component, name, domain, selection, field);
           if (stored) {
             if (component.type() == GeometryComponent::Type::Mesh) {
               Mesh &mesh = *geometry_set.get_mesh_for_write();

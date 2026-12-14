@@ -123,8 +123,7 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
   }
 }
 
-template<typename T>
-static const MultiFunction &get_switch_multi_function_for_type()
+template<typename T> static const MultiFunction &get_switch_multi_function_for_type()
 {
   static auto switch_fn = mf::build::SI3_SO<bool, T, T, T>(
       "Switch", [](const bool condition, const T &false_value, const T &true_value) {
@@ -246,9 +245,8 @@ class LazyFunctionForSwitchNode : public LazyFunction {
                                std::string,
                                math::Quaternion,
                                float4x4,
-                               MenuValue>([&]<typename T>() {
-      switch_multi_function = &get_switch_multi_function_for_type<T>();
-    });
+                               MenuValue>(
+        [&]<typename T>() { switch_multi_function = &get_switch_multi_function_for_type<T>(); });
     BLI_assert(switch_multi_function != nullptr);
     return *switch_multi_function;
   }

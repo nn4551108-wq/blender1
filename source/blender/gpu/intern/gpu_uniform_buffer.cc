@@ -339,8 +339,7 @@ gpu::UniformBuf *GPU_uniformbuf_create_from_list_with_layout(ListBaseT<LinkData>
     for (LinkData &link : *inputs) {
       const GPUInput *input = static_cast<const GPUInput *>(link.data);
       if (input->source == GPU_SOURCE_UNIFORM && input->uniform_index >= 0) {
-        r_layout->slots.append(
-            GPUMaterialUniformSlot{offset, input->type, input->uniform_index});
+        r_layout->slots.append(GPUMaterialUniformSlot{offset, input->type, input->uniform_index});
       }
       const GPUType padded_type = get_padded_gpu_type(&link);
       offset += uint32_t(gpu_type_element_count(padded_type) * GPU_UBO_ALIGNMENT);

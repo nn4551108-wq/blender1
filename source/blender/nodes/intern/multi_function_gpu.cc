@@ -219,28 +219,28 @@ static void add_conversion_gpu_functions(StaticFunctionsGPUBuilder &builder)
 
   /* The luminance coefficients of the CPU conversions depend on the working color space, so they
    * are only known when linking. */
-  builder.add(*conversions.get_conversion_multi_function(
-                  mf::DataType::ForSingle<ColorGeometry4f>(), mf::DataType::ForSingle<float>()),
-              [](MultiFunctionGPULinkParams &params) {
-                float3 luminance_coefficients;
-                IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
-                return GPU_node_graph_link(
-                    params.graph,
-                    "color_to_float",
-                    {params.inputs[0], GPU_constant(luminance_coefficients)},
-                    {&params.outputs[0]});
-              });
-  builder.add(*conversions.get_conversion_multi_function(
-                  mf::DataType::ForSingle<ColorGeometry4f>(), mf::DataType::ForSingle<bool>()),
-              [](MultiFunctionGPULinkParams &params) {
-                float3 luminance_coefficients;
-                IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
-                return GPU_node_graph_link(
-                    params.graph,
-                    "color_to_bool",
-                    {params.inputs[0], GPU_constant(luminance_coefficients)},
-                    {&params.outputs[0]});
-              });
+  builder.add(
+      *conversions.get_conversion_multi_function(mf::DataType::ForSingle<ColorGeometry4f>(),
+                                                 mf::DataType::ForSingle<float>()),
+      [](MultiFunctionGPULinkParams &params) {
+        float3 luminance_coefficients;
+        IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
+        return GPU_node_graph_link(params.graph,
+                                   "color_to_float",
+                                   {params.inputs[0], GPU_constant(luminance_coefficients)},
+                                   {&params.outputs[0]});
+      });
+  builder.add(
+      *conversions.get_conversion_multi_function(mf::DataType::ForSingle<ColorGeometry4f>(),
+                                                 mf::DataType::ForSingle<bool>()),
+      [](MultiFunctionGPULinkParams &params) {
+        float3 luminance_coefficients;
+        IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
+        return GPU_node_graph_link(params.graph,
+                                   "color_to_bool",
+                                   {params.inputs[0], GPU_constant(luminance_coefficients)},
+                                   {&params.outputs[0]});
+      });
 }
 
 /** \} */

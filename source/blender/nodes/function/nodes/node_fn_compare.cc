@@ -725,34 +725,31 @@ static const mf::MultiFunction *get_multi_function(const bNode &node)
   }
   const bNodeTree &ntree = node.owner_tree();
   if (is_supported_data_block_type(&ntree, data_type)) {
-    return to_static_data_block_type(
-        data_type, [&]<typename T>() -> const mf::MultiFunction * {
-          switch (data->operation) {
-            case NODE_COMPARE_EQUAL: {
-              static auto fn = mf::build::SI2_SO<T *, T *, bool>(
-                  "Equal",
-                  [](const T *a, const T *b) {
-                    return data_blocks_are_equal(id_cast<const ID *>(a),
-                                                 id_cast<const ID *>(b));
-                  },
-                  mf::build::exec_presets::Simple{});
-              return &fn;
-            }
-            case NODE_COMPARE_NOT_EQUAL: {
-              static auto fn = mf::build::SI2_SO<T *, T *, bool>(
-                  "Not Equal",
-                  [](const T *a, const T *b) {
-                    return !data_blocks_are_equal(id_cast<const ID *>(a),
-                                                  id_cast<const ID *>(b));
-                  },
-                  mf::build::exec_presets::Simple{});
-              return &fn;
-            }
-            default: {
-              return nullptr;
-            }
-          }
-        });
+    return to_static_data_block_type(data_type, [&]<typename T>() -> const mf::MultiFunction * {
+      switch (data->operation) {
+        case NODE_COMPARE_EQUAL: {
+          static auto fn = mf::build::SI2_SO<T *, T *, bool>(
+              "Equal",
+              [](const T *a, const T *b) {
+                return data_blocks_are_equal(id_cast<const ID *>(a), id_cast<const ID *>(b));
+              },
+              mf::build::exec_presets::Simple{});
+          return &fn;
+        }
+        case NODE_COMPARE_NOT_EQUAL: {
+          static auto fn = mf::build::SI2_SO<T *, T *, bool>(
+              "Not Equal",
+              [](const T *a, const T *b) {
+                return !data_blocks_are_equal(id_cast<const ID *>(a), id_cast<const ID *>(b));
+              },
+              mf::build::exec_presets::Simple{});
+          return &fn;
+        }
+        default: {
+          return nullptr;
+        }
+      }
+    });
   }
   return nullptr;
 }
@@ -1178,30 +1175,28 @@ void add_compare_gpu_functions(StaticFunctionsGPUBuilder &builder)
       else if (op == NODE_COMPARE_NOT_EQUAL) {
         same_name = "node_geometry_field_compare_float_not_equal_same";
       }
-      builder.add(
-          *fn,
-          ShaderFunctionCall{
-              gpu_shader_get_name(SOCK_FLOAT, op, NODE_COMPARE_MODE_ELEMENT),
-              std::move(inputs),
-              {{GPU_BOOL, 0}},
-              same_name,
-          });
+      builder.add(*fn,
+                  ShaderFunctionCall{
+                      gpu_shader_get_name(SOCK_FLOAT, op, NODE_COMPARE_MODE_ELEMENT),
+                      std::move(inputs),
+                      {{GPU_BOOL, 0}},
+                      same_name,
+                  });
     }
 
     /* Integer comparisons. */
     if (const mf::MultiFunction *fn = get_compare_multi_function(
             SOCK_INT, op, NODE_COMPARE_MODE_ELEMENT))
     {
-      builder.add(
-          *fn,
-          ShaderFunctionCall{
-              gpu_shader_get_name(SOCK_INT, op, NODE_COMPARE_MODE_ELEMENT),
-              {
-                  ShaderFunctionCall::parameter(0, GPU_INT),
-                  ShaderFunctionCall::parameter(1, GPU_INT),
-              },
-              {{GPU_BOOL, 0}},
-          });
+      builder.add(*fn,
+                  ShaderFunctionCall{
+                      gpu_shader_get_name(SOCK_INT, op, NODE_COMPARE_MODE_ELEMENT),
+                      {
+                          ShaderFunctionCall::parameter(0, GPU_INT),
+                          ShaderFunctionCall::parameter(1, GPU_INT),
+                      },
+                      {{GPU_BOOL, 0}},
+                  });
     }
 
     /* Vector comparisons across all 5 modes. */
@@ -1251,8 +1246,8 @@ void add_compare_gpu_functions(StaticFunctionsGPUBuilder &builder)
                           "node_geometry_field_compare_vector_average_not_equal_same";
         }
       }
-      builder.add(
-          *fn, ShaderFunctionCall{shader_name, std::move(inputs), {{GPU_BOOL, 0}}, same_name});
+      builder.add(*fn,
+                  ShaderFunctionCall{shader_name, std::move(inputs), {{GPU_BOOL, 0}}, same_name});
     }
   }
 
@@ -1263,18 +1258,17 @@ void add_compare_gpu_functions(StaticFunctionsGPUBuilder &builder)
     const char *same_name = (op == NODE_COMPARE_EQUAL) ?
                                 "node_geometry_field_compare_color_equal_same" :
                                 "node_geometry_field_compare_color_not_equal_same";
-    builder.add(
-        *fn,
-        ShaderFunctionCall{
-            gpu_shader_get_name(SOCK_RGBA, op, NODE_COMPARE_MODE_ELEMENT),
-            {
-                ShaderFunctionCall::parameter(0, GPU_VEC4),
-                ShaderFunctionCall::parameter(1, GPU_VEC4),
-                ShaderFunctionCall::parameter(2, GPU_FLOAT),
-            },
-            {{GPU_BOOL, 0}},
-            same_name,
-        });
+    builder.add(*fn,
+                ShaderFunctionCall{
+                    gpu_shader_get_name(SOCK_RGBA, op, NODE_COMPARE_MODE_ELEMENT),
+                    {
+                        ShaderFunctionCall::parameter(0, GPU_VEC4),
+                        ShaderFunctionCall::parameter(1, GPU_VEC4),
+                        ShaderFunctionCall::parameter(2, GPU_FLOAT),
+                    },
+                    {{GPU_BOOL, 0}},
+                    same_name,
+                });
   }
   for (const NodeCompareOperation op : {NODE_COMPARE_COLOR_BRIGHTER, NODE_COMPARE_COLOR_DARKER}) {
     const mf::MultiFunction *fn = get_compare_multi_function(

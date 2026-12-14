@@ -591,7 +591,8 @@ class FieldShaderBuilder {
     return true;
   }
 
-  /** Collect the inputs and constants of the field in the order in which #link_field visits them. */
+  /** Collect the inputs and constants of the field in the order in which #link_field visits them.
+   */
   bool collect_inputs_and_constants(const fn::GField &field,
                                     Set<const fn::FieldOperation *> &visited)
   {
@@ -732,7 +733,8 @@ class FieldShaderBuilder {
         (!use_id_attribute_ && dynamic_cast<const bke::IDAttributeFieldInput *>(&field_input)))
     {
       GPUNodeLink *link = nullptr;
-      if (!GPU_node_graph_link(graph, "node_geometry_field_index", {GPU_shading_data()}, {&link})) {
+      if (!GPU_node_graph_link(graph, "node_geometry_field_index", {GPU_shading_data()}, {&link}))
+      {
         return nullptr;
       }
       input_links_.add(&field_input, link);
@@ -829,7 +831,8 @@ class FieldShaderBuilder {
       }
     }
     Array<GPUNodeLink *> output_links(fn.param_amount() - input_links.size(), nullptr);
-    MultiFunctionGPULinkParams params{GPU_material_node_graph(*material_), input_links, output_links};
+    MultiFunctionGPULinkParams params{
+        GPU_material_node_graph(*material_), input_links, output_links};
     if (!link_gpu(fn, params) || output_links.as_span().contains(nullptr)) {
       return nullptr;
     }
@@ -874,7 +877,10 @@ class FieldShaderBuilder {
     static constexpr const char *output_type_names[GEOMETRY_FIELD_OUTPUT_LEN] = {
         "output_type_0", "output_type_1", "output_type_2", "output_type_3"};
     static constexpr const char *output_component_names[GEOMETRY_FIELD_OUTPUT_LEN] = {
-        "output_components_0", "output_components_1", "output_components_2", "output_components_3"};
+        "output_components_0",
+        "output_components_1",
+        "output_components_2",
+        "output_components_3"};
     for (const int k : IndexRange(GEOMETRY_FIELD_OUTPUT_LEN)) {
       if (k < output_types_.size()) {
         const GPUTypeInfo &output_type = output_types_[k];
@@ -1709,8 +1715,7 @@ static Vector<bke::GList> evaluate_fields_on_gpu(const bke::GeometryComponent &c
       }
     }
   };
-  MaterialClaimGuard material_claim_guard{
-      material_key, claim_generation, claimed_material_build};
+  MaterialClaimGuard material_claim_guard{material_key, claim_generation, claimed_material_build};
   std::shared_ptr<gpu::UniformBuf> runtime_ubo;
   if (cached_material) {
     if (!builder.use_material(cached_material)) {
@@ -1984,8 +1989,8 @@ Array<bool> try_capture_fields_on_gpu(bke::GeometryComponent &component,
         return fn::GField::from_constant(fields[i].cpp_type(),
                                          fields[i].cpp_type().default_value());
       }();
-      effective_field = fn::GField(fn::FieldOperation::from(
-          *switch_fn, {selection, std::move(fallback_field), fields[i]}));
+      effective_field = fn::GField(
+          fn::FieldOperation::from(*switch_fn, {selection, std::move(fallback_field), fields[i]}));
     }
 
     Set<const void *> checked;

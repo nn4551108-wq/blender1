@@ -261,7 +261,8 @@ void add_boolean_math_gpu_functions(StaticFunctionsGPUBuilder &builder)
     if (op != NODE_BOOLEAN_MATH_NOT) {
       inputs.append(ShaderFunctionCall::parameter(1, GPU_BOOL));
     }
-    builder.add(fn, ShaderFunctionCall{gpu_shader_get_name(op), std::move(inputs), {{GPU_BOOL, 0}}});
+    builder.add(fn,
+                ShaderFunctionCall{gpu_shader_get_name(op), std::move(inputs), {{GPU_BOOL, 0}}});
   }
 }
 
