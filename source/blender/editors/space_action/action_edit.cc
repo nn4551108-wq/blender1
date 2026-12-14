@@ -1036,7 +1036,10 @@ static void insert_fcurve_key(FCurve &fcu,
 /**
  * Insert keys into all datachannels starting at and including the given `root`.
  */
-static void insert_keys_to_channel_tree(ed::animfilter::AnimationChannel &root, Scene &scene)
+static void insert_keys_to_channel_tree(Main &bmain,
+                                        AnimationEvalContext anim_eval_context,
+                                        ed::animfilter::AnimationChannel &root,
+                                        Scene &scene)
 {
   using namespace ed::animfilter;
 
@@ -1060,9 +1063,37 @@ static void insert_keys_to_channel_tree(ed::animfilter::AnimationChannel &root, 
       case DataChannelType::FCURVE: {
         FCurveChannel &fcurve_channel = static_cast<FCurveChannel &>(data_channel);
         FCurve *fcu = data_channel.get_source<FCurve>();
-        TimeMapping fcurve_to_scene_time = fcurve_channel.get_time_mapping();
-        const float fcurve_frame = fcurve_to_scene_time.unmap(scene_frame);
-        insert_fcurve_key(*fcu, *ts, fcurve_frame, flag);
+        ID *id = data_channel.tags().data_of_first_tag<ID>(ChannelTagType::ANIMATED_ID);
+        /* If an ID exists in the tags, go through the full key insertion codepath so unkeyed
+         * changes on the data are recorded into keys. */
+        if (id) {
+          const std::optional<StringRefNull> channel_group = fcu->grp ?
+                                                                 std::optional(fcu->grp->name) :
+                                                                 std::nullopt;
+          PointerRNA id_rna_pointer = RNA_id_pointer_create(id);
+          bAction *action = data_channel.tags().data_of_first_tag<bAction>(ChannelTagType::ACTION);
+          if (action) {
+            /* Once layered actions are added, `animrig::insert_keyframes` is the wrong function to
+             * call. The main key insertion function has to decide where keys go which could put
+             * them into a different channel than the one currently selected. What we need here is
+             * to answer the question of "What value should the key have for the channel given the
+             * layer stack" and insert that. */
+            animrig::assert_baklava_phase_1_invariants(action->wrap());
+          }
+          animrig::insert_keyframes(&bmain,
+                                    &id_rna_pointer,
+                                    channel_group,
+                                    {{fcu->rna_path(), {}, fcu->array_index}},
+                                    std::nullopt,
+                                    anim_eval_context,
+                                    eBezTriple_KeyframeType(ts->keyframe_type),
+                                    flag);
+        }
+        else {
+          TimeMapping fcurve_to_scene_time = fcurve_channel.get_time_mapping();
+          const float fcurve_frame = fcurve_to_scene_time.unmap(scene_frame);
+          insert_fcurve_key(*fcu, *ts, fcurve_frame, flag);
+        }
         break;
       }
 
@@ -1103,7 +1134,9 @@ static void insert_keys_to_channel_tree(ed::animfilter::AnimationChannel &root, 
   });
 }
 
-static void insert_action_keys(ed::animfilter::ChannelArena &arena,
+static void insert_action_keys(Main &bmain,
+                               AnimationEvalContext anim_eval_context,
+                               ed::animfilter::ChannelArena &arena,
                                const KeyInsertMode mode,
                                Scene &scene)
 {
@@ -1118,11 +1151,11 @@ static void insert_action_keys(ed::animfilter::ChannelArena &arena,
     /* For every selected channel, goes through all child datachannels and inserts keys. This
      * effectively allows keying summary channels. */
     foreach_channel(*arena.root(), visit_rule, [&](AnimationChannel &channel) {
-      insert_keys_to_channel_tree(channel, scene);
+      insert_keys_to_channel_tree(bmain, anim_eval_context, channel, scene);
     });
   }
   else {
-    insert_keys_to_channel_tree(*arena.root(), scene);
+    insert_keys_to_channel_tree(bmain, anim_eval_context, *arena.root(), scene);
   }
 }
 
@@ -1216,11 +1249,14 @@ static wmOperatorStatus actkeys_insertkey_exec(bContext *C, wmOperator *op)
 
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
+    Scene *scene = CTX_data_scene(C);
+    const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
+        CTX_data_depsgraph_pointer(C), float(scene->r.cfra));
     ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
     if (!arena.has_value()) {
       return OPERATOR_CANCELLED;
     }
-    insert_action_keys(*arena, mode, *CTX_data_scene(C));
+    insert_action_keys(*CTX_data_main(C), anim_eval_context, *arena, mode, *CTX_data_scene(C));
   }
   else {
     /* insert keyframes */
