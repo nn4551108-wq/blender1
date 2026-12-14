@@ -38,9 +38,16 @@ namespace blender::gpu {
 struct GPUSecondaryContextData;
 
 /**
- * Make sure that at least \a count contexts exist for #ThreadContextScope. Every thread that uses
- * GPU contexts keeps one, so a context is only guaranteed when there are as many contexts as such
- * threads. One more context is created for #RequiredThreadContextScope.
+ * Make sure that at least \a count contexts exist for #ThreadContextScope. Each thread that
+ * acquires an assigned context keeps it until the thread exits (threads that borrow an already
+ * active context or use the shared fallback context do not acquire an assigned context), so a
+ * dedicated context is only guaranteed when there are as many contexts as such threads. When
+ * \a count is positive, one additional context is created for #RequiredThreadContextScope; when
+ * `count <= 0`, nothing is created.
+ *
+ * On Metal, all contexts share a single command queue (currently 64 command buffers total), so
+ * callers should avoid creating an unbounded number of concurrent recording contexts or waiting on
+ * other threads while holding an active scope with an open command buffer.
  *
  * Must be called on the main thread after #GPU_init, before starting the work that uses the
  * contexts. Creating contexts changes global back-end state without synchronization (like the GPU
@@ -70,30 +77,37 @@ bool GPU_thread_contexts_available();
 
 /**
  * Make a GPU context active on the current thread while the scope exists:
- * - When a context is already active on the thread, it is used as is. This happens in nested
- *   scopes and on threads that are drawing or rendering.
+ * - When a context is already active on the thread, it is borrowed and a nested #GPU_render_begin
+ *   / #GPU_render_end boundary is opened on it. This happens in nested scopes and on threads that
+ *   are drawing or rendering.
  * - Otherwise the context assigned to the thread is activated and the previously active GHOST
- *   context is restored afterwards.
+ *   context is restored afterwards. When the scope deactivates an assigned or shared context, it
+ *   unbinds transient shader, texture, image, uniform buffer, and storage buffer bindings so
+ *   recycled contexts do not retain pointers to resources freed on other threads; callers must
+ *   bind all resources needed by each independent task.
  * - When the thread has no context yet and none is available (all are assigned, or the back-end
  *   doesn't support them), the scope is not active and the caller has to do the work without the
  *   GPU. It never waits for a context.
  *
  * Ending a scope that activated the context deactivates it, which hands the recorded commands to
- * the back-end: Metal commits its command buffer, Vulkan queues its render graph to be submitted
- * with the next submission of any context. A context that was already active isn't deactivated by
- * the scope, #GPU_flush can submit its commands. Neither guarantees that the GPU executed them,
- * even though Metal can wait for the GPU when debugging it or when too many command buffers are in
- * flight. Only #GPU_finish does, for the work of the active context, so it has to be called inside
- * the scope that recorded the work. Do that when the results have to be complete before the task
- * publishes them, for example when another thread reads them on the CPU: on Metal, #GPU_finish
- * and read-backs in other contexts don't necessarily wait for this work.
+ * the back-end: Metal commits its command buffer, Vulkan queues its render graph (and flushes it
+ * in background mode so worker-only workloads still submit). A context that was already active
+ * isn't deactivated by the scope; #GPU_flush can submit its commands. Neither guarantees that the
+ * GPU has finished executing them, even though synchronous read-backs or Metal throttling/debug
+ * paths may wait. #GPU_finish is the portable explicit completion guarantee for work recorded on
+ * the active context. Call it on the producing context before publishing results that another
+ * thread will read on the CPU: on Metal, #GPU_finish and CPU read-backs in a different context do
+ * not wait for work recorded on another context.
  *
- * Accesses of different contexts to the same resource are ordered by when their commands were
- * handed to the back-end, not by when they were recorded. So a context may only use resources
- * written by another context after that context handed its commands over, which has to be ordered
- * explicitly by synchronizing the threads, for example by waiting for the task that wrote them.
- * This only orders GPU commands: accessing resources on the CPU, freeing them and binding shared
- * shaders still need external synchronization.
+ * For tracked GPU resources (ordinary buffers and textures covered by Metal's automatic hazard
+ * tracking on the shared command queue and Vulkan's shared resource state tracker and timeline
+ * semaphore chaining), GPU accesses across different contexts are ordered by when their commands
+ * are handed to the back-end, not by when they were recorded. This applies to read-after-write,
+ * write-after-read, and write-after-write dependencies (for example when reusing buffers). A
+ * consumer context may only record accesses after the producer context has handed its commands
+ * over, ordered explicitly by CPU thread synchronization (such as waiting for the producing task).
+ * Accessing resources on the CPU, freeing them, and binding shared shaders still require external
+ * synchronization.
  *
  * Unrelated tasks must not run on the thread while the scope is active, because they would use
  * and change the state of the active context. When code in the scope spawns tasks and waits for
@@ -122,6 +136,10 @@ class ThreadContextScope : NonCopyable, NonMovable {
  * values that are only stored on the GPU. When the thread has no context and none is available,
  * the scope waits until it can use a shared context, which threads use one at a time. So the
  * scope is active on every thread when #GPU_thread_contexts_available.
+ *
+ * Acquiring the shared context does not implicitly wait for work recorded on an unrelated Metal
+ * producer context; callers performing CPU read-backs must still ensure producer completion as
+ * documented on #ThreadContextScope.
  *
  * Other threads may wait for the shared context, so the scope must not wait for other threads,
  * spawn tasks, or lock mutexes that may be locked by threads that create such a scope.

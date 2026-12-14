@@ -14,11 +14,17 @@
 #include "BLI_utildefines.hh"
 #include "BLI_vector.hh"
 
+#include "BKE_global.hh"
+
 #include "GHOST_IContext.hh"
 
 #include "GPU_context.hh"
 #include "GPU_init_exit.hh"
+#include "GPU_shader.hh"
+#include "GPU_storage_buffer.hh"
+#include "GPU_texture.hh"
 #include "GPU_thread_context.hh"
+#include "GPU_uniform_buffer.hh"
 
 #include "gpu_backend.hh"
 #include "gpu_context_private.hh"
@@ -66,11 +72,15 @@ struct AssignedContext {
   /** Give the context back when the thread exits. This doesn't use the GPU. */
   ~AssignedContext()
   {
-    if (data.gpu_context == nullptr) {
+    /* Check generation before touching #data or locking #mutex so threads exiting after #GPU_exit
+     * (including during process teardown) do not touch stale handles or destroyed static state. */
+    if (generation != contexts_generation.load(std::memory_order_acquire) ||
+        data.gpu_context == nullptr)
+    {
       return;
     }
     std::scoped_lock lock(mutex);
-    if (thread_contexts && generation == contexts_generation) {
+    if (thread_contexts && generation == contexts_generation.load(std::memory_order_acquire)) {
       thread_contexts->unassigned.push(data);
     }
   }
@@ -96,6 +106,7 @@ void GPU_thread_contexts_ensure(const int count)
 {
   BLI_assert(BLI_thread_is_main());
   BLI_assert(GPU_is_init());
+  BLI_assert(active_scopes == 0);
   /* OpenGL already has a context for every window, and allocating many more can fail. */
   if (!ELEM(GPU_backend_get_type(), GPU_BACKEND_METAL, GPU_BACKEND_VULKAN)) {
     return;
@@ -122,7 +133,8 @@ void GPU_thread_contexts_ensure(const int count)
 static const GPUSecondaryContextData *thread_context_ensure()
 {
   AssignedContext &assigned = assigned_context;
-  if (assigned.data.gpu_context && assigned.generation == contexts_generation) {
+  const int current_generation = contexts_generation.load(std::memory_order_acquire);
+  if (assigned.generation == current_generation && assigned.data.gpu_context) {
     return &assigned.data;
   }
   std::scoped_lock lock(mutex);
@@ -130,7 +142,7 @@ static const GPUSecondaryContextData *thread_context_ensure()
     return nullptr;
   }
   assigned.data = thread_contexts->unassigned.pop();
-  assigned.generation = contexts_generation;
+  assigned.generation = contexts_generation.load(std::memory_order_acquire);
   return &assigned.data;
 }
 
@@ -158,7 +170,21 @@ static void deactivate_context(const GPUSecondaryContextData &context,
                                GHOST_IContext *previous_ghost_context)
 {
   BLI_assert(GPU_context_active_get() == context.gpu_context);
+  /* Clear transient bindings so recycled contexts do not retain pointers to resources that may be
+   * freed on another thread after CPU synchronization. */
+  GPU_shader_unbind();
+  GPU_texture_unbind_all();
+  GPU_texture_image_unbind_all();
+  GPU_storagebuf_debug_unbind_all();
+  GPU_uniformbuf_debug_unbind_all();
   printf_end(Context::get());
+  /* On Vulkan, VKBackend::render_end() normally flushes the active context in background mode,
+   * but here the secondary context must be deactivated before ending the backend render boundary
+   * (for Metal's autorelease pool). Flush explicitly before deactivating so background worker
+   * scopes still submit their render graph. */
+  if (G.background && GPU_backend_get_type() == GPU_BACKEND_VULKAN) {
+    GPU_flush();
+  }
   GPU_deactivate_secondary_context(context);
   if (previous_ghost_context) {
     previous_ghost_context->activateDrawingContext();
@@ -171,6 +197,7 @@ ThreadContextScope::ThreadContextScope()
 {
   if (GPU_context_active_get()) {
     GPU_render_begin();
+    active_scopes++;
     is_active_ = true;
     return;
   }
@@ -190,6 +217,7 @@ ThreadContextScope::~ThreadContextScope()
   }
   if (!activated_context_) {
     GPU_render_end();
+    active_scopes--;
     return;
   }
   deactivate_context(assigned_context.data, previous_ghost_context_);
@@ -247,7 +275,7 @@ void gpu_thread_contexts_free()
   {
     std::scoped_lock lock(mutex);
     contexts = std::exchange(thread_contexts, nullptr);
-    contexts_generation++;
+    contexts_generation.fetch_add(1, std::memory_order_release);
   }
   if (contexts == nullptr) {
     return;

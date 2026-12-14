@@ -699,7 +699,9 @@ GPUNodeLink *GPU_uniform(const bool *num);
 GPUNodeLink *GPU_constant(const GPUNodeStack &stack);
 GPUNodeLink *GPU_uniform(const GPUNodeStack &stack);
 
-/* Non-variadic graph building API decoupled from #GPUMaterial. */
+/* Non-variadic graph building API decoupled from #GPUMaterial.
+ * On failure, unconsumed consumable input links are freed and output pointers are cleared to
+ * nullptr. */
 bool GPU_node_graph_link(GPUNodeGraph &graph,
                          const char *name,
                          Span<GPUNodeLink *> inputs,
@@ -711,6 +713,10 @@ bool GPU_node_graph_stack_link(GPUNodeGraph &graph,
                                GPUNodeStack *out,
                                Span<GPUNodeLink *> extra_inputs = {},
                                Span<GPUNodeLink **> extra_outputs = {});
+/**
+ * Add an attribute input to #graph without updating material-specific flags (callers that need
+ * material flags such as #GPU_MATFLAG_OBJECT_INFO for #CD_ORCO should use #GPU_attribute).
+ */
 GPUNodeLink *GPU_node_graph_attribute(GPUNodeGraph &graph,
                                       eCustomDataType type,
                                       const char *name);
