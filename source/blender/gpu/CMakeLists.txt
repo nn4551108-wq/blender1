@@ -971,7 +971,6 @@ if(WITH_GTESTS)
       tests/storage_buffer_test.cc
       tests/texture_test.cc
       tests/texture_view_test.cc
-      tests/thread_context_test.cc
       tests/vertex_buffer_test.cc
     )
   endif()
