@@ -89,15 +89,27 @@ static bool gpu_buffer_matches_type(const gpu::VertBuf &buffer, const CPPType &t
     return false;
   }
   const GPUVertFormat &format = *GPU_vertbuf_get_format(&buffer);
-  if (!format.packed || format.deinterleaved || format.stride != type.size) {
+  if (!format.packed || format.deinterleaved) {
     return false;
   }
-  int64_t attributes_size = 0;
-  for (const int i : IndexRange(format.attr_len)) {
-    attributes_size += format.attrs[i].type.size();
+  if (type.is<bool>()) {
+    if (format.attr_len != 1 || format.stride != sizeof(int32_t) ||
+        format.attrs[0].type.format != gpu::VertAttrType::SINT_32)
+    {
+      return false;
+    }
   }
-  if (attributes_size != format.stride) {
-    return false;
+  else {
+    if (format.stride != type.size) {
+      return false;
+    }
+    int64_t attributes_size = 0;
+    for (const int i : IndexRange(format.attr_len)) {
+      attributes_size += format.attrs[i].type.size();
+    }
+    if (attributes_size != format.stride) {
+      return false;
+    }
   }
   const uint vertex_len = GPU_vertbuf_get_vertex_len(&buffer);
   return vertex_len > 0 && GPU_vertbuf_get_vertex_alloc(&buffer) == vertex_len;
@@ -123,11 +135,13 @@ void GList::GPUArrayOwner::delete_self()
 }
 
 const GList::ArrayData &GList::GPUArrayOwner::ensure_cpu_array(
-    const FunctionRef<void(GMutableSpan values)> read_values) const
+    const FunctionRef<bool(GMutableSpan values)> read_values) const
 {
   cpu_array_mutex_.ensure([&]() {
     GArray<> values(*cpp_type_, GPU_vertbuf_get_vertex_len(buffer_), NoInitialization());
-    read_values(values);
+    if (!read_values(values)) {
+      CLOG_FATAL(&LOG, "Reading GPU list values failed; CPU cache was not published");
+    }
     cpu_array_ = array_data_from_garray(std::move(values));
   });
   return cpu_array_;
@@ -142,42 +156,54 @@ const GList::ArrayData *GList::GPUArrayOwner::cached_cpu_array() const
 }
 
 /** Read the values of a buffer that is stored as described by #GList::GPUArrayOwner. */
-static void read_gpu_values(const gpu::VertBuf &buffer, const GMutableSpan r_values)
+static bool read_gpu_values(const gpu::VertBuf &buffer, const GMutableSpan r_values)
 {
-  /* Only Metal reads the buffer reliably. The OpenGL read maps the bound array buffer instead of
-   * this one, and the Vulkan read doesn't report when the values it writes are incomplete or
-   * invalid. This is checked before anything else uses the back-end. */
-  if (GPU_backend_get_type() != GPU_BACKEND_METAL) {
+  /* OpenGL still maps the currently bound array buffer instead of this one. Failed transfers must
+   * never populate the CPU cache. */
+  if (!ELEM(GPU_backend_get_type(), GPU_BACKEND_METAL, GPU_BACKEND_VULKAN)) {
     CLOG_FATAL(&LOG,
                "Reading list values from the GPU is not supported by the %s backend",
                GPU_backend_get_name());
-    return;
+    return false;
   }
   /* The whole allocation is copied, so it must not be larger than the values. */
   if (!gpu_buffer_matches_type(buffer, r_values.type()) ||
       GPU_vertbuf_get_vertex_len(&buffer) != r_values.size())
   {
     CLOG_FATAL(&LOG, "GPU buffer layout doesn't match the list values");
-    return;
+    return false;
   }
   /* Waits for a shared context when the thread doesn't have one. GPU storage is only created when
    * the contexts exist, so this is always active. */
   gpu::RequiredThreadContextScope context_scope;
   if (!context_scope.is_active()) {
     CLOG_FATAL(&LOG, "No GPU context available to read list values from the GPU");
-    return;
+    return false;
   }
-  GPU_vertbuf_read(&buffer, r_values.data());
+  if (r_values.type().is<bool>()) {
+    Array<int32_t> gpu_values(r_values.size(), NoInitialization());
+    if (!GPU_vertbuf_read(&buffer, gpu_values.data())) {
+      return false;
+    }
+    MutableSpan<bool> dst = r_values.typed<bool>();
+    for (const int64_t i : dst.index_range()) {
+      dst[i] = gpu_values[i] != 0;
+    }
+  }
+  else if (!GPU_vertbuf_read(&buffer, r_values.data())) {
+    return false;
+  }
   CLOG_DEBUG(&LOG,
              "Read %d %s values from the GPU",
              int(r_values.size()),
              r_values.type().name().c_str());
+  return true;
 }
 
 static const GList::ArrayData &cpu_array_from_gpu(const GList::GPUData &gpu_data)
 {
   return gpu_data.sharing_info->ensure_cpu_array(
-      [&](const GMutableSpan values) { read_gpu_values(*gpu_data.buffer, values); });
+      [&](const GMutableSpan values) { return read_gpu_values(*gpu_data.buffer, values); });
 }
 
 /** Replace GPU storage with array storage that shares the values read from the GPU. */

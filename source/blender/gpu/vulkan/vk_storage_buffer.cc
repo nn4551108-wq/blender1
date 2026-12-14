@@ -5,7 +5,6 @@
 /** \file
  * \ingroup gpu
  */
-#include "render_graph/nodes/vk_synchronize_host_write_node.hh"
 #include "vk_shader.hh"
 #include "vk_shader_interface.hh"
 #include "vk_staging_buffer.hh"
@@ -57,9 +56,9 @@ void VKStorageBuffer::update(const void *data)
 
   /* Unused buffers can be updated immediately. */
   if (buffer_.is_mapped() && !data_uploaded_) {
-    CLOG_INFO(&LOG, "Storage buffer directly uploaded");
     buffer_.update_immediately(data);
     buffer_.flush();
+    buffer_.tag_host_written();
     data_uploaded_ = true;
     return;
   }
@@ -68,7 +67,6 @@ void VKStorageBuffer::update(const void *data)
       buffer_, VKStagingBuffer::Direction::HostToDevice, 0, usage_size_in_bytes_);
   VKBuffer &buffer = staging_buffer.host_buffer_get();
   if (buffer.is_allocated()) {
-    CLOG_INFO(&LOG, "Storage buffer uploaded via staging buffer");
     buffer.update_immediately(data);
     staging_buffer.copy_to_device(context);
     data_uploaded_ = true;

@@ -108,10 +108,10 @@ class GList {
 
     /**
      * Get the cached values, filling them with \a read_values on first access. This is
-     * thread-safe, \a read_values is only called once. It must write all values when it returns,
-     * because they are used by all lists sharing the buffer afterwards.
+     * thread-safe, \a read_values is only called once. It must write all values and return true
+     * on success. Failure is fatal, before any CPU cache is published.
      */
-    const ArrayData &ensure_cpu_array(FunctionRef<void(GMutableSpan values)> read_values) const;
+    const ArrayData &ensure_cpu_array(FunctionRef<bool(GMutableSpan values)> read_values) const;
 
     /** The cached values if they have been read already, without reading them otherwise. */
     const ArrayData *cached_cpu_array() const;
@@ -121,7 +121,9 @@ class GList {
   };
 
   /**
-   * Values stored in a GPU buffer, see #GPUArrayOwner for how they are stored.
+   * Values stored in a GPU buffer, see #GPUArrayOwner for how they are stored. Boolean lists use
+   * 32-bit integers (`SINT_32`, 0 or 1) in the GPU buffer and unpack to 1-byte `bool` on CPU
+   * readback.
    *
    * Copies of the list share the buffer, also when the #GList itself is mutable.
    *
@@ -129,7 +131,7 @@ class GList {
    * GPU. That uses #gpu::RequiredThreadContextScope, which waits for a shared context when the
    * thread has no context of its own. So GPU storage must only be created when
    * #gpu::GPU_thread_contexts_available, otherwise reading it is a fatal error. Reading is only
-   * supported by the Metal back-end for now, with other back-ends it's a fatal error too. Changing
+   * supported by Metal and Vulkan; other back-ends are a fatal error too. Changing
    * the values, resizing the list or ensuring array storage replaces the GPU storage of this list
    * with array storage, other lists keep sharing the buffer.
    */
