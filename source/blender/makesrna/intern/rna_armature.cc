@@ -204,8 +204,12 @@ static void rna_Armature_edit_bone_clear(bArmature *arm, ReportList *reports)
     return;
   }
 
-  ED_armature_ebone_listbase_free(arm->edbo, true);
   arm->act_edbone = nullptr;
+  ED_armature_ebone_listbase_free(arm->edbo, true);
+
+  DEG_id_tag_update(&arm->id, ID_RECALC_SYNC_TO_EVAL);
+  WM_main_add_notifier(NC_GEOM | ND_DATA, &arm->id);
+  WM_main_add_notifier(NC_SPACE | ND_SPACE_OUTLINER, nullptr);
 }
 
 static void rna_iterator_bone_collections_all_begin(CollectionPropertyIterator *iter,
