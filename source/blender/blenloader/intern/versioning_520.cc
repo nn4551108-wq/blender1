@@ -14,6 +14,7 @@
 #include "DNA_brush_types.h"
 #include "DNA_camera_types.h"
 #include "DNA_curve_types.h"
+#include "DNA_material_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_node_tree_interface_types.h"
@@ -911,6 +912,18 @@ void blo_do_versions_520(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
       }
     }
     FOREACH_NODETREE_END;
+  }
+
+  /* Some Grease Pencil materials from older files can have use_nodes enabled
+   * but no node tree. The 5.0 versioning skipped these materials, so create
+   * the default shader setup here. */
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 502, 45)) {
+    for (Material &material : bmain->materials) {
+      if (material.gp_style != nullptr && material.nodetree == nullptr) {
+        version_material_add_default_shader_nodes(
+            *bmain, material, "Versioning: Missing Grease Pencil Material Node Tree");
+      }
+    }
   }
 
   /**
