@@ -572,7 +572,7 @@ const float (*GPU_matrix_projection_get(float m[4][4]))[4]
 const float (*GPU_matrix_model_view_projection_get(float m[4][4]))[4]
 {
   if (m == nullptr) {
-    static Mat4 temp;
+    static thread_local Mat4 temp;
     m = temp;
   }
 
@@ -583,7 +583,7 @@ const float (*GPU_matrix_model_view_projection_get(float m[4][4]))[4]
 const float (*GPU_matrix_normal_get(float m[3][3]))[3]
 {
   if (m == nullptr) {
-    static Mat3 temp3;
+    static thread_local Mat3 temp3;
     m = temp3;
   }
 
@@ -598,7 +598,7 @@ const float (*GPU_matrix_normal_get(float m[3][3]))[3]
 const float (*GPU_matrix_normal_inverse_get(float m[3][3]))[3]
 {
   if (m == nullptr) {
-    static Mat3 temp3;
+    static thread_local Mat3 temp3;
     m = temp3;
   }
 
@@ -631,16 +631,18 @@ void GPU_matrix_bind(gpu::Shader *shader)
         shader, P, 16, 1, reinterpret_cast<const float *>(GPU_matrix_projection_get(nullptr)));
   }
   if (MVP != -1) {
+    Mat4 m;
     GPU_shader_uniform_float_ex(
         shader,
         MVP,
         16,
         1,
-        reinterpret_cast<const float *>(GPU_matrix_model_view_projection_get(nullptr)));
+        reinterpret_cast<const float *>(GPU_matrix_model_view_projection_get(m)));
   }
   if (N != -1) {
+    Mat3 m;
     GPU_shader_uniform_float_ex(
-        shader, N, 9, 1, reinterpret_cast<const float *>(GPU_matrix_normal_get(nullptr)));
+        shader, N, 9, 1, reinterpret_cast<const float *>(GPU_matrix_normal_get(m)));
   }
   if (MV_inv != -1) {
     Mat4 m;
@@ -726,7 +728,7 @@ float GPU_polygon_offset_calc(const float (*winmat)[4], float viewdist, float di
 
 void GPU_polygon_offset(float viewdist, float dist)
 {
-  static float winmat[4][4], offset = 0.0f;
+  static thread_local float winmat[4][4], offset = 0.0f;
 
   if (dist != 0.0f) {
     /* hack below is to mimic polygon offset */

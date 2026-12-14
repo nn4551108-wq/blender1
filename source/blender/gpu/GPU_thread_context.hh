@@ -68,9 +68,9 @@ bool GPU_thread_contexts_available();
  *   are drawing or rendering.
  * - Otherwise the context assigned to the thread is activated and the previously active GHOST
  *   context is restored afterwards. When the scope deactivates an assigned or shared context, it
- *   unbinds transient shader, texture, image, uniform buffer, and storage buffer bindings so
- *   recycled contexts do not retain pointers to resources freed on other threads; callers must
- *   bind all resources needed by each independent task.
+ *   restores the default framebuffer and unbinds transient shader, texture, image, uniform buffer,
+ *   and storage buffer bindings so recycled contexts do not retain pointers to resources freed on
+ *   other threads; callers must bind all resources needed by each independent task.
  * - When the thread has no context yet and none is available (all are assigned, or the back-end
  *   doesn't support them), the scope is not active and the caller has to do the work without the
  *   GPU. It never waits for a context.

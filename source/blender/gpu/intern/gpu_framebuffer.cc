@@ -638,7 +638,7 @@ void GPU_framebuffer_py_reference_set(gpu::FrameBuffer *fb, void **py_ref)
 
 #define FRAMEBUFFER_STACK_DEPTH 16
 
-static struct {
+static thread_local struct {
   gpu::FrameBuffer *framebuffers[FRAMEBUFFER_STACK_DEPTH];
   uint top;
 } FrameBufferStack = {{nullptr}};

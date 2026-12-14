@@ -19,6 +19,7 @@
 #include "GHOST_IContext.hh"
 
 #include "GPU_context.hh"
+#include "GPU_framebuffer.hh"
 #include "GPU_init_exit.hh"
 #include "GPU_shader.hh"
 #include "GPU_storage_buffer.hh"
@@ -53,7 +54,7 @@ static ThreadContexts *thread_contexts = nullptr;
  * neither be used nor given back.
  */
 static std::atomic<int> contexts_generation = 0;
-/** Number of scopes that activated the context assigned to their thread or the shared context. */
+/** Number of active #ThreadContextScope and #RequiredThreadContextScope instances. */
 static std::atomic<int> active_scopes = 0;
 /** Locked while a thread uses #ThreadContexts::shared. */
 static Mutex shared_context_mutex;
@@ -105,14 +106,21 @@ void GPU_thread_contexts_ensure(const int count)
     return;
   }
   if (thread_contexts == nullptr) {
+    const GPUSecondaryContextData shared = GPU_create_secondary_context();
+    if (shared.gpu_context == nullptr) {
+      return;
+    }
     ThreadContexts *contexts = MEM_new<ThreadContexts>(__func__);
-    contexts->shared = GPU_create_secondary_context();
+    contexts->shared = shared;
     std::scoped_lock lock(mutex);
     thread_contexts = contexts;
   }
   /* Only the main thread changes the context list, so it can be read without the lock. */
   while (thread_contexts->contexts.size() < count) {
     const GPUSecondaryContextData data = GPU_create_secondary_context();
+    if (data.gpu_context == nullptr) {
+      break;
+    }
     std::scoped_lock lock(mutex);
     thread_contexts->contexts.append(data);
     thread_contexts->unassigned.push(data);
@@ -160,8 +168,11 @@ static void deactivate_context(const GPUSecondaryContextData &context,
                                GHOST_IContext *previous_ghost_context)
 {
   BLI_assert(GPU_context_active_get() == context.gpu_context);
-  /* Clear transient bindings so recycled contexts do not retain pointers to resources that may be
-   * freed on another thread after CPU synchronization. */
+  /* Clear transient bindings and restore the default framebuffer so recycled contexts do not
+   * retain pointers to resources that may be freed on another thread after CPU synchronization. */
+  if (GPU_framebuffer_active_get() != GPU_framebuffer_back_get()) {
+    GPU_framebuffer_restore();
+  }
   GPU_shader_unbind();
   GPU_texture_unbind_all();
   GPU_texture_image_unbind_all();

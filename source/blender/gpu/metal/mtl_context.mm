@@ -413,7 +413,13 @@ void MTLContext::activate()
     this->set_ghost_context(ghost_context_);
   }
 
-  /* Reset UBO bind state. */
+  /* Reset active shader, acceleration structure, UBO, and SSBO bind state so recycled contexts
+   * cannot retain dangling pointers to resources freed while the context was inactive. */
+  this->pipeline_state.active_shader = nullptr;
+  for (auto &as_bind : this->pipeline_state.acceleration_structure_bindings) {
+    as_bind.bound = false;
+    as_bind.tlas = nullptr;
+  }
   for (auto &ssbo_bind : this->pipeline_state.ubo_bindings) {
     if (ssbo_bind.bound && ssbo_bind.ubo != nullptr) {
       ssbo_bind.bound = false;

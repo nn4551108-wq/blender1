@@ -698,14 +698,24 @@ GPUSecondaryContextData GPU_create_secondary_context()
 
   /* Create a Ghost GPU Context using the system handle. */
   GHOST_IContext *ghost_context = ghost_system->createOffscreenContext(gpu_settings);
-  BLI_assert(ghost_context);
+  if (ghost_context == nullptr) {
+    return {};
+  }
 
   /* Activate it so GPU_context_create has a valid device for info queries. */
   ghost_context->activateDrawingContext();
 
   /* Create a GPU context for the secondary thread to use. */
   GPUContext *gpu_context = GPU_context_create(nullptr, ghost_context);
-  BLI_assert(gpu_context);
+  if (gpu_context == nullptr) {
+    ghost_context->releaseDrawingContext();
+    ghost_system->disposeContext(ghost_context);
+    if (main_thread_ghost_context) {
+      main_thread_ghost_context->activateDrawingContext();
+    }
+    GPU_context_active_set(main_thread_gpu_context);
+    return {};
+  }
 
   /* Release the Ghost GPU Context from this thread. */
   const GHOST_TSuccess success = ghost_context->releaseDrawingContext();
