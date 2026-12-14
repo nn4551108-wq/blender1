@@ -1,3 +1,4 @@
 Referenced by commit 7456d716f40, Fix #120811: Loop cut crash with symmetry enabled
 Referenced by commit 930b11b0fe4, Fix: Edge Slide sometimes slides edge in wrong direction
 Referenced by issue #128702, Edge Slide freezes blender and mouse cursor movement if geometry is too broken
+Referenced by pull request #168167, Fix #168143: Edge Slide (G, G) in the UV Editor can crash
