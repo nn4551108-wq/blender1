@@ -1118,6 +1118,12 @@ static void handle_right(const bNode & /*node*/, void *r_value)
       r_value, bke::AttributeFieldInput::get_field<float3, "handle_right">());
 }
 
+static void curve_tangent(const bNode & /*node*/, void *r_value)
+{
+  bke::SocketValueVariant::construct_in(
+      r_value, bke::AttributeFieldInput::get_field<float3, "Tangent">());
+}
+
 }  // namespace implicit_field_inputs
 
 std::optional<ImplicitInputValueFn> get_implicit_input_value_fn(const NodeDefaultInputType type)
@@ -1139,6 +1145,8 @@ std::optional<ImplicitInputValueFn> get_implicit_input_value_fn(const NodeDefaul
       return std::make_optional(implicit_field_inputs::handle_left);
     case NODE_DEFAULT_INPUT_HANDLE_RIGHT_FIELD:
       return std::make_optional(implicit_field_inputs::handle_right);
+    case NODE_DEFAULT_INPUT_CURVE_TANGENT_FIELD:
+      return std::make_optional(implicit_field_inputs::curve_tangent);
     case NODE_DEFAULT_INPUT_SCENE_FRAME:
       return std::nullopt;
     case NODE_DEFAULT_INPUT_UNIFORM_IMAGE_COORDINATES:
@@ -1165,6 +1173,7 @@ bool socket_type_supports_default_input_type(const bke::bNodeSocketType &socket_
     case NODE_DEFAULT_INPUT_POSITION_FIELD:
     case NODE_DEFAULT_INPUT_HANDLE_LEFT_FIELD:
     case NODE_DEFAULT_INPUT_HANDLE_RIGHT_FIELD:
+    case NODE_DEFAULT_INPUT_CURVE_TANGENT_FIELD:
       return stype == SOCK_VECTOR;
     case NODE_DEFAULT_INPUT_INSTANCE_TRANSFORM_FIELD:
       return stype == SOCK_MATRIX;
@@ -1188,6 +1197,7 @@ bool node_tree_type_supports_default_input_type(eNodeTree_Type node_tree_type,
     case NODE_DEFAULT_INPUT_POSITION_FIELD:
     case NODE_DEFAULT_INPUT_HANDLE_LEFT_FIELD:
     case NODE_DEFAULT_INPUT_HANDLE_RIGHT_FIELD:
+    case NODE_DEFAULT_INPUT_CURVE_TANGENT_FIELD:
     case NODE_DEFAULT_INPUT_INSTANCE_TRANSFORM_FIELD:
     case NODE_DEFAULT_INPUT_SELF_OBJECT:
       return node_tree_type == NTREE_GEOMETRY;
@@ -1208,7 +1218,8 @@ bool default_input_type_is_field(const NodeDefaultInputType input_type)
               NODE_DEFAULT_INPUT_POSITION_FIELD,
               NODE_DEFAULT_INPUT_INSTANCE_TRANSFORM_FIELD,
               NODE_DEFAULT_INPUT_HANDLE_LEFT_FIELD,
-              NODE_DEFAULT_INPUT_HANDLE_RIGHT_FIELD);
+              NODE_DEFAULT_INPUT_HANDLE_RIGHT_FIELD,
+              NODE_DEFAULT_INPUT_CURVE_TANGENT_FIELD);
 }
 
 void CustomSocketDrawParams::draw_standard(ui::Layout &layout,

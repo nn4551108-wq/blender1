@@ -1687,6 +1687,9 @@ bNode *create_proxy_implicit_input_node(const eNodeSocketDatatype socket_type,
         bke::node_find_socket(*node, SOCK_OUT, "Left"_ustr)->flag |= SOCK_HIDDEN;
         return node;
       }
+      if (default_input == NODE_DEFAULT_INPUT_CURVE_TANGENT_FIELD) {
+        return bke::node_add_node(&C, tree, "GeometryNodeInputTangent"_ustr);
+      }
       return nullptr;
 
     case SOCK_INT:
