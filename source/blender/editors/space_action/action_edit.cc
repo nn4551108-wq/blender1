@@ -1135,43 +1135,81 @@ void ACTION_OT_keyframe_insert(wmOperatorType *ot)
 /** \name Keyframes: Duplicate Operator
  * \{ */
 
-static bool duplicate_action_keys(bAnimContext *ac)
+static bool duplicate_action_keys(bContext &C)
 {
-  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  eAnimFilter_Flags filter;
   bool changed = false;
 
-  /* filter data */
-  filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
-            ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
-
-  /* loop through filtered data and delete selected keys */
-  for (bAnimListElem &ale : anim_data) {
-    if (ELEM(ale.type, ANIMTYPE_FCURVE, ANIMTYPE_NLACURVE)) {
-      changed |= duplicate_fcurve_keys(static_cast<FCurve *>(ale.key_data));
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(C);
+    if (!arena.has_value() || !arena->root()) {
+      return false;
     }
-    else if (ale.type == ANIMTYPE_GPLAYER) {
-      ED_gpencil_layer_frames_duplicate(static_cast<bGPDlayer *>(ale.data));
-      changed |= ED_gpencil_layer_frame_select_check(static_cast<bGPDlayer *>(ale.data));
-    }
-    else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
-      changed |= ed::greasepencil::duplicate_selected_frames(
-          *reinterpret_cast<GreasePencil *>(ale.id),
-          static_cast<GreasePencilLayer *>(ale.data)->wrap());
-    }
-    else if (ale.type == ANIMTYPE_MASKLAYER) {
-      changed |= ED_masklayer_frames_duplicate(ac->bmain, static_cast<MaskLayer *>(ale.data));
-    }
-    else {
-      BLI_assert(0);
-    }
-
-    ale.update |= ANIM_UPDATE_DEFAULT;
+    /* Not passing VISIBLE here. Any key selection will be shown on summary channels. */
+    const ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE |
+                                        ChannelVisitRule::DATACHANNEL;
+    foreach_channel(*arena->root(), visit_rule, [&changed](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      switch (data_channel.data_type()) {
+        case DataChannelType::FCURVE:
+        case DataChannelType::DRIVER: {
+          FCurve *fcurve = data_channel.source().data_as<FCurve>();
+          changed |= duplicate_fcurve_keys(fcurve);
+          break;
+        }
+        case DataChannelType::GREASE_PENCIL: {
+          using namespace blender::bke::greasepencil;
+          Layer &layer = data_channel.source().data_as<GreasePencilLayer>()->wrap();
+          const PointerRNA gp_layer_ptr = data_channel.source();
+          GreasePencil *grease_pencil = id_cast<GreasePencil *>(gp_layer_ptr.owner_id);
+          changed |= ed::greasepencil::duplicate_selected_frames(*grease_pencil, layer);
+          break;
+        }
+        case DataChannelType::SENTINEL:
+          break;
+      }
+    });
   }
+  else {
+    bAnimContext ac;
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+    /* get editor data */
+    if (ANIM_animdata_get_context(&C, &ac) == 0) {
+      return false;
+    }
+    ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
+    eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
+                                ANIMFILTER_FOREDIT | ANIMFILTER_NODUPLIS);
+    ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+
+    /* loop through filtered data and delete selected keys */
+    for (bAnimListElem &ale : anim_data) {
+      if (ELEM(ale.type, ANIMTYPE_FCURVE, ANIMTYPE_NLACURVE)) {
+        changed |= duplicate_fcurve_keys(static_cast<FCurve *>(ale.key_data));
+      }
+      else if (ale.type == ANIMTYPE_GPLAYER) {
+        ED_gpencil_layer_frames_duplicate(static_cast<bGPDlayer *>(ale.data));
+        changed |= ED_gpencil_layer_frame_select_check(static_cast<bGPDlayer *>(ale.data));
+      }
+      else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
+        changed |= ed::greasepencil::duplicate_selected_frames(
+            *reinterpret_cast<GreasePencil *>(ale.id),
+            static_cast<GreasePencilLayer *>(ale.data)->wrap());
+      }
+      else if (ale.type == ANIMTYPE_MASKLAYER) {
+        changed |= ED_masklayer_frames_duplicate(ac.bmain, static_cast<MaskLayer *>(ale.data));
+      }
+      else {
+        BLI_assert(0);
+      }
+
+      ale.update |= ANIM_UPDATE_DEFAULT;
+    }
+
+    ANIM_animdata_update(&ac, &anim_data);
+    ANIM_animdata_freelist(&anim_data);
+  }
 
   return changed;
 }
@@ -1180,15 +1218,9 @@ static bool duplicate_action_keys(bAnimContext *ac)
 
 static wmOperatorStatus actkeys_duplicate_exec(bContext *C, wmOperator * /*op*/)
 {
-  bAnimContext ac;
-
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
-  }
 
   /* duplicate keyframes */
-  if (!duplicate_action_keys(&ac)) {
+  if (!duplicate_action_keys(*C)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1415,57 +1447,95 @@ void ACTION_OT_delete(wmOperatorType *ot)
 /** \name Keyframes: Clean Operator
  * \{ */
 
-static void clean_action_keys(bAnimContext *ac, float thresh, bool clean_chan)
+static void clean_action_keys(bContext &C, const float thresh, const bool clean_chan)
 {
-  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  eAnimFilter_Flags filter;
-
-  /* filter data */
-  filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
-            ANIMFILTER_FCURVESONLY | ANIMFILTER_NODUPLIS);
-
-  if (clean_chan) {
-    filter |= ANIMFILTER_SEL;
-  }
-
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
-
   const bool only_selected_keys = !clean_chan;
-  /* loop through filtered data and clean curves */
-  for (bAnimListElem &ale : anim_data) {
-    clean_fcurve(&ale, thresh, clean_chan, only_selected_keys);
-
-    ale.update |= ANIM_UPDATE_DEFAULT;
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(C);
+    if (!arena.has_value() || !arena->root()) {
+      return;
+    }
+    ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE | ChannelVisitRule::DATACHANNEL |
+                                  ChannelVisitRule::VISIBLE;
+    if (clean_chan) {
+      visit_rule |= ChannelVisitRule::SELECTED;
+    }
+    Vector<std::pair<ID *, FCurve *>> fcurves_to_remove;
+    foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      if (!ELEM(data_channel.data_type(), DataChannelType::FCURVE, DataChannelType::DRIVER)) {
+        return;
+      }
+      FCurve *fcurve = data_channel.source().data_as<FCurve>();
+      clean_fcurve(fcurve, thresh, clean_chan, only_selected_keys);
+      ID *id = data_channel.tags().data_of_first_tag<ID>(ChannelTagType::ANIMATED_ID);
+      if (clean_chan && id) {
+        fcurves_to_remove.append({id, fcurve});
+      }
+    });
+    Set<FCurve *> visited_fcurves;
+    for (std::pair<ID *, FCurve *> fcurve_data : fcurves_to_remove) {
+      if (visited_fcurves.add(fcurve_data.second)) {
+        delete_fcurve_without_impact(*fcurve_data.first, *fcurve_data.second);
+      }
+    }
   }
+  else {
+    bAnimContext ac;
+    /* get editor data */
+    if (ANIM_animdata_get_context(&C, &ac) == 0) {
+      return;
+    }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+    ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
+    eAnimFilter_Flags filter;
+
+    /* filter data */
+    filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
+              ANIMFILTER_FCURVESONLY | ANIMFILTER_NODUPLIS);
+
+    if (clean_chan) {
+      filter |= ANIMFILTER_SEL;
+    }
+
+    ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+
+    /* loop through filtered data and clean curves */
+    for (bAnimListElem &ale : anim_data) {
+      FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+      clean_fcurve(fcu, thresh, clean_chan, only_selected_keys);
+      if (clean_chan && ale.id) {
+        if (delete_fcurve_without_impact(*ale.id, *fcu)) {
+          ale.key_data = nullptr;
+        }
+      }
+
+      ale.update |= ANIM_UPDATE_DEFAULT;
+    }
+
+    ANIM_animdata_update(&ac, &anim_data);
+    ANIM_animdata_freelist(&anim_data);
+  }
 }
 
 /* ------------------- */
 
 static wmOperatorStatus actkeys_clean_exec(bContext *C, wmOperator *op)
 {
-  bAnimContext ac;
-  float thresh;
-  bool clean_chan;
-
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
-  }
-
-  if (ELEM(ac.datatype, ANIMCONT_GPENCIL, ANIMCONT_MASK)) {
+  SpaceAction *space_action = CTX_wm_space_action(C);
+  if (space_action && ELEM(space_action->mode, SACTCONT_GPENCIL, SACTCONT_MASK)) {
     BKE_report(op->reports, RPT_ERROR, "Not implemented");
     return OPERATOR_PASS_THROUGH;
   }
 
   /* get cleaning threshold */
-  thresh = RNA_float_get(op->ptr, "threshold");
-  clean_chan = RNA_boolean_get(op->ptr, "channels");
+  const float thresh = RNA_float_get(op->ptr, "threshold");
+  const bool clean_chan = RNA_boolean_get(op->ptr, "channels");
 
   /* clean keyframes */
-  clean_action_keys(&ac, thresh, clean_chan);
+  clean_action_keys(*C, thresh, clean_chan);
 
   /* set notifier that keyframes have changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
