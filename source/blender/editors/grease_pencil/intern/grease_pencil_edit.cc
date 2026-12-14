@@ -2216,12 +2216,19 @@ enum class SeparateMode : int8_t {
   MATERIAL = 1,
   /* By each Layer. */
   LAYER = 2,
+  /* By */
+  LOOSE_PARTS = 3,
 };
 
 static const EnumPropertyItem prop_separate_modes[] = {
     {int(SeparateMode::SELECTED), "SELECTED", 0, "Selection", "Separate selected geometry"},
     {int(SeparateMode::MATERIAL), "MATERIAL", 0, "By Material", "Separate by material"},
     {int(SeparateMode::LAYER), "LAYER", 0, "By Layer", "Separate by layer"},
+    {int(SeparateMode::LOOSE_PARTS),
+     "LOOSE_PARTS",
+     0,
+     "By Loose Parts",
+     "Separate each stroke or fill"},
 };
 
 static Object *duplicate_grease_pencil_object(Main *bmain,
@@ -2504,6 +2511,102 @@ static bool grease_pencil_separate_material(bContext &C,
   return changed;
 }
 
+static bool grease_pencil_separate_loose_parts(bContext &C,
+                                               Main &bmain,
+                                               Scene &scene,
+                                               ViewLayer &view_layer,
+                                               Base &base_prev,
+                                               Object &object_src)
+{
+  using namespace bke::greasepencil;
+  bool changed = false;
+
+  GreasePencil &grease_pencil_src = *id_cast<GreasePencil *>(object_src.data);
+
+  /* Create a new object for each layer. */
+  for (const int layer_i : grease_pencil_src.layers().index_range()) {
+    Layer &layer_src = grease_pencil_src.layer(layer_i);
+    if (layer_src.is_locked()) {
+      continue;
+    }
+
+    /* Iterate through all the drawings at current frame. */
+    const Vector<MutableDrawingInfo> drawings_src = retrieve_editable_drawings_from_layer(
+        scene, grease_pencil_src, layer_src);
+    for (const MutableDrawingInfo &info : drawings_src) {
+      bke::CurvesGeometry &curves_src = info.drawing.strokes_for_write();
+
+      const VArray<int> fill_ids = *curves_src.attributes().lookup<int>("fill_id",
+                                                                        bke::AttrDomain::Curve);
+
+      const ShapeData shape_data = shapes_from_fill_ids(fill_ids, curves_src.curves_num());
+
+      const GroupedSpan<int> shapes = shape_data.shapes();
+
+      for (const int shape_i : shapes.index_range().drop_front(changed ? 0 : 1)) {
+        Object *object_dst = duplicate_grease_pencil_object(
+            &bmain, &scene, &view_layer, &base_prev, grease_pencil_src);
+        GreasePencil &grease_pencil_dst = *id_cast<GreasePencil *>(object_dst->data);
+        Vector<int> src_to_dst_layer_indices;
+        Layer &layer_dst = find_or_create_layer_in_dst_by_name(
+            layer_i, grease_pencil_src, grease_pencil_dst, src_to_dst_layer_indices);
+
+        /* Add object materials. */
+        BKE_object_material_array_assign(&bmain,
+                                         object_dst,
+                                         BKE_object_material_array_p(&object_src),
+                                         *BKE_object_material_len_p(&object_src),
+                                         false);
+
+        /* Insert Keyframe at current frame/layer. */
+        Drawing *drawing_dst = grease_pencil_dst.insert_frame(layer_dst, info.frame_number);
+        /* TODO: Can we assume the insert never fails? */
+        BLI_assert(drawing_dst != nullptr);
+
+        IndexMaskMemory memory;
+        const IndexMask strokes = IndexMask::from_indices(shapes[shape_i], memory);
+
+        /* Copy strokes to new CurvesGeometry. */
+        drawing_dst->strokes_for_write() = bke::curves_copy_curve_selection(
+            info.drawing.strokes(), strokes, {});
+        drawing_dst->tag_topology_changed();
+
+        /* Transfer layer attributes. */
+        bke::gather_attributes(grease_pencil_src.attributes(),
+                               bke::AttrDomain::Layer,
+                               bke::AttrDomain::Layer,
+                               {},
+                               src_to_dst_layer_indices.as_span(),
+                               grease_pencil_dst.attributes_for_write());
+
+        /* Set the separated layer as active. */
+        grease_pencil_dst.set_active_layer(&layer_dst);
+
+        BKE_object_material_remove_unused(&bmain, object_dst);
+
+        DEG_id_tag_update(&grease_pencil_dst.id, ID_RECALC_GEOMETRY);
+        WM_event_add_notifier(&C, NC_OBJECT | ND_DRAW, &grease_pencil_dst);
+      }
+
+      if (changed) {
+        curves_src.remove_curves(curves_src.curves_range(), {});
+      }
+      else {
+        IndexMaskMemory memory;
+        const IndexMask strokes = IndexMask::from_indices(shapes[0], memory)
+                                      .complement(curves_src.curves_range(), memory);
+
+        curves_src.remove_curves(strokes, {});
+        changed = true;
+      }
+
+      info.drawing.tag_topology_changed();
+    }
+  }
+
+  return changed;
+}
+
 static wmOperatorStatus grease_pencil_separate_exec(bContext *C, wmOperator *op)
 {
   using namespace bke::greasepencil;
@@ -2558,6 +2661,11 @@ static wmOperatorStatus grease_pencil_separate_exec(bContext *C, wmOperator *op)
         return OPERATOR_CANCELLED;
       }
       changed = grease_pencil_separate_layer(
+          *C, *bmain, *scene, *view_layer, *base_prev, *object_src);
+      break;
+    }
+    case SeparateMode::LOOSE_PARTS: {
+      changed = grease_pencil_separate_loose_parts(
           *C, *bmain, *scene, *view_layer, *base_prev, *object_src);
       break;
     }
