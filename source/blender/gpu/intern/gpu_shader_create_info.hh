@@ -285,7 +285,7 @@ namespace blender {
 
 #  define BUFFER_BINDING_ARRAY(slot, qualifiers, type_name, name) \
     struct name##_ref_t { \
-      _##qualifiers type_name *at; \
+      _##qualifiers type_name *_ptr; \
     }; \
     extern const name##_ref_t name[];
 #  define BUFFER_BINDING_ARRAY_FREQ(slot, qualifiers, type_name, name, freq) \
