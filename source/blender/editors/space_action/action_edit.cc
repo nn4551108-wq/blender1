@@ -867,10 +867,10 @@ enum class KeyInsertMode {
   ALL = 1,
   /* Only insert keys in selected channels. */
   SELECTED,
-  /* Only insert keys when an FCUrve group channel is active into FCurves of that group. I
-     (Christoph) assume that is a bandaid fix for quickly inserting keys to a bone in the dope
-     sheet. In the new animfilter system this can easily be handled by just selecting any summary
-     channel. Remove with the old system. */
+  /* Only insert keys when an FCUrve group channel is active into FCurves of that group. This is a
+     bandaid fix for quickly inserting keys to a bone in the dope sheet. In the new animfilter
+     system this can easily be handled by just selecting any summary channel. Remove with the old
+     system. */
   GROUP,
 };
 
@@ -1144,18 +1144,23 @@ static void insert_action_keys(Main &bmain,
   if (!arena.root()) {
     return;
   }
+  switch (mode) {
+    case KeyInsertMode::SELECTED:
+    case KeyInsertMode::GROUP: {
+      ChannelVisitRule visit_rule = ChannelVisitRule::IGNORE_CHILDREN_OF_VISITED |
+                                    ChannelVisitRule::SELECTED | ChannelVisitRule::VISIBLE;
+      /* For every selected channel, goes through all child datachannels and inserts keys. This
+       * effectively allows keying summary channels. */
+      foreach_channel(*arena.root(), visit_rule, [&](AnimationChannel &channel) {
+        insert_keys_to_channel_tree(bmain, anim_eval_context, channel, scene);
+      });
+      break;
+    }
 
-  if (mode == KeyInsertMode::SELECTED || mode == KeyInsertMode::GROUP) {
-    ChannelVisitRule visit_rule = ChannelVisitRule::IGNORE_CHILDREN_OF_VISITED |
-                                  ChannelVisitRule::SELECTED | ChannelVisitRule::VISIBLE;
-    /* For every selected channel, goes through all child datachannels and inserts keys. This
-     * effectively allows keying summary channels. */
-    foreach_channel(*arena.root(), visit_rule, [&](AnimationChannel &channel) {
-      insert_keys_to_channel_tree(bmain, anim_eval_context, channel, scene);
-    });
-  }
-  else {
-    insert_keys_to_channel_tree(bmain, anim_eval_context, *arena.root(), scene);
+    case KeyInsertMode::ALL: {
+      insert_keys_to_channel_tree(bmain, anim_eval_context, *arena.root(), scene);
+      break;
+    }
   }
 }
 
