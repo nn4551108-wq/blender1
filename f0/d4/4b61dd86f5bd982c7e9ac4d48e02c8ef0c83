@@ -4,3 +4,4 @@ Referenced by commit 53d626bf147d851c8cd0af06c5449d3793f10640, Cleanup: Warnings
 Referenced by pull request #168154, Fix: Driver panel "mute" property drawn as a button
 Referenced by pull request #168156, Fix: Clickselect with hidden summary off by one
 Referenced by commit bd9224e968065c6b9a58a6fc620eb035aabe8c53, Fix: Driver panel "mute" property drawn as a button
+Referenced by pull request #168164, Fix: Dopesheet got flags from Graph Editor via syncing
