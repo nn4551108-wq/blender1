@@ -1560,8 +1560,6 @@ static void rna_def_node_tree_interface_items_api(rna::StructBuilder srna)
       .label("Socket Type")
       .description("Type of socket generated on nodes")
       .items(rna_enum_dummy_DEFAULT_items)
-      /* NOTE: itemf callback works for the function parameter, it does not require a data pointer.
-       */
       .items_func("rna_NodeTreeInterfaceSocket_socket_type_itemf");
   func.add_pointer("parent")
       .struct_type("NodeTreeInterfacePanel")
