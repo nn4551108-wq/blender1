@@ -168,7 +168,13 @@ set(PLATFORM_LINKFLAGS "\
 )
 
 if (WITH_METALFX)
-  string(APPEND PLATFORM_LINKFLAGS " -framework MetalFX")
+  find_path(METALFX_AVAILABLE MTLFXTemporalDenoisedScaler.h PATH_SUFFIXES MetalFX.framework/Headers)
+
+  if (METALFX_AVAILABLE)
+    string(APPEND PLATFORM_LINKFLAGS " -framework MetalFX")
+  else()
+    message(STATUS "MetalFX denoising is not available in this SDK version")
+  endif()
 endif()
 
 if(WITH_CODEC_FFMPEG)
