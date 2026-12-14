@@ -2285,24 +2285,26 @@ static const EnumPropertyItem rna_enum_keyframe_paste_merge_items_data[] = {
 const Span<EnumPropertyItem> rna_enum_keyframe_paste_merge_items =
     rna_enum_keyframe_paste_merge_items_data;
 
-static float paste_get_y_offset(const bAnimContext *ac,
-                                const FCurve &fcurve_in_copy_buffer,
-                                const bAnimListElem *ale,
-                                const eKeyPasteValueOffset value_offset_mode)
+static float paste_get_y_offset(const FCurve &fcurve_in_copy_buffer,
+                                FCurve &paste_target_fcurve,
+                                const eKeyPasteValueOffset value_offset_mode,
+                                const float current_frame,
+                                const std::optional<float> graph_editor_cursor_y)
 {
-  BLI_assert(ale->datatype == ALE_FCURVE);
-  const FCurve *fcu = static_cast<const FCurve *>(ale->data);
-  const float cfra = BKE_scene_frame_get(ac->scene);
-
   switch (value_offset_mode) {
     case KEYFRAME_PASTE_VALUE_OFFSET_CURSOR: {
-      const SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(ac->sl);
-      const float offset = sipo->cursorVal - fcurve_in_copy_buffer.bezt[0].vec[1][1];
+      /* This offset mode should only happen in the graph editor, where
+       * we should have this value. */
+      BLI_assert(graph_editor_cursor_y.has_value());
+      if (!graph_editor_cursor_y.has_value()) {
+        return 0.0f;
+      }
+      const float offset = *graph_editor_cursor_y - fcurve_in_copy_buffer.bezt[0].vec[1][1];
       return offset;
     }
 
     case KEYFRAME_PASTE_VALUE_OFFSET_CFRA: {
-      const float cfra_y = evaluate_fcurve(fcu, cfra);
+      const float cfra_y = evaluate_fcurve(&paste_target_fcurve, current_frame);
       const float offset = cfra_y - fcurve_in_copy_buffer.bezt[0].vec[1][1];
       return offset;
     }
@@ -2310,8 +2312,8 @@ static float paste_get_y_offset(const bAnimContext *ac,
     case KEYFRAME_PASTE_VALUE_OFFSET_LEFT_KEY: {
       bool replace;
       const int fcu_index = BKE_fcurve_bezt_binarysearch_index(
-          fcu->bezt, cfra, fcu->totvert, &replace);
-      const BezTriple left_key = fcu->bezt[max_ii(fcu_index - 1, 0)];
+          paste_target_fcurve.bezt, current_frame, paste_target_fcurve.totvert, &replace);
+      const BezTriple left_key = paste_target_fcurve.bezt[max_ii(fcu_index - 1, 0)];
       const float offset = left_key.vec[1][1] - fcurve_in_copy_buffer.bezt[0].vec[1][1];
       return offset;
     }
@@ -2319,8 +2321,9 @@ static float paste_get_y_offset(const bAnimContext *ac,
     case KEYFRAME_PASTE_VALUE_OFFSET_RIGHT_KEY: {
       bool replace;
       const int fcu_index = BKE_fcurve_bezt_binarysearch_index(
-          fcu->bezt, cfra, fcu->totvert, &replace);
-      const BezTriple right_key = fcu->bezt[min_ii(fcu_index, fcu->totvert - 1)];
+          paste_target_fcurve.bezt, current_frame, paste_target_fcurve.totvert, &replace);
+      const BezTriple right_key =
+          paste_target_fcurve.bezt[min_ii(fcu_index, paste_target_fcurve.totvert - 1)];
       const float offset = right_key.vec[1][1] -
                            fcurve_in_copy_buffer.bezt[fcurve_in_copy_buffer.totvert - 1].vec[1][1];
       return offset;
@@ -2331,6 +2334,115 @@ static float paste_get_y_offset(const bAnimContext *ac,
   }
 
   return 0.0f;
+}
+
+eKeyPasteError paste_animedit_keys(ed::animfilter::ChannelArena &arena,
+                                   Set<ed::animfilter::FCurveChannel *> &channels,
+                                   const KeyframePasteContext &paste_context,
+                                   const float current_frame)
+{
+  using namespace ed::animfilter;
+  using namespace ed::animation;
+
+  if (!keyframe_copy_buffer || keyframe_copy_buffer->is_empty()) {
+    return KEYFRAME_PASTE_NOTHING_TO_PASTE;
+  }
+  if (channels.is_empty()) {
+    return KEYFRAME_PASTE_NOWHERE_TO_PASTE;
+  }
+
+  const bool from_single = keyframe_copy_buffer->is_single_fcurve();
+  const bool to_single = channels.size() == 1;
+  float offset[2] = {0, 0};
+
+  /* methods of offset */
+  switch (paste_context.offset_mode) {
+    case KEYFRAME_PASTE_OFFSET_CFRA_START:
+      offset[0] = float(current_frame - keyframe_copy_buffer->first_frame);
+      break;
+    case KEYFRAME_PASTE_OFFSET_CFRA_END:
+      offset[0] = float(current_frame - keyframe_copy_buffer->last_frame);
+      break;
+    case KEYFRAME_PASTE_OFFSET_CFRA_RELATIVE:
+      offset[0] = float(current_frame - keyframe_copy_buffer->current_frame);
+      break;
+    case KEYFRAME_PASTE_OFFSET_NONE:
+      offset[0] = 0.0f;
+      break;
+  }
+
+  if (from_single && to_single) {
+    /* 1:1 match, no tricky checking, just paste. */
+    FCurveChannel &fcurve_channel = **channels.begin();
+    FCurve *fcurve = fcurve_channel.get_source<FCurve>(); /* destination F-Curve */
+    if (fcurve->bezt == nullptr) {
+      /* Pasting into sampled FCurves not supported. */
+      return KEYFRAME_PASTE_NOWHERE_TO_PASTE;
+    }
+
+    const FCurve &fcurve_in_copy_buffer =
+        *keyframe_copy_buffer->keyframe_data.channelbag(0)->fcurve(0);
+
+    // TODO: fill in `graph_editor_cursor_y` param at the end.
+    offset[1] = paste_get_y_offset(fcurve_in_copy_buffer, *fcurve, paste_context.value_offset_mode, current_frame, 0.0);
+
+    ANIM_nla_mapping_apply_if_needed_fcurve(ale, fcurve, false, false);
+    paste_animedit_keys_fcurve(
+        fcurve, fcurve_in_copy_buffer, offset, paste_context.merge_mode, false);
+    ANIM_nla_mapping_apply_if_needed_fcurve(ale, fcurve, true, false);
+
+    // TODO
+    // ANIM_animdata_update(ac, anim_data);
+
+    return KEYFRAME_PASTE_OK;
+  }
+
+  /* Try to find "matching" channels to paste keyframes into with increasingly
+   * loose matching heuristics. The process finishes when at least one F-Curve
+   * has been pasted into. */
+  Vector<pastebuf_match_func> matchers = {pastebuf_match_path_full,
+                                          pastebuf_match_path_property_and_component_length,
+                                          pastebuf_match_path_property,
+                                          pastebuf_match_index_only};
+
+  for (const pastebuf_match_func matcher : matchers) {
+    bool found_match = false;
+
+    for (FCurveChannel *fcurve_channel: channels) {
+      /* See if there is an F-Curve in the copy buffer that matches this ALE. */
+      const FCurve *fcurve_in_copy_buffer = pastebuf_find_matching_copybuf_item(
+          matcher, ac->bmain, ale, from_single, to_single, paste_context);
+      if (!fcurve_in_copy_buffer) {
+        continue;
+      }
+
+      FCurve *fcurve_to_paste_into = fcurve_channel->get_source<FCurve>(); /* destination F-Curve */
+
+      /* Copy the relevant data from the matching buffer curve. */
+      // TODO: fill in `graph_editor_cursor_y` param at the end.
+      offset[1] = paste_get_y_offset(*fcurve_in_copy_buffer, *fcurve_to_paste_into, paste_context.value_offset_mode, current_frame, 0.0);
+
+      /* Do the actual pasting. */
+      ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve_to_paste_into, false, false);
+      paste_animedit_keys_fcurve(fcurve_to_paste_into,
+                                 *fcurve_in_copy_buffer,
+                                 offset,
+                                 paste_context.merge_mode,
+                                 paste_context.flip);
+      ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve_to_paste_into, true, false);
+
+      found_match = true;
+    }
+
+    /* Don't continue if some fcurves were pasted. */
+    if (found_match) {
+      break;
+    }
+  }
+
+  ANIM_animdata_update(ac, anim_data);
+
+  return KEYFRAME_PASTE_OK;
 }
 
 eKeyPasteError paste_animedit_keys(bAnimContext *ac,
@@ -2367,9 +2479,18 @@ eKeyPasteError paste_animedit_keys(bAnimContext *ac,
       break;
   }
 
+  const float current_frame = BKE_scene_frame_get(scene);
+
+  std::optional<float> graph_editor_cursor_y = std::nullopt;
+  if (ac->spacetype == SPACE_GRAPH) {
+    const SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(ac->sl);
+    graph_editor_cursor_y = sipo->cursorVal;
+  }
+
   if (from_single && to_single) {
     /* 1:1 match, no tricky checking, just paste. */
     bAnimListElem *ale = anim_data->first();
+    BLI_assert(ale->datatype == ALE_FCURVE);
     FCurve *fcu = static_cast<FCurve *>(ale->data); /* destination F-Curve */
     if (fcu->bezt == nullptr) {
       /* Pasting into sampled FCurves not supported. */
@@ -2379,8 +2500,11 @@ eKeyPasteError paste_animedit_keys(bAnimContext *ac,
     const FCurve &fcurve_in_copy_buffer =
         *keyframe_copy_buffer->keyframe_data.channelbag(0)->fcurve(0);
 
-    offset[1] = paste_get_y_offset(
-        ac, fcurve_in_copy_buffer, ale, paste_context.value_offset_mode);
+    offset[1] = paste_get_y_offset(fcurve_in_copy_buffer,
+                                   *fcu,
+                                   paste_context.value_offset_mode,
+                                   current_frame,
+                                   graph_editor_cursor_y);
 
     ANIM_nla_mapping_apply_if_needed_fcurve(ale, fcu, false, false);
     paste_animedit_keys_fcurve(
@@ -2413,12 +2537,16 @@ eKeyPasteError paste_animedit_keys(bAnimContext *ac,
         continue;
       }
 
+      FCurve *fcurve_to_paste_into = static_cast<FCurve *>(ale.data);
+
       /* Copy the relevant data from the matching buffer curve. */
-      offset[1] = paste_get_y_offset(
-          ac, *fcurve_in_copy_buffer, &ale, paste_context.value_offset_mode);
+      offset[1] = paste_get_y_offset(*fcurve_in_copy_buffer,
+                                     *fcurve_to_paste_into,
+                                     paste_context.value_offset_mode,
+                                     current_frame,
+                                     graph_editor_cursor_y);
 
       /* Do the actual pasting. */
-      FCurve *fcurve_to_paste_into = static_cast<FCurve *>(ale.data);
       ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve_to_paste_into, false, false);
       paste_animedit_keys_fcurve(fcurve_to_paste_into,
                                  *fcurve_in_copy_buffer,

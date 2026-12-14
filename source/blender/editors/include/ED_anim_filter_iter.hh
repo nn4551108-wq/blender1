@@ -31,6 +31,8 @@ enum ChannelVisitRule : uint8_t {
   SELECTED = 1 << 1,
   /* The channel has to be a datachannel. */
   DATACHANNEL = 1 << 2,
+  /* Only visit summary channels. */
+  SUMMARYCHANNEL = 1 << 2,
   /** The channel has to be unlocked and the data must be editable in the local file. See
    * ChannelSettingKey::LOCKED. */
   DATA_EDITABLE = 1 << 3,
