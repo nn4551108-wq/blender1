@@ -8,10 +8,15 @@
  * \ingroup sequencer
  */
 
+#include <algorithm>
+#include <ranges>
+
 #include "DNA_scene_types.h"
 #include "DNA_sequence_types.h"
 
+#include "BLI_bounds_types.hh"
 #include "BLI_listbase.hh"
+#include "BLI_math_base.hh"
 #include "BLI_math_base_c.hh"
 #include "BLI_string.hh"
 #include "BLI_string_utf8.hh"
@@ -575,6 +580,178 @@ bool edit_remove_gaps(Scene *scene,
     transform_strips_after_frame(scene, seqbase, gap_info.gap_start_frame, -gap_info.gap_length);
   }
   return true;
+}
+
+void edit_strips_ripple_delete(Scene *scene,
+                               ListBaseT<Strip> *seqbasep,
+                               const Span<Strip *> strips,
+                               const eSeqRippleFlag ripple_flag)
+{
+  const Vector<RippleRange> ranges = transform_ripple_ranges_get(scene, strips);
+
+  for (Strip *strip : strips) {
+    edit_flag_for_removal(scene, strip);
+  }
+  edit_remove_flagged_strips(scene, seqbasep);
+
+  /* Every ripple delete changes the frames of later strips, so we must delete in reverse to avoid
+   * invalidating range coordinates of later ranges. */
+  for (const RippleRange &range : ranges | std::views::reverse) {
+    if ((ripple_flag & SEQ_RIPPLE_CLEAR_RANGES) != 0) {
+      edit_ripple_range_clear(
+          scene, seqbasep, range, (ripple_flag & SEQ_RIPPLE_ALL_CHANNELS) != 0);
+    }
+    edit_ripple_gaps_close(scene, seqbasep, range, ripple_flag);
+  }
+}
+
+/* In the destructive case, we delete or trim all strip contents that occupy the same time
+ * ranges as any ripple deleted strips before doing any rippling. */
+void edit_ripple_range_clear(Scene *scene,
+                             ListBaseT<Strip> *seqbasep,
+                             const RippleRange &range,
+                             const bool all_channels)
+{
+  const ListBaseT<SeqTimelineChannel> *channels = channels_displayed_get(editing_get(scene));
+
+  Vector<Strip *> to_edit;
+  for (Strip &strip : *seqbasep) {
+    if (transform_is_locked(channels, &strip) || strip.is_effect_with_inputs()) {
+      continue;
+    }
+    if (strip.left_handle() >= range.end || strip.right_handle(scene) <= range.start) {
+      continue;
+    }
+    if (!transform_strip_is_on_rippled_channel(range, &strip, all_channels)) {
+      continue;
+    }
+    to_edit.append(&strip);
+  }
+
+  Vector<Strip *> to_remove;
+  for (Strip *strip : to_edit) {
+    const bool covers_left = range.start <= strip->left_handle();
+    const bool covers_right = range.end >= strip->right_handle(scene);
+
+    if (covers_left && covers_right) {
+      to_remove.append(strip);
+    }
+    else if (covers_left) {
+      strip->left_handle_set(scene, range.end);
+    }
+    else if (covers_right) {
+      strip->right_handle_set(scene, range.start);
+    }
+    else {
+      /* Ripple range is smaller than the strip and entirely contained within it,
+       * must split and trim to simulate deleting just that portion. */
+      const char *error_msg = nullptr;
+      Strip *right_strip = edit_strip_split(
+          nullptr, scene, seqbasep, strip, range.start, SPLIT_SOFT, true, &error_msg);
+      if (right_strip != nullptr) {
+        right_strip->left_handle_set(scene, range.end);
+      }
+    }
+    relations_invalidate_cache(scene, strip);
+  }
+
+  for (Strip *strip : to_remove) {
+    edit_flag_for_removal(scene, strip);
+  }
+  edit_remove_flagged_strips(scene, seqbasep);
+}
+
+static bool should_ripple_strip(const ListBaseT<SeqTimelineChannel> *channels,
+                                const RippleRange &range,
+                                const Strip *strip,
+                                const bool all_channels)
+{
+  const SeqTimelineChannel *channel = channel_get_by_index(channels, strip->channel);
+  return !channel->is_locked() &&
+         transform_strip_is_on_rippled_channel(range, strip, all_channels);
+}
+
+static Vector<Bounds<int>> ripple_gaps_get(const Scene *scene,
+                                           ListBaseT<Strip> *seqbasep,
+                                           const ListBaseT<SeqTimelineChannel> *channels,
+                                           const RippleRange &range,
+                                           const bool all_channels)
+{
+  Vector<Bounds<int>> occupied_ranges;
+  /* First, figure out which parts of the deleted range have something in them. The gaps will be
+   * calculated by walking through these occupied ranges. */
+  for (Strip &strip : *seqbasep) {
+    if (!should_ripple_strip(channels, range, &strip, all_channels)) {
+      continue;
+    }
+    /* Locked strips are a special case. Since they can't move, they pretend like they start at
+     * #range.start to prevent finding gaps before them. */
+    const int start = (strip.flag & SEQ_LOCK) ? range.start :
+                                                math::max(strip.left_handle(), range.start);
+    const int end = math::min(strip.right_handle(scene), range.end);
+    if (start < end) {
+      occupied_ranges.append({start, end});
+    }
+  }
+  std::ranges::sort(occupied_ranges,
+                    [](const Bounds<int> &a, const Bounds<int> &b) { return a.min < b.min; });
+
+  /* Calculate the gaps by walking left to right, jumping to the end of each occupied range. */
+  Vector<Bounds<int>> gaps;
+  int frame = range.start;
+  for (const Bounds<int> &occupied_range : occupied_ranges) {
+    if (occupied_range.min > frame) {
+      gaps.append({frame, occupied_range.min});
+    }
+    frame = math::max(frame, occupied_range.max);
+  }
+  /* There may be a gap at the end, even if nothing later is occupied, tally it. */
+  if (frame < range.end) {
+    gaps.append({frame, range.end});
+  }
+  return gaps;
+}
+
+void edit_ripple_gaps_close(Scene *scene,
+                            ListBaseT<Strip> *seqbasep,
+                            const RippleRange &range,
+                            const eSeqRippleFlag ripple_flag)
+{
+  const ListBaseT<SeqTimelineChannel> *channels = channels_displayed_get(editing_get(scene));
+  const bool all_channels = (ripple_flag & SEQ_RIPPLE_ALL_CHANNELS) != 0;
+  const bool ripple_markers = (ripple_flag & SEQ_RIPPLE_MARKERS) != 0;
+
+  const Vector<Bounds<int>> gaps = ripple_gaps_get(scene, seqbasep, channels, range, all_channels);
+  for (const Bounds<int> &gap : gaps | std::views::reverse) {
+    const int offset = gap.max - gap.min;
+
+    for (Strip &strip : *seqbasep) {
+      if (strip.left_handle() >= gap.max &&
+          should_ripple_strip(channels, range, &strip, all_channels))
+      {
+        transform_translate_strip(scene, &strip, -offset);
+        relations_invalidate_cache(scene, &strip);
+      }
+    }
+
+    auto ripple_frame = [&](int &frame) {
+      if (frame >= gap.max) {
+        frame -= offset;
+      }
+      /* Markers and the playhead can exist inside a gap, we must handle this here. */
+      else if (frame > gap.min) {
+        frame = gap.min;
+      }
+    };
+
+    if (ripple_markers && !scene->toolsettings->lock_markers) {
+      for (TimeMarker &marker : scene->markers) {
+        ripple_frame(marker.frame);
+      }
+    }
+
+    ripple_frame(scene->r.cfra);
+  }
 }
 
 void edit_strip_name_set(Scene *scene, Strip *strip, const char *new_name)

@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "BLI_span.hh"
 #include "BLI_vector.hh"
 
 #include "DNA_listBase.h"
@@ -19,9 +20,13 @@ struct Main;
 struct Scene;
 struct Strip;
 
+enum eSeqRippleFlag : int;
+
 namespace seq {
 
 enum class StripRelation;
+
+struct RippleRange;
 
 bool edit_strip_swap(Scene *scene, Strip *strip_a, Strip *strip_b, const char **r_error_str);
 /**
@@ -108,6 +113,31 @@ bool edit_remove_gaps(Scene *scene,
                       ListBaseT<Strip> *seqbase,
                       int initial_frame,
                       bool remove_all_gaps);
+
+/**
+ * Delete \a strips and ripple the remaining strips to close the gaps left behind.
+ */
+void edit_strips_ripple_delete(Scene *scene,
+                               ListBaseT<Strip> *seqbase,
+                               Span<Strip *> strips,
+                               eSeqRippleFlag ripple_flags);
+/**
+ * In the destructive case, delete or trim all strip contents that occupy the same time ranges as
+ * any of the strips to be ripple deleted, before doing any rippling.
+ */
+void edit_ripple_range_clear(Scene *scene,
+                             ListBaseT<Strip> *seqbase,
+                             const RippleRange &range,
+                             bool all_channels);
+/**
+ * Close the gaps within \a range by moving strips starting after them to the left. Markers and
+ * the playhead are rippled along, depending on \a ripple_flags.
+ */
+void edit_ripple_gaps_close(Scene *scene,
+                            ListBaseT<Strip> *seqbase,
+                            const RippleRange &range,
+                            eSeqRippleFlag ripple_flags);
+
 void edit_strip_name_set(Scene *scene, Strip *strip, const char *new_name);
 
 }  // namespace seq
