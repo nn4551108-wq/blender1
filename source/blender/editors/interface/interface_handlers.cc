@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <optional>
+#include <string>
 #include <variant>
 
 #include "MEM_guardedalloc.h"
@@ -3412,6 +3413,92 @@ static void textedit_set_cursor_select(Button *but, HandleButtonData *data, cons
   button_update(but);
 }
 
+static void ui_numedit_but_inc(Button *but, TextEdit &text_edit, const int increment)
+{
+  std::string str_edit{text_edit.edit_string};
+
+  if (!isdigit(text_edit.edit_string[but->pos])) {
+    str_edit.insert(str_edit.begin() + but->pos, '0');
+    textedit_string_set(but, text_edit, str_edit.c_str());
+  }
+  else {
+    int dot_pos = -1;
+    int num_str_start = -1;
+
+    for (int i = but->pos; i >= 0; i--) {
+      char c = text_edit.edit_string[i];
+      if (c == '.') {
+        if (dot_pos != -1) {
+          break;
+        }
+        dot_pos = but->pos - i;
+        continue;
+      }
+      if (c == '-') {
+        num_str_start = i;
+        break;
+      }
+      if (!isdigit(c)) {
+        break;
+      }
+      num_str_start = i;
+    }
+
+    std::string str_num{str_edit.substr(num_str_start, (but->pos + 1) - num_str_start)};
+
+    double fadd = 10;
+
+    if (dot_pos >= 0) {
+      for (int i = dot_pos; i >= 0; i--) {
+        fadd /= 10;
+      }
+    }
+    else {
+      fadd = 1;
+    }
+
+    int zero_dot_pos = str_num.find("0.");
+    int leading_zeros_count = 0;
+
+    if (zero_dot_pos == -1 && (str_num != "0" && str_num[0] == '0')) {
+      while (str_num[leading_zeros_count] == '0') {
+        leading_zeros_count++;
+      }
+    }
+
+    double prev_result = std::stod(str_num);
+    double result = prev_result + fadd * increment;
+
+    std::string str_num_incremented = std::to_string(result);
+
+    int prev_sign_pos = str_num.find_first_of('-') + 1;
+    int sign_pos = str_num_incremented.find_first_of('-') + 1;
+
+    int decimal_pos = std::to_string(abs(result)).find_first_of('.');
+    int prev_decimal_pos = std::to_string(abs(prev_result)).find_first_of('.');
+
+    str_num_incremented = str_num_incremented.substr(
+        0, str_num.length() + (decimal_pos - prev_decimal_pos) + (sign_pos - prev_sign_pos));
+
+    if (leading_zeros_count > 0) {
+      result = std::max(0.0, result);
+      std::string itos = std::to_string((int)(result));
+      if (int(itos.size() < str_num.size()))
+        itos.insert(0, str_num.size() - itos.size(), '0');
+      str_num_incremented = itos;
+    }
+
+    std::string lstrip = str_edit.substr(0, num_str_start);
+    std::string rstrip = str_edit.substr(but->pos + 1, str_edit.length() - but->pos);
+
+    textedit_string_set(but, text_edit, (lstrip + str_num_incremented + rstrip).c_str());
+
+    if (str_num_incremented.size() != str_num.size()) {
+      but->pos += int(str_num_incremented.size() > str_num.size()) * 2 - 1;
+    }
+  }
+}
+
 /**
  * This is used for both UTF8 and ASCII.
  *
@@ -3832,6 +3919,8 @@ static void textedit_begin(bContext *C, Button *but, HandleButtonData *data)
   }
 
   status.item(IFACE_("Cancel"), ICON_EVENT_ESC);
+  status.item(IFACE_("Increment Unit"), ctrl_icon, ICON_EVENT_UP_ARROW);
+  status.item(IFACE_("Decrement Unit"), ctrl_icon, ICON_EVENT_DOWN_ARROW);
 
   if (!is_num_but) {
     status.item(IFACE_("Select All"), ctrl_icon, ICON_EVENT_A);
@@ -4131,6 +4220,7 @@ static int do_but_textedit(
     bContext *C, Block *block, Button *but, HandleButtonData *data, const wmEvent *event)
 {
   TextEdit &text_edit = data->text_edit;
+  const bool is_num_but = ELEM(but->type, ButtonType::Num, ButtonType::NumSlider);
   int retval = WM_UI_HANDLER_CONTINUE;
   bool changed = false, inbox = false, update = false, skip_undo_push = false;
 
@@ -4325,6 +4415,13 @@ static int do_but_textedit(
       }
       case WHEELDOWNMOUSE:
       case EVT_DOWNARROWKEY:
+        if (event->modifier == KM_CTRL) {
+          ui_numedit_but_inc(but, text_edit, -1);
+          changed = true;
+          update = is_num_but;
+          retval = WM_UI_HANDLER_BREAK;
+          break;
+        }
         if (data->searchbox) {
 #ifdef USE_KEYNAV_LIMIT
           mouse_motion_keynav_init(&data->searchbox_keynav_state, event);
@@ -4352,6 +4449,13 @@ static int do_but_textedit(
         break;
       case WHEELUPMOUSE:
       case EVT_UPARROWKEY:
+        if (event->modifier == KM_CTRL) {
+          ui_numedit_but_inc(but, text_edit, 1);
+          changed = true;
+          update = is_num_but;
+          retval = WM_UI_HANDLER_BREAK;
+          break;
+        }
         if (data->searchbox) {
 #ifdef USE_KEYNAV_LIMIT
           mouse_motion_keynav_init(&data->searchbox_keynav_state, event);
@@ -4549,9 +4653,13 @@ static int do_but_textedit(
 
     button_edit_unit_hint_refresh(C, but, data);
 
-    /* only do live update when but flag request it (BUT_TEXTEDIT_UPDATE). */
+    /* Apply live for buttons that ask for it (BUT_TEXTEDIT_UPDATE), and for number buttons that
+     * were just incremented. */
     if (update && data->interactive) {
       apply_but(C, block, but, data, true);
+      if (is_num_but) {
+        data->applied_interactive = false;
+      }
     }
     else {
       button_update_edited(but);
