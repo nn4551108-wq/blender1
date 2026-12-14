@@ -1,2 +1,3 @@
 Referenced by issue #166139, 5.3: Candidates for corrective releases
 Referenced by issue #161229, Blender LTS: Maintenance Task 5.2
+Referenced by commit 55eb58edda0a4ad4101ceae1f61061991b1a9f15, Fix: Cycles: Missing updates due to race in parallel geometry sync
