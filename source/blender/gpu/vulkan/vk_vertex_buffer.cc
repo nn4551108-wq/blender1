@@ -270,6 +270,7 @@ bool VKVertexBuffer::upload_data()
       if (!upload_data_direct(buffer_)) {
         return false;
       }
+      buffer_.tag_host_written();
     }
     else {
       VKContext &context = *VKContext::get();
