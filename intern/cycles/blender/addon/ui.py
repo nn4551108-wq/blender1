@@ -641,13 +641,14 @@ class CYCLES_RENDER_PT_sampling_lights_restir_temporal(CyclesButtonsPanel, Panel
         layout.active = cscene.use_restir
 
         col = layout.column(align=True)
-
         col.prop(cscene, "restir_temporal_frame_count", text="Frames Limit")
 
-        sub = col.column(align=True)
-        sub.active = cscene.restir_gi
-        sub.prop(cscene, "restir_gi_temporal_jacobian", text="Jacobian")
-        sub.prop(cscene, "restir_gi_temporal_max_age", text="Max Age")
+        layout.separator()
+        col = layout.column(align=True)
+        col.active = cscene.restir_gi
+        col.label(text="Indirect Light")
+        col.prop(cscene, "restir_gi_temporal_jacobian", text="Jacobian")
+        col.prop(cscene, "restir_gi_temporal_max_age", text="Max Age")
 
 
 class CYCLES_RENDER_PT_sampling_lights_restir_tuning(CyclesButtonsPanel, Panel):

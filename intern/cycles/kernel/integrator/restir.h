@@ -1059,7 +1059,20 @@ ccl_device_noinline bool streaming_di_samples(KernelGlobals kg,
 
   current->reservoir.total_weight /= valid_neighbors;
 
-  return reservoir_finalize(&current->reservoir);
+  const bool finalized = reservoir_finalize(&current->reservoir);
+
+ccl_debug_printf(
+    "streaming_di_samples(): pixel=%u: valid_neighbors=%d: canonical_M=%d: "
+    "canonical_mis_weight=%f: out_M=%d: out_weight=%f: finalized=%d\n",
+    INTEGRATOR_STATE(state, path, render_pixel_index),
+    valid_neighbors,
+    canonical.M,
+    (double)canonical_mis_weight,
+    current->reservoir.M,
+    (double)current->reservoir.total_weight,
+    (int)finalized);
+
+  return finalized;
 }
 
 // !!!(Tri): Fails in GI
@@ -1406,6 +1419,8 @@ ccl_device_noinline void integrator_restir_temporal_gi(
   if (!global_reservoir_finalize(&history)) {
     return;
   }
+
+// TODO(Tri): GI borrows DI's Frames Limit here. Port the reSTIRGITemporalMaxSamples
   history.M = min(history.M,
                   (int)((float)max(canonical.M, 1) *
                         kernel_data.integrator.restir_temporal_frame_count));
@@ -1999,7 +2014,7 @@ ccl_device_noinline void streaming_pt_samples(KernelGlobals kg,
   /* The canonical sample is merged first and always wins the first slot. Its own target is
    * evaluated like any other candidate's. */
   const float canonical_target = restir_gi_target(
-      kg, state, &receiver.sd, reservoir, canonical.x2_P, canonical.radiance, false);
+      kg, state, &receiver.sd, &canonical, canonical.x2_P, canonical.radiance, false);
 
 if (canonical.pdf > 0.0f) {
   ccl_debug_printf(
@@ -2076,7 +2091,7 @@ ccl_debug_printf(
 
       const bool visibility = kernel_data.integrator.restir_unbiased;
       const float target = restir_gi_target(
-          kg, state, &receiver.sd, reservoir, neighbor.x2_P, neighbor.radiance, visibility);
+          kg, state, &receiver.sd, &neighbor, neighbor.x2_P, neighbor.radiance, visibility);
 
 ccl_debug_printf(
     "streaming_pt_samples() GI: pixel=%u: neighbor=%d: jacobian=%f: neighbor_M=%d: "
@@ -2117,7 +2132,7 @@ ccl_debug_printf(
 
 if (reservoir->pdf > 0.0f) {
   ccl_debug_printf(
-      "streaming_pt_samples(): pixel=%u: out_weight=%f: out_target=%f: out_M=%d\n",
+      "streaming_pt_samples(): pixel=%u: out_weight=%f: out_target=%f: out_M=%d\n\n",
       render_pixel_index,
       (double)reservoir->total_weight,
       (double)reservoir->target,

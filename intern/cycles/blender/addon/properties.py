@@ -582,9 +582,9 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         default=True,
     )
 
-    use_temporal: BoolProperty( # TODO(Tri): Better desc?
+    use_temporal: BoolProperty(
         name="Temporal Resampling",
-        description="Reuse from the previous frames' reservoirs",
+        description="Reuse light samples from the previous frame.",
         default=True,
     )
 
@@ -623,11 +623,11 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
 
     restir_pairwise: BoolProperty(
         name="Pairwise",
-        description="Use either the Surface pairwise-MIS, \nOr the Balance (non-pairwise) branch when combining samples.",
+        description="Use either the Surface pairwise-MIS, \nOr the Balance (non-pairwise) branch when combining samples",
         default=True)
     restir_volume_talbot: BoolProperty(
         name="Talbot",
-        description="Use either the Volume Talbot-MIS (O(k²) target evaluations per pixel), \nOr the the cheaper pairwise-MIS (O(k)) when combining samples.",
+        description="Use either the Volume Talbot-MIS (O(k²) target evaluations per pixel), \nOr the the cheaper pairwise-MIS (O(k)) when combining samples",
         default=False)
 
     restir_heuristics: EnumProperty( # TODO(Tri): Add MISHeuristic enum
@@ -645,7 +645,8 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
 
     restir_temporal_frame_count: IntProperty(
         name="Frame History Limit",
-        description="Maximum count of Frames to accumulate for temporal history",
+        description="Maximum count of Frames to accumulate for temporal history. \n"
+                    "Lower values react faster to changes in lighting but show more noise",
         min=0,
         max=256,
         default=8,
@@ -656,7 +657,7 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         default=10.0,
         min=0.0,
         soft_max=1000.0,
-        description="Cap on the contribution weight of a spatially reused sample. 0 disables.", 
+        description="Cap on the contribution weight of a spatially reused sample (0 disables)", 
     )
 
     restir_gi_jacobian_clamp: FloatProperty(
@@ -664,7 +665,7 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         default=0.0,
         min=0.0,
         soft_max=1000.0,
-        description="Cap on the Jacobian of a reused sample. 0 disables.", 
+        description="Cap on the Jacobian of a reused sample (0 disables)", 
     )
 
     restir_temporal_normal_threshold: FloatProperty(
@@ -684,11 +685,12 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
     )
 
     restir_gi_temporal_max_age: IntProperty(
-        name="Temporal Max Age",
+        name="Max Age",
         default=100,
         min=1,
         max=4095,
-        description="Frames a reused gather sample may live before it is dropped",
+        description="Number of frames an indirect light sample may live before it is discarded. \n"
+                    "Lower values reduce indirect light ghosting behind moving objects.",
     )
 
 # TODO(Tri): Seems unecessary to keep...
