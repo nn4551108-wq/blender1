@@ -184,10 +184,12 @@ static bool update_auto_handle_types(bke::CurvesGeometry &curves,
     return false;
   }
   bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
-  bke::SpanAttributeWriter handle_types = attributes.lookup_or_add_for_write_span<int8_t>(
-      handle_type_name, bke::AttrDomain::Point);
-  index_mask::masked_fill(handle_types.span, int8_t(BEZIER_HANDLE_ALIGN), convert_to_align);
-  handle_types.finish();
+  if (bke::SpanAttributeWriter handle_types = attributes.lookup_or_add_for_write_span<int8_t>(
+          handle_type_name, bke::AttrDomain::Point))
+  {
+    index_mask::masked_fill(handle_types.span, int8_t(BEZIER_HANDLE_ALIGN), convert_to_align);
+    handle_types.finish();
+  }
   return true;
 }
 
@@ -207,7 +209,7 @@ static bool update_vector_handle_types(bke::CurvesGeometry &curves,
     return false;
   }
 
-  bke::SpanAttributeWriter handle_types = attributes.lookup_or_add_for_write_span<int8_t>(
+  bke::SpanAttributeWriter handle_types = attributes.ensure_for_write_span<int8_t>(
       handle_type_name, bke::AttrDomain::Point);
   index_mask::masked_fill(handle_types.span, int8_t(BEZIER_HANDLE_FREE), selected_vector);
   handle_types.finish();
@@ -264,17 +266,24 @@ bool update_handle_types_for_transform(const eTfmMode mode,
 }
 
 static MutableSpan<float3> append_positions_to_custom_data(const IndexMask selection,
-                                                           Span<float3> positions,
+                                                           std::optional<Span<float3>> positions,
                                                            TransCustomData &custom_data)
 {
   CurvesTransformData &transform_data = *static_cast<CurvesTransformData *>(custom_data.data);
   transform_data.selection_by_layer.append(selection);
   const int data_offset = transform_data.layer_offsets.last();
   transform_data.layer_offsets.append(data_offset + selection.size());
-  array_utils::gather(
-      positions,
-      selection,
-      transform_data.positions.as_mutable_span().slice(data_offset, selection.size()));
+  if (positions) {
+    array_utils::gather(
+        *positions,
+        selection,
+        transform_data.positions.as_mutable_span().slice(data_offset, selection.size()));
+  }
+  else {
+    transform_data.positions.as_mutable_span()
+        .slice(data_offset, selection.size())
+        .fill(float3(0.0f));
+  }
   return transform_data.positions.as_mutable_span().slice(transform_data.layer_offsets.last(1),
                                                           selection.size());
 }
@@ -376,7 +385,7 @@ static void createTransCurvesVerts(bContext *C, TransInfo *t)
     bke::SpanAttributeWriter<float> attribute_writer;
     if (t->mode == TFM_CURVE_SHRINKFATTEN) {
       bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
-      attribute_writer = attributes.lookup_or_add_for_write_span<float>(
+      attribute_writer = attributes.ensure_for_write_span<float>(
           "radius",
           bke::AttrDomain::Point,
           bke::AttributeInitVArray(VArray<float>::from_single(0.01f, curves.points_num())));
@@ -384,8 +393,7 @@ static void createTransCurvesVerts(bContext *C, TransInfo *t)
     }
     else if (t->mode == TFM_TILT) {
       bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
-      attribute_writer = attributes.lookup_or_add_for_write_span<float>("tilt",
-                                                                        bke::AttrDomain::Point);
+      attribute_writer = attributes.ensure_for_write_span<float>("tilt", bke::AttrDomain::Point);
       value_attribute = attribute_writer.span;
     }
 
@@ -544,10 +552,8 @@ void curve_populate_trans_data_structs(const TransInfo &t,
                                        const IndexMask &bezier_curves,
                                        void *extra)
 {
-  const std::array<Span<float3>, 3> src_positions_per_selection_attr = {
-      curves.positions(),
-      curves.handle_positions_left().value_or(Span<float3>()),
-      curves.handle_positions_right().value_or(Span<float3>())};
+  const std::array<std::optional<Span<float3>>, 3> src_positions_per_selection_attr = {
+      curves.positions(), curves.handle_positions_left(), curves.handle_positions_right()};
   const View3D *v3d = (t.spacetype == SPACE_VIEW3D) ? static_cast<const View3D *>(t.view) :
                                                       nullptr;
   const bool hide_handles = (v3d != nullptr) ? (v3d->overlay.handle_display == CURVE_HANDLE_NONE) :
@@ -586,28 +592,25 @@ void curve_populate_trans_data_structs(const TransInfo &t,
   const OffsetIndices<int> points_by_curve = curves.points_by_curve();
   Array<float3> mean_center_point_per_curve(curves.curves_num(), float3(0));
   if (use_individual_origin) {
-    affected_curves.foreach_index(
-        [&](const int64_t curve_i) {
-          const IndexRange points = points_by_curve[curve_i];
-          IndexMaskMemory memory;
-          const IndexMask selection =
-              IndexMask::from_bools(point_selection, memory).slice_content(points);
-          if (selection.is_empty()) {
-            /* For proportional editing around individual origins, unselected points will not use
-             * the TransData center (instead the closest point found is used, see logic in
-             * #set_prop_dist / #prop_dist_loc_get). */
-            return;
-          }
-          float3 center(0.0f);
+    IndexMaskMemory memory;
+    const IndexMask selected_points = IndexMask::from_bools(
+        IndexMask::from_ranges(points_by_curve, affected_curves, memory), point_selection, memory);
+    /* For proportional editing around individual origins, unselected points will not use the
+     * TransData center (instead the closest point found is used, see logic in #set_prop_dist /
+     * #prop_dist_loc_get), so curves without selected points are skipped. */
+    index_mask::foreach_group_with_indices(
+        selected_points,
+        points_by_curve,
+        [&](const int curve_i, const IndexMask &selection) {
+          double3 center(0.0f);
           selection.foreach_index_optimized<int64_t>(
-              [&](const int64_t point_i) { center += point_positions[point_i]; });
+              [&](const int64_t point_i) { center += double3(point_positions[point_i]); });
           center /= selection.size();
-          mean_center_point_per_curve[curve_i] = center;
+          mean_center_point_per_curve[curve_i] = float3(center);
         },
-        exec_mode::grain_size(512));
+        exec_mode::parallel);
   }
 
-  const Array<int> point_to_curve_map = curves.point_to_curve_map();
   for (const int selection_i : position_offsets_in_td.index_range()) {
     if (position_offsets_in_td[selection_i].is_empty()) {
       continue;
@@ -617,57 +620,62 @@ void curve_populate_trans_data_structs(const TransInfo &t,
     const IndexMask points_to_transform = points_to_transform_per_attr[selection_i];
     const VArray<bool> selection = selection_attrs[selection_i];
 
-    points_to_transform.foreach_index(
-        [&](const int64_t domain_i, const int64_t transform_i) {
-          const int curve_i = point_to_curve_map[domain_i];
+    index_mask::foreach_segment_with_group(
+        points_to_transform,
+        points_by_curve,
+        [&](const IndexMaskSegment segment, const int64_t segment_pos, const int curve_i) {
+          for (const int64_t i : segment.index_range()) {
+            const int64_t domain_i = segment[i];
+            const int64_t transform_i = segment_pos + i;
 
-          TransData &td = tc_data[transform_i];
-          float3 *elem = &positions[transform_i];
+            TransData &td = tc_data[transform_i];
+            float3 *elem = &positions[transform_i];
 
-          float3 center;
-          const bool use_local_center = hide_handles || use_individual_origin ||
-                                        point_selection[domain_i];
-          const bool use_mean_center = use_individual_origin &&
-                                       !(curve_types[curve_i] == CURVE_TYPE_BEZIER);
-          if (use_mean_center) {
-            center = mean_center_point_per_curve[curve_i];
-          }
-          else if (use_local_center) {
-            center = point_positions[domain_i];
-          }
-          else {
-            center = *elem;
-          }
+            float3 center;
+            const bool use_local_center = hide_handles || use_individual_origin ||
+                                          point_selection[domain_i];
+            const bool use_mean_center = use_individual_origin &&
+                                         !(curve_types[curve_i] == CURVE_TYPE_BEZIER);
+            if (use_mean_center) {
+              center = mean_center_point_per_curve[curve_i];
+            }
+            else if (use_local_center) {
+              center = point_positions[domain_i];
+            }
+            else {
+              center = *elem;
+            }
 
-          copy_v3_v3(td.iloc, *elem);
-          copy_v3_v3(td.center, center);
-          td.loc = *elem;
+            copy_v3_v3(td.iloc, *elem);
+            copy_v3_v3(td.center, center);
+            td.loc = *elem;
 
-          td.flag = 0;
-          if (selection[domain_i]) {
-            td.flag = TD_SELECTED;
-          }
+            td.flag = 0;
+            if (selection[domain_i]) {
+              td.flag = TD_SELECTED;
+            }
 
-          td.extra = extra;
+            td.extra = extra;
 
-          if (value_attribute) {
-            float *value = &((*value_attribute)[domain_i]);
-            td.val = value;
-            td.ival = *value;
-          }
-          else {
-            td.val = nullptr;
-          }
+            if (value_attribute) {
+              float *value = &((*value_attribute)[domain_i]);
+              td.val = value;
+              td.ival = *value;
+            }
+            else {
+              td.val = nullptr;
+            }
 
-          if (deformation.deform_mats.is_empty()) {
-            copy_m3_m3(td.smtx, smtx_base.ptr());
-            copy_m3_m3(td.mtx, mtx_base.ptr());
-          }
-          else {
-            const float3x3 mtx = deformation.deform_mats[domain_i] * mtx_base;
-            const float3x3 smtx = math::pseudo_invert(mtx);
-            copy_m3_m3(td.smtx, smtx.ptr());
-            copy_m3_m3(td.mtx, mtx.ptr());
+            if (deformation.deform_mats.is_empty()) {
+              copy_m3_m3(td.smtx, smtx_base.ptr());
+              copy_m3_m3(td.mtx, mtx_base.ptr());
+            }
+            else {
+              const float3x3 mtx = deformation.deform_mats[domain_i] * mtx_base;
+              const float3x3 smtx = math::pseudo_invert(mtx);
+              copy_m3_m3(td.smtx, smtx.ptr());
+              copy_m3_m3(td.mtx, mtx.ptr());
+            }
           }
         },
         exec_mode::grain_size(1024));
@@ -691,12 +699,13 @@ void curve_populate_trans_data_structs(const TransInfo &t,
 
   if (use_connected_only) {
     Array<int> curves_offsets_in_td_buffer(curves.curves_num() + 1, 0);
-    affected_curves.foreach_index(
-        [&](const int64_t curve) {
-          curves_offsets_in_td_buffer[curve] =
-              points_to_transform_per_attr[0].slice_content(points_by_curve[curve]).size();
+    index_mask::foreach_group_with_indices(
+        points_to_transform_per_attr[0],
+        points_by_curve,
+        [&](const int curve, const IndexMask &points) {
+          curves_offsets_in_td_buffer[curve] = points.size();
         },
-        exec_mode::grain_size(512));
+        exec_mode::parallel);
     offset_indices::accumulate_counts_to_offsets(curves_offsets_in_td_buffer);
     const OffsetIndices<int> curves_offsets_in_td(curves_offsets_in_td_buffer);
 

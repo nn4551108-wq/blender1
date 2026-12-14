@@ -18,6 +18,7 @@
 #include "eevee_shadow_shared.hh"
 #include "eevee_shadow_tilemap_lib.bsl.hh"
 #include "eevee_surf_common.bsl.hh"
+#include "gpu_shader_sampling.bsl.hh"
 
 float4 closure_to_rgba_shadow(KernelGlobals &kg, ShadingData &sd, Closure /*cl*/)
 {
@@ -49,6 +50,7 @@ void surf_shadow([[resource_table]] KernelGlobals &kg,
                  [[in]] [[condition(is_curves)]] const VertOutCurves &curves_interp,
                  [[in]] [[condition(is_pointcloud)]] const VertOutPointcloud &ptcloud_interp,
                  [[in]] [[condition(is_gsplat)]] const VertOutGSplat &gsplat_interp,
+                 [[bary_coord]] [[condition(use_barycentric)]] const float3 bary_co,
                  [[front_facing]] const bool front_face,
                  [[frag_coord]] const float4 frag_co)
 {
@@ -60,12 +62,38 @@ void surf_shadow([[resource_table]] KernelGlobals &kg,
     return;
   }
 
+  int2 texel_co = int2(frag_co.xy);
+
+  /* Using bitwise ops is way faster than integer ops. */
+  constexpr int page_shift = SHADOW_PAGE_LOD;
+  constexpr int page_mask = int(~(0xFFFFFFFFu << SHADOW_PAGE_LOD));
+
+  int2 tile_co = texel_co >> page_shift;
+  int2 texel_page = texel_co & page_mask;
+
+  int view_index = shadow_iface.shadow_view_id;
+
+  int render_page_index = shadow_render_page_index_get(view_index, tile_co);
+  uint page_packed = srt.render_map_buf[render_page_index];
+
   if (pipe.use_transparency) [[static_branch]] {
+    /* The page is not rendered by this view: reject before evaluating the material, which is
+     * the expensive part of this shader.
+     * Opaque materials have nothing to skip and keep the branch-less path below. */
+    if (page_packed >= SHADOW_MAX_PAGE) {
+      return;
+    }
+
     const ViewMatrices view = views.get(shadow_iface.shadow_view_id);
+
+    float3 barycentric_co = float3(0.0f);
+    if (pipe.use_barycentric) [[static_branch]] {
+      barycentric_co = bary_co;
+    }
 
     ShadingData sd = init_globals(pipe, uni, interp, view, front_face, frag_co);
     if (pipe.is_mesh) [[static_branch]] {
-      init_globals_mesh(interp, sd);
+      init_globals_mesh(interp, sd, barycentric_co);
     }
     else if (pipe.is_curves) [[static_branch]] {
       init_globals_curves(interp, curves_interp, sd, view);
@@ -89,20 +117,6 @@ void surf_shadow([[resource_table]] KernelGlobals &kg,
       return;
     }
   }
-
-  int2 texel_co = int2(frag_co.xy);
-
-  /* Using bitwise ops is way faster than integer ops. */
-  constexpr int page_shift = SHADOW_PAGE_LOD;
-  constexpr int page_mask = int(~(0xFFFFFFFFu << SHADOW_PAGE_LOD));
-
-  int2 tile_co = texel_co >> page_shift;
-  int2 texel_page = texel_co & page_mask;
-
-  int view_index = shadow_iface.shadow_view_id;
-
-  int render_page_index = shadow_render_page_index_get(view_index, tile_co);
-  uint page_packed = srt.render_map_buf[render_page_index];
 
   int3 page = int3(shadow_page_unpack(page_packed));
   /* If the page index is invalid this page shouldn't be rendered,

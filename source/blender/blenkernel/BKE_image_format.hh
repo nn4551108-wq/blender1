@@ -10,6 +10,8 @@
 
 #include <cstddef>
 
+#include "BLI_span.hh"
+
 #include "BKE_path_templates.hh"
 
 namespace blender {
@@ -91,16 +93,16 @@ int BKE_image_path_ext_from_imformat(const ImageFormatData *im_format,
                                      const char *r_ext[BKE_IMAGE_PATH_EXT_MAX]);
 int BKE_image_path_ext_from_imtype(const char imtype, const char *r_ext[BKE_IMAGE_PATH_EXT_MAX]);
 
-int BKE_image_path_ext_from_imformat_ensure(char *filepath,
-                                            size_t filepath_maxncpy,
+int BKE_image_path_ext_from_imformat_ensure(MutableCStr filepath,
                                             const ImageFormatData *im_format);
-int BKE_image_path_ext_from_imtype_ensure(char *filepath, size_t filepath_maxncpy, char imtype);
+int BKE_image_path_ext_from_imtype_ensure(MutableCStr filepath, char imtype);
 
 /* File Types */
 
-#define IMA_CHAN_FLAG_BW 1
-#define IMA_CHAN_FLAG_RGB 2
-#define IMA_CHAN_FLAG_RGBA 4
+#define IMA_CHAN_FLAG_BW (1 << 0)
+#define IMA_CHAN_FLAG_BW_A (1 << 1)
+#define IMA_CHAN_FLAG_RGB (1 << 2)
+#define IMA_CHAN_FLAG_RGBA (1 << 3)
 
 char BKE_ftype_to_imtype(eImbFileType ftype, const ImbFormatOptions *options);
 eImbFileType BKE_imtype_to_ftype(char imtype, ImbFormatOptions *r_options);

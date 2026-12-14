@@ -11,6 +11,7 @@
 #include <optional>
 
 #include "BLI_array.hh"
+#include "BLI_bit_span.hh"
 #include "BLI_bounds_types.hh"
 #include "BLI_compiler_attrs.hh"
 #include "BLI_math_matrix_types.hh"
@@ -19,7 +20,7 @@
 
 namespace blender {
 
-struct BMEditMesh;
+struct BMesh;
 struct BPoint;
 struct Depsgraph;
 struct Lattice;
@@ -38,11 +39,11 @@ void calc_lat_fudu(int flag, int res, float *r_fu, float *r_du);
 void outside_lattice(Lattice *lt);
 
 Array<float3> BKE_lattice_vert_coords_alloc(const Lattice *lt);
-void BKE_lattice_vert_coords_get(const Lattice *lt, MutableSpan<float3> vert_coordss);
+void BKE_lattice_vert_coords_get(const Lattice *lt, MutableSpan<float3> vert_coords);
 void BKE_lattice_vert_coords_apply_with_mat4(Lattice *lt,
-                                             Span<float3> vert_coordss,
+                                             Span<float3> vert_coords,
                                              const float4x4 &transform);
-void BKE_lattice_vert_coords_apply(Lattice *lt, Span<float3> vert_coordss);
+void BKE_lattice_vert_coords_apply(Lattice *lt, Span<float3> vert_coords);
 void BKE_lattice_modifiers_calc(Depsgraph *depsgraph, Scene *scene, Object *ob);
 
 MDeformVert *BKE_lattice_deform_verts_get(const Object *oblatt);
@@ -59,7 +60,7 @@ int BKE_lattice_index_from_uvw(const Lattice *lt, int u, int v, int w);
 void BKE_lattice_index_to_uvw(const Lattice *lt, int index, int *r_u, int *r_v, int *r_w);
 int BKE_lattice_index_flip(const Lattice *lt, int index, bool flip_u, bool flip_v, bool flip_w);
 void BKE_lattice_bitmap_from_flag(
-    const Lattice *lt, unsigned int *bitmap, uint8_t flag, bool clear, bool respecthide);
+    const Lattice *lt, MutableBitSpan bitmap, uint8_t flag, bool clear, bool respecthide);
 
 /* **** Depsgraph evaluation **** */
 
@@ -111,7 +112,7 @@ void BKE_lattice_deform_coords_with_editmesh(const Object *ob_lattice,
                                              short flag,
                                              const char *defgrp_name,
                                              float fac,
-                                             const BMEditMesh *em_target);
+                                             const BMesh &bm_target);
 
 /** \} */
 

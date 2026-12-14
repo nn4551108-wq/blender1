@@ -19,7 +19,6 @@
 
 #include "BLI_utildefines.hh"
 
-#include "BLI_ghash.hh"
 #include "BLI_listbase.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_set.hh"
@@ -161,7 +160,7 @@ static void library_foreach_path(ID *id, BPathForeachPathData *bpath_data)
     return;
   }
 
-  if (BKE_bpath_foreach_path_fixed_process(bpath_data, lib->filepath, sizeof(lib->filepath))) {
+  if (BKE_bpath_foreach_path_fixed_process(bpath_data, lib->filepath)) {
     BKE_library_filepath_set(bpath_data->bmain, lib, lib->filepath);
   }
 }
@@ -209,8 +208,7 @@ static void library_blend_read_data(BlendDataReader *reader, ID *id)
 static void library_blend_read_after_liblink(BlendLibReader * /*reader*/, ID *id)
 {
   Library *lib = reinterpret_cast<Library *>(id);
-  if (lib->flag & LIBRARY_FLAG_IS_ARCHIVE) {
-    BLI_assert(lib->archive_parent_library);
+  if ((lib->flag & LIBRARY_FLAG_IS_ARCHIVE) && lib->archive_parent_library) {
     lib->archive_parent_library->runtime->archived_libraries.append(lib);
   }
 }
@@ -230,6 +228,7 @@ IDTypeInfo IDType_ID_LI = {
     .init_data = library_init_data,
     .copy_data = library_copy_data,
     .free_data = library_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = library_foreach_id,
     .foreach_cache = nullptr,
@@ -237,6 +236,7 @@ IDTypeInfo IDType_ID_LI = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = library_blend_write_data,
     .blend_read_data = library_blend_read_data,
@@ -824,7 +824,6 @@ static Library *add_external_archive_library(Main &bmain, Library &reference_lib
 Library *bke::library::create_external_archive_library(Main &bmain, Library &external_library)
 {
   BLI_assert(external_library.flag & LIBRARY_FLAG_IS_EXTERNAL);
-  BLI_assert(external_library.runtime->archived_libraries.is_empty());
 
   Library *archive_library = add_external_archive_library(bmain, external_library);
 

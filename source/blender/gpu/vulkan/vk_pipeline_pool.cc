@@ -551,8 +551,9 @@ VkPipeline VKPipelineMap<VKGraphicsInfo::Shaders>::create(
 {
   VKDevice &device = VKBackend::get().device;
   const VKExtensions &extensions = device.extensions_get();
+  const VKWorkarounds &workarounds = device.workarounds_get();
   VKGraphicsPipelineCreateInfoBuilder builder;
-  builder.build_shaders_lib(shaders_info, extensions, vk_pipeline_base);
+  builder.build_shaders_lib(shaders_info, extensions, workarounds, vk_pipeline_base);
 
   /* Build pipeline. */
   VkPipeline pipeline = VK_NULL_HANDLE;
@@ -680,7 +681,7 @@ struct VKPipelineCachePrefixHeader {
 static std::string pipeline_cache_filepath_get()
 {
   static char tmp_dir_buffer[1024];
-  BKE_appdir_folder_caches(tmp_dir_buffer, sizeof(tmp_dir_buffer));
+  BKE_appdir_folder_caches(tmp_dir_buffer);
 
   std::string cache_dir = std::string(tmp_dir_buffer) + "vk-pipeline-cache" + SEP_STR;
   BLI_dir_create_recursive(cache_dir.c_str());

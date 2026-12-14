@@ -17,6 +17,7 @@
 #include "DNA_windowmanager_types.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -170,8 +171,6 @@ static wmOperatorStatus remove_compositor_effect_invoke(bContext *C,
 
 static void SCENE_OT_remove_compositor_effect(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Remove Scene Effect";
   ot->idname = "SCENE_OT_remove_compositor_effect";
   ot->description = "Remove a scene effect from the scene";
@@ -181,9 +180,13 @@ static void SCENE_OT_remove_compositor_effect(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_string(
-      ot->srna, "name", "Name", MAX_NAME, "Name", "Name of the effect to remove");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("name")
+      .label("Name")
+      .description("Name of the effect to remove")
+      .maxlength(MAX_NAME)
+      .default_value("Name")
+      .hidden();
 }
 
 /** \} */
@@ -245,14 +248,13 @@ static void SCENE_OT_duplicate_compositor_effect(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_string(
-      ot->srna,
-      "name",
-      nullptr,
-      MAX_NAME,
-      "Name",
-      "Name of the effect to duplicate. If empty duplicate the active effect");
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_string("name")
+                 .label("Name")
+                 .description(
+                     "Name of the effect to duplicate. If empty duplicate the active effect")
+                 .maxlength(MAX_NAME)
+                 .hidden();
 }
 
 /** \} */
@@ -306,11 +308,16 @@ static void SCENE_OT_move_compositor_effect_to_index(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  PropertyRNA *prop;
-  prop = RNA_def_string(ot->srna, "name", nullptr, MAX_NAME, "Name", "Name of the effect to edit");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  RNA_def_int(
-      ot->srna, "index", 0, 0, INT_MAX, "Index", "The index to move the effect to", 0, INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("name")
+      .label("Name")
+      .description("Name of the effect to edit")
+      .maxlength(MAX_NAME)
+      .hidden();
+  srna.add_int("index")
+      .label("Index")
+      .description("The index to move the effect to")
+      .range(0, INT_MAX);
 }
 
 /** \} */
@@ -358,9 +365,12 @@ static void SCENE_OT_set_active_compositor_effect(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  ot->prop = RNA_def_string(
-      ot->srna, "name", nullptr, MAX_NAME, "Name", "Name of the strip effect to edit");
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_string("name")
+                 .label("Name")
+                 .description("Name of the strip effect to edit")
+                 .maxlength(MAX_NAME)
+                 .hidden();
 }
 
 /** \} */
@@ -382,16 +392,22 @@ static wmOperatorStatus new_compositor_effect_node_group_exec(bContext *C, wmOpe
   bke::node_update_asset_metadata(*node_group);
 
   Scene *scene = CTX_data_scene(C);
-  SceneCompositorEffect *active_effect = bke::compositor::get_active_effect(*scene);
-  if (!active_effect) {
-    SceneCompositorEffect &effect = bke::compositor::new_effect(*scene, "Scene Effect");
-    active_effect = &effect;
+
+  SceneCompositorEffect *effect = nullptr;
+  if (PointerRNA ctx_ptr = CTX_data_pointer_get_type(C, "effect", RNA_SceneCompositorEffect)) {
+    effect = static_cast<SceneCompositorEffect *>(ctx_ptr.data);
+  }
+  else {
+    effect = bke::compositor::get_active_effect(*scene);
+  }
+  if (!effect) {
+    effect = &bke::compositor::new_effect(*scene, "Scene Effect");
   }
 
-  if (active_effect->node_group) {
-    id_us_min(&active_effect->node_group->id);
+  if (effect->node_group) {
+    id_us_min(&effect->node_group->id);
   }
-  active_effect->node_group = node_group;
+  effect->node_group = node_group;
 
   DEG_relations_tag_update(bmain);
   DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
@@ -404,7 +420,7 @@ static void SCENE_OT_new_compositor_effect_node_group(wmOperatorType *ot)
 {
   ot->name = "New Scene Effect Node Group";
   ot->idname = "SCENE_OT_new_compositor_effect_node_group";
-  ot->description = "Create a new compositor node group and assign it to the active scene effect";
+  ot->description = "Create a new compositor node group and assign it to the scene effect";
 
   ot->exec = new_compositor_effect_node_group_exec;
 
@@ -420,7 +436,13 @@ static void SCENE_OT_new_compositor_effect_node_group(wmOperatorType *ot)
 static wmOperatorStatus duplicate_compositor_effect_node_group_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_scene(C);
-  SceneCompositorEffect *effect = bke::compositor::get_active_effect(*scene);
+  SceneCompositorEffect *effect = nullptr;
+  if (PointerRNA ctx_ptr = CTX_data_pointer_get_type(C, "effect", RNA_SceneCompositorEffect)) {
+    effect = static_cast<SceneCompositorEffect *>(ctx_ptr.data);
+  }
+  else {
+    effect = bke::compositor::get_active_effect(*scene);
+  }
   if (!effect) {
     BKE_report(op->reports, RPT_ERROR, "No active effect to duplicate");
     return OPERATOR_CANCELLED;
@@ -454,7 +476,7 @@ static void SCENE_OT_duplicate_compositor_effect_node_group(wmOperatorType *ot)
   ot->name = "Duplicate Scene Effect Node Group";
   ot->idname = "SCENE_OT_duplicate_compositor_effect_node_group";
   ot->description =
-      "Duplicate the active scene effect node group and assign the new node group to the effect";
+      "Duplicate the scene effect node group and assign the new node group to the effect";
 
   ot->exec = duplicate_compositor_effect_node_group_exec;
 
@@ -555,7 +577,7 @@ static void SCENE_OT_add_compositor_effect_node_group_asset(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::asset::operator_asset_reference_props_register(*ot->srna);
+  ed::asset::operator_asset_reference_props_register(ot->srna);
   WM_operator_properties_id_lookup(ot, false);
 }
 

@@ -16,6 +16,7 @@
 #include "BKE_object.hh"
 #include "BKE_paint.hh"
 #include "BKE_shader_fx.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "BKE_camera.h"
 
@@ -74,7 +75,6 @@ void Instance::init()
   BLI_memblock_clear(this->gp_object_pool, nullptr);
   this->gp_layer_pool->clear();
   this->gp_vfx_pool->clear();
-  BLI_memblock_clear(this->gp_maskbit_pool, nullptr);
 
   this->view_layer = draw_ctx->view_layer;
   this->scene = draw_ctx->scene;
@@ -162,6 +162,25 @@ void Instance::init()
   else {
     this->camera = nullptr;
   }
+
+  /* Calculate render border clipping rectangle (xmin, ymin, xmax, ymax). */
+  this->clipping_rect = float4(0.0f, 0.0f, this->draw_ctx->size.x, this->draw_ctx->size.y);
+
+  const bool use_shading_border = this->is_viewport &&
+                                  (this->v3d && this->v3d->shading.type >= OB_MATERIAL);
+
+  rctf border;
+  if (use_shading_border && BKE_camera_view_render_border(this->scene,
+                                                          this->draw_ctx->depsgraph,
+                                                          this->v3d,
+                                                          this->draw_ctx->rv3d,
+                                                          int(this->draw_ctx->size.x),
+                                                          int(this->draw_ctx->size.y),
+                                                          &border,
+                                                          nullptr))
+  {
+    this->clipping_rect = float4(border.xmin, border.ymin, border.xmax, border.ymax);
+  }
 }
 
 void Instance::begin_sync()
@@ -242,6 +261,7 @@ void Instance::begin_sync()
     pass.state_set(DRW_STATE_WRITE_DEPTH | DRW_STATE_DEPTH_LESS);
     pass.shader_set(ShaderCache::get().depth_merge.get());
     pass.bind_texture("depth_buf", &this->depth_tx);
+    pass.push_constant("clipping_rect", this->clipping_rect);
     pass.push_constant("stroke_order3d", &this->is_stroke_order_3d);
     pass.push_constant("gp_model_matrix", &this->object_bound_mat);
     pass.draw_procedural(GPU_PRIM_TRIS, 1, 3);
@@ -250,7 +270,7 @@ void Instance::begin_sync()
     /* Merges the object's depth to the viewport compositor depth pass. */
     PassSimple &pass = this->merge_depth_pass_ps;
     pass.init();
-    pass.state_set(DRW_STATE_WRITE_COLOR);
+    pass.state_set(DRW_STATE_NO_DRAW);
     pass.shader_set(ShaderCache::get().depth_pass_merge.get());
     pass.bind_texture("depth_buf", &this->depth_tx);
     pass.bind_image("depth_pass_img", &this->depth_pass_img);
@@ -284,7 +304,7 @@ void Instance::begin_sync()
     float sensor_scaled = scale_camera * sensor;
 
     if (draw_ctx->rv3d != nullptr) {
-      sensor_scaled *= draw_ctx->rv3d->viewcamtexcofac[0];
+      sensor_scaled *= draw_ctx->rv3d->runtime->viewcamtexcofac[0];
     }
 
     this->dof_params[1] = aperture * fabsf(focal_len_scaled / (focus_dist - focal_len_scaled));
@@ -367,7 +387,7 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
   gpu::Texture *tex_fill = this->dummy_tx;
   gpu::Texture *tex_stroke = this->dummy_tx;
 
-  gpu::Batch *iter_geom = nullptr;
+  Batch *iter_geom = nullptr;
   PassSimple *last_pass = nullptr;
   int vfirst = 0;
   int vcount = 0;
@@ -384,7 +404,7 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
   };
 
   const auto drawcall_add =
-      [&](PassSimple &pass, gpu::Batch *draw_geom, const int v_first, const int v_count) {
+      [&](PassSimple &pass, Batch *draw_geom, const int v_first, const int v_count) {
 #if DISABLE_BATCHING
         pass.draw(iter_geom, 1, vcount, vfirst, res_handle);
         return;
@@ -591,7 +611,7 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
         }
       }
 
-      gpu::Batch *geom = DRW_cache_grease_pencil_get(this->scene, ob);
+      Batch *geom = DRW_cache_grease_pencil_get(this->scene, ob);
       if (iter_geom != geom) {
         drawcall_flush(pass);
 
@@ -772,12 +792,12 @@ void Instance::draw_mask(View &view, tObject *ob, tLayer *layer)
 
   GPU_framebuffer_bind(this->mask_fb);
 
-  for (int i = 0; i < GP_MAX_MASKBITS; i++) {
-    if (!BLI_BITMAP_TEST(layer->mask_bits, i)) {
+  for (const int i : layer->mask_bits.index_range()) {
+    if (!layer->mask_bits[i]) {
       continue;
     }
 
-    if (BLI_BITMAP_TEST_BOOL(layer->mask_invert_bits, i) != inverted) {
+    if (bool(layer->mask_invert_bits[i]) != inverted) {
       if (cleared) {
         manager->submit(this->mask_invert_ps);
       }
@@ -825,7 +845,7 @@ void Instance::draw_object(View &view, tObject *ob)
   }
 
   for (tLayer *layer = ob->layers.first; layer; layer = layer->next) {
-    if (layer->mask_bits) {
+    if (!layer->mask_bits.is_empty()) {
       draw_mask(view, ob, layer);
     }
 

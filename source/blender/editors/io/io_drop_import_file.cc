@@ -18,6 +18,7 @@
 #include "DNA_space_types.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -66,7 +67,7 @@ static void file_handler_import_operator_write_ptr(const bke::FileHandlerType *f
 
   PropertyRNA *directory_prop = RNA_struct_find_property_check(props, "directory", PROP_STRING);
   char dir[FILE_MAX];
-  BLI_path_split_dir_part(paths[0].c_str(), dir, sizeof(dir));
+  BLI_path_split_dir_part(paths[0].c_str(), dir);
   if (directory_prop) {
     RNA_property_string_set(&props, directory_prop, dir);
   }
@@ -176,14 +177,19 @@ void WM_OT_drop_import_file(wmOperatorType *ot)
   ot->exec = wm_drop_import_file_exec;
   ot->invoke = wm_drop_import_file_invoke;
 
-  PropertyRNA *prop;
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("directory", PROP_DIRPATH)
+      .label("Directory")
+      .description("Directory of the file")
+      .maxlength(FILE_MAX)
+      .hidden()
+      .skip_save();
 
-  prop = RNA_def_string_dir_path(
-      ot->srna, "directory", nullptr, FILE_MAX, "Directory", "Directory of the file");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-
-  prop = RNA_def_collection_runtime(ot->srna, "files", RNA_OperatorFileListElement, "Files", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_collection("files")
+      .struct_type(RNA_OperatorFileListElement)
+      .label("Files")
+      .hidden()
+      .skip_save();
 }
 
 static void drop_import_file_copy(bContext * /*C*/, wmDrag *drag, wmDropBox *drop)

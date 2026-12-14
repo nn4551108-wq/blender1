@@ -34,6 +34,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "UI_view2d.hh"
@@ -246,7 +247,7 @@ static void paintcurve_point_add(bContext *C, wmOperator *op, const int loc[2])
   ED_paintcurve_undo_push_end(C);
   BKE_brush_tag_unsaved_changes(br);
 
-  WM_paint_cursor_tag_redraw(window, region);
+  WM_cursor_overlay_tag_redraw(window, region);
 }
 
 static wmOperatorStatus paintcurve_add_point_invoke(bContext *C,
@@ -288,16 +289,11 @@ void PAINTCURVE_OT_add_point(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_REGISTER;
 
   /* properties */
-  RNA_def_int_vector(ot->srna,
-                     "location",
-                     2,
-                     nullptr,
-                     0,
-                     SHRT_MAX,
-                     "Location",
-                     "Location of vertex in area space",
-                     0,
-                     SHRT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int_array("location", 2, PROP_XYZ)
+      .label("Location")
+      .description("Location of vertex in area space")
+      .range(0, SHRT_MAX);
 }
 
 static wmOperatorStatus paintcurve_delete_point_exec(bContext *C, wmOperator *op)
@@ -360,7 +356,7 @@ static wmOperatorStatus paintcurve_delete_point_exec(bContext *C, wmOperator *op
   ED_paintcurve_undo_push_end(C);
   BKE_brush_tag_unsaved_changes(br);
 
-  WM_paint_cursor_tag_redraw(window, region);
+  WM_cursor_overlay_tag_redraw(window, region);
 
   return OPERATOR_FINISHED;
 }
@@ -478,7 +474,7 @@ static bool paintcurve_point_select(
 
   ED_paintcurve_undo_push_end(C);
 
-  WM_paint_cursor_tag_redraw(window, region);
+  WM_cursor_overlay_tag_redraw(window, region);
 
   return true;
 }
@@ -515,8 +511,6 @@ static wmOperatorStatus paintcurve_select_point_exec(bContext *C, wmOperator *op
 
 void PAINTCURVE_OT_select(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Select Paint Curve Point";
   ot->description = "Select a paint curve point";
@@ -531,20 +525,13 @@ void PAINTCURVE_OT_select(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_REGISTER;
 
   /* properties */
-  RNA_def_int_vector(ot->srna,
-                     "location",
-                     2,
-                     nullptr,
-                     0,
-                     SHRT_MAX,
-                     "Location",
-                     "Location of vertex in area space",
-                     0,
-                     SHRT_MAX);
-  prop = RNA_def_boolean(ot->srna, "toggle", false, "Toggle", "(De)select all");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna, "extend", false, "Extend", "Extend selection");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int_array("location", 2, PROP_XYZ)
+      .label("Location")
+      .description("Location of vertex in area space")
+      .range(0, SHRT_MAX);
+  srna.add_bool("toggle").label("Toggle").description("(De)select all").skip_save();
+  srna.add_bool("extend").label("Extend").description("Extend selection").skip_save();
 }
 
 struct PointSlideData {
@@ -611,7 +598,7 @@ static wmOperatorStatus paintcurve_slide_invoke(bContext *C, wmOperator *op, con
     BKE_brush_tag_unsaved_changes(br);
 
     WM_event_add_modal_handler(C, op);
-    WM_paint_cursor_tag_redraw(window, region);
+    WM_cursor_overlay_tag_redraw(window, region);
     return OPERATOR_RUNNING_MODAL;
   }
 
@@ -651,7 +638,7 @@ static wmOperatorStatus paintcurve_slide_modal(bContext *C, wmOperator *op, cons
           add_v2_v2v2(psd->pcp->bez.vec[opposite], psd->pcp->bez.vec[1], diff);
         }
       }
-      WM_paint_cursor_tag_redraw(window, region);
+      WM_cursor_overlay_tag_redraw(window, region);
       break;
     }
     default:
@@ -677,10 +664,14 @@ void PAINTCURVE_OT_slide(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(
-      ot->srna, "align", false, "Align Handles", "Aligns opposite point handle during transform");
-  RNA_def_boolean(
-      ot->srna, "select", true, "Select", "Attempt to select a point handle before transform");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("align")
+      .label("Align Handles")
+      .description("Aligns opposite point handle during transform");
+  srna.add_bool("select")
+      .label("Select")
+      .description("Attempt to select a point handle before transform")
+      .default_value(true);
 }
 
 static wmOperatorStatus paintcurve_draw_exec(bContext *C, wmOperator * /*op*/)

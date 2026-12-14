@@ -10,7 +10,10 @@
 
 #include "BKE_modifier.hh"
 #include "BKE_paint.hh"
+#include "BLI_math_color_c.hh"
 
+#include "draw_cache.hh"
+#include "draw_sculpt.hh"
 #include "overlay_armature.hh"
 #include "overlay_base.hh"
 
@@ -46,6 +49,8 @@ class Fade : Overlay {
     ps_.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_DEPTH_LESS_EQUAL | DRW_STATE_BLEND_ALPHA,
                   state.clipping_plane_count);
     ps_.shader_set(res.shaders->uniform_color.get());
+    ps_.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
+    ps_.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
     {
       PassMain::Sub &sub = ps_.sub("edit_mesh.fade");
       float4 color = res.background_color_get(state);
@@ -53,7 +58,7 @@ class Fade : Overlay {
       if (state.v3d->shading.background_type == V3D_SHADING_BACKGROUND_THEME) {
         srgb_to_linearrgb_v4(color, color);
       }
-      sub.push_constant("ucolor", color);
+      sub.push_constant("color", color);
       mesh_fade_geometry_ps_ = &sub;
     }
 
@@ -63,13 +68,13 @@ class Fade : Overlay {
       float4 color = {0.0f, 0.0f, 0.0f, alpha};
       {
         auto &sub = ps_.sub("fade_geometry.active");
-        sub.push_constant("ucolor", color);
+        sub.push_constant("color", color);
         armature_fade_geometry_active_ps_ = &sub;
       }
       {
         color[3] = powf(alpha, 4);
         auto &sub = ps_.sub("fade_geometry");
-        sub.push_constant("ucolor", color);
+        sub.push_constant("color", color);
         armature_fade_geometry_other_ps_ = &sub;
       }
     }
@@ -104,7 +109,7 @@ class Fade : Overlay {
             }
           }
           else {
-            gpu::Batch *geom = DRW_cache_object_surface_get(const_cast<Object *>(ob_ref.object));
+            Batch *geom = DRW_cache_object_surface_get(const_cast<Object *>(ob_ref.object));
             if (geom) {
               sub.draw(geom, manager.unique_handle(ob_ref));
             }

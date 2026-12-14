@@ -66,6 +66,26 @@ struct TransDataSeq {
 /** \name Sequencer Transform Creation
  * \{ */
 
+int transform_convert_sequencer_time_extend_flag(const Scene *scene,
+                                                 const Strip *strip,
+                                                 const char frame_side)
+{
+  const int cfra = scene->r.cfra;
+  const int left = strip->left_handle();
+  const int right = strip->right_handle(scene);
+
+  if (frame_side == 'R') {
+    if (right <= cfra) {
+      return 0;
+    }
+    return (left > cfra) ? SEQ_SELECT : SEQ_RIGHTSEL;
+  }
+  if (left >= cfra) {
+    return 0;
+  }
+  return (right < cfra) ? SEQ_SELECT : SEQ_LEFTSEL;
+}
+
 /* This function applies the rules for transforming a strip so duplicate
  * checks don't need to be added in multiple places.
  *
@@ -81,37 +101,20 @@ static void SeqTransInfo(TransInfo *t, Strip *strip, int *r_count, int *r_flag)
   if (t->mode == TFM_TIME_EXTEND) {
 
     /* *** Extend Transform *** */
-    int cfra = scene->r.cfra;
-    int left = strip->left_handle();
-    int right = strip->right_handle(scene);
+    const int extend_flag = transform_convert_sequencer_time_extend_flag(
+        scene, strip, t->frame_side);
 
-    if ((strip->flag & SEQ_SELECT) == 0 || seq::transform_is_locked(channels, strip)) {
+    if ((strip->flag & SEQ_SELECT) == 0 || seq::transform_is_locked(channels, strip) ||
+        extend_flag == 0)
+    {
       *r_count = 0;
       *r_flag = 0;
     }
     else {
       *r_count = 1; /* Unless its set to 0, extend will never set 2 handles at once. */
       *r_flag = (strip->flag | SEQ_SELECT) & ~(SEQ_LEFTSEL | SEQ_RIGHTSEL);
-
-      if (t->frame_side == 'R') {
-        if (right <= cfra) {
-          *r_count = *r_flag = 0;
-        } /* Ignore. */
-        else if (left > cfra) {
-        } /* Keep the selection. */
-        else {
-          *r_flag |= SEQ_RIGHTSEL;
-        }
-      }
-      else {
-        if (left >= cfra) {
-          *r_count = *r_flag = 0;
-        } /* Ignore. */
-        else if (right < cfra) {
-        } /* Keep the selection. */
-        else {
-          *r_flag |= SEQ_LEFTSEL;
-        }
+      if (extend_flag != SEQ_SELECT) {
+        *r_flag |= extend_flag;
       }
     }
   }
@@ -321,6 +324,8 @@ static void freeSeqData(TransInfo *t, TransDataContainer *tc, TransCustomData *c
     return;
   }
 
+  ed->edit_point_set(scene, std::nullopt);
+
   VectorSet transformed_strips = seq_transform_collection_from_transdata(tc);
   seq::expand_strips(ed, transformed_strips, seq::StripRelation::Effects);
 
@@ -491,7 +496,7 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
 
     /* If both handles are selected, there must be enough underlying content to clamp holds. */
     bool can_clamp_holds = !(left_sel && right_sel) ||
-                           (strip->content_length() >=
+                           (strip->source_duration() >=
                             strip->right_handle(scene) - strip->left_handle());
     can_clamp_holds &= !seq::transform_single_image_check(strip);
 
@@ -769,6 +774,22 @@ static void flushTransSeq(TransInfo *t)
   }
 }
 
+static void seq_transform_edit_point_update(Scene *scene)
+{
+  Editing *ed = seq::editing_get(scene);
+  const Strip *strip = ed->act_strip;
+  std::optional<int> edit_point;
+  if (strip != nullptr && (strip->flag & SEQ_SELECT)) {
+    if (strip->flag & SEQ_RIGHTSEL) {
+      edit_point = strip->right_handle(scene) - 1;
+    }
+    else if (strip->flag & SEQ_LEFTSEL) {
+      edit_point = strip->left_handle();
+    }
+  }
+  ed->edit_point_set(scene, edit_point);
+}
+
 static void recalcData_sequencer(TransInfo *t)
 {
   TransData *td;
@@ -793,6 +814,7 @@ static void recalcData_sequencer(TransInfo *t)
   DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
 
   flushTransSeq(t);
+  seq_transform_edit_point_update(scene);
 }
 
 /** \} */
@@ -819,7 +841,7 @@ static void seq_transform_handle_overlap(Scene *scene,
   eSeqRippleFlag ripple_flag = seq::tool_settings_ripple_flag_get(scene);
   /* We need to check that the props exist because "time extend" on `E` press can reach here. */
   if (op != nullptr && RNA_struct_property_is_set(op->ptr, "overlap_mode")) {
-    overlap_mode = eSeqOverlapMode(RNA_enum_get(op->ptr, "overlap_mode"));
+    overlap_mode = RNA_enum_get<eSeqOverlapMode>(op->ptr, "overlap_mode");
     SET_FLAG_FROM_TEST(
         ripple_flag, RNA_boolean_get(op->ptr, "all_channels"), SEQ_RIPPLE_ALL_CHANNELS);
     SET_FLAG_FROM_TEST(ripple_flag, RNA_boolean_get(op->ptr, "markers"), SEQ_RIPPLE_MARKERS);

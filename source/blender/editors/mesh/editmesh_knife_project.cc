@@ -27,6 +27,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_types.hh"
@@ -130,8 +131,8 @@ static wmOperatorStatus knifeproject_exec(bContext *C, wmOperator *op)
 
   for (Object *obedit : objects) {
     ED_view3d_viewcontext_init_object(&vc, obedit);
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     /* select only tagged faces */
     BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
@@ -161,11 +162,10 @@ void MESH_OT_knife_project(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* parameters */
-  RNA_def_boolean(ot->srna,
-                  "cut_through",
-                  false,
-                  "Cut Through",
-                  "Cut through all faces, not just visible ones");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("cut_through")
+      .label("Cut Through")
+      .description("Cut through all faces, not just visible ones");
 }
 
 }  // namespace blender

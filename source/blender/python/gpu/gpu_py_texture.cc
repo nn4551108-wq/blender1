@@ -18,9 +18,11 @@
 
 #include "DNA_image_types.h"
 
+#include "GPU_capabilities.hh"
 #include "GPU_context.hh"
 #include "GPU_texture.hh"
 
+#include "BKE_global.hh"
 #include "BKE_image.hh"
 #include "BKE_image_gpu.hh"
 
@@ -167,6 +169,54 @@ static int pygpu_texture_valid_check(BPyGPUTexture *bpygpu_tex)
   } \
   ((void)0)
 
+static bool pygpu_texture_update_data_check(BPyGPUTexture *self,
+                                            BPyGPUBuffer *pybuffer_obj,
+                                            const eGPUDataFormat data_format,
+                                            const size_t data_space_expected)
+{
+  if (!GPU_context_active_get()) {
+    PyErr_SetString(PyExc_RuntimeError, "GPUTexture.update: No active GPU context found");
+    return false;
+  }
+
+  if (data_format != GPU_DATA_UBYTE) {
+    PyErr_SetString(PyExc_ValueError,
+                    "GPUTexture.update: Only pixel data format `UBYTE` is currently supported");
+    return false;
+  }
+
+  if (pybuffer_obj->format != data_format) {
+    PyErr_SetString(PyExc_ValueError, "GPUTexture.update: Buffer format must match `format`");
+    return false;
+  }
+
+  if (GPU_texture_format(self->tex) != gpu::TextureFormat::UNORM_8_8_8_8) {
+    PyErr_SetString(PyExc_ValueError,
+                    "GPUTexture.update: Only RGBA8 textures are currently supported");
+    return false;
+  }
+
+  if (GPU_texture_dimensions(self->tex) != 2 || GPU_texture_is_array(self->tex) ||
+      GPU_texture_is_cube(self->tex))
+  {
+    PyErr_SetString(PyExc_ValueError,
+                    "GPUTexture.update: Only 2D non-array textures are currently supported");
+    return false;
+  }
+
+  const size_t data_space_found = bpygpu_Buffer_size(pybuffer_obj);
+  if (data_space_found != data_space_expected) {
+    PyErr_Format(PyExc_ValueError,
+                 "GPUTexture.update: Buffer size does not match texture size "
+                 "(expected %llu bytes, got %llu)",
+                 static_cast<unsigned long long>(data_space_expected),
+                 static_cast<unsigned long long>(data_space_found));
+    return false;
+  }
+
+  return true;
+}
+
 /** \} */
 
 /* -------------------------------------------------------------------- */
@@ -176,6 +226,57 @@ static int pygpu_texture_valid_check(BPyGPUTexture *bpygpu_tex)
 #define BPYGPU_TEXTURE_EXTEND_MODE_ARG_DOC \
   "   :param extend_mode: the specified extent mode.\n" \
   "   :type extend_mode: Literal['EXTEND', 'REPEAT', 'MIRRORED_REPEAT', 'CLAMP_TO_BORDER']\n";
+
+/**
+ * Safe-guard against the reported 2D/3D texture size limits.
+ *
+ * Passing this check does not guarantee the texture can be created. Other limits and available
+ * memory also apply. Failing the check means the request is definitely out of range for this
+ * device.
+ *
+ * \return true when the requested size is within limits. Otherwise false, with a message
+ * written to \a err_out.
+ */
+static bool pygpu_texture_size_check(const int size[3],
+                                     const int len,
+                                     const bool is_cubemap,
+                                     MutableCStr err_out)
+{
+  const bool is_3d = (len == 3);
+  const int limit = is_3d ? GPU_max_texture_3d_size() : GPU_max_texture_size();
+  /* Cubemaps are created from a single dimension (the face size). */
+  const int dims = is_cubemap ? 1 : len;
+
+  for (int i = 0; i < dims; i++) {
+    if (size[i] <= limit) {
+      continue;
+    }
+    if (is_3d) {
+      SNPRINTF_UTF8(err_out,
+                    "3D texture of size %dx%dx%d exceeds the GPU limit of %d per axis",
+                    size[0],
+                    size[1],
+                    size[2],
+                    limit);
+    }
+    else if (is_cubemap) {
+      SNPRINTF_UTF8(
+          err_out, "Cubemap of face size %d exceeds the GPU limit of %d", size[0], limit);
+    }
+    else if (len == 2) {
+      SNPRINTF_UTF8(err_out,
+                    "2D texture of size %dx%d exceeds the GPU limit of %d",
+                    size[0],
+                    size[1],
+                    limit);
+    }
+    else {
+      SNPRINTF_UTF8(err_out, "1D texture of size %d exceeds the GPU limit of %d", size[0], limit);
+    }
+    return false;
+  }
+  return true;
+}
 
 static PyObject *pygpu_texture__tp_new(PyTypeObject * /*self*/, PyObject *args, PyObject *kwds)
 {
@@ -189,7 +290,11 @@ static PyObject *pygpu_texture__tp_new(PyTypeObject * /*self*/, PyObject *args, 
                                         int(gpu::TextureFormat::UNORM_8_8_8_8)};
   BPyGPUBuffer *pybuffer_obj = nullptr;
   PyC_TypeOrNone pybuffer_or_none = PyC_TYPE_OR_NONE_INIT(&BPyGPU_BufferType, &pybuffer_obj);
-  char err_out[256] = "unknown error. See console";
+  char err_out[256];
+  STRNCPY_UTF8(err_out,
+               (G.debug & G_DEBUG_GPU) ?
+                   "the driver could not create this texture; see the console for details" :
+                   "the driver could not create this texture; run with --debug-gpu for details");
 
   static const char *_keywords[] = {"size", "layers", "is_cubemap", "format", "data", nullptr};
   static _PyArg_Parser _parser = {
@@ -276,18 +381,19 @@ static PyObject *pygpu_texture__tp_new(PyTypeObject * /*self*/, PyObject *args, 
 
   gpu::Texture *tex = nullptr;
   if (is_cubemap && len != 1) {
-    STRNCPY_UTF8(
-        err_out,
-        "In cubemaps the same dimension represents height, width and depth. No tuple needed");
+    STRNCPY_UTF8(err_out, "Cubemaps use a single dimension, not a tuple");
   }
   else if (size[0] < 1 || size[1] < 1 || size[2] < 1) {
-    STRNCPY_UTF8(err_out, "Values less than 1 are not allowed in dimensions");
+    STRNCPY_UTF8(err_out, "Texture dimensions must be at least 1");
   }
   else if (layers && len == 3) {
-    STRNCPY_UTF8(err_out, "3D textures have no layers");
+    STRNCPY_UTF8(err_out, "3D textures do not support layers");
   }
   else if (!GPU_context_active_get()) {
     STRNCPY_UTF8(err_out, "No active GPU context found");
+  }
+  else if (!pygpu_texture_size_check(size, len, is_cubemap, err_out)) {
+    /* Specific message written by pygpu_texture_size_check(). */
   }
   else {
     const char *name = "python_texture";
@@ -639,6 +745,64 @@ static PyObject *pygpu_texture_clear(BPyGPUTexture *self, PyObject *args, PyObje
 
 PyDoc_STRVAR(
     /* Wrap. */
+    pygpu_texture_update_doc,
+    ".. method:: update(data, *, format='UBYTE')\n"
+    "\n"
+    "   Replace all pixels in this texture.\n"
+    "\n"
+    "   Currently only tightly packed ``UBYTE`` buffers for 2D ``RGBA8`` textures are "
+    "supported.\n"
+    "\n"
+    "   :param data: Buffer object containing the replacement pixels.\n"
+    "   :type data: :class:`gpu.types.Buffer`\n"
+    "   :param format: The format that describes the pixel data.\n"
+    "   :type format: " PYDOC_DATAFORMAT_LITERAL "\n");
+static PyObject *pygpu_texture_update(BPyGPUTexture *self, PyObject *args, PyObject *kwds)
+{
+  BPYGPU_TEXTURE_CHECK_OBJ(self);
+
+  PyObject *py_data;
+  PyC_StringEnum pygpu_dataformat = {bpygpu_dataformat_items, int(GPU_DATA_UBYTE)};
+
+  static const char *_keywords[] = {"data", "format", nullptr};
+  static _PyArg_Parser _parser = {
+      "O"  /* `data` */
+      "|$" /* Optional keyword only arguments. */
+      "O&" /* `format` */
+      ":update",
+      _keywords,
+      nullptr,
+  };
+  if (!_PyArg_ParseTupleAndKeywordsFast(
+          args, kwds, &_parser, &py_data, PyC_ParseStringEnum, &pygpu_dataformat))
+  {
+    return nullptr;
+  }
+
+  if (!BPyGPU_Buffer_Check(py_data)) {
+    PyErr_Format(PyExc_TypeError,
+                 "GPUTexture.update: expected a Buffer, not %.200s",
+                 Py_TYPE(py_data)->tp_name);
+    return nullptr;
+  }
+
+  BPyGPUBuffer *pybuffer_obj = reinterpret_cast<BPyGPUBuffer *>(py_data);
+  const eGPUDataFormat data_format = eGPUDataFormat(pygpu_dataformat.value_found);
+  const size_t data_space_expected = size_t(GPU_texture_width(self->tex)) *
+                                     size_t(GPU_texture_height(self->tex)) *
+                                     GPU_texture_component_len(GPU_texture_format(self->tex)) *
+                                     GPU_texture_dataformat_size(data_format);
+
+  if (!pygpu_texture_update_data_check(self, pybuffer_obj, data_format, data_space_expected)) {
+    return nullptr;
+  }
+
+  GPU_texture_update(self->tex, data_format, pybuffer_obj->buf.as_void);
+  Py_RETURN_NONE;
+}
+
+PyDoc_STRVAR(
+    /* Wrap. */
     pygpu_texture_read_doc,
     ".. method:: read()\n"
     "\n"
@@ -769,6 +933,10 @@ static PyMethodDef pygpu_texture__tp_methods[] = {
      reinterpret_cast<PyCFunction>(pygpu_texture_clear),
      METH_VARARGS | METH_KEYWORDS,
      pygpu_texture_clear_doc},
+    {"update",
+     reinterpret_cast<PyCFunction>(pygpu_texture_update),
+     METH_VARARGS | METH_KEYWORDS,
+     pygpu_texture_update_doc},
     {"read",
      reinterpret_cast<PyCFunction>(pygpu_texture_read),
      METH_NOARGS,
@@ -916,6 +1084,11 @@ static PyObject *pygpu_texture_from_image(PyObject * /*self*/, PyObject *arg)
 
   ImageUser iuser;
   BKE_imageuser_default(&iuser);
+
+  /* Use the last loaded frame for API backwards compatibility, ideally it would
+   * also possible to specify all the image user parameters explicitly. */
+  iuser.framenr = ima->lastframe;
+
   gpu::Texture *tex = BKE_image_acquire_gpu_texture(ima, &iuser);
 
   PyObject *result = BPyGPUTexture_CreatePyObject(tex, true);

@@ -74,7 +74,6 @@
 #include "kernel/svm/value.h"
 #include "kernel/svm/vector_rotate.h"
 #include "kernel/svm/vector_transform.h"
-#include "kernel/svm/vertex_color.h"
 #include "kernel/svm/voronoi.h"
 #include "kernel/svm/wave.h"
 #include "kernel/svm/wavelength.h"
@@ -287,17 +286,6 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
         }
       }
       break;
-      SVM_CASE(NODE_VERTEX_COLOR)
-      svm_node_vertex_color(kg, sd, stack, svm_node_get<SVMNodeVertexColor>(kg, &offset));
-      break;
-      SVM_CASE(NODE_VERTEX_COLOR_DERIVATIVE)
-      {
-        const ccl_global auto &node = svm_node_get<SVMNodeVertexColor>(kg, &offset);
-        IF_NOT_KERNEL_NODES_FEATURE (VOLUME) {
-          svm_node_vertex_color_derivative(kg, sd, stack, node);
-        }
-      }
-      break;
       SVM_CASE(NODE_SET_DISPLACEMENT)
       svm_node_set_displacement<node_feature_mask>(
           sd, stack, svm_node_get<SVMNodeSetDisplacement>(kg, &offset));
@@ -367,8 +355,12 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       svm_node_hsv(stack, svm_node_get<SVMNodeHSV>(kg, &offset));
       break;
       SVM_CASE(NODE_CLOSURE_HOLDOUT)
-      svm_node_closure_holdout(
-          sd, stack, closure_weight, svm_node_get<SVMNodeClosureHoldout>(kg, &offset));
+      {
+        const ccl_global auto &node = svm_node_get<SVMNodeClosureHoldout>(kg, &offset);
+        if constexpr (node_feature_mask != KERNEL_FEATURE_NODE_MASK_SURFACE_BACKGROUND) {
+          svm_node_closure_holdout(sd, stack, closure_weight, node);
+        }
+      }
       break;
       SVM_CASE(NODE_FRESNEL)
       svm_node_fresnel(sd, stack, svm_node_get<SVMNodeFresnel>(kg, &offset));

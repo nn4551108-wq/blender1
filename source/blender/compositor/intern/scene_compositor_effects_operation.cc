@@ -18,6 +18,7 @@
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
 
+#include "COM_closure.hh"
 #include "COM_node_group_operation.hh"
 #include "COM_scene_compositor_effects_operation.hh"
 #include "COM_scheduler.hh"
@@ -42,13 +43,14 @@ static bke::compositor::ExecutionMode get_execution_mode(const Context &context)
 
 static Result *get_effect_input(Context &context,
                                 PointerRNA &effect_inputs_ptr,
-                                const bNodeTreeInterfaceSocket &input_socket)
+                                const bNodeTreeInterfaceSocket &input_socket,
+                                const ComputeContext &compute_context)
 {
   PointerRNA input_ptr = RNA_pointer_get(&effect_inputs_ptr, input_socket.identifier);
   compositor::Result *result = new compositor::Result(
       context.create_result(get_node_interface_socket_result_type(input_socket)));
   result->allocate_single_value();
-  switch (input_socket.socket_typeinfo()->type) {
+  switch (input_socket.socket_typeinfo().type) {
     case SOCK_FLOAT: {
       const float value = RNA_float_get(&input_ptr, "value");
       result->set_single_value(value);
@@ -141,6 +143,11 @@ static Result *get_effect_input(Context &context,
       result->set_single_value(value);
       break;
     }
+    case SOCK_CLOSURE: {
+      result->set_single_value(
+          Closure::create_builtin_from_properties(input_ptr, input_socket, compute_context));
+      break;
+    }
     case SOCK_IMAGE:
     case SOCK_COLLECTION:
     case SOCK_TEXTURE:
@@ -152,9 +159,9 @@ static Result *get_effect_input(Context &context,
     case SOCK_GEOMETRY:
     case SOCK_MATRIX:
     case SOCK_BUNDLE:
-    case SOCK_CLOSURE:
     case SOCK_SHADER:
     case SOCK_CUSTOM:
+    case SOCK_DYNAMIC:
       break;
   }
 
@@ -205,6 +212,7 @@ void SceneCompositorEffectsOperation::execute()
 
     /* Set the reference count for the outputs, only the first color output is actually needed,
      * while the rest are ignored. */
+    bool effect_has_output = false;
     node_group.ensure_interface_cache();
     for (const bNodeTreeInterfaceSocket *output_socket : node_group.interface_outputs()) {
       const bool is_first_output = output_socket == node_group.interface_outputs().first();
@@ -212,6 +220,7 @@ void SceneCompositorEffectsOperation::execute()
       const bool is_color = output_result.type() == ResultType::Color;
       const bool is_needed = is_effect_output_needed && is_first_output && is_color;
       output_result.set_reference_count(is_needed ? 1 : 0);
+      effect_has_output = effect_has_output || is_needed;
     }
 
     PointerRNA effect_ptr = RNA_pointer_create_discrete(
@@ -225,7 +234,8 @@ void SceneCompositorEffectsOperation::execute()
     Vector<std::unique_ptr<Result>> temporary_inputs;
     for (const bNodeTreeInterfaceSocket *input_socket : node_group.interface_inputs()) {
       if (input_socket != node_group.interface_inputs().first()) {
-        Result *input_result = get_effect_input(this->context(), effect_inputs_ptr, *input_socket);
+        Result *input_result = get_effect_input(
+            this->context(), effect_inputs_ptr, *input_socket, effect_compute_context);
         effect_operation->map_input_to_result(input_socket->identifier, input_result);
         temporary_inputs.append(std::unique_ptr<Result>(input_result));
         continue;
@@ -260,8 +270,8 @@ void SceneCompositorEffectsOperation::execute()
 
     last_operation.reset(effect_operation);
 
-    /* If the effect output is not needed, then we needn't compute later effects. */
-    if (!is_effect_output_needed) {
+    /* If the effect does not have an output, then we needn't compute later effects. */
+    if (!effect_has_output) {
       break;
     }
   }

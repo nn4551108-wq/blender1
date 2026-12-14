@@ -31,7 +31,6 @@ static const EnumPropertyItem type_items[] = {
      0,
      N_("Rh Simple"),
      N_("Simpler photographic algorithm by Reinhard")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -457,8 +456,10 @@ static void node_register()
   ntype.nclass = NODE_CLASS_OP_COLOR;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeTonemap", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeTonemap",
+                         node_free_standard_storage<NodeTonemap>,
+                         node_copy_standard_storage<NodeTonemap>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

@@ -47,7 +47,7 @@ bool VKBuffer::create(size_t size_in_bytes,
    * Vulkan doesn't allow empty buffers but some areas (DrawManager Instance data, PyGPU) create
    * them.
    */
-  alloc_size_in_bytes_ = max_ulul(size_in_bytes_, 16);
+  alloc_size_in_bytes_ = ceil_to_multiple_ul(max_ulul(size_in_bytes_, 16), 16);
   VKDevice &device = VKBackend::get().device;
 
   /* Precheck max buffer size. */
@@ -112,7 +112,7 @@ bool VKBuffer::create(size_t size_in_bytes,
     return false;
   }
 
-  resource_.resource_handle = device.resources.add_buffer(resource_.vk_handle);
+  resource_.resource_handle = device.resources.add_buffer(resource_.vk_handle, allocation_);
 
   if (bool(create_info.usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)) {
     VkBufferDeviceAddressInfo vk_buffer_device_address_info = {
@@ -135,7 +135,14 @@ bool VKBuffer::create(size_t size_in_bytes,
                                 (VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
                                  VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT));
   if (is_mappable) {
-    return map();
+    /* When HOST_ACCESS_ALLOW_TRANSFER_INSTEAD was requested, VMA may have selected a memory
+     * type that is not HOST_VISIBLE. */
+    VkMemoryPropertyFlags memory_properties = 0;
+    vmaGetAllocationMemoryProperties(allocator, allocation_, &memory_properties);
+    if (memory_properties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) {
+      return map();
+    }
+    return true;
   }
 
   return true;
@@ -152,6 +159,11 @@ void VKBuffer::update_sub_immediately(size_t start_offset,
 {
   BLI_assert_msg(is_mapped(), "Cannot update a non-mapped buffer.");
   memcpy(static_cast<uint8_t *>(mapped_memory_) + start_offset, data, data_size);
+}
+
+void VKBuffer::tag_host_written() const
+{
+  VKBackend::get().device.resources.increase_buffer_stamp(resource_.resource_handle);
 }
 
 void VKBuffer::update_render_graph(VKContext &context, void *data) const
@@ -182,8 +194,8 @@ void VKBuffer::clear(VKContext &context, uint32_t clear_value)
 
 void VKBuffer::async_flush_to_host(VKContext &context)
 {
-  BLI_assert(async_timeline_ == 0);
   context.rendering_end();
+  context.render_graph().add_node(render_graph::VKSynchronizeReadbackNode::CreateInfo{resource()});
   async_timeline_ = context.flush_render_graph(RenderGraphFlushFlags::SUBMIT |
                                                RenderGraphFlushFlags::RENEW_RENDER_GRAPH);
 }
@@ -197,6 +209,7 @@ void VKBuffer::read_async(VKContext &context, void *data)
   VKDevice &device = VKBackend::get().device;
   device.wait_for_timeline(async_timeline_);
   async_timeline_ = 0;
+  invalidate_mapped_memory();
   memcpy(data, mapped_memory_, size_in_bytes_);
 }
 
@@ -206,9 +219,11 @@ void VKBuffer::read(VKContext &context, void *data) const
   BLI_assert_msg(is_mapped(), "Cannot read a non-mapped buffer.");
   BLI_assert(async_timeline_ == 0);
   context.rendering_end();
+  context.render_graph().add_node(render_graph::VKSynchronizeReadbackNode::CreateInfo{resource()});
   context.flush_render_graph(RenderGraphFlushFlags::SUBMIT |
                              RenderGraphFlushFlags::WAIT_FOR_COMPLETION |
                              RenderGraphFlushFlags::RENEW_RENDER_GRAPH);
+  invalidate_mapped_memory();
   memcpy(data, mapped_memory_, size_in_bytes_);
 }
 
@@ -255,7 +270,7 @@ void VKBuffer::flush_mapped_memory()
   vmaFlushAllocation(allocator, allocation_, 0, size_in_bytes_);
 }
 
-void VKBuffer::invalidate_mapped_memory()
+void VKBuffer::invalidate_mapped_memory() const
 {
   const VKDevice &device = VKBackend::get().device;
   VmaAllocator allocator = device.mem_allocator_get();
@@ -268,25 +283,15 @@ bool VKBuffer::free()
     unmap();
   }
 
-  VKDiscardPool::discard_pool_get().discard_buffer(resource_, allocation_);
-
+  /* Release the owner reference; at zero ref count the buffer becomes discardable. */
+  if (resource_.vk_handle != VK_NULL_HANDLE) {
+    VKDevice &device = VKBackend::get().device;
+    device.resources.deref_resource(resource_.resource_handle);
+  }
   allocation_ = VK_NULL_HANDLE;
   resource_ = {};
 
   return true;
-}
-
-void VKBuffer::free_immediately(VKDevice &device)
-{
-  BLI_assert(resource_.vk_handle != VK_NULL_HANDLE);
-  BLI_assert(allocation_ != VK_NULL_HANDLE);
-  if (is_mapped()) {
-    unmap();
-  }
-  device.resources.remove_buffer(resource_);
-  vmaDestroyBuffer(device.mem_allocator_get(), resource_, allocation_);
-  allocation_ = VK_NULL_HANDLE;
-  resource_ = {};
 }
 
 }  // namespace gpu

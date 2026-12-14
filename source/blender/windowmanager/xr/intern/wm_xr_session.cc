@@ -21,6 +21,7 @@
 #include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector_c.hh"
 #include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_time.hh"
 
 #include "DEG_depsgraph.hh"
@@ -93,7 +94,7 @@ static void wm_xr_session_create_cb()
 static void wm_xr_session_controller_data_free(wmXrSessionState *state)
 {
   ListBaseT<wmXrController> *lb = &state->controllers;
-  while (wmXrController *c = static_cast<wmXrController *>(BLI_pophead(lb))) {
+  while (wmXrController *c = BLI_pophead(lb)) {
     if (c->model) {
       GPU_batch_discard(c->model);
     }
@@ -191,6 +192,16 @@ void WM_xr_session_base_pose_reset(wmXrData *xr)
 bool WM_xr_session_is_ready(const wmXrData *xr)
 {
   return WM_xr_session_exists(xr) && GHOST_XrSessionIsRunning(xr->runtime->ghost_context);
+}
+
+void WM_xr_session_runtime_name_get(const wmXrData *xr, char *r_runtime_name)
+{
+  if (!WM_xr_session_exists(xr)) {
+    r_runtime_name[0] = '\0';
+    return;
+  }
+
+  GHOST_XrSessionGetRuntimeName(xr->runtime->ghost_context, r_runtime_name);
 }
 
 static void wm_xr_session_base_pose_calc(const Scene *scene,
@@ -418,7 +429,8 @@ void wm_xr_session_state_update(const XrSessionSettings *settings,
 
   /* Apply base pose and navigation. */
   wm_xr_pose_scale_to_mat(&draw_data->base_pose, draw_data->base_scale, base_mat);
-  wm_xr_pose_scale_to_mat(&state->nav_pose_last_actions_sync, state->viewer_scale, nav_mat);
+  wm_xr_pose_scale_to_mat(
+      &state->nav_pose_last_actions_sync, state->viewer_scale_last_actions_sync, nav_mat);
   mul_m4_m4m4(state->viewer_mat_base, base_mat, viewer_mat);
   mul_m4_m4m4(viewer_mat, nav_mat, state->viewer_mat_base);
 
@@ -958,7 +970,7 @@ void WM_xr_session_state_vignette_activate(wmXrData *xr)
     constexpr float min_aperture = M_SQRT1_2; /* Intensity at 0%, aperture out of view square. */
     constexpr float max_aperture = 0.0f;      /* Intensity at 100%, aperture fully closed. */
 
-    const float initial_aperture = interpf(max_aperture, min_aperture, intensity_pref);
+    const float initial_aperture = math::interpolate(min_aperture, max_aperture, intensity_pref);
 
     wmXrSessionState *state = &xr->runtime->session_state;
     state->vignette_aperture = min_ff(state->vignette_aperture, initial_aperture);
@@ -1447,11 +1459,11 @@ static wmXrActionData *wm_xr_session_event_create(const char *action_set_name,
                                                   bool bimanual)
 {
   wmXrActionData *data = MEM_new_zeroed<wmXrActionData>(__func__);
-  STRNCPY(data->action_set, action_set_name);
-  STRNCPY(data->action, action->name);
-  STRNCPY(data->user_path, action->subaction_paths[subaction_idx]);
+  STRNCPY_UTF8(data->action_set, action_set_name);
+  STRNCPY_UTF8(data->action, action->name);
+  STRNCPY_UTF8(data->user_path, action->subaction_paths[subaction_idx]);
   if (bimanual) {
-    STRNCPY(data->user_path_other, action->subaction_paths[subaction_idx_other]);
+    STRNCPY_UTF8(data->user_path_other, action->subaction_paths[subaction_idx_other]);
   }
   data->type = action->type;
 
@@ -1673,7 +1685,7 @@ void wm_xr_session_controller_data_populate(const wmXrAction *grip_action,
     wmXrController *controller = MEM_new_zeroed<wmXrController>(__func__);
 
     BLI_assert(STREQ(grip_action->subaction_paths[i], aim_action->subaction_paths[i]));
-    STRNCPY(controller->subaction_path, grip_action->subaction_paths[i]);
+    STRNCPY_UTF8(controller->subaction_path, grip_action->subaction_paths[i]);
 
     BLI_addtail(controllers, controller);
   }
@@ -1838,7 +1850,7 @@ static void wm_xr_session_surface_free_data(wmSurface *surface)
   wmXrSurfaceData *data = static_cast<wmXrSurfaceData *>(surface->customdata);
   ListBaseT<wmXrViewportPair> *lb = &data->viewports;
 
-  while (wmXrViewportPair *vp = static_cast<wmXrViewportPair *>(BLI_pophead(lb))) {
+  while (wmXrViewportPair *vp = BLI_pophead(lb)) {
     if (vp->viewport) {
       GPU_viewport_free(vp->viewport);
     }

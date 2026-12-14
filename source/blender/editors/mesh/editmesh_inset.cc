@@ -26,6 +26,7 @@
 #include "BKE_unit.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -86,16 +87,14 @@ static void edbm_inset_update_header(wmOperator *op, bContext *C)
     }
     else {
       const int precision = opdata->shift ? 6 : 4;
-      BKE_unit_value_as_string(flts_str,
-                               NUM_STR_REP_LEN,
+      BKE_unit_value_as_string(MutableCStr(flts_str, NUM_STR_REP_LEN),
                                RNA_float_get(op->ptr, "thickness"),
                                precision * -1,
                                B_UNIT_LENGTH,
                                sce->unit,
                                true,
                                true);
-      BKE_unit_value_as_string(flts_str + NUM_STR_REP_LEN,
-                               NUM_STR_REP_LEN,
+      BKE_unit_value_as_string(MutableCStr(flts_str + NUM_STR_REP_LEN, NUM_STR_REP_LEN),
                                RNA_float_get(op->ptr, "depth"),
                                precision * -1,
                                B_UNIT_LENGTH,
@@ -145,7 +144,7 @@ static bool edbm_inset_init(bContext *C, wmOperator *op, const bool is_modal)
       Object *obedit = objects[ob_index];
       float scale = mat4_to_scale(obedit->object_to_world().ptr());
       opdata->max_obj_scale = max_ff(opdata->max_obj_scale, scale);
-      const BMesh *bm = BKE_editmesh_bmesh_get(obedit);
+      const BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
       if (bm->totvertsel > 0) {
         opdata->ob_store[objects_used_len].ob = obedit;
         objects_used_len++;
@@ -172,7 +171,7 @@ static bool edbm_inset_init(bContext *C, wmOperator *op, const bool is_modal)
 
     for (uint ob_index = 0; ob_index < opdata->ob_store_len; ob_index++) {
       Object *obedit = opdata->ob_store[ob_index].ob;
-      BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
       opdata->ob_store[ob_index].mesh_backup = EDBM_redo_state_store(bm);
     }
 
@@ -218,8 +217,8 @@ static void edbm_inset_cancel(bContext *C, wmOperator *op)
   if (opdata->is_modal) {
     for (uint ob_index = 0; ob_index < opdata->ob_store_len; ob_index++) {
       Object *obedit = opdata->ob_store[ob_index].ob;
-      BMEditMesh *em = BKE_editmesh_from_object(obedit);
-      BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+      EditMesh *em = BKE_editmesh_from_object(obedit);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
       EDBM_redo_state_restore_and_free(&opdata->ob_store[ob_index].mesh_backup, em, bm, true);
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
@@ -257,8 +256,8 @@ static bool edbm_inset_calc(wmOperator *op)
 
   for (uint ob_index = 0; ob_index < opdata->ob_store_len; ob_index++) {
     Object *obedit = opdata->ob_store[ob_index].ob;
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     if (opdata->is_modal) {
       EDBM_redo_state_restore(&opdata->ob_store[ob_index].mesh_backup, em, bm, false);
@@ -580,8 +579,6 @@ static wmOperatorStatus edbm_inset_modal(bContext *C, wmOperator *op, const wmEv
 
 void MESH_OT_inset(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Inset Faces";
   ot->idname = "MESH_OT_inset";
@@ -598,38 +595,49 @@ void MESH_OT_inset(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_GRAB_CURSOR_XY | OPTYPE_BLOCKING;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "use_boundary", true, "Boundary", "Inset face boundaries");
-  RNA_def_boolean(ot->srna,
-                  "use_even_offset",
-                  true,
-                  "Offset Even",
-                  "Scale the offset to give more even thickness");
-  RNA_def_boolean(ot->srna,
-                  "use_relative_offset",
-                  false,
-                  "Offset Relative",
-                  "Scale the offset by surrounding geometry");
-  RNA_def_boolean(
-      ot->srna, "use_edge_rail", false, "Edge Rail", "Inset the region along existing edges");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_boundary")
+      .label("Boundary")
+      .description("Inset face boundaries")
+      .default_value(true);
+  srna.add_bool("use_even_offset")
+      .label("Offset Even")
+      .description("Scale the offset to give more even thickness")
+      .default_value(true);
+  srna.add_bool("use_relative_offset")
+      .label("Offset Relative")
+      .description("Scale the offset by surrounding geometry");
+  srna.add_bool("use_edge_rail")
+      .label("Edge Rail")
+      .description("Inset the region along existing edges");
 
-  prop = RNA_def_float_distance(
-      ot->srna, "thickness", 0.0f, 0.0f, 1e12f, "Thickness", "", 0.0f, 10.0f);
-  /* use 1 rather than 10 for max else dragging the button moves too far */
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 0.01, 4);
+  srna.add_float("thickness", PROP_DISTANCE)
+      .label("Thickness")
+      .range(0.0f, 1e12f)
+      .soft_range(0.0f, 10.0f)
+      /* use 1 rather than 10 for max else dragging the button moves too far */
+      .soft_range(0.0, 1.0)
+      .step(0.01)
+      .precision(4);
 
-  prop = RNA_def_float_distance(
-      ot->srna, "depth", 0.0f, -1e12f, 1e12f, "Depth", "", -10.0f, 10.0f);
-  RNA_def_property_ui_range(prop, -10.0f, 10.0f, 0.01, 4);
+  srna.add_float("depth", PROP_DISTANCE)
+      .label("Depth")
+      .range(-1e12f, 1e12f)
+      .soft_range(-10.0f, 10.0f)
+      .step(0.01)
+      .precision(4);
 
-  RNA_def_boolean(ot->srna, "use_outset", false, "Outset", "Outset rather than inset");
-  RNA_def_boolean(
-      ot->srna, "use_select_inset", false, "Select Outer", "Select the new inset faces");
-  RNA_def_boolean(ot->srna, "use_individual", false, "Individual", "Individual face inset");
-  RNA_def_boolean(
-      ot->srna, "use_interpolate", true, "Interpolate", "Blend face data across the inset");
+  srna.add_bool("use_outset").label("Outset").description("Outset rather than inset");
+  srna.add_bool("use_select_inset")
+      .label("Select Outer")
+      .description("Select the new inset faces");
+  srna.add_bool("use_individual").label("Individual").description("Individual face inset");
+  srna.add_bool("use_interpolate")
+      .label("Interpolate")
+      .description("Blend face data across the inset")
+      .default_value(true);
 
-  prop = RNA_def_boolean(ot->srna, "release_confirm", false, "Confirm on Release", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("release_confirm").label("Confirm on Release").hidden().skip_save();
 }
 
 }  // namespace blender

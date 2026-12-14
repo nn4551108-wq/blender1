@@ -66,6 +66,12 @@ class VKBuffer : public NonCopyable {
   void flush() const;
 
   /**
+   * Tag the buffer as written directly by the host. Call after uploading data to a device buffer
+   * through mapped memory, not for staging buffers.
+   */
+  void tag_host_written() const;
+
+  /**
    * Read the buffer (synchronously).
    */
   void read(VKContext &context, void *data) const;
@@ -84,17 +90,20 @@ class VKBuffer : public NonCopyable {
   void read_async(VKContext &context, void *data);
 
   /**
+   * Is there an async read-back in progress that has not been waited on yet?
+   */
+  bool is_async_readback_pending() const
+  {
+    return async_timeline_ != 0;
+  }
+
+  /**
    * Free the buffer.
    *
    * Discards the buffer so it can be destroyed safely later. Buffers can still be used when
    * rendering so we can only destroy them after the rendering is completed.
    */
   bool free();
-
-  /**
-   * Destroy the buffer immediately.
-   */
-  void free_immediately(VKDevice &device);
 
   int64_t size_in_bytes() const
   {
@@ -152,7 +161,7 @@ class VKBuffer : public NonCopyable {
    * Invalidates the mapped memory after writing to it on the device. Only has an effect if the
    * memory is not host coherent.
    */
-  void invalidate_mapped_memory();
+  void invalidate_mapped_memory() const;
 
  private:
   /** Check if this buffer is mapped. */

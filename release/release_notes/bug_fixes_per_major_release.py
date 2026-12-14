@@ -193,12 +193,12 @@ OLDER_VERION = "OLDER"
 NEWER_VERION = "NEWER"
 SAME_VERION = "SAME"
 
-# Add recent Blender versions to this list, including in-development versions.
 # This list is used to identify if a version number found in a report is a valid version number.
 # This is to help eliminate dates and other weird information people put
 # in their reports in the format of a version number.
+# Blender version 4.0 and higher are generated and added to the list in generate_list_of_official_blender_versions.
 
-LIST_OF_OFFICIAL_BLENDER_VERSIONS = (
+LIST_OF_OFFICIAL_BLENDER_VERSIONS = [
     # 1.x.
     '1.0', '1.60', '1.73', '1.80',
     # 2.0X.
@@ -221,14 +221,7 @@ LIST_OF_OFFICIAL_BLENDER_VERSIONS = (
     '2.90', '2.91', '2.92', '2.93',
     # 3.x.
     '3.0', '3.1', '3.2', '3.3', '3.4', '3.5', '3.6',
-    # 4.x.
-    '4.0', '4.1', '4.2', '4.3', '4.4', '4.5',
-    # 5.x.
-    '5.0', '5.1', '5.2',
-)
-
-# Catch duplicates
-assert len(set(LIST_OF_OFFICIAL_BLENDER_VERSIONS)) == len(LIST_OF_OFFICIAL_BLENDER_VERSIONS)
+]
 
 
 # -----------------------------------------------------------------------------
@@ -363,6 +356,15 @@ class CommitInfo:
 
         return False
 
+    def is_todo_or_design(self, labels: list[dict[Any, Any]]) -> bool:
+        # Figures out if a task is a TODO or Design task.
+        for label in labels:
+            lower_label = label['name'].lower()
+            if "todo" in lower_label or "design" in lower_label:
+                return True
+
+        return False
+
     def get_module(self, labels: list[dict[Any, Any]]) -> str:
         # Figures out what module the report that was fixed belongs too.
         for label in labels:
@@ -395,7 +397,16 @@ class CommitInfo:
                 continue
 
             report_title = report_information['title']
-            module = self.get_module(report_information['labels'])
+            report_labels = report_information['labels']
+            module = self.get_module(report_labels)
+
+            if self.is_todo_or_design(report_labels):
+                # If a commit claims to "fix" a TODO or Design task,
+                # then it didn't actually fix the issue, it implemented a new feature,
+                # and the "Fix #123" was there to automatically close the TODO/Design task.
+                # In that case, ignore the commit.
+                self.override_report_info(IGNORED, report_title, module)
+                break
 
             if "pull" in report_information['html_url']:
                 # The fixed issue turns out to be a pull request.
@@ -542,10 +553,11 @@ def get_fix_commits(
 # -----------------------------------------------------------------------------
 # Utility Functions for `classify_based_on_report()`
 
-def get_version_numbers(broken_lines: str, working_lines: str) -> tuple[list[str], list[str]]:
-    def extract_numbers(string: str) -> list[str]:
-        return re.findall(r"(\d+\.\d+)", string)
+def extract_numbers(string: str) -> list[str]:
+    return re.findall(r"(\d+\.\d+)", string)
 
+
+def get_version_numbers(broken_lines: str, working_lines: str) -> tuple[list[str], list[str]]:
     # Extracts all version numbers from the broken and working fields
     # (Sometimes including weird version numbers like dates).
     temp_broken_versions = extract_numbers(broken_lines)
@@ -582,6 +594,27 @@ def version_extraction(report_body: str) -> tuple[list[str], list[str]]:
                 # because it means the user probably wrote something like "Worked: It was also broken in X.X"
                 # which lead to incorrect information.
                 working_lines += f'{line}\n'
+
+    if not broken_lines and not working_lines:
+        # Broken and working lines is most commonly empty as a result of someone filling out the
+        # Blender version field with something like "Blender 5.2" instead of "Broken: Blender 5.2".
+        # This tries to handle the case automatically.
+        version_info = re.search(r"### Blender Version\s*"
+                                 r"(.*?)\s*"
+                                 r"### Description of the Issue",
+                                 report_body, re.DOTALL)
+
+        if version_info:
+            broken_version_numbers = extract_numbers(version_info.group(1))
+            if broken_version_numbers:
+                # If a user lists multiple version numbers, it could be in this format:
+                # "Blender 5.2, but it used to work in 5.1"
+                # So only use the first extracted version number to avoid the wrong version
+                # numbers ending up in the wrong category.
+                version_number = broken_version_numbers[0]
+                if version_number in LIST_OF_OFFICIAL_BLENDER_VERSIONS:
+                    return [version_number], []
+            return [], []
 
     return get_version_numbers(broken_lines, working_lines)
 
@@ -1062,6 +1095,38 @@ def validate_arguments(args: argparse.Namespace) -> bool:
 # -----------------------------------------------------------------------------
 # Main Function
 
+def generate_list_of_official_blender_versions(current_version: str) -> None:
+    # This function assumes that all versions of Blender from 4.0 onwards has 6 minor releases.
+    # X.0, X.1, X.2, X.3, X.4, X.5
+    # If this changes, then so will this function.
+
+    split_version = current_version.split(".")
+    major_version = int(split_version[0])
+    minor_version = int(split_version[1])
+
+    global LIST_OF_OFFICIAL_BLENDER_VERSIONS
+
+    # Stop = major_version + 2 is done to accomidate:
+    # +1 So the range is inclusive of the current verion.
+    # +1 So the range covers the next major version.
+    # This is because during the Beta stage of Blender's development, the next version is in it's Alpha stage of development.
+    # This results in some bugs being fixed in the current version (E.g. 4.5) being reported from the next version (E.g. 5.0).
+    # To not discard/misclassify these reports, we need to include the next Blender version
+    # in the LIST_OF_OFFICIAL_BLENDER_VERSIONS.
+
+    for major in range(4, major_version + 2):
+        for minor in range(6):
+            version_number = f"{major}.{minor}"
+            LIST_OF_OFFICIAL_BLENDER_VERSIONS.append(version_number)
+
+    # Discard versions that haven't started development yet.
+    # +2 is done for the same reason as the `major_version + 2` above.
+    # +1 To include the current version
+    # +1 To include the next version
+    current_version_index = LIST_OF_OFFICIAL_BLENDER_VERSIONS.index(current_version)
+    LIST_OF_OFFICIAL_BLENDER_VERSIONS = LIST_OF_OFFICIAL_BLENDER_VERSIONS[:current_version_index + 2]
+
+
 def gather_and_sort_commits(
         current_release_tag: str,
         current_version: str,
@@ -1109,6 +1174,8 @@ def main() -> int:
 
     if not validate_arguments(args):
         return 0
+
+    generate_list_of_official_blender_versions(args.current_version)
 
     list_of_commits = gather_and_sort_commits(
         args.current_release_tag,

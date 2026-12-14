@@ -21,12 +21,14 @@
 #include "BKE_library.hh"
 #include "BKE_report.hh"
 #include "BKE_rigidbody.h"
+#include "BKE_scene.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_build.hh"
 #include "DEG_depsgraph_query.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -110,8 +112,16 @@ static wmOperatorStatus rigidbody_object_add_exec(bContext *C, wmOperator *op)
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   Object *ob = ed::object::context_active_object(C);
-  eRigidBodyOb_Type type = eRigidBodyOb_Type(RNA_enum_get(op->ptr, "type"));
+  eRigidBodyOb_Type type = RNA_enum_get<eRigidBodyOb_Type>(op->ptr, "type");
   bool changed;
+  /* Poll ensures. */
+  BLI_assert(scene && ob);
+
+  /* Pinned objects could be from another scene. */
+  if (!BKE_scene_object_find(*bmain, scene, ob)) {
+    BKE_report(op->reports, RPT_ERROR, "No object in the scene to add Rigid Body to");
+    return OPERATOR_CANCELLED;
+  }
 
   /* apply to active object */
   changed = ED_rigidbody_object_add(bmain, scene, ob, type, op->reports);
@@ -142,12 +152,11 @@ void RIGIDBODY_OT_object_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          rna_enum_rigidbody_object_type_items,
-                          RBO_TYPE_ACTIVE,
-                          "Rigid Body Type",
-                          "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Rigid Body Type")
+                 .items(rna_enum_rigidbody_object_type_items)
+                 .default_value(RBO_TYPE_ACTIVE);
 }
 
 /* ************ Remove Rigid Body ************** */
@@ -158,6 +167,14 @@ static wmOperatorStatus rigidbody_object_remove_exec(bContext *C, wmOperator *op
   Scene *scene = CTX_data_scene(C);
   Object *ob = ed::object::context_active_object(C);
   bool changed = false;
+  /* Poll ensures. */
+  BLI_assert(scene && ob && ob->rigidbody_object);
+
+  /* Pinned objects could be from another scene. */
+  if (!BKE_scene_object_find(*bmain, scene, ob)) {
+    BKE_report(op->reports, RPT_ERROR, "No object in the scene to remove Rigid Body from");
+    return OPERATOR_CANCELLED;
+  }
 
   /* apply to active object */
   if (!ELEM(nullptr, ob, ob->rigidbody_object)) {
@@ -202,7 +219,7 @@ static wmOperatorStatus rigidbody_objects_add_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  eRigidBodyOb_Type type = eRigidBodyOb_Type(RNA_enum_get(op->ptr, "type"));
+  eRigidBodyOb_Type type = RNA_enum_get<eRigidBodyOb_Type>(op->ptr, "type");
   bool changed = false;
 
   /* create rigid body objects and add them to the world's group */
@@ -237,12 +254,11 @@ void RIGIDBODY_OT_objects_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          rna_enum_rigidbody_object_type_items,
-                          RBO_TYPE_ACTIVE,
-                          "Rigid Body Type",
-                          "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Rigid Body Type")
+                 .items(rna_enum_rigidbody_object_type_items)
+                 .default_value(RBO_TYPE_ACTIVE);
 }
 
 /* ************ Remove Rigid Bodies ************** */
@@ -340,12 +356,11 @@ void RIGIDBODY_OT_shape_change(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          rna_enum_rigidbody_object_shape_items,
-                          RB_SHAPE_TRIMESH,
-                          "Rigid Body Shape",
-                          "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Rigid Body Shape")
+                 .items(rna_enum_rigidbody_object_shape_items)
+                 .default_value(RB_SHAPE_TRIMESH);
 }
 
 /* ************ Calculate Mass ************** */
@@ -417,14 +432,12 @@ static const int NUM_RB_MATERIAL_PRESETS = sizeof(RB_MATERIAL_DENSITY_TABLE) /
  * - Although there is a runtime cost, this has a lower maintenance cost
  *   in the long run than other two-list solutions...
  */
-static const EnumPropertyItem *rigidbody_materials_itemf(bContext * /*C*/,
-                                                         PointerRNA * /*ptr*/,
-                                                         PropertyRNA * /*prop*/,
-                                                         bool *r_free)
+static Span<EnumPropertyItem> rigidbody_materials_itemf(bContext * /*C*/,
+                                                        PointerRNA * /*ptr*/,
+                                                        PropertyRNA * /*prop*/,
+                                                        Vector<EnumPropertyItem> &r_items)
 {
   EnumPropertyItem item_tmp = {0};
-  EnumPropertyItem *item = nullptr;
-  int totitem = 0;
   int i = 0;
 
   /* add each preset to the list */
@@ -434,7 +447,7 @@ static const EnumPropertyItem *rigidbody_materials_itemf(bContext * /*C*/,
     item_tmp.identifier = preset->name;
     item_tmp.name = IFACE_(preset->name);
     item_tmp.value = i;
-    RNA_enum_item_add(&item, &totitem, &item_tmp);
+    r_items.append(item_tmp);
   }
 
   /* add special "custom" entry to the end of the list */
@@ -442,13 +455,10 @@ static const EnumPropertyItem *rigidbody_materials_itemf(bContext * /*C*/,
     item_tmp.identifier = "Custom";
     item_tmp.name = IFACE_("Custom");
     item_tmp.value = -1;
-    RNA_enum_item_add(&item, &totitem, &item_tmp);
+    r_items.append(item_tmp);
   }
 
-  RNA_enum_item_end(&item, &totitem);
-  *r_free = true;
-
-  return item;
+  return r_items;
 }
 
 /* ------------------------------------------ */
@@ -520,10 +530,10 @@ static bool mass_calculate_poll_property(const bContext * /*C*/,
   if (STREQ(prop_id, "density")) {
     int material = RNA_enum_get(op->ptr, "material");
     if (material >= 0) {
-      RNA_def_property_clear_flag(const_cast<PropertyRNA *>(prop), PROP_EDITABLE);
+      rna::PropertyBuilder(const_cast<PropertyRNA *>(prop)).editable(false);
     }
     else {
-      RNA_def_property_flag(const_cast<PropertyRNA *>(prop), PROP_EDITABLE);
+      rna::PropertyBuilder(const_cast<PropertyRNA *>(prop)).editable();
     }
   }
 
@@ -532,8 +542,6 @@ static bool mass_calculate_poll_property(const bContext * /*C*/,
 
 void RIGIDBODY_OT_mass_calculate(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->idname = "RIGIDBODY_OT_mass_calculate";
   ot->name = "Calculate Mass";
@@ -549,25 +557,22 @@ void RIGIDBODY_OT_mass_calculate(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = prop = RNA_def_enum(
-      ot->srna,
-      "material",
-      rna_enum_dummy_DEFAULT_items,
-      0,
-      "Material Preset",
-      "Type of material that objects are made of (determines material density)");
-  RNA_def_enum_funcs(prop, rigidbody_materials_itemf);
-  RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("material")
+                 .label("Material Preset")
+                 .description(
+                     "Type of material that objects are made of (determines material density)")
+                 .items(rna_enum_dummy_DEFAULT_items)
+                 .items_func(rigidbody_materials_itemf)
+                 .enum_no_translate();
 
-  RNA_def_float(ot->srna,
-                "density",
-                1.0,
-                FLT_MIN,
-                FLT_MAX,
-                "Density",
-                "Density value (kg/m^3), allows custom value if the 'Custom' preset is used",
-                1.0f,
-                2500.0f);
+  srna.add_float("density")
+      .label("Density")
+      .description("Density value (kg/m^3), allows custom value if the 'Custom' preset is used")
+      .default_value(1.0)
+      .range(FLT_MIN, FLT_MAX)
+      .soft_range(1.0f, 2500.0f)
+      .step(1);
 }
 
 /* ********************************************** */
