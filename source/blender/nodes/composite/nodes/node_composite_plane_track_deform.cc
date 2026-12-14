@@ -44,11 +44,11 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Image"_ustr)
       .hide_value()
       .compositor_realization_mode(CompositorInputRealizationMode::Transforms)
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_output<decl::Color>("Image"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .align_with_previous();
-  b.add_output<decl::Float>("Plane"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Float>("Plane"_ustr).structure_type(StructureType::Image);
 
   b.add_layout([](ui::Layout &layout, bContext *C, PointerRNA *ptr) {
     bNode *node = ptr->data_as<bNode>();

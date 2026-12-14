@@ -27,10 +27,10 @@ static void node_declare(NodeDeclarationBuilder &b)
       .subtype(PROP_ANGLE)
       .description("Line angle where the image should be split");
 
-  b.add_input<decl::Color>("Image"_ustr).structure_type(StructureType::Dynamic);
-  b.add_input<decl::Color>("Image"_ustr, "Image_001"_ustr).structure_type(StructureType::Dynamic);
+  b.add_input<decl::Color>("Image"_ustr).structure_type(StructureType::Image);
+  b.add_input<decl::Color>("Image"_ustr, "Image_001"_ustr).structure_type(StructureType::Image);
 
-  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Image);
 }
 
 using namespace blender::compositor;

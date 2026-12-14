@@ -13,20 +13,20 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Image"_ustr)
       .hide_value()
       .compositor_realization_mode(CompositorInputRealizationMode::None)
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
 
   b.add_output<decl::Vector>("Uniform"_ustr)
       .dimensions(2)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .description(
           "Zero centered coordinates normalizes along the larger dimension for uniform scaling");
   b.add_output<decl::Vector>("Normalized"_ustr)
       .dimensions(2)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .description("Normalized coordinates with half pixel offsets");
   b.add_output<decl::IntVector>("Pixel"_ustr)
       .dimensions(2)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .description("Integer pixel coordinates");
 }
 

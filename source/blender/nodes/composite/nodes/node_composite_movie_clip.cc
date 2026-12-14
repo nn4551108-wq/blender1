@@ -29,8 +29,8 @@ namespace blender::nodes::node_composite_movie_clip_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Dynamic);
-  b.add_output<decl::Float>("Alpha"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Image);
+  b.add_output<decl::Float>("Alpha"_ustr).structure_type(StructureType::Image);
   b.add_output<decl::Float>("Offset X"_ustr);
   b.add_output<decl::Float>("Offset Y"_ustr);
   b.add_output<decl::Float>("Scale"_ustr);

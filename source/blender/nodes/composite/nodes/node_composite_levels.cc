@@ -28,7 +28,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 {
   b.add_input<decl::Color>("Image"_ustr)
       .default_value({0.0f, 0.0f, 0.0f, 1.0f})
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_input<decl::Menu>("Channel"_ustr)
       .default_value(CMP_NODE_LEVLES_LUMINANCE)
       .static_items(channel_items)

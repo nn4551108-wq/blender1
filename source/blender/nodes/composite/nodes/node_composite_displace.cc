@@ -34,16 +34,16 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Image"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .hide_value()
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_output<decl::Color>("Image"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .align_with_previous();
 
   b.add_input<decl::Vector>("Displacement"_ustr)
       .subtype(PROP_PIXEL)
       .dimensions(2)
       .default_value({0.0f, 0.0f})
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
 
   PanelDeclarationBuilder &sampling_panel = b.add_panel("Sampling"_ustr).default_closed(true);
   sampling_panel.add_input<decl::Menu>("Interpolation"_ustr)

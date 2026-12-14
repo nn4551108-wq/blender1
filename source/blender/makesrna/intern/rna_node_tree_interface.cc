@@ -46,6 +46,7 @@ static const EnumPropertyItem rna_enum_node_socket_structure_type_items_data[] =
     {int(NodeSocketInterfaceStructureType::Field), "FIELD", 0, "Field", "Socket expects a field"},
     {int(NodeSocketInterfaceStructureType::Grid), "GRID", 0, "Grid", "Socket expects a grid"},
     {int(NodeSocketInterfaceStructureType::List), "LIST", 0, "List", "Socket expects a list"},
+    {int(NodeSocketInterfaceStructureType::Image), "IMAGE", 0, "Image", "Socket expects an image"},
     {int(NodeSocketInterfaceStructureType::Single),
      "SINGLE",
      0,
@@ -443,7 +444,8 @@ static void rna_NodeTreeInterfaceSocket_socket_type_set(PointerRNA *ptr, int val
 
   if (typeinfo) {
     bNodeTreeInterfaceSocket *socket = static_cast<bNodeTreeInterfaceSocket *>(ptr->data);
-    socket->set_socket_type(typeinfo->idname.ref());
+    bNodeTree *node_tree = reinterpret_cast<bNodeTree *>(ptr->owner_id);
+    socket->set_socket_type(typeinfo->idname.ref(), node_tree->type);
   }
 }
 
@@ -553,9 +555,14 @@ static void rna_NodeTreeInterfaceSocket_force_non_field_set(PointerRNA *ptr, con
 static void rna_NodeTreeInterfaceSocket_structure_type_set(PointerRNA *ptr, int value)
 {
   bNodeTreeInterfaceSocket *socket = static_cast<bNodeTreeInterfaceSocket *>(ptr->data);
+  bNodeTree *node_tree = reinterpret_cast<bNodeTree *>(ptr->owner_id);
   const eNodeSocketDatatype socket_type = socket->socket_typeinfo().type;
-  const bool supports_fields = nodes::socket_type_supports_fields(socket_type);
-  const bool supports_grids = nodes::socket_type_supports_grids(socket_type);
+  const bool is_geometry_nodes = node_tree->type == NTREE_GEOMETRY;
+  const bool is_compositor = node_tree->type == NTREE_COMPOSIT;
+  const bool supports_fields = is_geometry_nodes &&
+                               nodes::socket_type_supports_fields(socket_type);
+  const bool supports_grids = is_geometry_nodes && nodes::socket_type_supports_grids(socket_type);
+  const bool supports_images = is_compositor && nodes::socket_type_supports_images(socket_type);
 
   bool is_supported = false;
   switch (NodeSocketInterfaceStructureType(value)) {
@@ -567,11 +574,14 @@ static void rna_NodeTreeInterfaceSocket_structure_type_set(PointerRNA *ptr, int 
     case NodeSocketInterfaceStructureType::Field:
       is_supported = supports_fields;
       break;
+    case NodeSocketInterfaceStructureType::Image:
+      is_supported = supports_images;
+      break;
     case NodeSocketInterfaceStructureType::Grid:
       is_supported = supports_grids;
       break;
     case NodeSocketInterfaceStructureType::Dynamic:
-      is_supported = supports_fields || supports_grids;
+      is_supported = supports_fields || supports_grids || supports_images;
       break;
   }
 
@@ -589,11 +599,13 @@ Span<EnumPropertyItem> rna_NodeSocket_structure_type_item_filter(
     return rna_enum_dummy_NULL_items;
   }
   const bool is_geometry_nodes = ntree->type == NTREE_GEOMETRY;
+  const bool is_compositor = ntree->type == NTREE_COMPOSIT;
 
   const bool supports_fields = is_geometry_nodes &&
                                nodes::socket_type_supports_fields(socket_type);
   const bool supports_grids = is_geometry_nodes && nodes::socket_type_supports_grids(socket_type);
   const bool supports_lists = is_geometry_nodes;
+  const bool supports_images = is_compositor && nodes::socket_type_supports_images(socket_type);
 
   for (const EnumPropertyItem &item : rna_enum_node_socket_structure_type_items) {
     switch (NodeSocketInterfaceStructureType(item.value)) {
@@ -603,7 +615,7 @@ Span<EnumPropertyItem> rna_NodeSocket_structure_type_item_filter(
         break;
       }
       case NodeSocketInterfaceStructureType::Dynamic: {
-        if (supports_fields || supports_grids) {
+        if (supports_fields || supports_grids || supports_images) {
           r_items.append(item);
         }
         break;
@@ -622,6 +634,12 @@ Span<EnumPropertyItem> rna_NodeSocket_structure_type_item_filter(
       }
       case NodeSocketInterfaceStructureType::List: {
         if (supports_lists) {
+          r_items.append(item);
+        }
+        break;
+      }
+      case NodeSocketInterfaceStructureType::Image: {
+        if (supports_images) {
           r_items.append(item);
         }
         break;

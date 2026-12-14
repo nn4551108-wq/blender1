@@ -31,7 +31,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 {
   b.use_custom_socket_order();
 
-  b.add_output<decl::Float>("Mask"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Float>("Mask"_ustr).structure_type(StructureType::Image);
 
   b.add_layout([](ui::Layout &layout, bContext *C, PointerRNA *ptr) {
     template_id(&layout, C, ptr, "mask", "mask.new", nullptr, nullptr);

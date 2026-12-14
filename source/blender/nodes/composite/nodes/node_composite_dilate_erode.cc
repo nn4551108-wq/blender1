@@ -37,7 +37,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       .default_value(0.0f)
       .min(0.0f)
       .max(1.0f)
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_input<decl::Int>("Size"_ustr)
       .default_value(0)
       .subtype(PROP_PIXEL)
@@ -63,7 +63,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       .usage_by_menu("Type"_ustr, CMP_NODE_DILATE_ERODE_DISTANCE_FEATHER)
       .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY);
 
-  b.add_output<decl::Float>("Mask"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Float>("Mask"_ustr).structure_type(StructureType::Image);
 }
 
 static void node_init(bNodeTree * /*ntree*/, bNode *node)

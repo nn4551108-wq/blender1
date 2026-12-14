@@ -35,6 +35,7 @@ void update_node_declaration_and_sockets(bNodeTree &ntree, bNode &node, Main *bm
 bool socket_type_supports_fields(eNodeSocketDatatype socket_type);
 bool socket_type_supports_attributes(eNodeSocketDatatype socket_type);
 bool socket_type_supports_grids(eNodeSocketDatatype socket_type);
+bool socket_type_supports_images(eNodeSocketDatatype socket_type);
 
 }  // namespace nodes
 }  // namespace blender

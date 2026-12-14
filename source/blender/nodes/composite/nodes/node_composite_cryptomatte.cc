@@ -587,11 +587,11 @@ static void node_declare(NodeDeclarationBuilder &b)
 {
   b.add_input<decl::Color>("Image"_ustr)
       .default_value({0.0f, 0.0f, 0.0f, 1.0f})
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
 
-  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Dynamic);
-  b.add_output<decl::Float>("Matte"_ustr).structure_type(StructureType::Dynamic);
-  b.add_output<decl::Color>("Pick"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Image);
+  b.add_output<decl::Float>("Matte"_ustr).structure_type(StructureType::Image);
+  b.add_output<decl::Color>("Pick"_ustr).structure_type(StructureType::Image);
 }
 
 static void node_init(bNodeTree * /*node_tree*/, bNode *node)
@@ -987,22 +987,22 @@ static void node_declare(NodeDeclarationBuilder &b)
 {
   b.add_input<decl::Color>("Image"_ustr)
       .default_value({0.0f, 0.0f, 0.0f, 1.0f})
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
 
-  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Dynamic);
-  b.add_output<decl::Float>("Matte"_ustr).structure_type(StructureType::Dynamic);
-  b.add_output<decl::Color>("Pick"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Image);
+  b.add_output<decl::Float>("Matte"_ustr).structure_type(StructureType::Image);
+  b.add_output<decl::Color>("Pick"_ustr).structure_type(StructureType::Image);
 
   const bNode *node = b.node_or_null();
   if (!node) {
-    b.add_input<decl::Color>("Crypto 00"_ustr).structure_type(StructureType::Dynamic);
+    b.add_input<decl::Color>("Crypto 00"_ustr).structure_type(StructureType::Image);
     return;
   }
 
   const int inputs_count = static_cast<NodeCryptomatte *>(node->storage)->inputs_num;
   for (int i = 0; i < inputs_count; i++) {
     const std::string name = fmt::format("Crypto {:02}", i);
-    b.add_input<decl::Color>(UString(name)).structure_type(StructureType::Dynamic);
+    b.add_input<decl::Color>(UString(name)).structure_type(StructureType::Image);
   }
 }
 

@@ -89,17 +89,17 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Image"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .hide_value()
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_output<decl::Color>("Image"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .description("The image with the generated glare added")
       .align_with_previous();
 
   b.add_output<decl::Color>("Glare"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .description("The generated glare");
   b.add_output<decl::Color>("Highlights"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .description("The extracted highlights from which the glare was generated");
 
   b.add_input<decl::Menu>("Type"_ustr)
@@ -229,12 +229,12 @@ static void node_declare(NodeDeclarationBuilder &b)
       .optional_label();
   glare_panel.add_input<decl::Float>("Kernel"_ustr, "Float Kernel"_ustr)
       .hide_value()
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .usage_by_menu("Kernel Data Type"_ustr, int(KernelDataType::Float))
       .compositor_realization_mode(CompositorInputRealizationMode::Transforms);
   glare_panel.add_input<decl::Color>("Kernel"_ustr, "Color Kernel"_ustr)
       .hide_value()
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .usage_by_menu("Kernel Data Type"_ustr, int(KernelDataType::Color))
       .compositor_realization_mode(CompositorInputRealizationMode::Transforms);
 }

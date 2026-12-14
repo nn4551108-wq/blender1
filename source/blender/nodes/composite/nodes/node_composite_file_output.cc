@@ -92,7 +92,7 @@ static void node_declare(NodeDeclarationBuilder &b)
     else {
       declaration = &b.add_input(socket_type, UString(item.name), UString(identifier));
     }
-    declaration->structure_type(StructureType::Dynamic)
+    declaration->structure_type(StructureType::Image)
         .compositor_realization_mode(realization_mode)
         .socket_name_ptr(&node_tree->id, *FileOutputItemsAccessor::item_srna, &item, "name");
   }

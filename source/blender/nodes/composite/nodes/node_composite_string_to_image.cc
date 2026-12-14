@@ -68,7 +68,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.allow_any_socket_order();
 
   b.add_output<decl::Float>("Image"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .description("The image containing the paragraph of text");
 
   b.add_input<decl::String>("String"_ustr).optional_label();

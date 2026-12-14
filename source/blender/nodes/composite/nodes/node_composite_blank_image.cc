@@ -22,7 +22,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       .description("The size of the image");
 
   b.add_output<decl::Color>("Image"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .description("An image of the given size and constant color");
 }
 

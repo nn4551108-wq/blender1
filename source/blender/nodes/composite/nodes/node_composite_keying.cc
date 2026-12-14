@@ -29,19 +29,19 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Image"_ustr)
       .default_value({0.8f, 0.8f, 0.8f, 1.0f})
       .hide_value()
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_output<decl::Color>("Image"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .align_with_previous();
 
-  b.add_output<decl::Float>("Matte"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Float>("Matte"_ustr).structure_type(StructureType::Image);
   b.add_output<decl::Float>("Edges"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .translation_context(BLT_I18NCONTEXT_ID_IMAGE);
 
   b.add_input<decl::Color>("Key Color"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
 
   PanelDeclarationBuilder &preprocess_panel = b.add_panel("Preprocess"_ustr).default_closed(true);
   preprocess_panel.add_input<decl::Int>("Blur Size"_ustr, "Preprocess Blur Size"_ustr)
@@ -109,14 +109,14 @@ static void node_declare(NodeDeclarationBuilder &b)
       .subtype(PROP_FACTOR)
       .min(0.0f)
       .max(1.0f)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .description("Areas in the garbage matte mask are excluded from the matte");
   mask_panel.add_input<decl::Float>("Core Matte"_ustr)
       .default_value(0.0f)
       .subtype(PROP_FACTOR)
       .min(0.0f)
       .max(1.0f)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .description("Areas in the core matte mask are included in the matte");
 
   PanelDeclarationBuilder &postprocess_panel =

@@ -18,9 +18,9 @@ static void node_declare(NodeDeclarationBuilder &b)
 {
   b.use_custom_socket_order();
   b.allow_any_socket_order();
-  b.add_input<decl::Color>("Color"_ustr).structure_type(StructureType::Dynamic).hide_value();
+  b.add_input<decl::Color>("Color"_ustr).structure_type(StructureType::Image).hide_value();
   b.add_output<decl::Color>("Color"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .align_with_previous();
 
   b.add_input<decl::Int>("Size"_ustr)

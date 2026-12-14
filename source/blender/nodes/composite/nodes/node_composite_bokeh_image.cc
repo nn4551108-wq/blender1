@@ -45,7 +45,7 @@ static void node_declare(NodeDeclarationBuilder &b)
           "Specifies the amount of color shifting. 1 means maximum shifting towards blue while -1 "
           "means maximum shifting toward red");
 
-  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Image);
 }
 
 static void node_init(bNodeTree * /*node_tree*/, bNode *node)

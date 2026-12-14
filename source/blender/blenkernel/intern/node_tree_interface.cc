@@ -802,7 +802,8 @@ ColorGeometry4f bNodeTreeInterfaceSocket::socket_color() const
   return ColorGeometry4f(1.0f, 0.0f, 1.0f, 1.0f);
 }
 
-bool bNodeTreeInterfaceSocket::set_socket_type(const StringRef new_socket_type)
+bool bNodeTreeInterfaceSocket::set_socket_type(const StringRef new_socket_type,
+                                               const eNodeTree_Type node_tree_type)
 {
   if (!socket_types::is_supported_socket_type(new_socket_type)) {
     return false;
@@ -824,9 +825,12 @@ bool bNodeTreeInterfaceSocket::set_socket_type(const StringRef new_socket_type)
   }
 
   /* Reset unsupported structure_type to auto. */
-  const bool supports_fields = nodes::socket_type_supports_fields(stype.type);
-  const bool supports_grids = nodes::socket_type_supports_grids(stype.type);
-  const bool supports_dynamic = supports_fields || supports_grids;
+  const bool is_geometry_nodes = node_tree_type == NTREE_GEOMETRY;
+  const bool is_compositor = node_tree_type == NTREE_COMPOSIT;
+  const bool supports_fields = is_geometry_nodes && nodes::socket_type_supports_fields(stype.type);
+  const bool supports_grids = is_geometry_nodes && nodes::socket_type_supports_grids(stype.type);
+  const bool supports_images = is_compositor && nodes::socket_type_supports_images(stype.type);
+  const bool supports_dynamic = supports_fields || supports_grids || supports_images;
   const bool supports_lists = true;
   switch (this->structure_type) {
     case NodeSocketInterfaceStructureType::Auto:
@@ -849,6 +853,11 @@ bool bNodeTreeInterfaceSocket::set_socket_type(const StringRef new_socket_type)
       break;
     case NodeSocketInterfaceStructureType::List:
       if (!supports_lists) {
+        this->structure_type = NodeSocketInterfaceStructureType::Auto;
+      }
+      break;
+    case NodeSocketInterfaceStructureType::Image:
+      if (!supports_images) {
         this->structure_type = NodeSocketInterfaceStructureType::Auto;
       }
       break;

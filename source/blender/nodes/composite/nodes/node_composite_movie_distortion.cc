@@ -32,13 +32,13 @@ static void node_declare(NodeDeclarationBuilder &b)
 {
   b.add_input<decl::Color>("Image"_ustr)
       .default_value({0.8f, 0.8f, 0.8f, 1.0f})
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_input<decl::Menu>("Type"_ustr)
       .default_value(compositor::DistortionType::Undistort)
       .static_items(type_items)
       .optional_label();
 
-  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Image);
 }
 
 static void node_init_api(const bContext *C, PointerRNA *node_ptr)

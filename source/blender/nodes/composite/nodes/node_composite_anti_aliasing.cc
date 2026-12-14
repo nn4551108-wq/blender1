@@ -16,9 +16,9 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Image"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .hide_value()
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_output<decl::Color>("Image"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .align_with_previous();
 
   b.add_input<decl::Float>("Threshold"_ustr)

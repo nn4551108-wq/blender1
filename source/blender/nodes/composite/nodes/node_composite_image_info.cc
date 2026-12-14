@@ -18,7 +18,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Image"_ustr)
       .hide_value()
       .compositor_realization_mode(CompositorInputRealizationMode::None)
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
 
   b.add_output<decl::IntVector>("Dimensions"_ustr)
       .dimensions(2)

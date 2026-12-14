@@ -16,12 +16,12 @@ static void node_declare(NodeDeclarationBuilder &b)
       .default_value(0.8f)
       .min(0.0f)
       .max(1.0f)
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_input<decl::Float>("Inner Mask"_ustr)
       .default_value(0.8f)
       .min(0.0f)
       .max(1.0f)
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_input<decl::Bool>("Image Edges"_ustr)
       .default_value(false)
       .description(
@@ -33,7 +33,7 @@ static void node_declare(NodeDeclarationBuilder &b)
           "Only edges of the inner mask that lie inside the outer mask will be considered. "
           "Otherwise, all edges of the inner mask will be considered");
 
-  b.add_output<decl::Float>("Mask"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Float>("Mask"_ustr).structure_type(StructureType::Image);
 }
 
 using namespace blender::compositor;

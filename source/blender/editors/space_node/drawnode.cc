@@ -1668,6 +1668,7 @@ static void std_node_socket_interface_draw(ID *id,
     }
     else if (node_tree->type == NTREE_COMPOSIT) {
       col->prop(&ptr, "hide_in_modifier", DEFAULT_FLAGS, std::nullopt, ICON_NONE);
+      col->prop(&ptr, "structure_type", DEFAULT_FLAGS, IFACE_("Shape"), ICON_NONE);
     }
   }
 }

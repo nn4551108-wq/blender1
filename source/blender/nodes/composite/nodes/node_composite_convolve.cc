@@ -34,9 +34,9 @@ static void node_declare(NodeDeclarationBuilder &b)
 {
   b.use_custom_socket_order();
   b.allow_any_socket_order();
-  b.add_input<decl::Color>("Image"_ustr).hide_value().structure_type(StructureType::Dynamic);
+  b.add_input<decl::Color>("Image"_ustr).hide_value().structure_type(StructureType::Image);
   b.add_output<decl::Color>("Image"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .align_with_previous();
 
   b.add_input<decl::Menu>("Kernel Data Type"_ustr)
@@ -45,12 +45,12 @@ static void node_declare(NodeDeclarationBuilder &b)
       .optional_label();
   b.add_input<decl::Float>("Kernel"_ustr, "Float Kernel"_ustr)
       .hide_value()
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .usage_by_single_menu(int(KernelDataType::Float))
       .compositor_realization_mode(CompositorInputRealizationMode::Transforms);
   b.add_input<decl::Color>("Kernel"_ustr, "Color Kernel"_ustr)
       .hide_value()
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .usage_by_single_menu(int(KernelDataType::Color))
       .compositor_realization_mode(CompositorInputRealizationMode::Transforms);
   b.add_input<decl::Bool>("Normalize Kernel"_ustr)

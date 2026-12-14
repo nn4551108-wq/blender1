@@ -67,21 +67,21 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Image"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .hide_value()
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_output<decl::Color>("Image"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .align_with_previous();
 
   b.add_input<decl::Color>("Albedo"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .hide_value()
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_input<decl::Vector>("Normal"_ustr)
       .default_value({0.0f, 0.0f, 0.0f})
       .min(-1.0f)
       .max(1.0f)
       .hide_value()
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_input<decl::Bool>("HDR"_ustr).default_value(true);
   b.add_input<decl::Menu>("Prefilter"_ustr)
       .default_value(CMP_NODE_DENOISE_PREFILTER_ACCURATE)

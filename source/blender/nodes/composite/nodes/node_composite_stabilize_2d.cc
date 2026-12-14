@@ -35,9 +35,9 @@ static void node_declare(NodeDeclarationBuilder &b)
       .default_value({0.8f, 0.8f, 0.8f, 1.0f})
       .hide_value()
       .compositor_realization_mode(CompositorInputRealizationMode::None)
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
   b.add_output<decl::Color>("Image"_ustr)
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .align_with_previous();
 
   b.add_layout([](ui::Layout &layout, bContext *context, PointerRNA *node_pointer) {

@@ -177,9 +177,11 @@ static Span<EnumPropertyItem> rna_GeometryNodeClosureToListItem_structure_type_i
     return rna_enum_dummy_NULL_items;
   }
   const bool is_geometry_nodes = ntree->type == NTREE_GEOMETRY;
+  const bool is_compositor = ntree->type == NTREE_COMPOSIT;
   const bool supports_fields = is_geometry_nodes &&
                                nodes::socket_type_supports_fields(socket_type);
   const bool supports_grids = is_geometry_nodes && nodes::socket_type_supports_grids(socket_type);
+  const bool supports_images = is_compositor && nodes::socket_type_supports_images(socket_type);
   /* Lists of lists are sort of arbitrarily not supported yet. */
   const bool supports_lists = false;
 
@@ -193,7 +195,7 @@ static Span<EnumPropertyItem> rna_GeometryNodeClosureToListItem_structure_type_i
         break;
       }
       case NodeSocketInterfaceStructureType::Dynamic: {
-        if (supports_fields || supports_grids) {
+        if (supports_fields || supports_grids || supports_images) {
           r_items.append(item);
         }
         break;
@@ -212,6 +214,12 @@ static Span<EnumPropertyItem> rna_GeometryNodeClosureToListItem_structure_type_i
       }
       case NodeSocketInterfaceStructureType::List: {
         if (supports_lists) {
+          r_items.append(item);
+        }
+        break;
+      }
+      case NodeSocketInterfaceStructureType::Image: {
+        if (supports_images) {
           r_items.append(item);
         }
         break;

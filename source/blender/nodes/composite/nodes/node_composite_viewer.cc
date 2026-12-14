@@ -15,7 +15,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 {
   b.add_input<decl::Color>("Image"_ustr)
       .default_value({0.0f, 0.0f, 0.0f, 1.0f})
-      .structure_type(StructureType::Dynamic)
+      .structure_type(StructureType::Image)
       .compositor_realization_mode(CompositorInputRealizationMode::None);
 }
 

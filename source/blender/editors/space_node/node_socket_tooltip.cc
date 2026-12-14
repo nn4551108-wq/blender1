@@ -1040,6 +1040,9 @@ class SocketTooltipBuilder {
       case nodes::StructureType::List: {
         return TIP_("List");
       }
+      case nodes::StructureType::Image: {
+        return TIP_("Image");
+      }
     }
     BLI_assert_unreachable();
     return "Unknown";

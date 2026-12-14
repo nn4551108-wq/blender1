@@ -32,6 +32,8 @@ struct LibraryForeachIDData;
 struct BlendWriter;
 struct BlendDataReader;
 
+enum eNodeTree_Type : int;
+
 /** Type of interface item. */
 enum class NodeTreeInterfaceItemType : char {
   Panel = 0,
@@ -81,6 +83,7 @@ enum class NodeSocketInterfaceStructureType : int8_t {
   Field = 3,
   Grid = 4,
   List = 5,
+  Image = 6,
 };
 
 // TODO: Move out of DNA.
@@ -92,6 +95,7 @@ enum class StructureType : int8_t {
   Field = int8_t(NodeSocketInterfaceStructureType::Field),
   Grid = int8_t(NodeSocketInterfaceStructureType::Grid),
   List = int8_t(NodeSocketInterfaceStructureType::List),
+  Image = int8_t(NodeSocketInterfaceStructureType::Image),
 };
 }
 #endif
@@ -164,8 +168,9 @@ struct bNodeTreeInterfaceSocket {
   /**
    * Set the \a socket_type and replace the \a socket_data.
    * \param new_socket_type: Socket type idname, e.g. "NodeSocketFloat"
+   * \param node_tree_type: The type of node tree where this socket belongs.
    */
-  bool set_socket_type(StringRef new_socket_type);
+  bool set_socket_type(StringRef new_socket_type, eNodeTree_Type node_tree_type);
   /**
    * Update the \a socket_type based on changes to \a socket_data.
    * This allows changing details like the subtype without replacing \a socket_data.

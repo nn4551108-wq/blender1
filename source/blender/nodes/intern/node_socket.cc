@@ -705,6 +705,20 @@ bool socket_type_supports_grids(const eNodeSocketDatatype socket_type)
   return ELEM(socket_type, SOCK_FLOAT, SOCK_VECTOR, SOCK_INT, SOCK_BOOLEAN);
 }
 
+bool socket_type_supports_images(const eNodeSocketDatatype socket_type)
+{
+  return ELEM(socket_type,
+              SOCK_FLOAT,
+              SOCK_VECTOR,
+              SOCK_RGBA,
+              SOCK_INT,
+              SOCK_INT_VECTOR,
+              SOCK_BOOLEAN,
+              SOCK_MATRIX,
+              SOCK_MENU,
+              SOCK_ROTATION);
+}
+
 }  // namespace nodes
 
 void node_verify_sockets(Main *bmain, bNodeTree *ntree, bNode *node, bool do_id_user)

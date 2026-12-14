@@ -40,7 +40,7 @@ static void node_declare(NodeDeclarationBuilder &b)
           "A value that is relative to the image size and needs to be converted to be in pixels");
   b.add_input<decl::Color>("Image"_ustr)
       .compositor_realization_mode(CompositorInputRealizationMode::None)
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
 
   b.add_output<decl::Float>("Value"_ustr, "Float Value"_ustr)
       .subtype(PROP_PIXEL)

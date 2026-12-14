@@ -58,8 +58,8 @@ static void node_init_api(const bContext *C, PointerRNA *node_ptr)
  * engine has no extra passes. */
 static void declare_default(NodeDeclarationBuilder &b)
 {
-  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Dynamic);
-  b.add_output<decl::Float>("Alpha"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Image);
+  b.add_output<decl::Float>("Alpha"_ustr).structure_type(StructureType::Image);
 }
 
 /* Declares an already existing output. */
@@ -70,10 +70,10 @@ static BaseSocketDeclarationBuilder &declare_existing_output(NodeDeclarationBuil
     const int dimensions = output->default_value_typed<bNodeSocketValueVector>()->dimensions;
     return b.add_output<decl::Vector>(output->identifier_ustr())
         .dimensions(dimensions)
-        .structure_type(StructureType::Dynamic);
+        .structure_type(StructureType::Image);
   }
   return b.add_output(output->type, output->identifier_ustr())
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
 }
 
 /* Declares the already existing outputs. This is done in cases where the scene references an
@@ -105,15 +105,15 @@ static void declare_pass_callback(void *user_data,
   if (socket_type == SOCK_VECTOR) {
     b.add_output<decl::Vector>(UString(name))
         .dimensions(channels_count)
-        .structure_type(StructureType::Dynamic);
+        .structure_type(StructureType::Image);
   }
   else {
-    b.add_output(socket_type, name).structure_type(StructureType::Dynamic);
+    b.add_output(socket_type, name).structure_type(StructureType::Image);
   }
 
   /* The Alpha pass is generated based on the combined pass. */
   if (StringRef(pass_name) == RE_PASSNAME_COMBINED) {
-    b.add_output<decl::Float>("Alpha"_ustr).structure_type(StructureType::Dynamic);
+    b.add_output<decl::Float>("Alpha"_ustr).structure_type(StructureType::Image);
   }
 }
 
@@ -124,13 +124,12 @@ static void declare_extra_passes(NodeDeclarationBuilder &b,
   if ((scene->r.mode & R_EDGE_FRS) &&
       (view_layer->freestyle_config.flags & FREESTYLE_AS_RENDER_PASS))
   {
-    b.add_output<decl::Color>(RE_PASSNAME_FREESTYLE ""_ustr)
-        .structure_type(StructureType::Dynamic);
+    b.add_output<decl::Color>(RE_PASSNAME_FREESTYLE ""_ustr).structure_type(StructureType::Image);
   }
 
   if (view_layer->grease_pencil_flags & GREASE_PENCIL_AS_SEPARATE_PASS) {
     b.add_output<decl::Color>(RE_PASSNAME_GREASE_PENCIL ""_ustr)
-        .structure_type(StructureType::Dynamic);
+        .structure_type(StructureType::Image);
   }
 }
 

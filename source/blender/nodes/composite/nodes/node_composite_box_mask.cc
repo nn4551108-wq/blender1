@@ -59,7 +59,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       .max(1.0f);
   b.add_input<decl::Float>("Rotation"_ustr).subtype(PROP_ANGLE);
 
-  b.add_output<decl::Float>("Mask"_ustr).structure_type(StructureType::Dynamic);
+  b.add_output<decl::Float>("Mask"_ustr).structure_type(StructureType::Image);
 }
 
 using namespace blender::compositor;

@@ -42,7 +42,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 
   b.add_output<decl::Color>("Screen"_ustr)
       .translation_context(BLT_I18NCONTEXT_ID_SCREEN)
-      .structure_type(StructureType::Dynamic);
+      .structure_type(StructureType::Image);
 }
 
 static void node_init(bNodeTree * /*node_tree*/, bNode *node)

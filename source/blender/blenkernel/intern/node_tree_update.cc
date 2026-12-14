@@ -1068,6 +1068,8 @@ class NodeTreeMainUpdater {
         return SOCK_DISPLAY_SHAPE_VOLUME_GRID;
       case StructureType::List:
         return SOCK_DISPLAY_SHAPE_LIST;
+      case StructureType::Image:
+        return SOCK_DISPLAY_SHAPE_SQUARE;
     }
     BLI_assert_unreachable();
     return SOCK_DISPLAY_SHAPE_CIRCLE;
@@ -1769,6 +1771,15 @@ class NodeTreeMainUpdater {
           return nullptr;
         }
         return TIP_("Input expects a list");
+      }
+      case SOCK_DISPLAY_SHAPE_SQUARE: {
+        if (from_shape == SOCK_DISPLAY_SHAPE_SQUARE) {
+          return nullptr;
+        }
+        if (ELEM(from_inferred_type, StructureType::Image, StructureType::Single)) {
+          return nullptr;
+        }
+        return TIP_("Input expects an image");
       }
     }
     return nullptr;
