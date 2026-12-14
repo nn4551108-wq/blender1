@@ -73,6 +73,7 @@ set(INC_SYS
 )
 
 set(SRC
+  intern/builtin_closure_trees.cc
   intern/bundle_type.cc
   intern/compositor_gizmos.cc
   intern/compositor_nodes_caller_ui.cc
@@ -82,6 +83,7 @@ set(SRC
   intern/geometry_nodes_bundle.cc
   intern/geometry_nodes_caller_ui.cc
   intern/geometry_nodes_closure.cc
+  intern/geometry_nodes_closure_builtin.cc
   intern/geometry_nodes_closure_zone.cc
   intern/geometry_nodes_execute.cc
   intern/geometry_nodes_foreach_geometry_element_zone.cc
@@ -121,6 +123,7 @@ set(SRC
   intern/volume_grid_function_eval.cc
   intern/warning.cc
 
+  NOD_builtin_closure_trees.hh
   NOD_bundle_type.hh
   NOD_bundle_type_fwd.hh
   NOD_caller_ui.hh
@@ -139,6 +142,7 @@ set(SRC
   NOD_geometry_nodes_bundle_signature.hh
   NOD_geometry_nodes_caller_ui.hh
   NOD_geometry_nodes_closure.hh
+  NOD_geometry_nodes_closure_builtin.hh
   NOD_geometry_nodes_closure_eval.hh
   NOD_geometry_nodes_closure_fwd.hh
   NOD_geometry_nodes_closure_location.hh
