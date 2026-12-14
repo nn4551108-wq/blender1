@@ -551,14 +551,17 @@ static float panoramic_coc_max_get(const float4x4 &winmat, float overscan, int e
   return panoramic_gather_coc_max_get(owned_extent, sample_extent) * pixel_per_tan;
 }
 
+float DepthOfField::panoramic_pixel_per_radian_get() const
+{
+  /* Max size is in pixels at center of camera frame. */
+  const Film &film = inst_.film;
+  return inst_.camera.panoramic_pixel_per_radian(film.display_extent_get()) /
+         float(film.scaling_factor_get());
+}
+
 float DepthOfField::panoramic_max_size_tan_get() const
 {
-  /* Max size is in pixels at center of camera frame, same as perspective camera. */
-  const Film &film = inst_.film;
-  const float pixel_per_radian = inst_.camera.panoramic_pixel_per_radian(
-                                     film.display_extent_get()) /
-                                 float(film.scaling_factor_get());
-  const float angle = fx_max_coc_ * math::safe_rcp(pixel_per_radian);
+  const float angle = fx_max_coc_ * math::safe_rcp(panoramic_pixel_per_radian_get());
   return (angle < float(M_PI_2)) ? math::tan(angle) : FLT_MAX;
 }
 
@@ -576,16 +579,28 @@ float DepthOfField::panoramic_overscan_get(float face_extent) const
   const float subview_extent = panoramic_gather_extent_get(owned_extent, coc_max) +
                                panoramic_filter_margin / pixel_per_tan;
   float overscan = subview_extent / owned_extent - panoramic_view_overscan_min;
+  const int max_texture_size = GPU_max_texture_size();
+  /* Subtract one pixel to avoid rounding error in Film::init(). */
+  const float overscan_limit = float(max_texture_size - 1) /
+                                   (2.0f * pixel_per_tan * owned_extent) -
+                               panoramic_view_overscan_min;
+  if (overscan > overscan_limit) {
+    /* The blur is clamped to fit the subview in render(). */
+    const float limit_extent = (panoramic_view_overscan_min + overscan_limit) * owned_extent -
+                               panoramic_filter_margin / pixel_per_tan;
+    const float angle = math::atan(panoramic_gather_coc_max_get(owned_extent, limit_extent));
+    inst_.info_append_i18n(
+        "Warning: Depth of field blur needs a render size larger than the texture size limit "
+        "({}px). Now using a Max Size of {}px.",
+        max_texture_size,
+        int(angle * panoramic_pixel_per_radian_get()));
+  }
   if (inst_.is_viewport()) {
     /* Avoid reallocating render buffers for small changes when tweaking settings.
      * Step size is arbitrary. */
     constexpr float overscan_step = 1.0f / 32.0f;
     overscan = math::ceil(overscan / overscan_step) * overscan_step;
   }
-  /* Subtract one pixel to avoid rounding error in Film::init(). */
-  const float overscan_limit = float(GPU_max_texture_size() - 1) /
-                                   (2.0f * pixel_per_tan * owned_extent) -
-                               panoramic_view_overscan_min;
   return math::clamp(overscan, 0.0f, math::max(0.0f, overscan_limit));
 }
 

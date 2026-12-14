@@ -200,6 +200,7 @@ class DepthOfField {
   float panoramic_overscan_get(float face_extent) const;
 
  private:
+  float panoramic_pixel_per_radian_get() const;
   float panoramic_max_size_tan_get() const;
 
   void bokeh_lut_pass_sync();
