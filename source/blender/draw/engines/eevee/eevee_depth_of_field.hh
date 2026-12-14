@@ -157,8 +157,6 @@ class DepthOfField {
   float jitter_radius_ = 0.0f;
   /** Focus distance in view space. */
   float focus_distance_ = 0.0f;
-  /** Max panoramic CoC radius at unit distance from camera. */
-  float panoramic_coc_max_tan_ = 0.0f;
   /** Extent of the input buffer. */
   int2 extent_ = int2(0);
 
@@ -196,11 +194,7 @@ class DepthOfField {
     return enabled_;
   }
 
-  /** Overscan needed by panoramic subviews to fit the blur. */
-  float panoramic_overscan_get(float face_extent) const;
-
  private:
-  float panoramic_pixel_per_radian_get() const;
   float panoramic_max_size_tan_get() const;
 
   void bokeh_lut_pass_sync();

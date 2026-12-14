@@ -150,15 +150,15 @@ static float4x4 panoramic_camera_from_view(const eCameraType type)
                   float4(0.0f, 0.0f, 0.0f, 1.0f));
 }
 
-static float panoramic_front_face_extent_get(eCameraType type, float fisheye_fov)
+static float panoramic_front_face_extent_get(const CameraData &cam)
 {
-  switch (type) {
+  switch (cam.type) {
     case CAMERA_PANO_EQUIDISTANT:
     case CAMERA_PANO_EQUISOLID:
     case CAMERA_PANO_FISHEYE_LENS_POLYNOMIAL: {
       /* TODO(L3GiaBao): Clip the side faces. This needs a film filter that handles a render pixel
        * density higher than the film one. */
-      const float half_fov = fisheye_fov * 0.5f;
+      const float half_fov = cam.fisheye_fov * 0.5f;
       return (half_fov < float(M_PI_4)) ? tanf(half_fov) : 1.0f;
     }
     default:
@@ -258,7 +258,6 @@ void Camera::init()
         break;
       }
     }
-    panoramic_front_face_extent_ = panoramic_front_face_extent_get(data.type, cam->fisheye_fov);
     panoramic_uv_per_radian_ = panoramic_uv_per_radian_get(data.type, *inst_.scene, *cam);
   }
   else if (inst_.drw_view) {
@@ -422,13 +421,11 @@ void Camera::sync()
     data.equirect_scale_inv = float2(0.0f);
   }
 
-  /* Add film overscan or DoF blur, whichever is larger (see Film::init). */
-  data.panoramic_view_overscan = this->is_panoramic() ? panoramic_view_overscan_min +
-                                                            inst_.film.panoramic_overscan_get() :
-                                                        1.0f;
+  /* 5% over-scan for DoF (see eevee_view.cc) plus user config. */
+  data.panoramic_view_overscan = this->is_panoramic() ? 1.05f + overscan_ : 1.0f;
   data.panoramic_view_mask = uint32_t(this->is_panoramic() ? panoramic_view_mask_get(data) :
                                                              PanoramicViewBits::FRONT);
-  data.panoramic_front_face_extent = panoramic_front_face_extent_get(data.type, data.fisheye_fov);
+  data.panoramic_front_face_extent = panoramic_front_face_extent_get(data);
   data_.initialized = true;
 
   update_bounds();

@@ -117,8 +117,6 @@ class Film {
   bool is_valid_render_extent_ = true;
   /** Cached value for `render_extent_get`, to avoid computing on every call. */
   int2 render_extent_shading_view_ = int2(-1);
-  /** Overscan of panoramic camera subviews, added to `panoramic_view_overscan_min`. */
-  float panoramic_overscan_ = 0.0f;
 
  public:
   Film(Instance &inst, FilmData &data) : inst_(inst), data_(data) {};
@@ -158,10 +156,6 @@ class Film {
   int2 render_extent_get() const
   {
     return render_extent_shading_view_;
-  }
-  float panoramic_overscan_get() const
-  {
-    return panoramic_overscan_;
   }
   /**
    * Returns the film's resolution.

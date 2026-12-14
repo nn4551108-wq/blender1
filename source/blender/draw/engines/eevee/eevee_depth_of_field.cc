@@ -41,28 +41,6 @@ namespace blender::eevee {
 /** \name Depth of field
  * \{ */
 
-static float dof_aperture_get(const Camera &camera, const blender::Camera &camera_data)
-{
-  float fstop = max_ff(camera_data.dof.aperture_fstop, 1e-5f);
-
-  float aperture = 1.0f / (2.0f * fstop);
-  if (camera.is_perspective() || camera.is_panoramic()) {
-    aperture *= camera_data.lens * 1e-3f;
-  }
-
-  if (camera.is_orthographic()) {
-    /* FIXME: Why is this needed? Some kind of implicit unit conversion? */
-    aperture *= 0.04f;
-  }
-
-  if (camera_data.dof.aperture_ratio < 1.0) {
-    /* If ratio is scaling the bokeh outwards, we scale the aperture so that
-     * the gather kernel size will encompass the maximum axis. */
-    aperture /= max_ff(camera_data.dof.aperture_ratio, 1e-5f);
-  }
-  return aperture;
-}
-
 void DepthOfField::init()
 {
   const SceneEEVEE &sce_eevee = inst_.scene->eevee;
@@ -73,7 +51,6 @@ void DepthOfField::init()
                                       nullptr;
 
   enabled_ = camera && (camera->dof.flag & CAM_DOF_ENABLED) != 0;
-  panoramic_coc_max_tan_ = 0.0f;
 
   if (enabled_ == false) {
     /* Set to invalid value for update detection */
@@ -88,14 +65,6 @@ void DepthOfField::init()
   data_.scatter_color_threshold = sce_eevee.bokeh_threshold;
   data_.scatter_neighbor_max_color = sce_eevee.bokeh_neighbor_max;
   data_.bokeh_blades = float(camera->dof.aperture_blades);
-
-  if (inst_.camera.is_panoramic()) {
-    /* Max CoC is either at the near clip distance or at infinity. */
-    float focus_distance = math::max(BKE_camera_object_dof_distance(camera_object_eval), 1e-5f);
-    panoramic_coc_max_tan_ = dof_aperture_get(inst_.camera, *camera) *
-                             math::max(1.0f / camera->clip_start - 1.0f / focus_distance,
-                                       1.0f / focus_distance);
-  }
 }
 
 void DepthOfField::sync()
@@ -132,7 +101,23 @@ void DepthOfField::sync()
   focus_distance_ = BKE_camera_object_dof_distance(camera_object_eval);
   data_.bokeh_anisotropic_scale_inv = 1.0f / data_.bokeh_anisotropic_scale;
 
-  float aperture = dof_aperture_get(camera, *camera_data);
+  float fstop = max_ff(camera_data->dof.aperture_fstop, 1e-5f);
+
+  float aperture = 1.0f / (2.0f * fstop);
+  if (camera.is_perspective() || camera.is_panoramic()) {
+    aperture *= camera_data->lens * 1e-3f;
+  }
+
+  if (camera.is_orthographic()) {
+    /* FIXME: Why is this needed? Some kind of implicit unit conversion? */
+    aperture *= 0.04f;
+  }
+
+  if (camera_data->dof.aperture_ratio < 1.0) {
+    /* If ratio is scaling the bokeh outwards, we scale the aperture so that
+     * the gather kernel size will encompass the maximum axis. */
+    aperture /= max_ff(camera_data->dof.aperture_ratio, 1e-5f);
+  }
 
   float jitter_radius, fx_radius;
 
@@ -520,16 +505,7 @@ static float panoramic_corner_sin_get(float owned_extent)
   return math::sqrt((1.0f + e2) / (1.0f + 2.0f * e2));
 }
 
-/** Return the subview extent containing the gather samples of the owned pixels. */
-static float panoramic_gather_extent_get(float owned_extent, float coc)
-{
-  const float sample_angle = math::atan(coc * gather_error_multiplier);
-  const float sin_rotation = math::sin(sample_angle) / panoramic_corner_sin_get(owned_extent);
-  const float angle = math::atan(owned_extent) + math::asin(math::min(sin_rotation, 1.0f));
-  return (angle < float(M_PI_2)) ? math::tan(angle) : FLT_MAX;
-}
-
-/** Inverse of panoramic_gather_extent_get(). */
+/** Return the max CoC at unit distance from camera with gather samples inside \a extent. */
 static float panoramic_gather_coc_max_get(float owned_extent, float extent)
 {
   const float angle = math::atan(extent) - math::atan(owned_extent);
@@ -551,57 +527,15 @@ static float panoramic_coc_max_get(const float4x4 &winmat, float overscan, int e
   return panoramic_gather_coc_max_get(owned_extent, sample_extent) * pixel_per_tan;
 }
 
-float DepthOfField::panoramic_pixel_per_radian_get() const
+float DepthOfField::panoramic_max_size_tan_get() const
 {
   /* Max size is in pixels at center of camera frame. */
   const Film &film = inst_.film;
-  return inst_.camera.panoramic_pixel_per_radian(film.display_extent_get()) /
-         float(film.scaling_factor_get());
-}
-
-float DepthOfField::panoramic_max_size_tan_get() const
-{
-  const float angle = fx_max_coc_ * math::safe_rcp(panoramic_pixel_per_radian_get());
+  const float pixel_per_radian = inst_.camera.panoramic_pixel_per_radian(
+                                     film.display_extent_get()) /
+                                 float(film.scaling_factor_get());
+  const float angle = fx_max_coc_ * math::safe_rcp(pixel_per_radian);
   return (angle < float(M_PI_2)) ? math::tan(angle) : FLT_MAX;
-}
-
-float DepthOfField::panoramic_overscan_get(float face_extent) const
-{
-  /* sync() disables the post fx at this max size. */
-  if (panoramic_coc_max_tan_ <= 0.0f || fx_max_coc_ <= 0.5f) {
-    return 0.0f;
-  }
-  /* Narrow fisheye only render the front subview which is denser. */
-  const float owned_extent = inst_.camera.panoramic_front_face_extent();
-  const float pixel_per_tan = 0.5f * face_extent / (panoramic_view_overscan_min * owned_extent);
-  const float coc_max = math::min(panoramic_coc_max_tan_, panoramic_max_size_tan_get());
-  /* Inverse of panoramic_coc_max_get(). */
-  const float subview_extent = panoramic_gather_extent_get(owned_extent, coc_max) +
-                               panoramic_filter_margin / pixel_per_tan;
-  float overscan = subview_extent / owned_extent - panoramic_view_overscan_min;
-  const int max_texture_size = GPU_max_texture_size();
-  /* Subtract one pixel to avoid rounding error in Film::init(). */
-  const float overscan_limit = float(max_texture_size - 1) /
-                                   (2.0f * pixel_per_tan * owned_extent) -
-                               panoramic_view_overscan_min;
-  if (overscan > overscan_limit) {
-    /* The blur is clamped to fit the subview in render(). */
-    const float limit_extent = (panoramic_view_overscan_min + overscan_limit) * owned_extent -
-                               panoramic_filter_margin / pixel_per_tan;
-    const float angle = math::atan(panoramic_gather_coc_max_get(owned_extent, limit_extent));
-    inst_.info_append_i18n(
-        "Warning: Depth of field blur needs a render size larger than the texture size limit "
-        "({}px). Now using a Max Size of {}px.",
-        max_texture_size,
-        int(angle * panoramic_pixel_per_radian_get()));
-  }
-  if (inst_.is_viewport()) {
-    /* Avoid reallocating render buffers for small changes when tweaking settings.
-     * Step size is arbitrary. */
-    constexpr float overscan_step = 1.0f / 32.0f;
-    overscan = math::ceil(overscan / overscan_step) * overscan_step;
-  }
-  return math::clamp(overscan, 0.0f, math::max(0.0f, overscan_limit));
 }
 
 void DepthOfField::render(View &view,

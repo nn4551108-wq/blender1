@@ -98,9 +98,6 @@ inline bool operator!=(const CameraData &a, const CameraData &b)
 /** \name Camera
  * \{ */
 
-/** Smallest overscan factor of panoramic camera subviews. */
-static constexpr float panoramic_view_overscan_min = 1.05f;
-
 /**
  * Point of view in the scene. Can be init from viewport or camera object.
  */
@@ -118,7 +115,6 @@ class Camera {
   float overscan_ = -1.0f;
   bool overscan_changed_;
   /* Available before sync(). */
-  float panoramic_front_face_extent_ = 1.0f;
   float2 panoramic_uv_per_radian_ = float2(0.0f);
   /** Whether or not the camera was synced from a camera object. */
   bool is_camera_object_ = false;
@@ -180,10 +176,6 @@ class Camera {
   bool overscan_changed() const
   {
     return overscan_changed_;
-  }
-  float panoramic_front_face_extent() const
-  {
-    return panoramic_front_face_extent_;
   }
   float panoramic_pixel_per_radian(int2 display_extent) const;
   bool camera_changed() const
