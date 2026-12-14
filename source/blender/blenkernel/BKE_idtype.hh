@@ -30,6 +30,7 @@ struct BlendLibReader;
 struct BlendWriter;
 struct LibraryForeachIDData;
 struct Main;
+struct ReportList;
 
 /** IDTypeInfo.flags. */
 enum {
@@ -96,6 +97,9 @@ using IDTypeCopyDataFunction = void (*)(
     Main *bmain, std::optional<Library *> owner_library, ID *id_dst, const ID *id_src, int flag);
 
 using IDTypeFreeDataFunction = void (*)(ID *id);
+
+/** \param reports: May be null. */
+using IDTypeSanitizeDataFunction = void (*)(ID *id, ReportList *reports);
 
 /** \param flags: See BKE_lib_id.hh's LIB_ID_MAKELOCAL_... flags. */
 using IDTypeMakeLocalFunction = void (*)(Main *bmain, ID *id, int flags);
@@ -238,6 +242,22 @@ struct IDTypeInfo {
   IDTypeFreeDataFunction free_data = InvalidPointer<IDTypeFreeDataFunction>();
 
   /**
+   * Optional support for repairing an invalid data-block's data.
+   * Any changes should report a warning.
+   *
+   * This may be slow, only run it on request, see #G_DEBUG_IO.
+   *
+   * \note Part of the intent of this feature is for developers to be able to
+   * easily detect of a bug is caused by invalid data-blocks, examples include:
+   * a mesh with duplicate edges, invalid UTF8 encoding in text.
+   *
+   * - It shouldn't be used as a way to side-step fixing underlying bugs.
+   * - As this runs late in the reading process, it shouldn't be used to handle
+   *   low-level blend-file corruption where file-reading is typically aborted.
+   */
+  IDTypeSanitizeDataFunction sanitize_data = InvalidPointer<IDTypeSanitizeDataFunction>();
+
+  /**
    * Make a linked data-block local. May be NULL if default behavior from
    * `BKE_lib_id_make_local_generic()` is enough.
    */
@@ -368,6 +388,7 @@ extern IDTypeInfo IDType_ID_CV;
 extern IDTypeInfo IDType_ID_PT;
 extern IDTypeInfo IDType_ID_VO;
 extern IDTypeInfo IDType_ID_GP;
+extern IDTypeInfo IDType_ID_OV;
 
 /** Empty shell mostly, but needed for read code. */
 extern IDTypeInfo IDType_ID_LINK_PLACEHOLDER;

@@ -1273,6 +1273,7 @@ IDTypeInfo IDType_ID_OB = {
     .init_data = object_init_data,
     .copy_data = object_copy_data,
     .free_data = object_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = object_foreach_id,
     .foreach_cache = object_foreach_cache,
@@ -1302,7 +1303,7 @@ void BKE_object_workob_clear(Object *workob)
 
 void BKE_object_free_particlesystems(Object *ob)
 {
-  while (ParticleSystem *psys = static_cast<ParticleSystem *>(BLI_pophead(&ob->particlesystem))) {
+  while (ParticleSystem *psys = BLI_pophead(&ob->particlesystem)) {
     psys_free(ob, psys);
   }
 }
@@ -1328,13 +1329,11 @@ void BKE_object_free_curve_cache(Object *ob)
 
 void BKE_object_free_modifiers(Object *ob, const int flag)
 {
-  while (ModifierData *md = static_cast<ModifierData *>(BLI_pophead(&ob->modifiers))) {
+  while (ModifierData *md = BLI_pophead(&ob->modifiers)) {
     BKE_modifier_free_ex(md, flag);
   }
 
-  while (GpencilModifierData *gp_md = static_cast<GpencilModifierData *>(
-             BLI_pophead(&ob->greasepencil_modifiers)))
-  {
+  while (GpencilModifierData *gp_md = BLI_pophead(&ob->greasepencil_modifiers)) {
     BKE_grease_pencil_modifier_free_ex(gp_md, flag);
   }
   /* Particle modifiers were freed, so free the particle-systems as well. */
@@ -1349,7 +1348,7 @@ void BKE_object_free_modifiers(Object *ob, const int flag)
 
 void BKE_object_free_shaderfx(Object *ob, const int flag)
 {
-  while (ShaderFxData *fx = static_cast<ShaderFxData *>(BLI_pophead(&ob->shader_fx))) {
+  while (ShaderFxData *fx = BLI_pophead(&ob->shader_fx)) {
     BKE_shaderfx_free_ex(fx, flag);
   }
 }

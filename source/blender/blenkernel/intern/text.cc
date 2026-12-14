@@ -210,8 +210,8 @@ static void text_blend_read_data(BlendDataReader *reader, ID *id)
 
   BLO_read_struct_list(reader, TextLine, &text->lines);
 
-  BLO_read_struct(reader, TextLine, &text->curl);
-  BLO_read_struct(reader, TextLine, &text->sell);
+  BLO_read_struct_multi_users(reader, TextLine, &text->curl);
+  BLO_read_struct_multi_users(reader, TextLine, &text->sell);
 
   for (TextLine &ln : text->lines) {
     BLO_read_string(reader, &ln.line);
@@ -242,6 +242,7 @@ IDTypeInfo IDType_ID_TXT = {
     .init_data = text_init_data,
     .copy_data = text_copy_data,
     .free_data = text_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = nullptr,
     .foreach_cache = nullptr,

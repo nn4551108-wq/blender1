@@ -372,7 +372,10 @@ static void graph_main_region_draw(const bContext *C, ARegion *region)
     const float x = margin;
     const float y = region->winy - UI_TIME_SCRUB_MARGIN_Y - margin;
     const std::string name = "Local View";
-    BLF_draw_default(x, y, 0.0f, name.c_str(), name.length());
+    BLFDrawParams params;
+    params.position = float3(x, y, 0.0f);
+    ui::theme::get_color_4fv(TH_TEXT_HI, params.color);
+    BLF_draw(BLF_default_style(), params, name);
   }
 
   /* time-scrubbing */
@@ -998,11 +1001,9 @@ static void graph_space_subtype_set(ScrArea *area, int value)
   sgraph->mode = eGraphEdit_Mode(value);
 }
 
-static void graph_space_subtype_item_extend(bContext * /*C*/,
-                                            EnumPropertyItem **item,
-                                            int *totitem)
+static void graph_space_subtype_item_extend(bContext * /*C*/, Vector<EnumPropertyItem> &item)
 {
-  RNA_enum_items_add(item, totitem, rna_enum_space_graph_mode_items);
+  item.extend(rna_enum_space_graph_mode_items);
 }
 
 static StringRefNull graph_space_name_get(const ScrArea *area)

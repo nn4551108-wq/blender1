@@ -112,6 +112,7 @@ set(SRC
   intern/deform.cc
   intern/displist.cc
   intern/dynamicpaint.cc
+  intern/dynamic_override.cc
   intern/editlattice.cc
   intern/editmesh.cc
   intern/editmesh_bvh.cc
@@ -402,6 +403,7 @@ set(SRC
   BKE_displist.h
   BKE_duplilist.hh
   BKE_dynamicpaint.h
+  BKE_dynamic_override.hh
   BKE_editlattice.h
   BKE_editmesh.hh
   BKE_editmesh_bvh.hh
@@ -810,6 +812,7 @@ if(WITH_GTESTS)
     intern/nla_test.cc
     intern/node_socket_value_iter_test.cc
     intern/node_socket_value_test.cc
+    intern/node_test.cc
     intern/object_test.cc
     intern/path_templates_test.cc
     intern/recents_test.cc
