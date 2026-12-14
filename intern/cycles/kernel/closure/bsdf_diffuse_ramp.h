@@ -9,6 +9,7 @@
 
 #include "kernel/types.h"
 
+#include "kernel/closure/alloc.h"
 #include "kernel/sample/mapping.h"
 #include "kernel/util/colorspace.h"
 
@@ -19,10 +20,17 @@ CCL_NAMESPACE_BEGIN
 struct DiffuseRampBsdf {
   SHADER_CLOSURE_BASE;
 
-  ccl_private float3 *colors;
+  /* closure_extra() offset. */
+  uint colors_offset;
 };
 
 static_assert(sizeof(ShaderClosure) >= sizeof(DiffuseRampBsdf), "DiffuseRampBsdf is too large!");
+
+ccl_device_inline const ccl_private float3 *bsdf_diffuse_ramp_colors(
+    const ccl_private DiffuseRampBsdf *bsdf)
+{
+  return closure_extra<float3>(bsdf, bsdf->colors_offset);
+}
 
 ccl_device float3 bsdf_diffuse_ramp_get_color(const float3 colors[8], float pos)
 {
@@ -62,7 +70,8 @@ ccl_device Spectrum bsdf_diffuse_ramp_eval(const ccl_private ShaderClosure *sc,
   const float cosNO = fmaxf(dot(N, wo), 0.0f);
   if (cosNO >= 0.0f) {
     *pdf = cosNO * M_1_PI_F;
-    return rgb_to_spectrum(bsdf_diffuse_ramp_get_color(bsdf->colors, cosNO) * M_1_PI_F);
+    return rgb_to_spectrum(bsdf_diffuse_ramp_get_color(bsdf_diffuse_ramp_colors(bsdf), cosNO) *
+                           M_1_PI_F);
   }
   *pdf = 0.0f;
   return zero_spectrum();
@@ -83,7 +92,8 @@ ccl_device int bsdf_diffuse_ramp_sample(const ccl_private ShaderClosure *sc,
   sample_cos_hemisphere(N, rand, wo, pdf);
 
   if (dot(Ng, *wo) > 0.0f) {
-    *eval = rgb_to_spectrum(bsdf_diffuse_ramp_get_color(bsdf->colors, *pdf * M_PI_F) * M_1_PI_F);
+    *eval = rgb_to_spectrum(
+        bsdf_diffuse_ramp_get_color(bsdf_diffuse_ramp_colors(bsdf), *pdf * M_PI_F) * M_1_PI_F);
   }
   else {
     *pdf = 0.0f;

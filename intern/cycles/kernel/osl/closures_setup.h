@@ -324,8 +324,8 @@ ccl_device void osl_closure_dielectric_bsdf_setup(KernelGlobals kg,
     return;
   }
 
-  ccl_private FresnelDielectricTint *fresnel = (ccl_private FresnelDielectricTint *)
-      closure_alloc_extra(sd, sizeof(FresnelDielectricTint));
+  ccl_private FresnelDielectricTint *fresnel = closure_alloc_extra<FresnelDielectricTint>(
+      sd, &bsdf->fresnel_offset);
 
   if (!fresnel) {
     return;
@@ -386,8 +386,8 @@ ccl_device void osl_closure_conductor_bsdf_setup(KernelGlobals kg,
     return;
   }
 
-  ccl_private FresnelConductor *fresnel = (ccl_private FresnelConductor *)closure_alloc_extra(
-      sd, sizeof(FresnelConductor));
+  ccl_private FresnelConductor *fresnel = closure_alloc_extra<FresnelConductor>(
+      sd, &bsdf->fresnel_offset);
   if (!fresnel) {
     return;
   }
@@ -448,8 +448,8 @@ ccl_device void osl_closure_generalized_schlick_bsdf_setup(
     return;
   }
 
-  ccl_private FresnelGeneralizedSchlick *fresnel = (ccl_private FresnelGeneralizedSchlick *)
-      closure_alloc_extra(sd, sizeof(FresnelGeneralizedSchlick));
+  ccl_private FresnelGeneralizedSchlick *fresnel = closure_alloc_extra<FresnelGeneralizedSchlick>(
+      sd, &bsdf->fresnel_offset);
   if (!fresnel) {
     return;
   }
@@ -709,8 +709,8 @@ ccl_device void osl_closure_microfacet_f82_tint_setup(
     return;
   }
 
-  ccl_private FresnelF82Tint *fresnel = (ccl_private FresnelF82Tint *)closure_alloc_extra(
-      sd, sizeof(FresnelF82Tint));
+  ccl_private FresnelF82Tint *fresnel = closure_alloc_extra<FresnelF82Tint>(sd,
+                                                                            &bsdf->fresnel_offset);
   if (!fresnel) {
     return;
   }
@@ -1015,13 +1015,13 @@ ccl_device void osl_closure_diffuse_ramp_setup(KernelGlobals /*kg*/,
 
   bsdf->N = safe_normalize_fallback(closure->N, sd->N);
 
-  bsdf->colors = (float3 *)closure_alloc_extra(sd, sizeof(float3) * 8);
-  if (!bsdf->colors) {
+  ccl_private float3 *colors = closure_alloc_extra<float3>(sd, &bsdf->colors_offset, 8);
+  if (!colors) {
     return;
   }
 
   for (int i = 0; i < 8; i++) {
-    bsdf->colors[i] = closure->colors[i];
+    colors[i] = closure->colors[i];
   }
 
   sd->runtime_flag |= bsdf_diffuse_ramp_setup(bsdf);
@@ -1044,13 +1044,13 @@ ccl_device void osl_closure_phong_ramp_setup(KernelGlobals /*kg*/,
   bsdf->N = maybe_ensure_valid_specular_reflection(sd, safe_normalize_fallback(closure->N, sd->N));
   bsdf->exponent = closure->exponent;
 
-  bsdf->colors = (float3 *)closure_alloc_extra(sd, sizeof(float3) * 8);
-  if (!bsdf->colors) {
+  ccl_private float3 *colors = closure_alloc_extra<float3>(sd, &bsdf->colors_offset, 8);
+  if (!colors) {
     return;
   }
 
   for (int i = 0; i < 8; i++) {
-    bsdf->colors[i] = closure->colors[i];
+    colors[i] = closure->colors[i];
   }
 
   sd->runtime_flag |= bsdf_phong_ramp_setup(bsdf);
@@ -1240,8 +1240,7 @@ ccl_device void osl_closure_hair_huang_setup(KernelGlobals kg,
     return;
   }
 
-  ccl_private HuangHairExtra *extra = (ccl_private HuangHairExtra *)closure_alloc_extra(
-      sd, sizeof(HuangHairExtra));
+  ccl_private HuangHairExtra *extra = closure_alloc_extra<HuangHairExtra>(sd, &bsdf->extra_offset);
   if (!extra) {
     return;
   }
@@ -1253,12 +1252,11 @@ ccl_device void osl_closure_hair_huang_setup(KernelGlobals kg,
   bsdf->eta = closure->eta;
   bsdf->aspect_ratio = closure->aspect_ratio;
 
-  bsdf->extra = extra;
-  bsdf->extra->R = closure->r_lobe;
-  bsdf->extra->TT = closure->tt_lobe;
-  bsdf->extra->TRT = closure->trt_lobe;
+  extra->R = closure->r_lobe;
+  extra->TT = closure->tt_lobe;
+  extra->TRT = closure->trt_lobe;
 
-  bsdf->extra->pixel_coverage = 1.0f;
+  extra->pixel_coverage = 1.0f;
 
   /* For camera ray, check if the hair covers more than one pixel, in which case a nearfield model
    * is needed to prevent ribbon-like appearance. */
@@ -1272,7 +1270,7 @@ ccl_device void osl_closure_hair_huang_setup(KernelGlobals kg,
                              kernel_data_fetch(curve_keys, position_offset + k1).w,
                              sd->u);
 
-    bsdf->extra->pixel_coverage = 0.5f * sd->dP / radius;
+    extra->pixel_coverage = 0.5f * sd->dP / radius;
   }
 
   sd->runtime_flag |= bsdf_hair_huang_setup(sd, bsdf, path_flag);

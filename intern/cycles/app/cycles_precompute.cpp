@@ -89,7 +89,12 @@ static float precompute_ggx_glass_E(const float rough,
 static float precompute_ggx_gen_schlick_s(
     const float rough, const float mu, const float eta, const float exponent, const float3 rand)
 {
-  MicrofacetBsdf bsdf;
+  ShaderData sd;
+  sd.num_closure = 0;
+  sd.num_closure_left = MAX_CLOSURE;
+
+  MicrofacetBsdf &bsdf = *reinterpret_cast<MicrofacetBsdf *>(
+      closure_alloc(&sd, sizeof(MicrofacetBsdf), CLOSURE_BSDF_MICROFACET_GGX_ID, one_float3()));
   bsdf.weight = one_float3();
   bsdf.sample_weight = 1.0f;
   bsdf.N = make_float3(0.0f, 0.0f, 1.0f);
@@ -99,7 +104,8 @@ static float precompute_ggx_gen_schlick_s(
 
   bsdf_microfacet_ggx_setup(&bsdf);
 
-  FresnelGeneralizedSchlick fresnel;
+  FresnelGeneralizedSchlick &fresnel = *closure_alloc_extra<FresnelGeneralizedSchlick>(
+      &sd, &bsdf.fresnel_offset);
   fresnel.thin_film = make_float3(0.0f, 1.0f, 0.0f);
   fresnel.tint = {one_float3(), one_float3()};
   fresnel.f0 = make_float3(0.0f, 1.0f, 0.0f);
@@ -107,7 +113,6 @@ static float precompute_ggx_gen_schlick_s(
   fresnel.exponent = exponent;
 
   bsdf.fresnel_type = MicrofacetFresnel::GENERALIZED_SCHLICK;
-  bsdf.fresnel = &fresnel;
 
   float3 omega_in;
   Spectrum eval;

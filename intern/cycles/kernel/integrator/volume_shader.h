@@ -31,7 +31,9 @@ CCL_NAMESPACE_BEGIN
 
 ccl_device_inline void volume_shader_merge_closures(ccl_private ShaderData *sd)
 {
-  /* Merge identical closures to save closure space with stacked volumes. */
+  /* Merge identical closures to save closure space with stacked volumes. Moving the closures that
+   * follow is fine for closures with extra data (see closure_alloc_extra()), as only volume
+   * closures are used after merging. */
   for (int i = 0; i < sd->num_closure; i++) {
     ccl_private ShaderClosure *sci = &sd->closure[i];
 

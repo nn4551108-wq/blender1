@@ -31,7 +31,16 @@ ccl_device ccl_private ShaderClosure *closure_alloc(ccl_private ShaderData *sd,
   return sc;
 }
 
-ccl_device ccl_private void *closure_alloc_extra(ccl_private ShaderData *sd, const int size)
+/* Closures refer to their extra data by their offset from the closure.
+ * That way ShaderData does not hold pointers into itself, which prevent GPU
+ * compiler optimizations on oneAPI / Intel GPUs.
+ * Extra data is allocated from the end of the closure array, so it always follows its closure and
+ * the offset is positive. A closure with extra data must therefore be allocated in sd->closure,
+ * not be copied, and stay in place once its extra data is allocated, or no longer be used. */
+template<typename T>
+ccl_device ccl_private T *closure_alloc_extra(ccl_private ShaderData *sd,
+                                              ccl_private uint *r_offset,
+                                              const int count = 1)
 {
   /* Allocate extra space for closure that need more parameters. We allocate
    * in chunks of sizeof(ShaderClosure) starting from the end of the closure
@@ -39,7 +48,8 @@ ccl_device ccl_private void *closure_alloc_extra(ccl_private ShaderData *sd, con
    *
    * This lets us keep the same fast array iteration over closures, as we
    * found linked list iteration and iteration with skipping to be slower. */
-  const int num_extra = ((size + sizeof(ShaderClosure) - 1) / sizeof(ShaderClosure));
+  kernel_assert(sd->num_closure > 0);
+  const int num_extra = ((count * sizeof(T) + sizeof(ShaderClosure) - 1) / sizeof(ShaderClosure));
 
   if (num_extra > sd->num_closure_left) {
     /* Remove previous closure if it was allocated. */
@@ -49,8 +59,23 @@ ccl_device ccl_private void *closure_alloc_extra(ccl_private ShaderData *sd, con
   }
 
   sd->num_closure_left -= num_extra;
-  return (ccl_private void *)(sd->closure +
-                              ccl_array_index(sd->num_closure + sd->num_closure_left));
+
+  *r_offset = uint(sd->num_closure_left) + 1;
+  return reinterpret_cast<ccl_private T *>(
+      sd->closure + ccl_array_index(sd->num_closure + sd->num_closure_left));
+}
+
+template<typename T>
+ccl_device_inline ccl_private T *closure_extra(ccl_private void *sc, const uint offset)
+{
+  return reinterpret_cast<ccl_private T *>(static_cast<ccl_private ShaderClosure *>(sc) + offset);
+}
+
+template<typename T>
+ccl_device_inline const ccl_private T *closure_extra(const ccl_private void *sc, const uint offset)
+{
+  return reinterpret_cast<const ccl_private T *>(
+      static_cast<const ccl_private ShaderClosure *>(sc) + offset);
 }
 
 ccl_device_inline float closure_sample_weight(const int runtime_flag, ccl_private Spectrum &weight)

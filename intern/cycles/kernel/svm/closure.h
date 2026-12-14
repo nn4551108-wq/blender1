@@ -340,10 +340,10 @@ ccl_device_noinline int svm_node_closure_bsdf(KernelGlobals kg,
         if (reflective_caustics) {
           ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
               sd, sizeof(MicrofacetBsdf), metallic * weight);
-          ccl_private FresnelF82Tint *fresnel =
-              (bsdf != nullptr) ?
-                  (ccl_private FresnelF82Tint *)closure_alloc_extra(sd, sizeof(FresnelF82Tint)) :
-                  nullptr;
+          ccl_private FresnelF82Tint *fresnel = (bsdf != nullptr) ?
+                                                    closure_alloc_extra<FresnelF82Tint>(
+                                                        sd, &bsdf->fresnel_offset) :
+                                                    nullptr;
 
           if (bsdf && fresnel) {
             bsdf->N = valid_reflection_N;
@@ -391,9 +391,9 @@ ccl_device_noinline int svm_node_closure_bsdf(KernelGlobals kg,
             ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
                 sd, sizeof(MicrofacetBsdf), transmission_weight * weight);
             ccl_private FresnelGeneralizedSchlick *fresnel =
-                (bsdf != nullptr) ? (ccl_private FresnelGeneralizedSchlick *)closure_alloc_extra(
-                                        sd, sizeof(FresnelGeneralizedSchlick)) :
-                                    nullptr;
+                (bsdf != nullptr) ?
+                    closure_alloc_extra<FresnelGeneralizedSchlick>(sd, &bsdf->fresnel_offset) :
+                    nullptr;
 
             if (bsdf && fresnel) {
               const bool backfacing = (sd->runtime_flag & SR_BACKFACING);
@@ -450,9 +450,9 @@ ccl_device_noinline int svm_node_closure_bsdf(KernelGlobals kg,
         ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
             sd, sizeof(MicrofacetBsdf), weight);
         ccl_private FresnelGeneralizedSchlick *fresnel =
-            (bsdf != nullptr) ? (ccl_private FresnelGeneralizedSchlick *)closure_alloc_extra(
-                                    sd, sizeof(FresnelGeneralizedSchlick)) :
-                                nullptr;
+            (bsdf != nullptr) ?
+                closure_alloc_extra<FresnelGeneralizedSchlick>(sd, &bsdf->fresnel_offset) :
+                nullptr;
 
         if (bsdf && fresnel) {
           bsdf->N = valid_reflection_N;
@@ -576,10 +576,10 @@ ccl_device_noinline int svm_node_closure_bsdf(KernelGlobals kg,
            * also applies to metal, but it's not very practical, so just clamp for now. */
           ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
               sd, sizeof(MicrofacetBsdf), min(specular.weight, 1.0f) * base.metalness * weight);
-          ccl_private FresnelF82Tint *fresnel =
-              (bsdf != nullptr) ?
-                  (ccl_private FresnelF82Tint *)closure_alloc_extra(sd, sizeof(FresnelF82Tint)) :
-                  nullptr;
+          ccl_private FresnelF82Tint *fresnel = (bsdf != nullptr) ?
+                                                    closure_alloc_extra<FresnelF82Tint>(
+                                                        sd, &bsdf->fresnel_offset) :
+                                                    nullptr;
 
           if (bsdf && fresnel) {
             bsdf->N = valid_reflection_N;
@@ -641,8 +641,8 @@ ccl_device_noinline int svm_node_closure_bsdf(KernelGlobals kg,
 
               const Spectrum specular_tint = backfacing ? white : Spectrum(specular.color);
 
-              ccl_private FresnelDielectricTint *fresnel = (ccl_private FresnelDielectricTint *)
-                  closure_alloc_extra(sd, sizeof(FresnelDielectricTint));
+              ccl_private FresnelDielectricTint *fresnel =
+                  closure_alloc_extra<FresnelDielectricTint>(sd, &bsdf->fresnel_offset);
 
               if (fresnel) {
                 fresnel->thin_film = thin_film;
@@ -665,9 +665,9 @@ ccl_device_noinline int svm_node_closure_bsdf(KernelGlobals kg,
         ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
             sd, sizeof(MicrofacetBsdf), weight);
         ccl_private FresnelDielectricTint *fresnel =
-            (bsdf != nullptr) ? (ccl_private FresnelDielectricTint *)closure_alloc_extra(
-                                    sd, sizeof(FresnelDielectricTint)) :
-                                nullptr;
+            (bsdf != nullptr) ?
+                closure_alloc_extra<FresnelDielectricTint>(sd, &bsdf->fresnel_offset) :
+                nullptr;
 
         if (bsdf && fresnel) {
           bsdf->N = valid_reflection_N;
@@ -820,8 +820,8 @@ ccl_device_noinline int svm_node_closure_bsdf(KernelGlobals kg,
         const bool is_multiggx = (distribution == CLOSURE_BSDF_MICROFACET_MULTI_GGX_ID);
 
         if (type == CLOSURE_BSDF_PHYSICAL_CONDUCTOR) {
-          ccl_private FresnelConductor *fresnel = (ccl_private FresnelConductor *)
-              closure_alloc_extra(sd, sizeof(FresnelConductor));
+          ccl_private FresnelConductor *fresnel = closure_alloc_extra<FresnelConductor>(
+              sd, &bsdf->fresnel_offset);
 
           if (!fresnel) {
             break;
@@ -838,8 +838,8 @@ ccl_device_noinline int svm_node_closure_bsdf(KernelGlobals kg,
           bsdf_microfacet_setup_fresnel_conductor(kg, bsdf, sd->wi, fresnel, is_multiggx);
         }
         else {
-          ccl_private FresnelF82Tint *fresnel = (ccl_private FresnelF82Tint *)closure_alloc_extra(
-              sd, sizeof(FresnelF82Tint));
+          ccl_private FresnelF82Tint *fresnel = closure_alloc_extra<FresnelF82Tint>(
+              sd, &bsdf->fresnel_offset);
 
           if (!fresnel) {
             break;
@@ -1012,9 +1012,9 @@ ccl_device_noinline int svm_node_closure_bsdf(KernelGlobals kg,
       ccl_private MicrofacetBsdf *bsdf = (ccl_private MicrofacetBsdf *)bsdf_alloc(
           sd, sizeof(MicrofacetBsdf), make_spectrum(mix_weight));
       ccl_private FresnelGeneralizedSchlick *fresnel =
-          (bsdf != nullptr) ? (ccl_private FresnelGeneralizedSchlick *)closure_alloc_extra(
-                                  sd, sizeof(FresnelGeneralizedSchlick)) :
-                              nullptr;
+          (bsdf != nullptr) ?
+              closure_alloc_extra<FresnelGeneralizedSchlick>(sd, &bsdf->fresnel_offset) :
+              nullptr;
 
       if (bsdf && fresnel) {
         bsdf->N = maybe_ensure_valid_specular_reflection(sd, N);
@@ -1236,19 +1236,18 @@ ccl_device_noinline int svm_node_closure_bsdf(KernelGlobals kg,
         ccl_private HuangHairBSDF *bsdf = (ccl_private HuangHairBSDF *)bsdf_alloc(
             sd, sizeof(HuangHairBSDF), weight);
         if (bsdf) {
-          ccl_private HuangHairExtra *extra = (ccl_private HuangHairExtra *)closure_alloc_extra(
-              sd, sizeof(HuangHairExtra));
+          ccl_private HuangHairExtra *extra = closure_alloc_extra<HuangHairExtra>(
+              sd, &bsdf->extra_offset);
 
           if (!extra) {
             break;
           }
 
-          bsdf->extra = extra;
-          bsdf->extra->R = fmaxf(0.0f, R);
-          bsdf->extra->TT = fmaxf(0.0f, TT);
-          bsdf->extra->TRT = fmaxf(0.0f, TRT);
+          extra->R = fmaxf(0.0f, R);
+          extra->TT = fmaxf(0.0f, TT);
+          extra->TRT = fmaxf(0.0f, TRT);
 
-          bsdf->extra->pixel_coverage = 1.0f;
+          extra->pixel_coverage = 1.0f;
 
           /* For camera ray, check if the hair covers more than one pixel, in which case a
            * nearfield model is needed to prevent ribbon-like appearance. */
@@ -1262,7 +1261,7 @@ ccl_device_noinline int svm_node_closure_bsdf(KernelGlobals kg,
                                      kernel_data_fetch(curve_keys, position_offset + k1).w,
                                      sd->u);
 
-            bsdf->extra->pixel_coverage = 0.5f * sd->dP / radius;
+            extra->pixel_coverage = 0.5f * sd->dP / radius;
           }
 
           bsdf->aspect_ratio = stack_load(stack, hdata.aspect_ratio);

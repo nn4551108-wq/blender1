@@ -9,6 +9,7 @@
 
 #include "kernel/types.h"
 
+#include "kernel/closure/alloc.h"
 #include "kernel/util/colorspace.h"
 
 CCL_NAMESPACE_BEGIN
@@ -19,10 +20,17 @@ struct PhongRampBsdf {
   SHADER_CLOSURE_BASE;
 
   float exponent;
-  ccl_private float3 *colors;
+  /* closure_extra() offset. */
+  uint colors_offset;
 };
 
 static_assert(sizeof(ShaderClosure) >= sizeof(PhongRampBsdf), "PhongRampBsdf is too large!");
+
+ccl_device_inline const ccl_private float3 *bsdf_phong_ramp_colors(
+    const ccl_private PhongRampBsdf *bsdf)
+{
+  return closure_extra<float3>(bsdf, bsdf->colors_offset);
+}
 
 ccl_device float3 bsdf_phong_ramp_get_color(const float3 colors[8], float pos)
 {
@@ -66,7 +74,7 @@ ccl_device Spectrum bsdf_phong_ramp_eval(const ccl_private ShaderClosure *sc,
       const float common = 0.5f * M_1_PI_F * cosp;
       const float out = cosNO * (m_exponent + 2) * common;
       *pdf = (m_exponent + 1) * common;
-      return rgb_to_spectrum(bsdf_phong_ramp_get_color(bsdf->colors, cosp) * out);
+      return rgb_to_spectrum(bsdf_phong_ramp_get_color(bsdf_phong_ramp_colors(bsdf), cosp) * out);
     }
   }
   *pdf = 0.0f;
@@ -111,7 +119,8 @@ ccl_device int bsdf_phong_ramp_sample(const ccl_private ShaderClosure *sc,
         const float common = 0.5f * M_1_PI_F * cosp;
         *pdf = (m_exponent + 1) * common;
         const float out = cosNO * (m_exponent + 2) * common;
-        *eval = rgb_to_spectrum(bsdf_phong_ramp_get_color(bsdf->colors, cosp) * out);
+        *eval = rgb_to_spectrum(bsdf_phong_ramp_get_color(bsdf_phong_ramp_colors(bsdf), cosp) *
+                                out);
       }
     }
   }
