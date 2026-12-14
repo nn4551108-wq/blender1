@@ -12,3 +12,4 @@ Referenced by issue #85144, Crash in Blender 2.93 when changing render propertie
 Referenced by issue #85048, Cycles Sculpt Vertex Color crash or wrong render
 Referenced by issue #85010, Cycles viewport not showing certain material changes when using GPU compute (2.93)
 Referenced by issue #79174, Cycles Procedural API and faster scene update
+Referenced by commit 55eb58edda0a4ad4101ceae1f61061991b1a9f15, Fix: Cycles: Missing updates due to race in parallel geometry sync
