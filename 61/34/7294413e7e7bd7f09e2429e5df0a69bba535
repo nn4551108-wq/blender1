@@ -1,1 +1,2 @@
 Referenced by issue #167841, Vulkan: Crash when opening Image/UV Editor due to missing select_info_buf UBO bind in overlay_image_border
+Referenced by issue #151442, GPU: Port shader codebase to BSL
