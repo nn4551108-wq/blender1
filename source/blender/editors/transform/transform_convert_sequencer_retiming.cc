@@ -114,7 +114,7 @@ static void create_trans_seq_clamp_data(TransInfo *t,
   TransSeq *ts = static_cast<TransSeq *>(TRANS_DATA_CONTAINER_FIRST_SINGLE(t)->custom.type.data);
   const Editing *ed = seq::editing_get(scene);
 
-  /* Prevent snaps and change in `values` past `offset_clamp` for all transformed retiming keys. */
+  /* Calculate maximum allowed delta movement for all transformed retiming keys. */
   BLI_rcti_init(&ts->hard_clamp, INT_MIN, INT_MAX, 0, 0);
 
   /* Disable axis constraints, retiming keys can only be moved horizontally. */

@@ -454,7 +454,7 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
 
   bool only_handles_selected = true;
 
-  /* Prevent snaps and change in `values` past `offset_clamp` for all selected strips. */
+  /* Calculate maximum allowed delta movement for all transformed strips. */
   BLI_rcti_init(&ts->hard_clamp, INT_MIN, INT_MAX, -seq::MAX_CHANNELS, seq::MAX_CHANNELS);
 
   VectorSet<Strip *> strips = seq::query_selected_strips(seq::active_seqbase_get(ed));
