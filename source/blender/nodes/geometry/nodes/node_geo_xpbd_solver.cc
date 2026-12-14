@@ -709,8 +709,9 @@ class XpbdSolverStep {
     for (const StringRef path : paths) {
       GeometrySet *geometry_ptr = world_.lookup_path_for_write_ptr<GeometrySet>(path);
       if (!geometry_ptr) {
-        this->report(NodeWarningType::Warning,
-                     fmt::format(fmt::runtime(RPT_("Expected a single geometry at \"{}\"")), path));
+        this->report(
+            NodeWarningType::Warning,
+            fmt::format(fmt::runtime(RPT_("Expected a single geometry at \"{}\"")), path));
         continue;
       }
       GeometrySet &geometry = *geometry_ptr;
