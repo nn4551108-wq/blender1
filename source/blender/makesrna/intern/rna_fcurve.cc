@@ -1161,9 +1161,15 @@ static BezTriple *rna_FKeyframe_points_insert(
   return nullptr;
 }
 
-static void rna_FKeyframe_points_add(ID *id, FCurve *fcu, Main *bmain, int tot)
+static void rna_FKeyframe_points_add(
+    ID *id, FCurve *fcu, Main *bmain, ReportList *reports, int tot)
 {
   if (tot <= 0) {
+    return;
+  }
+
+  if (fcu->bezt == nullptr && fcu->totvert > 0) {
+    BKE_report(reports, RPT_ERROR, "Keyframes cannot be added to a sampled F-Curve");
     return;
   }
 
@@ -2533,7 +2539,7 @@ static void rna_def_fcurve_keyframe_points(BlenderRNA *brna, rna::CollectionProp
       .function_return();
 
   func = srna.add_function("add", "rna_FKeyframe_points_add");
-  func.description("Add a keyframe point to a F-Curve").use_self_id().use_main();
+  func.description("Add a keyframe point to a F-Curve").use_self_id().use_main().use_reports();
   func.add_int("count")
       .label("Number")
       .description("Number of points to add to the spline")
