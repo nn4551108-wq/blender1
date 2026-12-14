@@ -2987,6 +2987,9 @@ struct Scene {
   /** Active movie clip. */
   struct MovieClip *clip = nullptr;
 
+  /** RigidBody simulation world+settings. */
+  struct RigidBodyWorld *rigidbody_world = nullptr;
+
   /** Physics simulation settings. */
   struct PhysicsSettings physics_settings;
 
@@ -3002,9 +3005,6 @@ struct Scene {
   ColorManagedViewSettings view_settings;
   ColorManagedDisplaySettings display_settings;
   ColorManagedColorspaceSettings sequencer_colorspace_settings;
-
-  /** RigidBody simulation world+settings. */
-  struct RigidBodyWorld *rigidbody_world = nullptr;
 
   struct PreviewImage *preview = nullptr;
 
