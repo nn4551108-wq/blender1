@@ -667,7 +667,8 @@ void BlenderSync::sync_film(blender::ViewLayer &b_view_layer,
   }
 
   /* Denoising passes. */
-  const bool is_metalfx = scene->integrator->get_denoiser_type() == DENOISER_MTLFX;
+  const bool is_metalfx = scene->integrator->get_use_denoise() &&
+                          scene->integrator->get_denoiser_type() == DENOISER_MTLFX;
   const bool use_hit_distance = scene->integrator->get_denoiser_hit_distance() == true;
   
   film->set_denoising_pass_follow_reflections(

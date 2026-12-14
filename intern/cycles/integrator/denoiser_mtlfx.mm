@@ -317,7 +317,7 @@ bool MetalFXDenoiser::denoise_filter_guiding_preprocess(DenoiseContext &context)
 
 bool MetalFXDenoiser::denoise_filter_color_postprocess(const DenoiseContext &context, const DenoisePass &pass)
 {
-  if (pass.type != PASS_COMBINED) {
+  if (pass.type != get_actual_display_pass_type(context.buffer_params)) {
     return DenoiserGPU::denoise_filter_color_postprocess(context, pass);
   }
   

@@ -612,7 +612,8 @@ void Film::update_passes(Scene *scene)
     if (denoiser_passes & DENOISER_PASS_NORMAL) {
       add_auto_pass(scene, PASS_DENOISING_NORMAL);
       
-      if (integrator->get_denoiser_type() == DENOISER_MTLFX) {
+      if (integrator->get_denoiser_type() == DENOISER_MTLFX &&
+          integrator->get_denoiser_hit_distance()) {
         add_auto_pass(scene, PASS_GLOSSY_COLOR);
       }
     }
