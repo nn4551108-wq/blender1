@@ -1409,8 +1409,15 @@ void wm_drags_draw(bContext *C, wmWindow *win)
       CTX_store_set(C, drag.drop_state.ui_context.get());
 
       if (region && drag.drop_state.active_dropbox->draw_in_view) {
+        /* Draw with viewport and theme for the region. */
         wmViewport(&region->winrct);
+        ui::theme::bThemeState theme_state;
+        ui::theme::theme_store(&theme_state);
+        ui::theme::theme_set(area->spacetype, region->regiontype);
+
         drag.drop_state.active_dropbox->draw_in_view(C, win, &drag, xy);
+
+        ui::theme::theme_restore(&theme_state);
         wmWindowViewport(win);
       }
 

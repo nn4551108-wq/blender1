@@ -528,12 +528,6 @@ static void draw_strip_in_view(bContext *C, wmWindow * /*win*/, wmDrag *drag, co
   GPU_matrix_push();
   wmOrtho2_region_pixelspace(region);
 
-  /* Sometimes the active theme is not the sequencer theme, e.g. when an operator invokes the
-   * file browser. This makes sure we get the right color values for the theme. */
-  ui::theme::bThemeState theme_state;
-  ui::theme::theme_store(&theme_state);
-  ui::theme::theme_set(SPACE_SEQ, RGN_TYPE_WINDOW);
-
   if (coords->use_snapping) {
     ui::view2d_view_ortho(&region->v2d);
     transform::snap_sequencer_draw_drag_drop(scene, region, coords->snap_point);
@@ -653,7 +647,6 @@ static void draw_strip_in_view(bContext *C, wmWindow * /*win*/, wmDrag *drag, co
   batch.flush_batch();
 
   /* Clean after drawing up. */
-  ui::theme::theme_restore(&theme_state);
   GPU_matrix_pop();
   GPU_blend(GPU_BLEND_NONE);
 

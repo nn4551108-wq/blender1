@@ -19,15 +19,12 @@
 #include "DNA_material_types.h"
 #include "DNA_space_types.h"
 
-#include "MEM_guardedalloc.h"
-
 #include "RNA_access.hh"
 #include "RNA_prototypes.hh"
 
 #include "WM_api.hh"
 
 #include "UI_interface.hh"
-#include "UI_resources.hh"
 
 namespace blender::ui {
 
@@ -83,15 +80,7 @@ static void view_drop_draw_in_view(bContext *C, wmWindow *win, wmDrag *drag, con
     return;
   }
 
-  /* Draw in the region the drop box was polled for, with its theme. */
-  wmViewport(&region->winrct);
-  theme::bThemeState theme_state;
-  theme::theme_store(&theme_state);
-  theme::theme_set(area->spacetype, region->regiontype);
-
   drop_target_draw(*region, *drop_target, *drag, *win->runtime->eventstate);
-
-  theme::theme_restore(&theme_state);
 }
 
 /** \} */
