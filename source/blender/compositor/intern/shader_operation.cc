@@ -368,15 +368,6 @@ void ShaderOperation::link_node_input_implicit(const bNodeSocket &input)
   /* An input was already declared for that implicit input, so no need to declare it again and we
    * just link it. */
   if (implicit_input_to_material_attribute_map_.contains(implicit_input)) {
-    /* But first we update the domain priority of the input descriptor to be the higher priority of
-     * the existing descriptor and the descriptor of the new input socket. That's because the same
-     * implicit input might be used in inputs inside the shader operation which have different
-     * priorities. */
-    InputDescriptor &existing_input_descriptor = this->get_input_descriptor(
-        implicit_inputs_to_input_identifiers_map_.lookup(implicit_input));
-    existing_input_descriptor.domain_priority = math::min(
-        existing_input_descriptor.domain_priority, input_descriptor.domain_priority);
-
     /* Link the attribute representing the shader operation input corresponding to the implicit
      * input. */
     stack.link = implicit_input_to_material_attribute_map_.lookup(implicit_input);
@@ -502,17 +493,8 @@ void ShaderOperation::link_node_input_external(const bNodeSocket &input_socket,
   }
   else {
     /* An input was already declared for that same output socket, so no need to declare it again.
-     * But we update the domain priority of the input descriptor to be the higher priority of the
-     * existing descriptor and the descriptor of the new input socket. That's because the same
-     * output might be connected to multiple inputs inside the shader operation which have
-     * different priorities. */
+     * But we increment the input's reference count. */
     const std::string input_identifier = outputs_to_declared_inputs_map_.lookup(&output_socket);
-    InputDescriptor &input_descriptor = this->get_input_descriptor(input_identifier);
-    input_descriptor.domain_priority = math::min(
-        input_descriptor.domain_priority,
-        input_descriptor_from_input_socket(&input_socket).domain_priority);
-
-    /* Increment the input's reference count. */
     inputs_to_reference_counts_map_.lookup(input_identifier)++;
   }
 

@@ -28,6 +28,7 @@
 #include "DNA_scene_types.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -841,7 +842,6 @@ static std::string actkeys_paste_get_description(bContext * /*C*/,
 
 void ACTION_OT_paste(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
   /* identifiers */
   ot->name = "Paste Keyframes";
   ot->idname = "ACTION_OT_paste";
@@ -860,21 +860,21 @@ void ACTION_OT_paste(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_enum(ot->srna,
-               "offset",
-               rna_enum_keyframe_paste_offset_items,
-               KEYFRAME_PASTE_OFFSET_CFRA_START,
-               "Offset",
-               "Paste time offset of keys");
-  RNA_def_enum(ot->srna,
-               "merge",
-               rna_enum_keyframe_paste_merge_items,
-               KEYFRAME_PASTE_MERGE_MIX,
-               "Type",
-               "Method of merging pasted keys and existing");
-  prop = RNA_def_boolean(
-      ot->srna, "flipped", false, "Flipped", "Paste keyframes from mirrored bones if they exist");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("offset")
+      .label("Offset")
+      .description("Paste time offset of keys")
+      .items(rna_enum_keyframe_paste_offset_items)
+      .default_value(KEYFRAME_PASTE_OFFSET_CFRA_START);
+  srna.add_enum("merge")
+      .label("Type")
+      .description("Method of merging pasted keys and existing")
+      .items(rna_enum_keyframe_paste_merge_items)
+      .default_value(KEYFRAME_PASTE_MERGE_MIX);
+  srna.add_bool("flipped")
+      .label("Flipped")
+      .description("Paste keyframes from mirrored bones if they exist")
+      .skip_save();
 }
 
 /** \} */
@@ -889,7 +889,6 @@ static const EnumPropertyItem prop_actkeys_insertkey_types[] = {
     {2, "SEL", 0, "Only Selected Channels", ""},
     /* XXX not in all cases. */
     {3, "GROUP", 0, "In Active Group", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void insert_gpencil_key(bAnimContext *ac,
@@ -1149,7 +1148,8 @@ void ACTION_OT_keyframe_insert(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_actkeys_insertkey_types, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(prop_actkeys_insertkey_types);
 }
 
 /** \} */
@@ -1242,56 +1242,143 @@ void ACTION_OT_duplicate(wmOperatorType *ot)
 /** \name Keyframes: Delete Operator
  * \{ */
 
-static bool delete_action_keys(bAnimContext *ac)
+static bool delete_selected_keys(ed::animfilter::DataChannel &data_channel)
 {
-  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  eAnimFilter_Flags filter;
-  bool changed_final = false;
-
-  /* filter data */
-  filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
-            ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
-
-  /* loop through filtered data and delete selected keys */
-  for (bAnimListElem &ale : anim_data) {
-    bool changed = false;
-
-    if (ale.type == ANIMTYPE_GPLAYER) {
-      changed = ED_gpencil_layer_frames_delete(static_cast<bGPDlayer *>(ale.data));
+  using namespace ed::animfilter;
+  bool changed = false;
+  switch (data_channel.data_type()) {
+    case DataChannelType::DRIVER:
+    case DataChannelType::FCURVE: {
+      FCurve *fcurve = data_channel.get_source<FCurve>();
+      changed = BKE_fcurve_delete_keys_selected(*fcurve);
+      if (changed) {
+        BKE_fcurve_handles_recalc(*fcurve);
+      }
+      break;
     }
-    else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
-      GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ale.id);
-      changed = ed::greasepencil::remove_all_selected_frames(
-          *grease_pencil, static_cast<GreasePencilLayer *>(ale.data)->wrap());
-
+    case DataChannelType::GREASE_PENCIL: {
+      using namespace blender::bke::greasepencil;
+      const ChannelTag *id_tag = data_channel.tags().first_by_type(ChannelTagType::ANIMATED_ID);
+      if (!id_tag) {
+        BLI_assert_unreachable();
+        break;
+      }
+      Layer &layer = data_channel.get_source<GreasePencilLayer>()->wrap();
+      GreasePencil *grease_pencil = id_cast<GreasePencil *>(id_tag->source_data().owner_id);
+      changed = ed::greasepencil::remove_all_selected_frames(*grease_pencil, layer);
       if (changed) {
         DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
       }
+      break;
     }
-    else if (ale.type == ANIMTYPE_MASKLAYER) {
-      changed = ED_masklayer_frames_delete(ac->bmain, static_cast<MaskLayer *>(ale.data));
-    }
-    else {
-      FCurve *fcu = static_cast<FCurve *>(ale.key_data);
-      if (fcu) {
-        changed = BKE_fcurve_delete_keys_selected(*fcu);
-      }
+    case DataChannelType::SENTINEL:
+      break;
+  }
+  return changed;
+}
 
-      if (changed && BKE_fcurve_is_empty(fcu)) {
-        ED_anim_ale_fcurve_delete(*ac, ale);
-        ale.key_data = nullptr;
-      }
+static bool delete_action_keys(bContext &C)
+{
+  bool changed_final = false;
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(C);
+    if (!arena.has_value()) {
+      return false;
     }
-
-    if (changed) {
-      ale.update |= ANIM_UPDATE_DEFAULT;
+    /* We want to visit all data channels here even if collapsed. Any channel selection will bubble
+     * up to the summary so it will be visible to the user. */
+    const ChannelVisitRule visit_rule = ChannelVisitRule::DATACHANNEL |
+                                        ChannelVisitRule::DATA_EDITABLE;
+    Vector<DataChannel *> modified_channels;
+    foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      if (!delete_selected_keys(data_channel)) {
+        return;
+      }
+      modified_channels.append(&data_channel);
       changed_final = true;
+      tag_id_for_update(channel);
+    });
+
+    /* Cleanup stage for empty FCurves. */
+    Set<void *> deleted_data;
+    for (DataChannel *data_channel : modified_channels) {
+      switch (data_channel->data_type()) {
+        case DataChannelType::DRIVER:
+        case DataChannelType::FCURVE: {
+          FCurve *fcurve = data_channel->get_source<FCurve>();
+          if (deleted_data.contains(fcurve)) {
+            break;
+          }
+          if (BKE_fcurve_is_empty(fcurve)) {
+            ed::animfilter::delete_datachannel_source(*data_channel, deleted_data);
+          }
+          break;
+        }
+
+        case DataChannelType::GREASE_PENCIL:
+        case DataChannelType::SENTINEL:
+          break;
+      }
     }
   }
+  else {
+    bAnimContext ac;
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+    /* get editor data */
+    if (ANIM_animdata_get_context(&C, &ac) == 0) {
+      return false;
+    }
+    ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
+    eAnimFilter_Flags filter;
+
+    /* filter data */
+    filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
+              ANIMFILTER_NODUPLIS);
+    ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+
+    /* loop through filtered data and delete selected keys */
+    for (bAnimListElem &ale : anim_data) {
+      bool changed = false;
+
+      if (ale.type == ANIMTYPE_GPLAYER) {
+        changed = ED_gpencil_layer_frames_delete(static_cast<bGPDlayer *>(ale.data));
+      }
+      else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
+        GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ale.id);
+        changed = ed::greasepencil::remove_all_selected_frames(
+            *grease_pencil, static_cast<GreasePencilLayer *>(ale.data)->wrap());
+
+        if (changed) {
+          DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
+        }
+      }
+      else if (ale.type == ANIMTYPE_MASKLAYER) {
+        changed = ED_masklayer_frames_delete(ac.bmain, static_cast<MaskLayer *>(ale.data));
+      }
+      else {
+        FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+        if (fcu) {
+          changed = BKE_fcurve_delete_keys_selected(*fcu);
+        }
+
+        if (changed && BKE_fcurve_is_empty(fcu)) {
+          ED_anim_ale_fcurve_delete(ac, ale);
+          ale.key_data = nullptr;
+        }
+      }
+
+      if (changed) {
+        ale.update |= ANIM_UPDATE_DEFAULT;
+        changed_final = true;
+      }
+    }
+
+    ANIM_animdata_update(&ac, &anim_data);
+    ANIM_animdata_freelist(&anim_data);
+  }
 
   return changed_final;
 }
@@ -1300,15 +1387,9 @@ static bool delete_action_keys(bAnimContext *ac)
 
 static wmOperatorStatus actkeys_delete_exec(bContext *C, wmOperator * /*op*/)
 {
-  bAnimContext ac;
-
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
-  }
 
   /* delete keyframes */
-  if (!delete_action_keys(&ac)) {
+  if (!delete_action_keys(*C)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1445,9 +1526,14 @@ void ACTION_OT_clean(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_float(
-      ot->srna, "threshold", 0.001f, 0.0f, FLT_MAX, "Threshold", "", 0.0f, 1000.0f);
-  RNA_def_boolean(ot->srna, "channels", false, "Channels", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_float("threshold")
+                 .label("Threshold")
+                 .default_value(0.001f)
+                 .range(0.0f, FLT_MAX)
+                 .soft_range(0.0f, 1000.0f)
+                 .step(1);
+  srna.add_bool("channels").label("Channels");
 }
 
 /** \} */
@@ -1551,7 +1637,6 @@ static const EnumPropertyItem prop_actkeys_expo_types[] = {
      0,
      "Clear Cyclic (F-Modifier)",
      "Remove Cycles F-Modifier if not needed anymore"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* this function is responsible for setting extrapolation mode for keyframes */
@@ -1650,7 +1735,8 @@ void ACTION_OT_extrapolation_type(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_actkeys_expo_types, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(prop_actkeys_expo_types);
 }
 
 /** \} */
@@ -1707,9 +1793,11 @@ void ACTION_OT_interpolation_type(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_beztriple_interpolation_mode_items, 0, "Type", "");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_ACTION);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(rna_enum_beztriple_interpolation_mode_items)
+                 .translation_context(BLT_I18NCONTEXT_ID_ACTION);
 }
 
 /** \} */
@@ -1761,8 +1849,9 @@ void ACTION_OT_easing_type(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_beztriple_interpolation_easing_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(
+      rna_enum_beztriple_interpolation_easing_items);
 }
 
 /** \} */
@@ -1850,7 +1939,8 @@ void ACTION_OT_handle_type(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(ot->srna, "type", rna_enum_keyframe_handle_type_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(rna_enum_keyframe_handle_type_items);
 }
 
 /** \} */
@@ -1945,7 +2035,8 @@ void ACTION_OT_keyframe_type(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(ot->srna, "type", rna_enum_beztriple_keyframe_type_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(rna_enum_beztriple_keyframe_type_items);
 }
 
 /** \} */
@@ -2086,7 +2177,6 @@ static const EnumPropertyItem prop_actkeys_snap_types[] = {
      0,
      "Selection to Nearest Marker",
      "Snap selected keyframes to the nearest marker"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* this function is responsible for snapping keyframes to frame-times */
@@ -2192,7 +2282,8 @@ void ACTION_OT_snap(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_actkeys_snap_types, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(prop_actkeys_snap_types);
 }
 
 /** \} */
@@ -2219,7 +2310,6 @@ static const EnumPropertyItem prop_actkeys_mirror_types[] = {
      0,
      "By Values Over Zero Value",
      "Flip values of selected keyframes (i.e. negative values become positive, and vice versa)"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* this function is responsible for mirroring keyframes */
@@ -2327,7 +2417,8 @@ void ACTION_OT_mirror(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_actkeys_mirror_types, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(prop_actkeys_mirror_types);
 }
 
 /** \} */
