@@ -2482,6 +2482,33 @@ void ACTION_OT_select_by_type(wmOperatorType *ot)
 /** \name Select Non-Contributing Channels
  * \{ */
 
+/**
+ * Ensure that the given channels are visible, by expanding all their parent channels.
+ */
+static void ensure_channels_are_visible(ed::animfilter::SummaryChannel &root,
+                                        Set<ed::animfilter::AnimationChannel *> to_make_visible)
+{
+  using namespace ed::animfilter;
+
+  foreach_channel_children_before_parents(root, [&](AnimationChannel &channel) {
+    if (channel.type() != AnimationChannelType::SUMMARY) {
+      return;
+    }
+    SummaryChannel &summary = static_cast<SummaryChannel &>(channel);
+
+    /* If this channel has a 'to-be-made-visible' child, expand it and make sure its parents get
+     * expanded too. */
+    for (AnimationChannel *child : summary.children()) {
+      if (to_make_visible.contains(child)) {
+        summary.set_collapsed(/*is_collapsed=*/false);
+        to_make_visible.add(&summary);
+        /* Since a channel is only listed under a single parent, this child has been handled. */
+        to_make_visible.remove(child);
+      }
+    }
+  });
+}
+
 static wmOperatorStatus action_select_non_contributing_channels(bContext *C, wmOperator *op)
 {
   using namespace ed::animfilter;
@@ -2497,7 +2524,7 @@ static wmOperatorStatus action_select_non_contributing_channels(bContext *C, wmO
   }
 
   /* Select the 'static' F-Curves. */
-  int num_selected = 0;
+  Set<AnimationChannel *> selected_channels;
   for (DataChannel *channel : channel_arena->data_channels) {
     if (channel->data_type() != DataChannelType::FCURVE) {
       continue;
@@ -2529,16 +2556,22 @@ static wmOperatorStatus action_select_non_contributing_channels(bContext *C, wmO
     /* Check the F-Curve values. */
     if (animrig::fcurve_has_constant_value(*fcurve, default_value)) {
       channel->set_selected(*C, /*is_selected=*/true, /*do_sync_to_secondary=*/false);
-      num_selected++;
+      selected_channels.add_new(channel);
     }
   }
 
-  if (num_selected == 0) {
+  if (selected_channels.size() == 0) {
     BKE_report(op->reports, RPT_WARNING, "No non-contributing channels found");
+    /* Even though this was a no-op, return 'FINISHED' to ensure the redo panel is shown. */
+    return OPERATOR_FINISHED;
   }
-  else {
-    BKE_reportf(op->reports, RPT_INFO, "Selected %d non-contributing channel(s)", num_selected);
-  }
+
+  /* Make sure the selected channels are visible, or they won't be actually seen as 'selected'. */
+  BLI_assert(channel_arena->root());
+  ensure_channels_are_visible(*channel_arena->root(), selected_channels);
+
+  BKE_reportf(
+      op->reports, RPT_INFO, "Selected %li non-contributing channel(s)", selected_channels.size());
 
   WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
   return OPERATOR_FINISHED;

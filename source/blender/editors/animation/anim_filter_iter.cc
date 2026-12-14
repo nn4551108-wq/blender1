@@ -68,6 +68,27 @@ void foreach_channel(SummaryChannel &root, const ForEachChannelCallback callback
   foreach_channel_recursive(root, callback);
 }
 
+static void foreach_channel_children_before_parents_recursive(
+    AnimationChannel &channel, const ForEachChannelCallback callback)
+{
+  if (channel.type() != AnimationChannelType::SUMMARY) {
+    callback(channel);
+    return;
+  }
+
+  SummaryChannel &summary = static_cast<SummaryChannel &>(channel);
+  for (AnimationChannel *child : summary.children()) {
+    foreach_channel_recursive(*child, callback);
+  }
+  callback(channel);
+}
+
+void foreach_channel_children_before_parents(SummaryChannel &root,
+                                             const ForEachChannelCallback callback)
+{
+  foreach_channel_children_before_parents_recursive(root, callback);
+}
+
 void foreach_channel(AnimationChannel &channel,
                      const ChannelVisitRule visit_rule,
                      const ForEachChannelCallback callback)

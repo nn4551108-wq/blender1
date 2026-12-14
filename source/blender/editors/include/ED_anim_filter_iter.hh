@@ -65,4 +65,13 @@ int foreach_expanded(AnimationChannel &root,
                      bool visit_root,
                      ForEachChannelIndexCallback callback);
 
+/**
+ * Iterate the child channels of `root` in depth-first order, visiting children before their
+ * parent.
+ *
+ * \see foreach_channel()
+ */
+void foreach_channel_children_before_parents(SummaryChannel &root,
+                                             ForEachChannelCallback callback);
+
 }  // namespace blender::ed::animfilter
