@@ -1,2 +1,2 @@
 Referenced by issue #165624, Crash when appending scene from blend file from 4.3 and 4.4 to Blender 5.3.0 beta
-Referenced by issue #167066, Worked in previous versions of Blender, but Blender 5.4 is freezing if render.render is called during a frame change handler (requires killing from task manager).  Only happens if backdrop is visible or image editor is in 'viewer' mode.
+Referenced by issue #167066, Compositor: freeze if render.render is called during a frame change handler
