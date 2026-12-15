@@ -922,14 +922,14 @@ class IMAGE_HT_header(Header):
                 IMAGE_HT_header.draw_mask(layout, sima, tool_settings)
             layout.separator_spacer()
         elif ima:
-            if ima.is_stereo_3d:
-                row = layout.row()
-                row.prop(sima, "show_stereo_3d", text="")
-
             # layers.
             layout.template_image_layers(ima, iuser)
 
         if ima:
+            # Outside of the layers, as those hide views when showing stereo.
+            if ima.is_stereo_3d:
+                layout.prop(sima, "show_stereo_3d", text="")
+
             # draw options.
             row = layout.row()
             row.prop(sima, "display_channels", icon_only=True)
@@ -986,9 +986,6 @@ class IMAGE_HT_header(Header):
 
         if ima:
             row.template_image_layers(ima, iuser)
-
-        if ima and ima.is_stereo_3d:
-            layout.prop(sima, "show_stereo_3d", text="")
 
 
 class IMAGE_MT_editor_menus(Menu):
