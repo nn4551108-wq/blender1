@@ -2287,10 +2287,11 @@ static float4 sample_canvas_image(const ImageData &image_data, const float2 &uv)
  * Sample the canvas image as seen from the view into a temporary texture, by ray casting the
  * evaluated mesh below every region pixel within the bounds.
  */
-static CloneSourceTexture sample_clone_source_texture(const Depsgraph &depsgraph,
-                                                      Object &ob,
-                                                      const ImageData &image_data,
-                                                      const Bounds<int2> &region_bounds)
+static std::optional<CloneSourceTexture> sample_clone_source_texture(
+    const Depsgraph &depsgraph,
+    Object &ob,
+    const ImageData &image_data,
+    const Bounds<int2> &region_bounds)
 {
   PRF_scope(ProfileCategory::Editor);
 
@@ -2300,7 +2301,7 @@ static CloneSourceTexture sample_clone_source_texture(const Depsgraph &depsgraph
   const int2 min = math::max(region_bounds.min, int2(0));
   const int2 max = math::min(region_bounds.max, int2(region.winx, region.winy) - 1);
   if (min.x > max.x || min.y > max.y) {
-    return CloneSourceTexture();
+    return std::nullopt;
   }
   const int2 offset = min;
   const int2 size = max - min + 1;
@@ -2308,13 +2309,13 @@ static CloneSourceTexture sample_clone_source_texture(const Depsgraph &depsgraph
   const Object &ob_eval = *DEG_get_evaluated(&depsgraph, &ob);
   const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(&ob_eval);
   if (mesh_eval == nullptr || mesh_eval->faces_num == 0) {
-    return CloneSourceTexture();
+    return std::nullopt;
   }
   const StringRef active_uv_name = mesh_eval->active_uv_map_name();
   const bke::AttributeAccessor attributes = mesh_eval->attributes();
   const VArraySpan uv_map = *attributes.lookup<float2>(active_uv_name, bke::AttrDomain::Corner);
   if (uv_map.is_empty()) {
-    return CloneSourceTexture();
+    return std::nullopt;
   }
   const Span<int3> corner_tris = mesh_eval->corner_tris();
   const bke::bvh::Tree &bvh = mesh_eval->bvh_tris();
