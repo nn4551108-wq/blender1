@@ -2361,16 +2361,16 @@ static std::optional<float2> project_to_region(const ARegion &region,
                                                const float4x4 &projection_mat,
                                                const float3 &position)
 {
-  float2 co;
+  float2 region_coord;
   if (ED_view3d_project_float_ex(&region,
                                  const_cast<float (*)[4]>(projection_mat.ptr()),
                                  true,
                                  position,
-                                 co,
+                                 region_coord,
                                  eV3DProjTest(V3D_PROJ_RET_CLIP_NEAR | V3D_PROJ_RET_CLIP_ZERO)) ==
       V3D_PROJ_RET_OK)
   {
-    return co;
+    return region_coord;
   }
   return std::nullopt;
 }
