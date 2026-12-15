@@ -2,3 +2,4 @@ Referenced by issue #161229, Blender LTS: Maintenance Task 5.2
 Referenced by issue #166139, 5.3: Candidates for corrective releases
 Referenced by pull request #168208, Fix: Node Wrangler: Center Nodes ignores bottom of most nodes
 Referenced by commit 0949438474226e55c4a572d8283916c158d65a48, Fix: Node Wrangler: Center Nodes ignores bottom of most nodes
+Referenced by pull request #168228, Node Wrangler: Improve bounds calculation for `Center Selected` operator
