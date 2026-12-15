@@ -11,11 +11,14 @@
 #include "BKE_light.h"
 #include "BKE_object.hh"
 
+#include "RNA_access.hh"
+
 #include "DNA_light_types.h"
 #include "DNA_object_types.h"
 
 #include <pxr/usd/usdLux/diskLight.h>
 #include <pxr/usd/usdLux/distantLight.h>
+#include <pxr/usd/usdLux/portalLight.h>
 #include <pxr/usd/usdLux/rectLight.h>
 #include <pxr/usd/usdLux/shapingAPI.h>
 #include <pxr/usd/usdLux/sphereLight.h>
@@ -128,6 +131,25 @@ void USDLightReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
 
     if (shaping_data.cone_angle.has_value()) {
       blight->area_spread = convert_cone_angle(*shaping_data.cone_angle, 0.0f, 180.0f);
+    }
+  }
+  else if (prim_.IsA<pxr::UsdLuxPortalLight>()) {
+    /* Portal light, imported as a Cycles portal. */
+    blight->type = LA_AREA;
+    blight->area_shape = LA_AREA_RECT;
+
+    pxr::UsdLuxPortalLight portal_light(prim_);
+    float width = 1.0f;
+    float height = 1.0f;
+    portal_light.GetWidthAttr().Get(&width, time);
+    portal_light.GetHeightAttr().Get(&height, time);
+    blight->area_size = width;
+    blight->area_sizey = height;
+
+    PointerRNA light_ptr = RNA_id_pointer_create(&blight->id);
+    if (RNA_struct_find_property(&light_ptr, "cycles")) {
+      PointerRNA clight = RNA_pointer_get(&light_ptr, "cycles");
+      RNA_boolean_set(&clight, "is_portal", true);
     }
   }
   else if (prim_.IsA<pxr::UsdLuxSphereLight>()) {
