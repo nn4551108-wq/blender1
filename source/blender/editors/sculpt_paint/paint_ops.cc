@@ -602,6 +602,8 @@ void ED_operatortypes_paint()
   /* image */
   WM_operatortype_append(PAINT_OT_texture_paint_toggle);
   WM_operatortype_append(PAINT_OT_image_paint);
+  WM_operatortype_append(PAINT_OT_color_filter);
+  WM_operatortype_append(PAINT_OT_color_gradient);
   WM_operatortype_append(PAINT_OT_sample_color);
   WM_operatortype_append(PAINT_OT_grab_clone);
   WM_operatortype_append(PAINT_OT_project_image);

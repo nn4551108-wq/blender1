@@ -2173,6 +2173,53 @@ class _defs_texture_paint:
             brush_type='MASK',
         )
 
+    @staticmethod
+    def _draw_colors(context, layout):
+        ups = context.tool_settings.image_paint.unified_paint_settings
+        row = layout.row(align=True)
+        if context.region.type == 'TOOL_HEADER':
+            row.ui_units_x = 4
+        row.prop(ups, "color", text="")
+        row.prop(ups, "secondary_color", text="")
+        if context.region.type != 'TOOL_HEADER':
+            row.operator("paint.brush_colors_flip", icon='FILE_REFRESH', text="")
+
+    @ToolDef.from_fn
+    def color_filter():
+        def draw_settings(context, layout, tool):
+            props = tool.operator_properties("paint.color_filter")
+            layout.prop(props, "type", expand=False)
+            # Note: Change depending on props.type
+            _defs_texture_paint._draw_colors(context, layout)
+            layout.prop(props, "strength")
+
+        return dict(
+            idname="builtin.color_filter",
+            label="Fill",
+            icon="brush.paint_texture.fill",
+            widget=None,
+            keymap=(),
+            draw_settings=draw_settings,
+        )
+
+    @ToolDef.from_fn
+    def color_gradient():
+        def draw_settings(context, layout, tool):
+            props = tool.operator_properties("paint.color_gradient")
+            _defs_texture_paint._draw_colors(context, layout)
+            row = layout.row()
+            row.prop(props, "type", expand=True)
+            layout.prop(props, "strength")
+
+        return dict(
+            idname="builtin.gradient",
+            label="Gradient",
+            icon="ops.paint.weight_gradient",
+            widget=None,
+            keymap=(),
+            draw_settings=draw_settings,
+        )
+
 
 class _defs_weight_paint:
 
@@ -4208,7 +4255,15 @@ class VIEW3D_PT_tools_active(ToolSelectPanelHelper, Panel):
             _defs_texture_paint.blur,
             _defs_texture_paint.smear,
             _defs_texture_paint.clone,
-            _defs_texture_paint.fill,
+            lambda context: (
+                # TODO: This is needed for the keymap code to register correctly. Remove
+                # once 3d_texture_paint goes out of experimental.
+                (_defs_texture_paint.fill, _defs_texture_paint.color_filter, _defs_texture_paint.color_gradient)
+                if context is None else
+                (_defs_texture_paint.color_filter, _defs_texture_paint.color_gradient)
+                if context.preferences.experimental.use_3d_texture_paint
+                else (_defs_texture_paint.fill),
+            ),
             _defs_texture_paint.mask,
             None,
             lambda context: (

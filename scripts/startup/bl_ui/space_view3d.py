@@ -9423,6 +9423,17 @@ class VIEW3D_AST_brush_texture_paint(View3DAssetShelf, bpy.types.AssetShelf):
         # in the #km_image_paint keymap). See #145987.
         return context.space_data.type != 'IMAGE_EDITOR'
 
+    @classmethod
+    def asset_poll(cls, asset):
+        if not super().asset_poll(asset):
+            return False
+        # Fill brushes are replaced by the Fill and Gradient tools in experimental 3D texture paint.
+        if bpy.context.preferences.experimental.use_3d_texture_paint:
+            fill_value = bpy.types.Brush.bl_rna.properties[cls.brush_type_prop].enum_items['FILL'].value
+            if asset.metadata.get(cls.brush_type_prop) == fill_value:
+                return False
+        return True
+
 
 class VIEW3D_AST_brush_gpencil_paint(View3DAssetShelf, bpy.types.AssetShelf):
     mode = 'PAINT_GREASE_PENCIL'

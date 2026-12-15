@@ -384,6 +384,10 @@ struct PaintBlendSettings {
                    !ELEM(blend_mode, IMB_BLEND_ERASE_ALPHA, IMB_BLEND_ADD_ALPHA))
   {
   }
+  PaintBlendSettings(const float alpha, const IMB_BlendMode blend_mode, const float lock_alpha)
+      : brush_alpha(alpha), blend_mode(blend_mode), lock_alpha(lock_alpha)
+  {
+  }
 
   float brush_alpha;
   IMB_BlendMode blend_mode;
@@ -930,13 +934,18 @@ static void calc_stencil_mask_factors(const Span<PixelT> mask_buffer,
 
 namespace {
 
-/** The data of a paint step shared between brush types. */
+/**
+ * The data of a paint step shared between brush types. Without a brush, every pixel of the
+ * processed nodes is affected, for operations on the whole mesh like filters.
+ */
 struct PaintStepContext : NonCopyable, NonMovable {
   const Depsgraph &depsgraph;
   const Object &object;
-  const Brush &brush;
+  /** Null when not painting with a brush. */
+  const Brush *brush;
   const SculptSession &ss;
-  const StrokeCache &cache;
+  /** Null when not painting with a brush. */
+  const StrokeCache *cache;
   Span<float3> positions_eval;
   Span<int> corner_verts;
   Span<int3> corner_tris;
@@ -955,7 +964,7 @@ struct PaintStepContext : NonCopyable, NonMovable {
 
   PaintStepContext(const Depsgraph &depsgraph,
                    const ImagePaintSettings &paint_settings,
-                   const Brush &brush,
+                   const Brush *brush,
                    const Object &ob,
                    const ImageData *mask_data,
                    const bool limit_stroke_opacity)
@@ -963,12 +972,12 @@ struct PaintStepContext : NonCopyable, NonMovable {
         object(ob),
         brush(brush),
         ss(*ob.runtime->sculpt_session),
-        cache(*ss.cache),
+        cache(brush ? ss.cache : nullptr),
         positions_eval(bke::pbvh::vert_positions_eval(depsgraph, ob)),
         mask_data(mask_data),
         is_mask_inverted((paint_settings.flag & IMAGEPAINT_PROJECT_LAYER_STENCIL_INV) != 0),
         limit_stroke_opacity(limit_stroke_opacity),
-        automasking(cache.automasking.get())
+        automasking(cache ? cache->automasking.get() : nullptr)
   {
     const Mesh &mesh = *id_cast<const Mesh *>(ob.data);
     corner_verts = mesh.corner_verts();
@@ -1122,22 +1131,30 @@ static void foreach_run(const PaintStepContext &ctx,
                         PixelNode &pixel_node,
                         Fn &&fn)
 {
-  const Brush &brush = ctx.brush;
+  const Brush *brush = ctx.brush;
   const SculptSession &ss = ctx.ss;
-  const StrokeCache &cache = ctx.cache;
+  const StrokeCache *cache = ctx.cache;
   const ImageData *mask_data = ctx.mask_data;
   const bool is_mask_inverted = ctx.is_mask_inverted;
-  const MTex *mask_tex = BKE_brush_mask_texture_get(&brush, PaintMode::Texture3D);
-  const bool use_mask_texture = mask_tex->tex != nullptr;
+  const MTex *mask_tex = brush ? BKE_brush_mask_texture_get(brush, PaintMode::Texture3D) : nullptr;
+  const bool use_mask_texture = mask_tex && mask_tex->tex != nullptr;
 
-  const eBrushFalloffShape falloff_shape = eBrushFalloffShape(brush.falloff_shape);
-  const BrushBounds brush_bounds(
-      falloff_shape, cache.location_symm, cache.radius, cache.view_normal_symm);
-  BitVector<> brush_test = init_uv_primitives_brush_test(brush_bounds,
-                                                         ctx.corner_verts,
-                                                         ctx.corner_tris,
-                                                         pixel_node.uv_primitives.tri_indices,
-                                                         ctx.positions_eval);
+  const eBrushFalloffShape falloff_shape = brush ? eBrushFalloffShape(brush->falloff_shape) :
+                                                   PAINT_FALLOFF_SHAPE_SPHERE;
+  std::optional<BrushBounds> brush_bounds;
+  BitVector<> brush_test;
+  if (brush) {
+    brush_bounds.emplace(
+        falloff_shape, cache->location_symm, cache->radius, cache->view_normal_symm);
+    brush_test = init_uv_primitives_brush_test(*brush_bounds,
+                                               ctx.corner_verts,
+                                               ctx.corner_tris,
+                                               pixel_node.uv_primitives.tri_indices,
+                                               ctx.positions_eval);
+  }
+  else {
+    brush_test.resize(pixel_node.uv_primitives.tri_indices.size(), true);
+  }
 
   if (!ctx.select_poly.is_empty()) {
     BLI_assert(!ctx.corner_tri_faces.is_empty());
@@ -1241,7 +1258,8 @@ static void foreach_run(const PaintStepContext &ctx,
                 const float3 P_delta) {
               /* Quick bounds check. */
               if (brush_test[uv_prim_index] &&
-                  brush_bounds.intersects_segment(P_start, P_start + P_delta * tri_row_size))
+                  (!brush_bounds ||
+                   brush_bounds->intersects_segment(P_start, P_start + P_delta * tri_row_size)))
               {
                 /* Compute brush factors per triangle. */
                 const MutableSpan<float> tri_factors = factors.slice(tri_row_offset, tri_row_size);
@@ -1255,22 +1273,24 @@ static void foreach_run(const PaintStepContext &ctx,
                 tri_factors.fill(1.0f);
                 calc_pixel_row_positions(
                     P_start, P_delta, tri_positions, IndexRange(tri_row_size));
-                calc_brush_distances(ss, tri_positions, falloff_shape, tri_distances);
-                filter_distances_with_radius(cache.radius, tri_distances, tri_factors);
-                apply_hardness_to_distances(cache, tri_distances);
-                calc_brush_strength_factors(cache, brush, tri_distances, tri_factors);
-                if (use_mask_texture) {
-                  calc_brush_texture_factors(PaintMode::Texture3D,
-                                             ss,
-                                             brush,
-                                             tri_positions,
-                                             tri_factors,
-                                             tri_texture_alpha_values);
-                  apply_texture_pressure_mask(
-                      brush.mask_pressure, cache.pressure, tri_texture_alpha_values);
-                  scale_factors(tri_factors, tri_texture_alpha_values);
+                if (brush) {
+                  calc_brush_distances(ss, tri_positions, falloff_shape, tri_distances);
+                  filter_distances_with_radius(cache->radius, tri_distances, tri_factors);
+                  apply_hardness_to_distances(*cache, tri_distances);
+                  calc_brush_strength_factors(*cache, *brush, tri_distances, tri_factors);
+                  if (use_mask_texture) {
+                    calc_brush_texture_factors(PaintMode::Texture3D,
+                                               ss,
+                                               *brush,
+                                               tri_positions,
+                                               tri_factors,
+                                               tri_texture_alpha_values);
+                    apply_texture_pressure_mask(
+                        brush->mask_pressure, cache->pressure, tri_texture_alpha_values);
+                    scale_factors(tri_factors, tri_texture_alpha_values);
+                  }
+                  scale_factors(tri_factors, cache->bstrength);
                 }
-                scale_factors(tri_factors, cache.bstrength);
 
                 MutableSpan<float> tri_opacities = opacities.slice(tri_row_offset, tri_row_size);
                 tri_opacities.fill(1.0f);
@@ -1633,7 +1653,7 @@ static void do_paint_pixels_from_source_texture(const PaintStepContext &ctx,
               [&](const PaintTileData &tile, const PixelRun &run, PaintLocalData &tls) {
                 tls.texture_colors.resize(run.size);
                 calc_brush_texture_colors(ctx.ss,
-                                          ctx.brush,
+                                          *ctx.brush,
                                           color_mtex,
                                           brush_color,
                                           run.positions,
@@ -2150,7 +2170,7 @@ static void paint_source_texture_color(const Depsgraph &depsgraph,
       [&](const int i) { fetch_image_buffers(image_data, mask_data, nodes[i], pixel_nodes[i]); });
 
   const PaintStepContext ctx(
-      depsgraph, paint_settings, brush, ob, mask_data, limit_stroke_opacity);
+      depsgraph, paint_settings, &brush, ob, mask_data, limit_stroke_opacity);
 
   node_mask.foreach_index(
       [&](const int i) {
@@ -2185,7 +2205,7 @@ static void paint_constant_color(const Depsgraph &depsgraph,
       [&](const int i) { fetch_image_buffers(image_data, mask_data, nodes[i], pixel_nodes[i]); });
 
   const PaintStepContext ctx(
-      depsgraph, paint_settings, brush, ob, mask_data, limit_stroke_opacity);
+      depsgraph, paint_settings, &brush, ob, mask_data, limit_stroke_opacity);
 
   node_mask.foreach_index(
       [&](const int i) {
@@ -2307,7 +2327,7 @@ void do_3d_image_smear_brush(const Depsgraph &depsgraph,
     modified.as_mutable_span().fill(0);
   }
 
-  const PaintStepContext ctx(depsgraph, paint_settings, brush, ob, mask_data, false);
+  const PaintStepContext ctx(depsgraph, paint_settings, &brush, ob, mask_data, false);
 
   node_mask.foreach_index(
       [&](const int i) { calc_pixel_factors(ctx, image_data, nodes[i], pixel_nodes[i]); },
@@ -2349,5 +2369,112 @@ void do_3d_image_smear_brush(const Depsgraph &depsgraph,
 
   finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
 }
+
+/* -------------------------------------------------------------------- */
+/** \name Entire Mesh Operations/Filters
+ * \{ */
+
+static void clear_stroke_colors(ImageData &image_data)
+{
+  for (StrokeTiles &stroke_tiles : image_data.stroke_tiles.values()) {
+    threading::parallel_for(stroke_tiles.colors.index_range(), 64, [&](const IndexRange range) {
+      for (const int i : range) {
+        stroke_tiles.colors[i].fill(float4(0.0f));
+      }
+    });
+  }
+}
+
+/** Call \a fn for every run of pixels of the mesh, see #foreach_run. */
+template<typename Fn>
+static void foreach_mesh_run(const Depsgraph &depsgraph,
+                             const ImagePaintSettings &paint_settings,
+                             Object &ob,
+                             ImageData &image_data,
+                             ImageData *mask_data,
+                             Fn &&fn)
+{
+  PRF_scope(ProfileCategory::Editor);
+
+  bke::pbvh::build_pixels(depsgraph, ob, *image_data.image, image_data.image_user_get());
+
+  bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
+  MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
+  PixelData &pixel_data = *pbvh.pixels_;
+  MutableSpan<PixelNode> pixel_nodes = pixel_data.nodes;
+
+  IndexMaskMemory memory;
+  const IndexMask node_mask = bke::pbvh::search_nodes(
+      pbvh, memory, [&](const bke::pbvh::Node &node) {
+        return !node_fully_masked_or_hidden(node);
+      });
+
+  node_mask.foreach_index(
+      [&](const int i) { fetch_image_buffers(image_data, mask_data, nodes[i], pixel_nodes[i]); });
+
+  /* Clear the stroke colors, so the next step is blended with the pre-stroke pixels again. */
+  clear_stroke_colors(image_data);
+
+  const PaintStepContext ctx(depsgraph, paint_settings, nullptr, ob, mask_data, false);
+
+  node_mask.foreach_index(
+      [&](const int i) { foreach_run(ctx, image_data, nodes[i], pixel_nodes[i], fn); },
+      exec_mode::grain_size(1));
+
+  finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
+}
+
+void do_3d_image_fill_single_color(const Depsgraph &depsgraph,
+                                   const ImagePaintSettings &paint_settings,
+                                   Object &ob,
+                                   ImageData &image_data,
+                                   ImageData *mask_data,
+                                   const float4 &color,
+                                   const float strength)
+{
+  /* TODO: Support different blend modes. */
+  const PaintBlendSettings blend_settings(strength, IMB_BLEND_MIX, false);
+  foreach_mesh_run(
+      depsgraph,
+      paint_settings,
+      ob,
+      image_data,
+      mask_data,
+      [&](const PaintTileData &tile, const PixelRun &run, PaintLocalData &tls) {
+        paint_blend_stroke_pixels(
+            blend_settings, SinglePaintColor{color}, tile, run, false, tls.paint_blend_pixels);
+      });
+}
+
+void do_3d_image_fill_colors(
+    const Depsgraph &depsgraph,
+    const ImagePaintSettings &paint_settings,
+    Object &ob,
+    ImageData &image_data,
+    ImageData *mask_data,
+    const FunctionRef<void(Span<float3>, MutableSpan<float4>)> calc_colors,
+    const float strength)
+{
+  /* TODO: Support different blend modes. */
+  const PaintBlendSettings blend_settings(strength, IMB_BLEND_MIX, false);
+  foreach_mesh_run(depsgraph,
+                   paint_settings,
+                   ob,
+                   image_data,
+                   mask_data,
+                   [&](const PaintTileData &tile, const PixelRun &run, PaintLocalData &tls) {
+                     tls.texture_colors.resize(run.size);
+                     calc_colors(run.positions, tls.texture_colors);
+                     paint_blend_stroke_pixels(blend_settings,
+                                               TexturePaintColor{tls.texture_colors},
+                                               tile,
+                                               run,
+                                               false,
+                                               tls.paint_blend_pixels);
+                   });
+}
+
+/** \} */
+
 }  // namespace ed::sculpt_paint::image
 }  // namespace blender

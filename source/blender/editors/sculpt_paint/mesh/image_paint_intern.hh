@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "BLI_function_ref.hh"
+
 #include "BKE_image_wrappers.hh"
 #include "BKE_paint.hh"
 
@@ -166,5 +168,23 @@ void do_3d_image_smear_brush(const Depsgraph &depsgraph,
                              ImageData &image_data,
                              ImageData *mask_data,
                              const IndexMask &node_mask);
+
+void do_3d_image_fill_single_color(const Depsgraph &depsgraph,
+                                   const ImagePaintSettings &paint_settings,
+                                   Object &ob,
+                                   ImageData &image_data,
+                                   ImageData *mask_data,
+                                   const float4 &color,
+                                   float strength);
+
+void do_3d_image_fill_colors(
+    const Depsgraph &depsgraph,
+    const ImagePaintSettings &paint_settings,
+    Object &ob,
+    ImageData &image_data,
+    ImageData *mask_data,
+    FunctionRef<void(Span<float3> positions, MutableSpan<float4> r_colors)> calc_colors,
+    float strength);
+
 /** \} */
 }  // namespace blender::ed::sculpt_paint::image
