@@ -754,7 +754,7 @@ static void createTransPose(bContext * /*C*/, TransInfo *t)
     /* Use pose channels to fill trans data. */
     td = tc->data;
     tdx = tc->data_ext;
-    tc->data_mtx = MEM_new_array_zeroed<TransDataMatrix>(tc->data_len, "TransObMatrix");
+    tc->data_mtx = MEM_new_array_zeroed<TransDataMatrix>(tc->data_len, __func__);
     TransDataMatrix *td_mtx = tc->data_mtx;
     tc->data_axismtx = MEM_new_array_zeroed<float[3][3]>(tc->data_len, __func__);
     auto *td_axismtx = tc->data_axismtx;
