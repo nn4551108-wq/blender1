@@ -1078,14 +1078,14 @@ static void insert_keys_to_channel_tree(Main &bmain,
     DataChannel &data_channel = static_cast<DataChannel &>(channel);
     switch (data_channel.data_type()) {
       case DataChannelType::DRIVER: {
-        FCurve *fcu = data_channel.get_source<FCurve>();
+        FCurve *fcu = data_channel.source().data_as<FCurve>();
         insert_fcurve_key(*fcu, *ts, scene_frame, flag);
         break;
       }
 
       case DataChannelType::FCURVE: {
         FCurveChannel &fcurve_channel = static_cast<FCurveChannel &>(data_channel);
-        FCurve *fcu = data_channel.get_source<FCurve>();
+        FCurve *fcu = data_channel.source().data_as<FCurve>();
         ID *id = data_channel.tags().data_of_first_tag<ID>(ChannelTagType::ANIMATED_ID);
         /* If an ID exists in the tags, go through the full key insertion codepath so unkeyed
          * changes on the data are recorded into keys. */
@@ -1124,7 +1124,7 @@ static void insert_keys_to_channel_tree(Main &bmain,
         using namespace blender::bke::greasepencil;
         ID *owner_id = data_channel.source().owner_id;
         GreasePencil *grease_pencil = id_cast<GreasePencil *>(owner_id);
-        Layer &layer = data_channel.get_source<GreasePencilLayer>()->wrap();
+        Layer &layer = data_channel.source().data_as<GreasePencilLayer>()->wrap();
         bool changed = false;
         if (grease_pencil_hold_previous) {
           const std::optional<int> active_frame_number = layer.start_frame_at(scene_frame);
@@ -1807,54 +1807,85 @@ static const EnumPropertyItem prop_actkeys_expo_types[] = {
      "Remove Cycles F-Modifier if not needed anymore"},
 };
 
-/* this function is responsible for setting extrapolation mode for keyframes */
-static void setexpo_action_keys(bAnimContext *ac, short mode)
+/* For `mode` see `prop_actkeys_expo_types`. */
+static void set_fcurve_extrapolation(FCurve *fcurve, const short mode)
 {
+  if (mode >= 0) {
+    fcurve->extend = eFCurve_Extend(mode);
+    return;
+  }
+
+  /* Shortcuts for managing Cycles F-Modifiers to make it easier to toggle cyclic animation
+   * without having to go through FModifier UI in Graph Editor to do so.
+   */
+  if (mode == MAKE_CYCLIC_EXPO) {
+    /* Only add if one doesn't exist. */
+    if (list_has_suitable_fmodifier(&fcurve->modifiers, FMODIFIER_TYPE_CYCLES, -1) == 0) {
+      /* TODO: add some more preset versions which set different extrapolation options? */
+      add_fmodifier(&fcurve->modifiers, FMODIFIER_TYPE_CYCLES, fcurve);
+    }
+  }
+  else if (mode == CLEAR_CYCLIC_EXPO) {
+    /* Remove all the modifiers fitting this description. */
+    FModifier *fcm, *fcn = nullptr;
+
+    for (fcm = fcurve->modifiers.first(); fcm; fcm = fcn) {
+      fcn = fcm->next;
+
+      if (fcm->type == FMODIFIER_TYPE_CYCLES) {
+        remove_fmodifier(&fcurve->modifiers, fcm);
+      }
+    }
+  }
+}
+
+/* this function is responsible for setting extrapolation mode for keyframes */
+static void setexpo_action_keys(bContext &C, const short mode)
+{
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(C);
+    if (!arena.has_value() || !arena->root()) {
+      return;
+    }
+    ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE | ChannelVisitRule::DATACHANNEL |
+                                  ChannelVisitRule::SELECTED | ChannelVisitRule::VISIBLE;
+    foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      if (!ELEM(data_channel.data_type(), DataChannelType::FCURVE, DataChannelType::DRIVER)) {
+        return;
+      }
+      FCurve *fcurve = data_channel.source().data_as<FCurve>();
+      set_fcurve_extrapolation(fcurve, mode);
+      bAction *action = channel.tags().data_of_first_tag<bAction>(ChannelTagType::ACTION);
+      if (action) {
+        DEG_id_tag_update(&action->id, ID_RECALC_ANIMATION);
+      }
+    });
+    return;
+  }
+
+  bAnimContext ac;
+  if (ANIM_animdata_get_context(&C, &ac) == 0) {
+    return;
+  }
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
 
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
             ANIMFILTER_SEL | ANIMFILTER_FCURVESONLY | ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* loop through setting mode per F-Curve */
   for (bAnimListElem &ale : anim_data) {
     FCurve *fcu = static_cast<FCurve *>(ale.data);
-
-    if (mode >= 0) {
-      /* just set mode setting */
-      fcu->extend = eFCurve_Extend(mode);
-    }
-    else {
-      /* shortcuts for managing Cycles F-Modifiers to make it easier to toggle cyclic animation
-       * without having to go through FModifier UI in Graph Editor to do so
-       */
-      if (mode == MAKE_CYCLIC_EXPO) {
-        /* only add if one doesn't exist */
-        if (list_has_suitable_fmodifier(&fcu->modifiers, FMODIFIER_TYPE_CYCLES, -1) == 0) {
-          /* TODO: add some more preset versions which set different extrapolation options? */
-          add_fmodifier(&fcu->modifiers, FMODIFIER_TYPE_CYCLES, fcu);
-        }
-      }
-      else if (mode == CLEAR_CYCLIC_EXPO) {
-        /* remove all the modifiers fitting this description */
-        FModifier *fcm, *fcn = nullptr;
-
-        for (fcm = fcu->modifiers.first(); fcm; fcm = fcn) {
-          fcn = fcm->next;
-
-          if (fcm->type == FMODIFIER_TYPE_CYCLES) {
-            remove_fmodifier(&fcu->modifiers, fcm);
-          }
-        }
-      }
-    }
-
+    set_fcurve_extrapolation(fcu, mode);
     ale.update |= ANIM_UPDATE_DEFAULT;
   }
 
-  ANIM_animdata_update(ac, &anim_data);
+  ANIM_animdata_update(&ac, &anim_data);
   ANIM_animdata_freelist(&anim_data);
 }
 
@@ -1862,24 +1893,18 @@ static void setexpo_action_keys(bAnimContext *ac, short mode)
 
 static wmOperatorStatus actkeys_expo_exec(bContext *C, wmOperator *op)
 {
-  bAnimContext ac;
-  short mode;
+  SpaceAction *space_action = CTX_wm_space_action(C);
 
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
-  }
-
-  if (ELEM(ac.datatype, ANIMCONT_GPENCIL, ANIMCONT_MASK)) {
+  if (space_action && ELEM(space_action->mode, SACTCONT_GPENCIL, SACTCONT_MASK)) {
     BKE_report(op->reports, RPT_ERROR, "Not implemented");
     return OPERATOR_PASS_THROUGH;
   }
 
   /* get handle setting mode */
-  mode = RNA_enum_get(op->ptr, "type");
+  const short mode = RNA_enum_get(op->ptr, "type");
 
   /* set handle type */
-  setexpo_action_keys(&ac, mode);
+  setexpo_action_keys(*C, mode);
 
   /* set notifier that keyframe properties have changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
@@ -1915,28 +1940,56 @@ void ACTION_OT_extrapolation_type(wmOperatorType *ot)
 
 static wmOperatorStatus actkeys_ipo_exec(bContext *C, wmOperator *op)
 {
-  bAnimContext ac;
-  short mode;
 
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
-  }
+  SpaceAction *space_action = CTX_wm_space_action(C);
 
-  if (ELEM(ac.datatype, ANIMCONT_GPENCIL, ANIMCONT_MASK)) {
+  if (space_action && ELEM(space_action->mode, SACTCONT_GPENCIL, SACTCONT_MASK)) {
     BKE_report(op->reports, RPT_ERROR, "Not implemented");
     return OPERATOR_PASS_THROUGH;
   }
 
   /* get handle setting mode */
-  mode = RNA_enum_get(op->ptr, "type");
+  const short mode = RNA_enum_get(op->ptr, "type");
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
+    if (!arena.has_value() || !arena->root()) {
+      return OPERATOR_CANCELLED;
+    }
+    KeyframeEditFunc edit_callback = ANIM_editkeyframes_ipo(mode);
+    ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE | ChannelVisitRule::DATACHANNEL;
+    foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      if (!ELEM(data_channel.data_type(), DataChannelType::FCURVE, DataChannelType::DRIVER)) {
+        return;
+      }
+      FCurve *fcurve = data_channel.source().data_as<FCurve>();
+      if (!fcurve->bezt) {
+        return;
+      }
+      for (int i = 0; i < fcurve->totvert; i++) {
+        BezTriple &key = fcurve->bezt[i];
+        /* The edit callback checks selection state. See ANIM_editkeyframes_ipo. */
+        edit_callback(nullptr, &key);
+      }
+      BKE_fcurve_handles_recalc(*fcurve);
+    });
+  }
+  else {
+    bAnimContext ac;
 
-  /* set handle type */
-  ANIM_animdata_keyframe_callback(&ac,
-                                  (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
-                                   ANIMFILTER_FOREDIT | ANIMFILTER_NODUPLIS |
-                                   ANIMFILTER_FCURVESONLY),
-                                  ANIM_editkeyframes_ipo(mode));
+    /* get editor data */
+    if (ANIM_animdata_get_context(C, &ac) == 0) {
+      return OPERATOR_CANCELLED;
+    }
+    /* set handle type */
+    ANIM_animdata_keyframe_callback(&ac,
+                                    (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
+                                     ANIMFILTER_FOREDIT | ANIMFILTER_NODUPLIS |
+                                     ANIMFILTER_FCURVESONLY),
+                                    ANIM_editkeyframes_ipo(mode));
+  }
 
   /* set notifier that keyframe properties have changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
@@ -1976,23 +2029,49 @@ void ACTION_OT_interpolation_type(wmOperatorType *ot)
 
 static wmOperatorStatus actkeys_easing_exec(bContext *C, wmOperator *op)
 {
-  bAnimContext ac;
-  short mode;
-
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
-  }
-
   /* get handle setting mode */
-  mode = RNA_enum_get(op->ptr, "type");
+  const eBezTriple_Easing mode = RNA_enum_get<eBezTriple_Easing>(op->ptr, "type");
 
-  /* set handle type */
-  ANIM_animdata_keyframe_callback(&ac,
-                                  (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
-                                   ANIMFILTER_FOREDIT | ANIMFILTER_NODUPLIS |
-                                   ANIMFILTER_FCURVESONLY),
-                                  ANIM_editkeyframes_easing(mode));
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
+    if (!arena.has_value() || !arena->root()) {
+      return OPERATOR_CANCELLED;
+    }
+    KeyframeEditFunc edit_callback = ANIM_editkeyframes_easing(mode);
+    ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE | ChannelVisitRule::DATACHANNEL;
+    foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      if (!ELEM(data_channel.data_type(), DataChannelType::FCURVE, DataChannelType::DRIVER)) {
+        return;
+      }
+      FCurve *fcurve = data_channel.source().data_as<FCurve>();
+      if (!fcurve->bezt) {
+        return;
+      }
+      for (int i = 0; i < fcurve->totvert; i++) {
+        BezTriple &key = fcurve->bezt[i];
+        /* The edit callback checks selection state. See ANIM_editkeyframes_easing. */
+        edit_callback(nullptr, &key);
+      }
+      BKE_fcurve_handles_recalc(*fcurve);
+    });
+  }
+  else {
+    bAnimContext ac;
+
+    /* get editor data */
+    if (ANIM_animdata_get_context(C, &ac) == 0) {
+      return OPERATOR_CANCELLED;
+    }
+    /* set handle type */
+    ANIM_animdata_keyframe_callback(&ac,
+                                    (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
+                                     ANIMFILTER_FOREDIT | ANIMFILTER_NODUPLIS |
+                                     ANIMFILTER_FCURVESONLY),
+                                    ANIM_editkeyframes_easing(mode));
+  }
 
   /* set notifier that keyframe properties have changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
@@ -2066,24 +2145,51 @@ static void sethandles_action_keys(bAnimContext *ac, short mode)
 
 static wmOperatorStatus actkeys_handletype_exec(bContext *C, wmOperator *op)
 {
-  bAnimContext ac;
-  short mode;
 
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
-  }
-
-  if (ELEM(ac.datatype, ANIMCONT_GPENCIL, ANIMCONT_MASK)) {
+  SpaceAction *space_action = CTX_wm_space_action(C);
+  if (space_action && ELEM(space_action->mode, SACTCONT_GPENCIL, SACTCONT_MASK)) {
     BKE_report(op->reports, RPT_ERROR, "Not implemented");
     return OPERATOR_PASS_THROUGH;
   }
 
   /* get handle setting mode */
-  mode = RNA_enum_get(op->ptr, "type");
+  const eBezTriple_Handle mode = RNA_enum_get<eBezTriple_Handle>(op->ptr, "type");
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
+    if (!arena.has_value() || !arena->root()) {
+      return OPERATOR_CANCELLED;
+    }
+    KeyframeEditFunc edit_callback = ANIM_editkeyframes_handles(mode);
+    ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE | ChannelVisitRule::DATACHANNEL;
+    foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      if (!ELEM(data_channel.data_type(), DataChannelType::FCURVE, DataChannelType::DRIVER)) {
+        return;
+      }
+      FCurve *fcurve = data_channel.source().data_as<FCurve>();
+      if (!fcurve->bezt) {
+        return;
+      }
+      for (int i = 0; i < fcurve->totvert; i++) {
+        BezTriple &key = fcurve->bezt[i];
+        /* The edit callback checks selection state. See ANIM_editkeyframes_handles. */
+        edit_callback(nullptr, &key);
+      }
+      BKE_fcurve_handles_recalc(*fcurve);
+    });
+  }
+  else {
+    bAnimContext ac;
 
-  /* set handle type */
-  sethandles_action_keys(&ac, mode);
+    /* get editor data */
+    if (ANIM_animdata_get_context(C, &ac) == 0) {
+      return OPERATOR_CANCELLED;
+    }
+    /* set handle type */
+    sethandles_action_keys(&ac, mode);
+  }
 
   /* set notifier that keyframe properties have changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
