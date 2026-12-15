@@ -27,6 +27,8 @@ using ForEachChannelCallback = FunctionRef<void(AnimationChannel &channel)>;
 void foreach_channel(SummaryChannel &root, ForEachChannelCallback callback);
 
 enum ChannelVisitRule : uint8_t {
+  /* Visit all channels. */
+  ALL = 0,
   /* Only visit channels that aren't hidden under collapsed parents. */
   VISIBLE = 1 << 0,
   /* The channel has to be selected. */
