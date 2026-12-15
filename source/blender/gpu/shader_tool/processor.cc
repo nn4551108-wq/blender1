@@ -18,6 +18,7 @@
 
 #include "intermediate.hh"
 #include "metadata.hh"
+#include "preprocessor.hh"
 #include "processor.hh"
 
 #include "bsl/symbol_table.hh"
@@ -35,6 +36,13 @@ SourceProcessor::Result SourceProcessor::convert_glsl()
   string str = this->source_;
 
   str = remove_comments(str);
+
+  /* Constructing an `IntermediateForm` throws `ParserException` if an error was already reported.
+   * Return early so that a malformed comment is reported as a compilation error instead of an
+   * uncaught exception, which crashes Blender when called from the Python API (see #166395). */
+  if (error_handler.err.has_value()) {
+    return {str, metadata_, error_handler.err};
+  }
 
   IntermediateForm<SimpleLexer, DummyParser> parser(error_handler);
   try {
@@ -257,6 +265,11 @@ SourceProcessor::Result SourceProcessor::convert_bsl()
   /* Init symbol table and add builtin symbols. */
   bsl::SymbolTable symbols(builtin_parser);
 
+  /* Defines aggregated from all the includes. */
+  std::unordered_map<std::string, std::string> defines_map;
+
+  const bool do_preprocessor = str.find("pragma bsl preprocessor") != string::npos;
+
   Parser &parser = sources.new_source(error_handler);
   try {
     /* Allow CPP grammar until we remove #ifndef GPU_SHADER blocks. */
@@ -273,8 +286,9 @@ SourceProcessor::Result SourceProcessor::convert_bsl()
 
     parser.only_apply_mutations();
 
-    vector<string> visited_files;
-    scan_external_symbols(sources, symbols, visited_files);
+    scan_external_symbols(
+        sources, symbols, metadata_.visited_files, do_preprocessor ? &defines_map : nullptr);
+    lower_preprocessor(parser, do_preprocessor ? &defines_map : nullptr);
 
     parser.include_id = sources.include_id_get();
 
@@ -283,7 +297,6 @@ SourceProcessor::Result SourceProcessor::convert_bsl()
 
     parse_draw_debug(parser, filename);
     parse_library_functions_ast(parser);
-    lower_preprocessor_ast(parser);
 
     /* Lower high level parsing complexity.
      * Merge tokens that can be combined together,
@@ -304,7 +317,6 @@ SourceProcessor::Result SourceProcessor::convert_bsl()
     lower_printf(parser);
 
     /* Linting phase. Detect valid syntax with invalid usage. */
-    lint_reserved_tokens(parser);
     lint_attributes_ast(parser);
 
     lower_srt_accessor_templates_ast(parser);   /* Legacy. To remove. */
@@ -326,6 +338,9 @@ SourceProcessor::Result SourceProcessor::convert_bsl()
 
     parser.language = Language::IL;
     parser.apply_mutations();
+
+    /* Lint reserved tokens after lowering. */
+    lint_reserved_tokens(parser);
 
     /* GLSL syntax compatibility. */
     lower_reference_arguments(parser);
@@ -392,7 +407,8 @@ SourceProcessor::Result SourceProcessor::convert(metadata::Source external_sourc
     case Language::CPP:
       /* Should become BSL, but until the new compiler is fully working, fallback
        * to the legacy path. */
-      return (filename.starts_with("eevee_") || filename.starts_with("draw_")) ?
+      return (filename.starts_with("eevee_") || filename.starts_with("draw_") ||
+              filename.starts_with("gpencil_")) ?
                  convert_bsl() :
                  convert_bsl_legacy(external_sources_symbols);
     case Language::BSL:
@@ -460,9 +476,11 @@ metadata::Source SourceProcessor::parse_include_and_symbols()
   return metadata_;
 }
 
-void SourceProcessor::scan_external_symbols(SourceManager &sources,
-                                            bsl::SymbolTable &symbols,
-                                            vector<string> &visited_files)
+void SourceProcessor::scan_external_symbols(
+    SourceManager &sources,
+    bsl::SymbolTable &symbols,
+    vector<string> &visited_files,
+    std::unordered_map<std::string, std::string> *external_defines)
 {
   for (const auto &dep : metadata_.dependencies) {
     string file;
@@ -493,7 +511,7 @@ void SourceProcessor::scan_external_symbols(SourceManager &sources,
       Language language = language_from_filename(file);
       SourceProcessor processor(buffer.str(), file, language, file_list_);
       /* Recursive. */
-      processor.parse_include_and_symbols(sources, symbols, visited_files);
+      processor.parse_include_and_symbols(sources, symbols, visited_files, external_defines);
 
       /* If an error occur, cancel everything and let the error bubble up. */
       if (processor.error_handler.err) {
@@ -504,13 +522,22 @@ void SourceProcessor::scan_external_symbols(SourceManager &sources,
   }
 }
 
-metadata::Source SourceProcessor::parse_include_and_symbols(SourceManager &sources,
-                                                            bsl::SymbolTable &symbols,
-                                                            vector<string> &visited_files)
+metadata::Source SourceProcessor::parse_include_and_symbols(
+    SourceManager &sources,
+    bsl::SymbolTable &symbols,
+    vector<string> &visited_files,
+    std::unordered_map<std::string, std::string> *external_defines)
 {
   string str = remove_comments(this->source_);
   /* Add source file line directive first so that error lines are correct. */
   str = line_directive_prefix(filename) + str;
+
+  const bool do_preprocessor = str.find("pragma bsl preprocessor") != string::npos;
+  std::unordered_map<std::string, std::string> empty_defines;
+
+  if (do_preprocessor && external_defines == nullptr) {
+    external_defines = &empty_defines;
+  }
 
   Parser &parser = sources.new_source(error_handler);
   try {
@@ -536,7 +563,7 @@ metadata::Source SourceProcessor::parse_include_and_symbols(SourceManager &sourc
 
     parser.apply_mutations();
 
-    lower_preprocessor(parser);
+    lower_preprocessor(parser, external_defines);
 
     parser.language = Language::BSL;
     parser.only_apply_mutations();
@@ -547,7 +574,7 @@ metadata::Source SourceProcessor::parse_include_and_symbols(SourceManager &sourc
 
     parser.apply_mutations();
 
-    scan_external_symbols(sources, symbols, visited_files);
+    scan_external_symbols(sources, symbols, visited_files, external_defines);
 
     parser.include_id = sources.include_id_get();
 
@@ -567,40 +594,44 @@ metadata::Source SourceProcessor::parse_include_and_symbols(SourceManager &sourc
 string SourceProcessor::remove_comments(const string &str)
 {
   string out_str = str;
-  {
-    /* Multi-line comments. */
-    size_t start, end = 0;
-    while ((start = out_str.find("/*", end)) != string::npos) {
-      end = out_str.find("*/", start + 2);
+  /* Strip both comment styles in a single left-to-right pass, so that a comment opener found
+   * inside another comment is ignored. */
+  size_t cursor = 0;
+  while ((cursor = out_str.find('/', cursor)) != string::npos) {
+    if (cursor + 1 >= out_str.size()) {
+      break;
+    }
+    const char next = out_str[cursor + 1];
+    if (next == '/') {
+      /* Single-line comment. */
+      size_t end = out_str.find('\n', cursor + 2);
       if (end == string::npos) {
-        break;
+        end = out_str.size();
       }
-      for (size_t i = start; i < end + 2; ++i) {
+      for (size_t i = cursor; i < end; ++i) {
+        out_str[i] = ' ';
+      }
+      cursor = end;
+    }
+    else if (next == '*') {
+      /* Multi-line comment. Keep the newlines to preserve line numbers. */
+      const size_t end = out_str.find("*/", cursor + 2);
+      if (end == string::npos) {
+        report_error(line_number(out_str, cursor),
+                     char_number(out_str, cursor),
+                     line_str(out_str, cursor),
+                     "Malformed multi-line comment.");
+        return out_str;
+      }
+      for (size_t i = cursor; i < end + 2; ++i) {
         if (out_str[i] != '\n') {
           out_str[i] = ' ';
         }
       }
+      cursor = end + 2;
     }
-
-    if (end == string::npos) {
-      report_error(line_number(out_str, start),
-                   char_number(out_str, start),
-                   line_str(out_str, start),
-                   "Malformed multi-line comment.");
-      return out_str;
-    }
-  }
-  {
-    /* Single-line comments. */
-    size_t start, end = 0;
-    while ((start = out_str.find("//", end)) != string::npos) {
-      end = out_str.find('\n', start + 2);
-      if (end == string::npos) {
-        end = out_str.size();
-      }
-      for (size_t i = start; i < end; ++i) {
-        out_str[i] = ' ';
-      }
+    else {
+      cursor++;
     }
   }
   return out_str;
@@ -642,6 +673,11 @@ void SourceProcessor::cleanup_whitespace(ParserT &parser, bool do_leading)
  * This allow the create infos to use shared defines values. */
 void SourceProcessor::parse_defines(Parser &parser)
 {
+  /* Special case for this macro heavy file. The whole define parsing is EOL anyway. */
+  if (filename.ends_with("gpu_shader_smaa_lib.bsl.hh")) {
+    return;
+  }
+
   parser().foreach_match<true>("#A", [&](const vector<Token> &tokens) {
     if (tokens[1].str() == "define") {
       if (tokens[1].next().str().starts_with("gather_")) {
@@ -892,19 +928,34 @@ void SourceProcessor::lower_namesless_parameters(Parser &parser)
 
 void SourceProcessor::lower_namesless_parameters_ast(Parser &parser)
 {
-  for (FuncDecl fn : parser.root().descendants_of_type<FuncDecl>()) {
+  auto lower_arguments = [&](FuncArgList arguments) {
     int i = 0;
-    for (FuncArg arg : fn.arguments().children_of_type<FuncArg>()) {
+    for (FuncArg arg : arguments.children_of_type<FuncArg>()) {
       if (!arg.identifier().is_valid()) {
-        bool is_ref = arg.is_reference();
-        ast::ArrayDecl arr = arg.array();
-        Token arg_back(is_ref ? arg.declarator().reference().back() :
-                                (arr.is_valid() ? arr.front().prev() : arg.back()));
+        /* Name goes after the type, `*` or `&`, before any array declarator or default value. */
+        const Declarator declarator = arg.declarator();
+        Token arg_back = arg.type().back();
+        if (declarator.is_reference()) {
+          arg_back = declarator.reference().back();
+        }
+        else if (declarator.is_pointer()) {
+          arg_back = declarator.pointer().back();
+        }
         /* Append a name for nameless argument. */
         parser.replace(arg_back.str_index_last_no_whitespace() + 1,
                        arg_back.str_index_last(),
                        " _" + std::to_string(i++));
       }
+    }
+  };
+
+  for (FuncDecl fn : parser.root().descendants_of_type<FuncDecl>()) {
+    lower_arguments(fn.arguments());
+  }
+  for (FuncForwardDecl fn : parser.root().descendants_of_type<FuncForwardDecl>()) {
+    /* Template instantiations are not emitted, they only select the template arguments. */
+    if (!TemplateInst(fn.parent()).is_valid()) {
+      lower_arguments(fn.arguments());
     }
   }
 }
@@ -1002,8 +1053,18 @@ string SourceProcessor::disabled_code_mutation(const string &str)
   return parser.result_get();
 }
 
-void SourceProcessor::lower_preprocessor(Parser &parser)
+void SourceProcessor::lower_preprocessor(
+    Parser &parser, std::unordered_map<std::string, std::string> *external_defines)
 {
+  if (external_defines != nullptr) {
+    /* Execute a full blown preprocessor pass on file requiring it. */
+    string src = parser.result_get();
+    string result = preprocess(src, *external_defines, error_handler);
+    parser.replace(parser.front(), parser.back(), result);
+    parser.apply_mutations();
+    return;
+  }
+
   /* Remove unsupported directives. */
 
   parser().foreach_match<true>("#A", [&](const vector<Token> &tokens) {
@@ -1023,8 +1084,18 @@ void SourceProcessor::lower_preprocessor(Parser &parser)
   parser.apply_mutations();
 }
 
-void SourceProcessor::lower_preprocessor_ast(Parser &parser)
+void SourceProcessor::lower_preprocessor_ast(
+    Parser &parser, std::unordered_map<std::string, std::string> *external_defines)
 {
+  if (external_defines != nullptr) {
+    /* Execute a full blown preprocessor pass on file requiring it. */
+    string src = parser.result_get();
+    string result = preprocess(src, *external_defines, error_handler);
+    parser.replace(parser.front(), parser.back(), result);
+    parser.apply_mutations();
+    return;
+  }
+
   /* Remove unsupported directives. */
   for (Preprocessor directive : parser.root().descendants_of_type<Preprocessor>()) {
     Token type = directive.front().next();
@@ -1436,6 +1507,10 @@ void SourceProcessor::lower_pipeline_definition(Parser &parser, const string &fi
       };
       scope.foreach_match(".A=A", process_constant);
       scope.foreach_match(".A=1", process_constant);
+      scope.foreach_match(".A=-1", [&](const vector<Token> &toks) {
+        create_info_decl += "COMPILATION_CONSTANT(int, " + string(toks[1].str()) + ", -" +
+                            string(toks[4].str()) + ")\n";
+      });
       tok = scope.back().next();
     }
 
@@ -1823,7 +1898,7 @@ void SourceProcessor::lower_noop_keywords(Parser &parser)
   parser().foreach_token(Static, [&](Token tok) {
     ScopeType scope_type = tok.scope().type();
     if (scope_type != ScopeType::Struct && scope_type != ScopeType::Preprocessor) {
-      if (tok.next() != Constexpr) {
+      if (tok.next() != TokenType::Constexpr) {
         parser.erase(tok);
       }
     }
@@ -1859,9 +1934,11 @@ void SourceProcessor::lower_noop_keywords_ast(Parser &parser)
   }
   /* Remove `struct`, `class`, `enum`, `union` from type declaration. */
   for (IdType type : parser.root().descendants_of_type<IdType>()) {
-    Token tok = type.identifier().front().prev();
-    if (tok == Struct || tok == Class || tok == Enum || tok == Union) {
-      parser.erase(tok);
+    if (!type.is_decltype()) {
+      Token tok = type.identifier().front().prev();
+      if (tok == Struct || tok == Class || tok == Enum || tok == Union) {
+        parser.erase(tok);
+      }
     }
   }
 }

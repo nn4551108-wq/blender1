@@ -273,6 +273,12 @@ add_blender_test(
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_ocio_config_tests.py
 )
 
+# Projects, written to `project.toml` & read back.
+add_blender_test(
+  script_project
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_project_tests.py
+)
+
 # test running operators doesn't segfault under various conditions
 if(WITH_TESTS_EXPERIMENTAL)
   add_blender_test(
@@ -349,6 +355,11 @@ add_blender_test(
 add_blender_test(
   script_pyapi_idprop_datablock
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_idprop_datablock.py
+)
+
+add_blender_test(
+  script_pyapi_idprop_struct
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_idprop_struct.py
 )
 
 add_blender_test(
@@ -516,6 +527,13 @@ if(TEST_SRC_DIR_EXISTS)
   )
 
   add_blender_test(
+    dynamic_overrides
+    --python ${CMAKE_CURRENT_LIST_DIR}/bl_dynamic_overrides.py --
+    --output-dir ${TEST_OUT_DIR}/blendfile_io/
+    --test-dir "${TEST_SRC_DIR}/libraries_and_linking"
+  )
+
+  add_blender_test(
     blendfile_header
     --python ${CMAKE_CURRENT_LIST_DIR}/bl_blendfile_header.py --
     --testdir "${TEST_SRC_DIR}/io_tests/blend_parsing"
@@ -658,6 +676,12 @@ if(TEST_SRC_DIR_EXISTS)
   )
 
   add_blender_test(
+    modifiers_skin
+    ${TEST_SRC_DIR}/modeling/modifiers/skin_modifier.blend
+    --python ${TEST_PYTHON_DIR}/modeling/modifiers/skin_modifier.py
+  )
+
+  add_blender_test(
     physics_cloth
     ${TEST_SRC_DIR}/physics/cloth_test.blend
     --python ${TEST_PYTHON_DIR}/physics_cloth.py
@@ -759,7 +783,7 @@ add_blender_test(
   bl_animation_armature
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_animation_armature.py
   --
-  --testdir "${TEST_SRC_DIR}/animation"
+  --testdir "${TEST_SRC_DIR}"
 )
 
 add_blender_test(
@@ -974,12 +998,14 @@ if((WITH_CYCLES OR WITH_GPU_RENDER_TESTS) AND TEST_SRC_DIR_EXISTS)
     sss
     texture
     transparency
+    openpbr
   )
 
   set(workbench_tests
     workbench
     camera
     colorspace
+    gsplat
     hair
     image_colorspace
     image_data_types
@@ -1311,6 +1337,7 @@ if(TEST_SRC_DIR_EXISTS)
     essentials
     foreach_geometry_element_zone
     geometry
+    geometry/delaunay_triangulation
     grease_pencil
     import
     instance
@@ -1737,6 +1764,13 @@ if(TEST_SRC_DIR_EXISTS)
   )
 
   add_blender_test(
+    bl_texture_paint_mask
+    --python ${CMAKE_CURRENT_LIST_DIR}/sculpt_paint/texture_paint_mask_test.py
+    --
+    --testdir "${TEST_SRC_DIR}/mesh_paint"
+  )
+
+  add_blender_test(
     bl_texture_paint_undo
     --python ${CMAKE_CURRENT_LIST_DIR}/sculpt_paint/texture_paint_undo_test.py
   )
@@ -1797,10 +1831,40 @@ if(WITH_UI_TESTS)
     test_sculpt.mask_gestures
     test_sculpt.trim_gestures
     test_sculpt.primitive_tool_add
+    test_brush_stroke.spacing_on_press
+    # Disabled until #163212 lands, this test currently fails.
+    # test_brush_stroke.spacing_on_small_drag
+    test_brush_stroke.anchored
+    test_brush_stroke.dots
+    test_brush_stroke.drag_dot
+    test_brush_stroke.move_onto_mesh
+    test_brush_stroke.line
+    test_brush_stroke.airbrush
+    test_brush_stroke.smooth_stroke
     test_tools.sculpt_mode_toolbar
+    test_mesh_edit_draw.view3d_mesh_edit_draw_modifiers
+    test_edit_mesh_bisect.view3d_mesh_edit_bisect_finish
+    test_edit_mesh_bisect.view3d_mesh_edit_bisect_escape
+    test_edit_mesh_bisect.view3d_mesh_edit_bisect_reload_while_active
+    test_edit_mesh_select.view3d_mesh_edit_box_select_vertex_mode
+    test_edit_mesh_select.view3d_mesh_edit_box_select_occlusion
+    test_edit_mesh_select.view3d_mesh_edit_box_select_extend
+    test_edit_mesh_select.view3d_mesh_edit_box_select_face_mode
+    test_edit_mesh_select.view3d_mesh_edit_box_select_mixed_mode
+    test_edit_mesh_select.view3d_mesh_edit_select_pick_extend
+    test_edit_mesh_select.view3d_mesh_edit_select_pick_flushes
+    test_edit_mesh_select.view3d_mesh_edit_select_pick_active_element
+    test_paint_mask_select.view3d_paint_face_mask_select_pick
+    test_paint_mask_select.view3d_paint_vert_mask_select_pick
+    test_paint_mask_select.view3d_paint_vert_mask_select_pick_xray
+    test_paint_mask_select.view3d_paint_mask_box_select
+    test_paint_mask_select.view3d_paint_mask_box_select_ops
+    test_paint_mask_select.view3d_paint_mask_circle_lasso_select
     test_transform.view3d_mesh_edit_snap_to_self
     test_transform.view3d_mesh_edit_snap_to_self_shape_key
-    test_transform.view3d_mesh_edit_snap_to_curve_mesh
+    test_transform.view3d_mesh_edit_snap_skips_hidden
+    test_transform.view3d_mesh_edit_snap_skips_selection
+    test_transform.view3d_curves_edit_transform_per_curve
     test_undo.compositor_make_group
     test_undo.text_editor_edit_mode_mix
     test_undo.text_editor_simple

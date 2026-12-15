@@ -559,6 +559,15 @@ void wm_window_close(bContext *C, wmWindowManager *wm, wmWindow *win)
   WM_main_add_notifier(NC_WINDOW | NA_REMOVED, nullptr);
 }
 
+/** If a project is active, append its name to `win_title`. */
+static void wm_window_title_project_append(fmt::memory_buffer &win_title)
+{
+  if (const bke::BlenderProject *project = BKE_blender_project_get(G_MAIN)) {
+    win_title.append(StringRef(" - "));
+    win_title.append(project->get_name());
+  }
+}
+
 /**
  * Construct the title text for `win`.
  * The window may *not* have been created, any calls depending on `win->runtime->ghostwin` are
@@ -581,6 +590,11 @@ static void wm_window_title_text(wmWindowManager *wm,
     ScrArea *area = (screen) ? screen->areabase.first() : nullptr;
     if (is_single && area && area->spacetype != SPACE_EMPTY) {
       win_title.append(StringRef(IFACE_(ED_area_name(area).c_str())));
+
+      /* Append the project name to the Project Settings editor. */
+      if (area->spacetype == SPACE_PROJECT) {
+        wm_window_title_project_append(win_title);
+      }
     }
     else {
       win_title.append(StringRef("Blender"));
@@ -602,8 +616,7 @@ static void wm_window_title_text(wmWindowManager *wm,
                              BLI_str_utf8_invalid_substitute_if_needed(filepath_as_bytes,
                                                                        strlen(filepath_as_bytes),
                                                                        '?',
-                                                                       _filepath_utf8_buf,
-                                                                       sizeof(_filepath_utf8_buf));
+                                                                       _filepath_utf8_buf);
 
   const char *filename = BLI_path_basename(filepath);
   const bool has_filepath = filepath[0] != '\0';
@@ -675,10 +688,7 @@ static void wm_window_title_text(wmWindowManager *wm,
   }
 
   /* If a project is active, display its name. */
-  if (const bke::BlenderProject *project = BKE_blender_project_get(G_MAIN)) {
-    win_title.append(StringRef(" - "));
-    win_title.append(project->get_name());
-  }
+  wm_window_title_project_append(win_title);
 
   win_title.append(StringRef(" — Blender "));
   win_title.append(StringRef(BKE_blender_version_string()));
@@ -2555,6 +2565,15 @@ void WM_event_timer_sleep(wmWindowManager *wm, wmWindow * /*win*/, wmTimer *time
   timer->sleep = do_sleep;
 }
 
+/** Start the timer's cycle from now, keeping its step. */
+static void wm_window_timer_reset(wmTimer *wt)
+{
+  wt->time_last = BLI_time_now_seconds();
+  wt->time_next = wt->time_last + wt->time_step;
+  wt->time_start = wt->time_last;
+  wt->time_duration = 0.0;
+}
+
 wmTimer *WM_event_timer_add(wmWindowManager *wm,
                             wmWindow *win,
                             const wmEventType event_type,
@@ -2566,10 +2585,8 @@ wmTimer *WM_event_timer_add(wmWindowManager *wm,
   BLI_assert(time_step >= 0.0f);
 
   wt->event_type = event_type;
-  wt->time_last = BLI_time_now_seconds();
-  wt->time_next = wt->time_last + time_step;
-  wt->time_start = wt->time_last;
   wt->time_step = time_step;
+  wm_window_timer_reset(wt);
   wt->win = win;
 
   BLI_addtail(&wm->runtime->timers, wt);
@@ -2586,10 +2603,8 @@ wmTimer *WM_event_timer_add_notifier(wmWindowManager *wm,
   BLI_assert(time_step >= 0.0f);
 
   wt->event_type = TIMERNOTIFIER;
-  wt->time_last = BLI_time_now_seconds();
-  wt->time_next = wt->time_last + time_step;
-  wt->time_start = wt->time_last;
   wt->time_step = time_step;
+  wm_window_timer_reset(wt);
   wt->win = win;
   wt->customdata = POINTER_FROM_UINT(type);
   wt->flags |= WM_TIMER_NO_FREE_CUSTOM_DATA;
@@ -3511,6 +3526,8 @@ void WM_window_IME_end(wmWindow *win)
   }
 
   BLI_assert(win);
+  /* Callers only end a session they know exists. */
+  BLI_assert(win->runtime->ime_owner.has_value());
 
   if (win->runtime->ime_data_is_composing) {
     /* NOTE: ending cancels the composition, however editors have no reliable signal to erase
@@ -3541,43 +3558,61 @@ void WM_window_IME_end(wmWindow *win)
   win->runtime->ime_data_is_composing = false;
 }
 
-bool WM_window_IME_region_refresh(wmWindow *win,
-                                  const ScrArea *area,
-                                  const ARegion *region,
-                                  const bool keep_composing,
-                                  ARegionIMECursor *r_cursor)
+bool WM_window_IME_end_if_needed(wmWindow *win)
+{
+  if (!win->runtime->ime_owner.has_value()) {
+    return false;
+  }
+  WM_window_IME_end(win);
+  return true;
+}
+
+std::optional<ARegionIMECursor> WM_window_IME_region_refresh(wmWindow *win,
+                                                             const ScrArea *area,
+                                                             const ARegion *region,
+                                                             const bool keep_session)
 {
   if (win->runtime->ime_owner == bke::wmIMEOwnerType::Button) {
     /* A text button owns the session, possibly in a popup over this region,
      * see #textedit_ime_begin. */
-    return false;
+    return std::nullopt;
+  }
+
+  /* Any session is owned by a region (checked above). */
+  const bool use_ime_prev = win->runtime->ime_owner.has_value();
+  const bool use_ime_next = region && region->runtime->type->cursor_ime;
+
+  /* Nothing to end or begin, the common case when moving between regions. */
+  if (!use_ime_prev && !use_ime_next) {
+    return std::nullopt;
   }
 
   /* A temporary popup is modal, it takes precedence over the region below it,
    * otherwise any redraw while the popup is open re-enables the IME, see #ED_region_do_draw.
-   * Tool-tips match too, harmless as an existing session isn't ended. */
+   * Tool-tips are excluded, they take no input and may outlive the cursor leaving
+   * their region (gizmo tool-tips for e.g.), which would prevent beginning the IME. */
   const bScreen *screen = WM_window_get_active_screen(win);
-  if (!screen->regionbase.is_empty() &&
-      (BKE_screen_find_region_type(screen, RGN_TYPE_TEMPORARY) != nullptr))
-  {
-    return false;
+  const ARegion *tooltip_region = screen->tool_tip ? screen->tool_tip->region : nullptr;
+  for (const ARegion &region_iter : screen->regionbase) {
+    if ((region_iter.regiontype == RGN_TYPE_TEMPORARY) && (&region_iter != tooltip_region)) {
+      return std::nullopt;
+    }
   }
 
-  /* NOTE: ending mid-composition cancels it, so the draw-time refresh opts out via
-   * `keep_composing`. Other callers keep end + begin so that the composition doesn't follow
+  /* NOTE: ending resets the IME (canceling any composition), so the draw-time refresh opts out
+   * via `keep_session`. Other callers keep end + begin so that the composition doesn't follow
    * the mouse into another editor.
    *
-   * Composing while the session has no `Region` owner is unlikely. Treat it as not composing
-   * so the end + begin below still runs, otherwise the candidate window is never positioned. */
-  const bool composing = keep_composing && win->runtime->ime_data_is_composing &&
-                         (win->runtime->ime_owner == bke::wmIMEOwnerType::Region) && region &&
-                         region->runtime->type->cursor_ime;
+   * A session without a `Region` owner (or no session) can't be kept. Treat it as not kept
+   * so the begin below still runs, otherwise the candidate window is never positioned. */
+  const bool reposition = keep_session && use_ime_prev && use_ime_next;
 
-  if (!composing) {
-    WM_window_IME_end(win);
-
-    if (!region || !region->runtime->type->cursor_ime) {
-      return false;
+  if (!reposition) {
+    if (use_ime_prev) {
+      WM_window_IME_end(win);
+    }
+    if (!use_ime_next) {
+      return std::nullopt;
     }
   }
 
@@ -3585,19 +3620,16 @@ bool WM_window_IME_region_refresh(wmWindow *win,
   const std::optional<ARegionIMECursorState> cursor_state = region->runtime->type->cursor_ime(
       win, area, region, &cursor);
   if (!cursor_state) {
-    /* The region stopped accepting IME (e.g. exited edit mode), end the session when composing.
+    /* The region stopped accepting IME (e.g. exited edit mode), end the session when kept.
      * Leaving it open would keep the OS IME enabled with input silently dropped. */
-    if (composing) {
+    if (reposition) {
       WM_window_IME_end(win);
     }
-    return false;
+    return std::nullopt;
   }
   if (*cursor_state != ARegionIMECursorState::PositionSet) {
     /* Pending because of a transient lack of position, so keep the session where it is. */
-    return false;
-  }
-  if (r_cursor) {
-    *r_cursor = cursor;
+    return std::nullopt;
   }
 
   /* Convert to window coordinates, clamped to the region so a cursor scrolled out of view
@@ -3612,14 +3644,14 @@ bool WM_window_IME_region_refresh(wmWindow *win,
   const int w = 0;
   const int h = BLI_rcti_size_y(&cursor.rect);
 
-  if (composing) {
+  if (reposition) {
     WM_window_IME_reposition(win, x, y, w, h);
   }
   else {
     /* #WM_window_IME_end above ended any session, so this is always a fresh begin. */
     WM_window_IME_begin(win, x, y, w, h, bke::wmIMEOwnerType::Region);
   }
-  return true;
+  return cursor;
 }
 
 const wmIMEData *WM_window_IME_data_get(const wmWindow *win, const ARegion *region)

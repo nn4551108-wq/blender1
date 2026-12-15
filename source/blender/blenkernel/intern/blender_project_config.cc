@@ -18,7 +18,9 @@
 #include "BLI_uuid.hh"
 
 #include "BKE_blender_project.hh"
+#include "BKE_global.hh"
 #include "BKE_preferences.h"
+#include "BKE_toml_byte_string.hh"
 
 #include "DNA_asset_types.h"
 #include "DNA_userdef_types.h"
@@ -27,6 +29,8 @@
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
+
+BKE_TOML_BYTE_STRING_ASSERT_CONVERSION();
 
 namespace blender {
 
@@ -154,16 +158,6 @@ struct TomlProjectVariable {
       throw toml::type_error(err, value.location());
     }
     if (this->type == ProjectVariableType::STRING) {
-      if (!value.is_string()) {
-        std::string err = toml::format_error(
-            "Project Variable type and value mismatch",
-            value,
-            "Actual and declared type of project variable \"value\" do not match. Got \"" +
-                toml_type_name(value) + "\", expected a string");
-
-        throw toml::type_error(err, value.location());
-      }
-
       auto subtype = toml::find<std::string>(v, "subtype");
 
       if (subtype == "NONE") {
@@ -182,6 +176,19 @@ struct TomlProjectVariable {
 
         throw toml::type_error(err, var.location());
       }
+
+      /* File paths may be stored as an array, see #TomlByteString. */
+      if (!value.is_string() &&
+          !(value.is_array() && this->subtype == ProjectVariableStringSubtype::FILEPATH))
+      {
+        std::string err = toml::format_error(
+            "Project Variable type and value mismatch",
+            value,
+            "Actual and declared type of project variable \"value\" do not match. Got \"" +
+                toml_type_name(value) + "\", expected a string");
+
+        throw toml::type_error(err, value.location());
+      }
     }
     this->description = toml::find_or(v, "description", "");
   }
@@ -190,7 +197,6 @@ struct TomlProjectVariable {
 static void project_variable_add(BlenderProject *project, TomlProjectVariable project_variable)
 {
   ProjectVariable *new_var = project->new_variable(project_variable.name, project_variable.type);
-
   toml::value value = project_variable.value;
 
   switch (project_variable.type) {
@@ -201,7 +207,12 @@ static void project_variable_add(BlenderProject *project, TomlProjectVariable pr
       new_var->value_set(toml::get<float>(value));
       break;
     case ProjectVariableType::STRING:
-      new_var->value_set(toml::get<std::string>(value));
+      if (project_variable.subtype == ProjectVariableStringSubtype::FILEPATH) {
+        new_var->value_set(toml::get<TomlByteString>(value));
+      }
+      else {
+        new_var->value_set(toml::get<std::string>(value));
+      }
       new_var->string_subtype_set(project_variable.subtype);
       break;
     default:
@@ -215,19 +226,22 @@ static void project_variable_add(BlenderProject *project, TomlProjectVariable pr
 }
 
 struct TomlAssetLibrary {
+  /* Common variables. */
   std::string name;
-  std::string path;
-  bool use_relative_path;
   int import_method; /* eAssetImportMethod enum */
+  /* Remote library variables. */
+  bool is_remote_asset_lib =
+      false; /* Only used to keep track if "url" was defined when parsing. */
+  std::string url;
+  std::string access_token;
+  /* Local library variables. */
+  TomlByteString path;
+  bool use_relative_path;
   std::string uuid;
 
   void from_toml(const toml::value &v)
   {
     this->name = toml::find<std::string>(v, "name");
-
-    this->path = toml::find<std::string>(v, "path");
-
-    this->use_relative_path = toml::find<bool>(v, "use_relative_path");
 
     std::string import_method_str = toml::find<std::string>(v, "import_method");
     if (!RNA_enum_value_from_identifier(
@@ -244,19 +258,42 @@ struct TomlAssetLibrary {
       throw toml::type_error(err, var.location());
     }
 
+    if (v.contains("url")) {
+      this->is_remote_asset_lib = true;
+      this->url = toml::find<std::string>(v, "url");
+
+      this->access_token = toml::find_or(v, "access_token", "");
+      return;
+    }
+
+    this->path = toml::find<TomlByteString>(v, "path");
+
+    this->use_relative_path = toml::find<bool>(v, "use_relative_path");
+
     this->uuid = toml::find_or(v, "uuid", "");
   }
 };
 
 static void project_asset_library_add(TomlAssetLibrary project_asset_library)
 {
+  if (project_asset_library.is_remote_asset_lib) {
+    bUserAssetLibrary *new_library = BKE_preferences_project_remote_asset_library_add(
+        &U,
+        project_asset_library.name.c_str(),
+        project_asset_library.url.c_str(),
+        project_asset_library.access_token.c_str());
+
+    new_library->import_method = project_asset_library.import_method;
+    return;
+  }
+
   std::optional<UUID> uuid = {};
   bool invalid_uuid = false;
   if (project_asset_library.uuid != "") {
     try {
       uuid = UUID(project_asset_library.uuid);
     }
-    catch (const std::runtime_error &e) {
+    catch (const std::runtime_error &) {
       invalid_uuid = true;
     }
   }
@@ -312,7 +349,7 @@ static void create_blender_project_from_toml(Main *bmain,
   BlenderProject *project = BKE_blender_project_get(bmain);
 
   if (config_values.contains("ocio_config")) {
-    auto ocio_config_path = config_values.at("ocio_config").as_string();
+    auto ocio_config_path = toml::find<TomlByteString>(config_values, "ocio_config");
     project->set_ocio_config_path(ocio_config_path);
   }
 
@@ -331,7 +368,7 @@ static void create_blender_project_from_toml(Main *bmain,
   }
 
   if (config_values.contains("splash_image")) {
-    auto splash_image_path = config_values.at("splash_image").as_string();
+    auto splash_image_path = toml::find<TomlByteString>(config_values, "splash_image");
     project->set_splash_image_path(splash_image_path);
   }
 
@@ -366,8 +403,14 @@ static toml::ordered_array project_variables_to_toml(BlenderProject *project)
         variable_data["value"] = project_variable->value_float_get();
         break;
       case ProjectVariableType::STRING:
-        variable_data["value"] = std::string(project_variable->value_string_get());
         string_subtype = project_variable->string_subtype_get();
+        if (string_subtype == ProjectVariableStringSubtype::FILEPATH) {
+          /* Store as an array when not valid UTF8, see #TomlByteString. */
+          variable_data["value"] = TomlByteString(project_variable->value_string_get());
+        }
+        else {
+          variable_data["value"] = std::string(project_variable->value_string_get());
+        }
         if (RNA_enum_id_from_value(
                 rna_enum_project_variable_string_subtype_items, int(string_subtype), &idname) == 0)
         {
@@ -397,8 +440,6 @@ static toml::ordered_array project_asset_libraries_to_toml()
   toml::ordered_array toml_array;
   for (auto &user_library : U.asset_libraries.items_mutable()) {
     if ((user_library.flag & ASSET_LIBRARY_PROJECT_DEFINED)) {
-      UUID uuid = UUID(user_library.uuid);
-
       const char *import_method;
       if (RNA_enum_id_from_value(rna_enum_asset_import_method_items,
                                  int(user_library.import_method),
@@ -407,13 +448,26 @@ static toml::ordered_array project_asset_libraries_to_toml()
         /* This lookup should never fail. */
         BLI_assert_unreachable();
       }
-      toml::ordered_table asset_library_data = {
-          {"name", user_library.name},
-          {"path", user_library.dirpath},
-          {"use_relative_path", bool(user_library.flag & ASSET_LIBRARY_RELATIVE_PATH)},
-          {"import_method", std::string(import_method)},
-          {"uuid", uuid.str()}};
-
+      toml::ordered_table asset_library_data;
+      if (user_library.flag & ASSET_LIBRARY_USE_REMOTE_URL) {
+        /* remote asset library */
+        asset_library_data = {{"name", user_library.name},
+                              {"import_method", std::string(import_method)},
+                              {"url", user_library.remote_url}};
+        if (user_library.flag & ASSET_LIBRARY_USE_AUTH_TOKEN && user_library.auth_token) {
+          asset_library_data["access_token"] = std::string(user_library.auth_token);
+        }
+      }
+      else {
+        /* Local asset library */
+        UUID uuid = UUID(user_library.uuid);
+        asset_library_data = {
+            {"name", user_library.name},
+            {"import_method", std::string(import_method)},
+            {"path", TomlByteString(user_library.dirpath)},
+            {"use_relative_path", bool(user_library.flag & ASSET_LIBRARY_RELATIVE_PATH)},
+            {"uuid", uuid.str()}};
+      }
       toml_array.push_back(asset_library_data);
     }
   }
@@ -427,7 +481,7 @@ static toml::ordered_table create_toml_from_blender_project(BlenderProject *proj
 
   StringRefNull ocio_config_path = project->get_ocio_config_path();
   if (!ocio_config_path.is_empty()) {
-    toml_table["ocio_config"] = std::string(ocio_config_path);
+    toml_table["ocio_config"] = TomlByteString(ocio_config_path);
   }
 
   toml::ordered_array variables = project_variables_to_toml(project);
@@ -442,13 +496,25 @@ static toml::ordered_table create_toml_from_blender_project(BlenderProject *proj
 
   StringRefNull splash_image_path = project->get_splash_image_path();
   if (!splash_image_path.is_empty()) {
-    toml_table["splash_image"] = std::string(splash_image_path);
+    toml_table["splash_image"] = TomlByteString(splash_image_path);
   }
 
   return toml_table;
 }
 
 }  // namespace bke
+
+void BKE_blender_project_config_autosave(Main *bmain)
+{
+  if (!(U.pref_flag & USER_PREF_FLAG_PROJECT_SAVE)) {
+    return;
+  }
+  const bool is_dirty = BKE_blender_project_read_callback(
+      bmain, [](const bke::BlenderProject *project) { return project && project->is_dirty; });
+  if (is_dirty) {
+    BKE_blender_project_config_file_write(bmain);
+  }
+}
 
 bool BKE_blender_project_config_file_write(Main *bmain)
 {
@@ -458,13 +524,13 @@ bool BKE_blender_project_config_file_write(Main *bmain)
     return false;
   }
   /* Create the directory for new projects. */
-  const std::string config_dir = project->get_root_path() + SEP_STR + ".blender_project";
+  const std::string config_dir = project->get_root_path() + SEP_STR + BLENDER_PROJECT_CONFIG_DIR;
   if (!BLI_dir_create_recursive(config_dir.c_str())) {
     CLOG_ERROR(&LOG, "Failed to create project config directory '%s'", config_dir.c_str());
     return false;
   }
 
-  std::string toml_path = config_dir + SEP_STR + "project.toml";
+  std::string toml_path = config_dir + SEP_STR + BLENDER_PROJECT_CONFIG_FILE;
 
   toml::ordered_table toml_config = create_toml_from_blender_project(project);
 
@@ -484,6 +550,13 @@ bool BKE_blender_project_config_file_write(Main *bmain)
   }
 
   project->is_dirty = false;
+
+  if (!G.background) {
+    /* Update the recent projects in case the project name changed (or if this is a new project).
+     */
+    BKE_blender_project_recent_update(bmain);
+  }
+
   return true;
 }
 
@@ -493,8 +566,8 @@ bool BKE_blender_project_init_from_root_path(Main *bmain, std::string project_ro
     CLOG_ERROR(&LOG, "Project root path '%s', is not a directory", project_root_path.c_str());
     return false;
   }
-  std::string toml_path = project_root_path + SEP_STR + ".blender_project" + SEP_STR +
-                          "project.toml";
+  std::string toml_path = project_root_path + SEP_STR + BLENDER_PROJECT_CONFIG_DIR + SEP_STR +
+                          BLENDER_PROJECT_CONFIG_FILE;
   if (!BLI_is_file(toml_path.c_str())) {
     CLOG_ERROR(&LOG, "Project has no project.toml file");
     return false;

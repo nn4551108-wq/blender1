@@ -41,6 +41,7 @@
 #include "UI_view2d.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -51,6 +52,7 @@
 #include "ED_anim_transformable.hh"
 #include "ED_keyframes_keylist.hh"
 #include "ED_markers.hh"
+#include "ED_scene.hh"
 #include "ED_screen.hh"
 #include "ED_sequencer.hh"
 #include "ED_space_graph.hh"
@@ -590,7 +592,7 @@ static void change_frame_apply(bContext *C, wmOperator *op, const bool always_up
     if (screen->animtimer) {
       wmTimer *wt = screen->animtimer;
       ScreenAnimData *sad = static_cast<ScreenAnimData *>(wt->customdata);
-      BKE_scene_frame_clamp_for_playback(scene, (sad->flag & ANIMPLAY_FLAG_REVERSE) == 0);
+      ED_scene_frame_clamp_for_playback(*C, scene, (sad->flag & ANIMPLAY_FLAG_REVERSE) == 0);
     }
   }
   FRAMENUMBER_MIN_CLAMP(scene->r.cfra);
@@ -629,7 +631,7 @@ static float frame_from_event(bContext *C, const wmEvent *event)
 
   /* respect preview range restrictions (if only allowed to move around within that range) */
   if ((scene->r.flag & SCER_LOCK_FRAME_SELECTION) || (region->regiontype == RGN_TYPE_SCRUBBING)) {
-    const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(scene);
+    const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
     CLAMP(frame, playback_range.start_frame, playback_range.end_frame);
   }
 
@@ -815,6 +817,9 @@ static wmOperatorStatus change_frame_modal(bContext *C, wmOperator *op, const wm
         change_frame_restore_initial(C, op);
         ret = OPERATOR_CANCELLED;
       }
+      else if (event->val == KM_RELEASE) {
+        ret = OPERATOR_FINISHED;
+      }
       break;
 
     case EVT_LEFTCTRLKEY:
@@ -885,8 +890,6 @@ static std::string change_frame_get_name(wmOperatorType * /*ot*/, PointerRNA *pt
 
 static void ANIM_OT_change_frame(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Change Frame";
   ot->idname = "ANIM_OT_change_frame";
@@ -905,16 +908,13 @@ static void ANIM_OT_change_frame(wmOperatorType *ot)
   ot->undo_group = "Frame Change";
 
   /* rna */
-  ot->prop = RNA_def_float(
-      ot->srna, "frame", 0, MINAFRAME, MAXFRAME, "Frame", "", MINAFRAME, MAXFRAME);
-  prop = RNA_def_boolean(ot->srna, "snap", false, "Snap", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna, "seq_solo_preview", false, "Strip Preview", "");
-  prop = RNA_def_boolean(ot->srna,
-                         "pass_through_on_strip_handles",
-                         false,
-                         "Pass Through on Strip Handles",
-                         "Allow another operator to operate on strip handles");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_float("frame").label("Frame").range(MINAFRAME, MAXFRAME).step(1);
+  srna.add_bool("snap").label("Snap").skip_save();
+  srna.add_bool("seq_solo_preview").label("Strip Preview");
+  srna.add_bool("pass_through_on_strip_handles")
+      .label("Pass Through on Strip Handles")
+      .description("Allow another operator to operate on strip handles");
 }
 
 /** \} */
@@ -1231,7 +1231,7 @@ static wmOperatorStatus scene_range_frame_exec(bContext *C, wmOperator * /*op*/)
   }
   ARegion *region = CTX_wm_region(C);
   View2D &v2d = region->v2d;
-  const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(scene);
+  const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
   v2d.cur.xmin = playback_range.start_frame;
   v2d.cur.xmax = playback_range.end_frame;
 
@@ -1515,27 +1515,19 @@ static void ANIM_OT_replace_action(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  PropertyRNA *prop = RNA_def_int(ot->srna,
-                                  "old_session_uid",
-                                  0,
-                                  0,
-                                  0,
-                                  "Old Action",
-                                  "Old Action's session uid to replace",
-                                  0,
-                                  0);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("old_session_uid")
+      .label("Old Action")
+      .description("Old Action's session uid to replace")
+      .soft_range(0, 0)
+      .hidden();
 
-  ot->prop = RNA_def_int(
-      ot->srna,
-      "new_session_uid",
-      0,
-      0,
-      0,
-      "Replacement Action",
-      "The replacement Action's session uid to remap all selected Action's users to",
-      0,
-      0);
+  ot->prop =
+      srna.add_int("new_session_uid")
+          .label("Replacement Action")
+          .description(
+              "The replacement Action's session uid to remap all selected Action's users to")
+          .soft_range(0, 0);
 }
 
 static wmOperatorStatus replace_action_duplicate_exec(bContext *C, wmOperator *op)
@@ -1591,16 +1583,12 @@ static void ANIM_OT_replace_action_duplicate(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  PropertyRNA *prop = RNA_def_int(ot->srna,
-                                  "old_session_uid",
-                                  0,
-                                  0,
-                                  0,
-                                  "Old Action",
-                                  "Old Action's session uid to replace",
-                                  0,
-                                  0);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("old_session_uid")
+      .label("Old Action")
+      .description("Old Action's session uid to replace")
+      .soft_range(0, 0)
+      .hidden();
 }
 
 static wmOperatorStatus replace_action_new_exec(bContext *C, wmOperator *op)
@@ -1660,16 +1648,12 @@ static void ANIM_OT_replace_action_new(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  PropertyRNA *prop = RNA_def_int(ot->srna,
-                                  "old_session_uid",
-                                  0,
-                                  0,
-                                  0,
-                                  "Old Action",
-                                  "Old Action's session uid to replace",
-                                  0,
-                                  0);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("old_session_uid")
+      .label("Old Action")
+      .description("Old Action's session uid to replace")
+      .soft_range(0, 0)
+      .hidden();
 }
 
 /** \} */
@@ -1714,7 +1698,7 @@ static std::string visited_slot_users_to_message(
 static wmOperatorStatus rotation_mode_convert_exec(bContext *C, wmOperator *op)
 {
 
-  const eRotationModes mode = eRotationModes(RNA_enum_get(op->ptr, "mode"));
+  const eRotationModes mode = RNA_enum_get<eRotationModes>(op->ptr, "mode");
   const bool bake = RNA_boolean_get(op->ptr, "bake");
   ID *prev_id = nullptr;
 
@@ -1749,7 +1733,11 @@ static wmOperatorStatus rotation_mode_convert_exec(bContext *C, wmOperator *op)
             return true;
           }
           const animrig::Slot *slot = action.slot_for_handle(slot_handle);
-          BLI_assert(slot != nullptr);
+          if (!slot) {
+            /* No slot is assigned (e.g. a new, empty Action), so there is no animation to convert
+             * for this data-block. */
+            return true;
+          }
           SlotTransformableID identifier = {slot, transformable.rna_path()};
           int *unmodified_count = num_slot_users_to_visit.lookup_ptr(identifier);
           if (unmodified_count) {
@@ -1834,18 +1822,15 @@ static void ANIM_OT_rotation_mode_convert(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "mode",
-                          rna_enum_object_rotation_mode_items,
-                          ROT_MODE_QUAT,
-                          "Rotation Mode",
-                          "The rotation mode to convert the selection to");
-  RNA_def_boolean(ot->srna,
-                  "bake",
-                  false,
-                  "Bake",
-                  "Creates a key on every frame before conversion so interpolation is preserved "
-                  "in the new mode");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Rotation Mode")
+                 .description("The rotation mode to convert the selection to")
+                 .items(rna_enum_object_rotation_mode_items)
+                 .default_value(ROT_MODE_QUAT);
+  srna.add_bool("bake").label("Bake").description(
+      "Creates a key on every frame before conversion so interpolation is preserved "
+      "in the new mode");
 }
 
 /** \} */

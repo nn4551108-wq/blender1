@@ -22,7 +22,6 @@ static const EnumPropertyItem operation_items[] = {
     {CMP_NODE_MASKTYPE_SUBTRACT, "SUBTRACT", 0, N_("Subtract"), ""},
     {CMP_NODE_MASKTYPE_MULTIPLY, "MULTIPLY", 0, N_("Multiply"), ""},
     {CMP_NODE_MASKTYPE_NOT, "NOT", 0, N_("Not"), ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -36,6 +35,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       .default_value(0.0f)
       .min(0.0f)
       .max(1.0f)
+      .is_default_link_socket()
       .structure_type(StructureType::Dynamic);
   b.add_input<decl::Float>("Value"_ustr)
       .subtype(PROP_FACTOR)
@@ -214,7 +214,7 @@ class EllipseMaskOperation : public NodeOperation {
   Domain compute_domain() override
   {
     if (get_input("Mask").is_single_value()) {
-      return context().get_compositing_domain();
+      return this->context().get_compositing_domain().realize_transformation();
     }
     return get_input("Mask").domain();
   }

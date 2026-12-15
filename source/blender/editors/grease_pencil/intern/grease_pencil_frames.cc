@@ -31,6 +31,7 @@
 #include "ED_markers.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -201,7 +202,7 @@ bool remove_all_selected_frames(GreasePencil &grease_pencil, bke::greasepencil::
   return grease_pencil.remove_frames(layer, frames_to_remove.as_span());
 }
 
-static void select_frame(GreasePencilFrame &frame, const short select_mode)
+static void select_frame(GreasePencilFrame &frame, const eEditKeyframes_Select select_mode)
 {
   switch (select_mode) {
     case SELECT_ADD:
@@ -213,12 +214,17 @@ static void select_frame(GreasePencilFrame &frame, const short select_mode)
     case SELECT_INVERT:
       frame.flag ^= GP_FRAME_SELECTED;
       break;
+    case SELECT_REPLACE:
+    case SELECT_EXTEND_RANGE:
+    case SELECT_CHILDREN:
+      BLI_assert_unreachable();
+      break;
   }
 }
 
 bool select_frame_at(bke::greasepencil::Layer &layer,
                      const int frame_number,
-                     const short select_mode)
+                     const eEditKeyframes_Select select_mode)
 {
 
   GreasePencilFrame *frame = layer.frames_for_write().lookup_ptr(frame_number);
@@ -232,7 +238,7 @@ bool select_frame_at(bke::greasepencil::Layer &layer,
 
 void select_frames_at(bke::greasepencil::LayerGroup &layer_group,
                       const int frame_number,
-                      const short select_mode)
+                      const eEditKeyframes_Select select_mode)
 {
   for (GreasePencilLayerTreeNode &node_ : layer_group.children.items_reversed()) {
     bke::greasepencil::TreeNode &node = node_.wrap();
@@ -245,7 +251,7 @@ void select_frames_at(bke::greasepencil::LayerGroup &layer_group,
   }
 }
 
-void select_all_frames(bke::greasepencil::Layer &layer, const short select_mode)
+void select_all_frames(bke::greasepencil::Layer &layer, const eEditKeyframes_Select select_mode)
 {
   for (auto item : layer.frames_for_write().items()) {
     select_frame(item.value, select_mode);
@@ -265,8 +271,8 @@ bool has_any_frame_selected(const bke::greasepencil::Layer &layer)
 
 void select_frames_region(KeyframeEditData *ked,
                           bke::greasepencil::TreeNode &node,
-                          const short tool,
-                          const short select_mode)
+                          const eEditKeyframes_Validate tool,
+                          const eEditKeyframes_Select select_mode)
 {
   if (node.is_layer()) {
     for (auto [frame_number, frame] : node.as_layer().frames_for_write().items()) {
@@ -301,7 +307,7 @@ void select_frames_region(KeyframeEditData *ked,
 void select_frames_range(bke::greasepencil::TreeNode &node,
                          const float min,
                          const float max,
-                         const short select_mode)
+                         const eEditKeyframes_Select select_mode)
 {
   /* Only select those frames which are in bounds. */
   if (node.is_layer()) {
@@ -385,7 +391,7 @@ static wmOperatorStatus insert_blank_frame_exec(bContext *C, wmOperator *op)
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
   const int current_frame = scene->r.cfra;
   const bool all_layers = RNA_boolean_get(op->ptr, "all_layers");
-  const int duration = RNA_int_get(op->ptr, "duration");
+  const int duration = 0 /* RNA_int_get(op->ptr, "duration") */;
 
   bool changed = false;
   if (all_layers) {
@@ -569,8 +575,6 @@ static wmOperatorStatus frame_clean_duplicate_exec(bContext *C, wmOperator *op)
 
 static void GREASE_PENCIL_OT_insert_blank_frame(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Insert Blank Frame";
   ot->idname = "GREASE_PENCIL_OT_insert_blank_frame";
@@ -583,16 +587,21 @@ static void GREASE_PENCIL_OT_insert_blank_frame(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_boolean(
-      ot->srna, "all_layers", false, "All Layers", "Insert a blank frame in all editable layers");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  RNA_def_int(ot->srna, "duration", 0, 0, MAXFRAME, "Duration", "", 0, 100);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all_layers")
+      .label("All Layers")
+      .description("Insert a blank frame in all editable layers")
+      .skip_save();
+  srna.add_int("duration")
+      .label("Duration")
+      .description("WARNING: Has no effect currently, always behaves as if its value was `0`")
+      .range(0, MAXFRAME)
+      .soft_range(0, 100)
+      .hidden();
 }
 
 static void GREASE_PENCIL_OT_frame_clean_duplicate(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Delete Duplicate Frames";
   ot->idname = "GREASE_PENCIL_OT_frame_clean_duplicate";
@@ -605,9 +614,22 @@ static void GREASE_PENCIL_OT_frame_clean_duplicate(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_boolean(
-      ot->srna, "selected", false, "Selected", "Only delete selected keyframes");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("selected")
+      .label("Selected")
+      .description("Only delete selected keyframes")
+      .skip_save();
+}
+
+KeyframeClipboard &keyframe_clipboard()
+{
+  static KeyframeClipboard clipboard;
+  return clipboard;
+}
+
+void keyframe_clipboard_free()
+{
+  keyframe_clipboard().clear();
 }
 
 bool grease_pencil_copy_keyframes(bAnimContext *ac, KeyframeClipboard &clipboard)
@@ -639,7 +661,7 @@ bool grease_pencil_copy_keyframes(bAnimContext *ac, KeyframeClipboard &clipboard
     for (auto [frame_number, frame] : layer->frames().items()) {
       if (frame.is_selected()) {
         const Drawing *drawing = grease_pencil->get_drawing_at(*layer, frame_number);
-        const int duration = layer->get_frame_duration_at(frame_number);
+        const int duration = 0 /* layer->get_frame_duration_at(frame_number) */;
         buf.append(
             {frame_number, Drawing(*drawing), duration, eBezTriple_KeyframeType(frame.type)});
 
@@ -864,8 +886,10 @@ static void GREASE_PENCIL_OT_frame_duplicate(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(
-      ot->srna, "all", false, "Duplicate all", "Duplicate active keyframes of all layer");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all")
+      .label("Duplicate all")
+      .description("Duplicate active keyframes of all layer");
 }
 
 static wmOperatorStatus grease_pencil_active_frame_delete_exec(bContext *C, wmOperator *op)
@@ -922,7 +946,8 @@ static void GREASE_PENCIL_OT_active_frame_delete(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna, "all", false, "Delete all", "Delete active keyframes of all layers");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all").label("Delete all").description("Delete active keyframes of all layers");
 }
 
 static bool grease_pencil_active_breakdown_frame_poll(bContext *C)

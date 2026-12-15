@@ -45,7 +45,6 @@ static const EnumPropertyItem type_items[] = {
      0,
      N_("Mitch"),
      N_("Applies a cubic Mitchell-Netravali filter")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -487,8 +486,10 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.flag |= NODE_PREVIEW;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeBlurData", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeBlurData",
+                         node_free_standard_storage<NodeBlurData>,
+                         node_copy_standard_storage<NodeBlurData>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

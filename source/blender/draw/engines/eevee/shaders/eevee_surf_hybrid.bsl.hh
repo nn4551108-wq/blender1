@@ -39,7 +39,7 @@ float4 closure_to_rgba_hybrid(KernelGlobals &kg, ShadingData &sd, Closure /*cl*/
       float3 V = -kg.view.get(0).world_incident_vector(sd.P);
       eevee::LightProbeSample samp = kg.lightprobes.load(frag_co, sd.P, sd.N, V);
       float3 radiance_behind = kg.lightprobes.spheres.spherical_sample_normalized_with_parallax(
-          samp, sd.P, V, 0.0);
+          samp, sd.P, V, 0.0f);
 
       int2 texel = int2(frag_co);
       if (texelFetchExtend(kg.previous_layer_hiz.hiz_prev_tx, texel, 0).x != 1.0f) {
@@ -175,7 +175,7 @@ void surf_hybrid([[resource_table]] KernelGlobals &kg,
   int2 out_texel = int2(frag_co.xy);
 
   bool use_light_linking = receiver_light_set_get(object_infos) != 0;
-  bool use_terminator_offset = object_infos.shadow_terminator_normal_offset > 0.0;
+  bool use_terminator_offset = object_infos.shadow_terminator_normal_offset > 0.0f;
 
   /* ----- Render Passes output ----- */
 
@@ -210,22 +210,17 @@ void surf_hybrid([[resource_table]] KernelGlobals &kg,
     if (uni.uniform_buf.render_pass.specular_light_id >= 0 &&
         uni.uniform_buf.render_pass.specular_color_id >= 0)
     {
-      render_passes.store_color(
-          out_texel,
-          uni.uniform_buf.render_pass.specular_light_id,
-          float4(sd.light_accum.glossy_light + sd.light_accum.transmission_light, 1.0f));
-      /* TODO(fclem): Adding color passes together is wrong. Split the passes. */
-      render_passes.store_color(
-          out_texel,
-          uni.uniform_buf.render_pass.specular_color_id,
-          float4(sd.light_accum.glossy_color + sd.light_accum.transmission_color, 1.0f));
+      render_passes.store_color(out_texel,
+                                uni.uniform_buf.render_pass.specular_light_id,
+                                float4(sd.light_accum.glossy_light, 1.0f));
+      render_passes.store_color(out_texel,
+                                uni.uniform_buf.render_pass.specular_color_id,
+                                float4(sd.light_accum.glossy_color, 1.0f));
     }
     else {
       sd.emission += sd.light_accum.glossy_light;
-      sd.emission += sd.light_accum.transmission_light;
     }
 
-#if 0 /* TODO Transmission pass */
     if (uni.uniform_buf.render_pass.transmission_light_id >= 0 &&
         uni.uniform_buf.render_pass.transmission_color_id >= 0)
     {
@@ -239,7 +234,6 @@ void surf_hybrid([[resource_table]] KernelGlobals &kg,
     else {
       sd.emission += sd.light_accum.transmission_light;
     }
-#endif
   }
 
   /* ----- GBuffer output ----- */

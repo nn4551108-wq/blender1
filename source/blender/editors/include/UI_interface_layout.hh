@@ -319,6 +319,8 @@ struct Layout : public Item, NonCopyable, NonMovable {
 
   /** Add a new list box sub-layout. */
   Layout &list_box(uiList *ui_list, PointerRNA *actptr, PropertyRNA *actprop);
+  /** For lists storing their active item in the region, see #uiActiveItemState. */
+  Layout &list_box(uiList *ui_list, int *active_index);
 
   /**
    * Add a pie menu layout, buttons are arranged around a center.
@@ -350,6 +352,18 @@ struct Layout : public Item, NonCopyable, NonMovable {
   PanelLayout panel_prop(const bContext *C,
                          PointerRNA *open_prop_owner,
                          StringRefNull open_prop_name);
+  /**
+   * This is a variant of #panel_prop that does not draw anything into the header row by default.
+   * The caller is resposible for that. This gives the caller more flexibility.
+   */
+  PanelLayout panel_prop_custom_header(const bContext *C,
+                                       PointerRNA *open_prop_owner,
+                                       StringRefNull open_prop_name);
+  /**
+   * Mainly intended to be used with `panel_prop_custom_header`. It draws the icon to open and
+   * close the panel layout it is contained in.
+   */
+  void panel_header_arrow(bool is_open);
   /**
    * Variant of #panel_prop that automatically creates the header row with the
    * given label and only returns the body layout.
@@ -549,8 +563,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
                      IDProperty *properties,
                      wm::OpCallContext context,
                      eUI_Item_Flag flag,
-                     const EnumPropertyItem *item_array,
-                     int totitem,
+                     Span<EnumPropertyItem> item_array,
                      int active = -1);
 
   /**
