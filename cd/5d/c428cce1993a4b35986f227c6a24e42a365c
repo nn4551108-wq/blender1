@@ -12,3 +12,4 @@ Referenced by issue #167086, Vertices become disorganized when using a shape key
 Referenced by issue #167139, Geometry Proximity with Group ID crashes once ~500 group trees are built (one Embree device per tree exhausts pthread keys on macOS)
 Referenced by issue #167992, Alembic "default" material is black, which breaks designs on objects without materials
 Referenced by issue #168072, Grease Pencil material from Blender 5.0 has no node tree
+Referenced by issue #168222, Instances use original object’s Ray Visibility, not instancer’s
