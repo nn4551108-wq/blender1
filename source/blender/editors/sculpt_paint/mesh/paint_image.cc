@@ -772,7 +772,7 @@ void ED_object_texture_paint_mode_enter_ex(Main &bmain,
   if (USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
     ed::sculpt_paint::mode_enter_generic(bmain, depsgraph, scene, ob, OB_MODE_TEXTURE_PAINT);
 
-    /* Initialize the screen space clone source offset so that it's immediatly clear what the  tool
+    /* Initialize the screen space clone source offset so that it's immediatly clear what the tool
      * does. */
     SculptSession *ss = ob.runtime->sculpt_session;
     ss->texture_paint.paint_clone_source_offset = float2(-80.0f, 80.0f) * UI_SCALE_FAC;
