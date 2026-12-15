@@ -42,6 +42,9 @@
 #include "BKE_report.hh"
 #include "BKE_sound.hh"
 
+#include "IMB_imbuf.hh"
+#include "IMB_imbuf_types.hh"
+
 #include "SEQ_add.hh"
 #include "SEQ_animation.hh"
 #include "SEQ_channels.hh"
@@ -4088,6 +4091,24 @@ static wmOperatorStatus sequencer_change_path_exec(bContext *C, wmOperator *op)
       range.frames.free_no_destruct();
     }
     ranges.free_no_destruct();
+
+    for (int i = 0; i < len; i++) {
+      char filepath[FILE_MAX];
+      BLI_path_join(filepath, strip->data->dirpath, strip->data->stripdata[i].filename);
+      BLI_path_abs(filepath, BKE_main_blendfile_path(bmain));
+      ImBuf *ibuf = IMB_load_image_from_filepath(filepath,
+                                                 ImBufFlags::ByteData | ImBufFlags::PoolPixels,
+                                                 &strip->data->colorspace_settings);
+      if (ibuf == nullptr) {
+        continue;
+      }
+      for (int j = 0; j < len; j++) {
+        strip->data->stripdata[j].orig_width = ibuf->x;
+        strip->data->stripdata[j].orig_height = ibuf->y;
+      }
+      IMB_freeImBuf(ibuf);
+      break;
+    }
 
     if (len == 1) {
       strip->flag |= SEQ_SINGLE_FRAME_CONTENT;
