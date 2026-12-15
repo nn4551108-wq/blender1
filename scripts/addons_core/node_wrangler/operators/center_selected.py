@@ -27,14 +27,9 @@ class NODE_OT_center_selected(Operator, NWBase):
         return nw_check(cls, context) and nw_check_selected(cls, context)
 
     def execute(self, context):
-        selection = context.selected_nodes
-
         # Pick outermost selected nodes
-        nodes = []
-        for node in selection:
-            if node.parent and node.parent.select:
-                continue
-            nodes.append(node)
+        is_outermost = lambda node : not (node.parent and node.parent.select)
+        selection = tuple(filter(is_outermost, context.selected_nodes))
 
         # Get bound center of picked nodes
         nodes_x = []
@@ -42,7 +37,7 @@ class NODE_OT_center_selected(Operator, NWBase):
         nodes_right = []
         nodes_bottom = []
         dpi = dpi_fac()
-        for n in nodes:
+        for n in selection:
             loc_abs = abs_node_location(n)
             nodes_x.append(loc_abs.x)
             nodes_y.append(loc_abs.y)
@@ -58,7 +53,7 @@ class NODE_OT_center_selected(Operator, NWBase):
         mid_x = (min(nodes_x) + max(nodes_right)) / 2
         mid_y = (max(nodes_y) + min(nodes_bottom)) / 2
 
-        for node in nodes:
+        for node in selection:
             node.location.x -= mid_x
             node.location.y -= mid_y
 
