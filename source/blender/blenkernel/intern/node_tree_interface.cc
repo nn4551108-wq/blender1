@@ -8,6 +8,8 @@
 
 #include <queue>
 
+#include "BKE_colorband.hh"
+#include "BKE_colortools.hh"
 #include "BKE_context.hh"
 #include "BKE_idprop.hh"
 #include "BKE_lib_id.hh"
@@ -207,6 +209,16 @@ inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueIntVecto
 {
   writer->write_struct(&data);
 }
+inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueClosure &data)
+{
+  writer->write_struct(&data);
+  if (data.curve_mapping) {
+    BKE_curvemapping_blend_write(writer, data.curve_mapping);
+  }
+  if (data.color_ramp) {
+    writer->write_struct(data.color_ramp);
+  }
+}
 
 static void socket_data_write(BlendWriter *writer, bNodeTreeInterfaceSocket &socket)
 {
@@ -228,9 +240,26 @@ template<typename T> void socket_data_read_data_impl(BlendDataReader *reader, T 
 template<> void socket_data_read_data_impl(BlendDataReader *reader, bNodeSocketValueMenu **data)
 {
   BLO_read_struct(reader, bNodeSocketValueMenu, data);
-  /* Clear runtime data. */
-  (*data)->enum_items = nullptr;
-  (*data)->runtime_flag = 0;
+  if (*data != nullptr) {
+    /* Clear runtime data. */
+    (*data)->enum_items = nullptr;
+    (*data)->runtime_flag = 0;
+  }
+}
+template<> void socket_data_read_data_impl(BlendDataReader *reader, bNodeSocketValueClosure **data)
+{
+  BLO_read_struct(reader, bNodeSocketValueClosure, data);
+  if (!*data) {
+    /* Closure sockets did not have data when they were first introduced. */
+    *data = static_cast<bNodeSocketValueClosure *>(socket_value_new(SOCK_CLOSURE, PROP_NONE));
+    return;
+  }
+
+  BLO_read_struct(reader, CurveMapping, &(*data)->curve_mapping);
+  if ((*data)->curve_mapping) {
+    BKE_curvemapping_blend_read(reader, (*data)->curve_mapping);
+  }
+  BLO_read_struct(reader, ColorBand, &(*data)->color_ramp);
 }
 
 static const Map<StringRef, StringRef> &subtype_none_to_pixel()
@@ -248,9 +277,17 @@ static const Map<StringRef, StringRef> &subtype_none_to_pixel()
 
 static void socket_data_read_data(BlendDataReader *reader, bNodeTreeInterfaceSocket &socket)
 {
+  if (socket.socket_type == nullptr) {
+    return;
+  }
   bool data_read = false;
   socket_data_to_static_type(socket.socket_type, [&]<typename SocketDataType>() {
     socket_data_read_data_impl(reader, reinterpret_cast<SocketDataType **>(&socket.socket_data));
+    if (socket.socket_data == nullptr) {
+      /* Socket data can be null if the file was resaved in an older Blender version that did not
+       * recognize this socket type. Initialize default data to maintain invariants. */
+      socket.socket_data = make_socket_data(socket.socket_type);
+    }
 
     /* Pixel subtype was set to None to ensure forward compatibility.
      * So the pixel subtype is restored here. */
@@ -359,6 +396,10 @@ template<> UString socket_type_from_data_impl(const bNodeSocketValueMenu & /*dat
 template<> UString socket_type_from_data_impl(const bNodeSocketValueIntVector &data)
 {
   return *bke::node_static_socket_type(SOCK_INT_VECTOR, data.subtype, data.dimensions);
+}
+template<> UString socket_type_from_data_impl(const bNodeSocketValueClosure & /*data*/)
+{
+  return *bke::node_static_socket_type(SOCK_CLOSURE, PROP_NONE);
 }
 
 static UString socket_type_from_data(const bNodeTreeInterfaceSocket &socket)
@@ -1336,6 +1377,12 @@ bNodeTreeInterfaceSocket *add_interface_socket_from_node(
           SET_FLAG_FROM_TEST(flag, menu_decl->is_expanded, NODE_INTERFACE_SOCKET_MENU_EXPANDED);
         }
       }
+      else if (from_sock.type == SOCK_CLOSURE) {
+        if (const auto *closure_decl = dynamic_cast<const nodes::decl::Closure *>(decl)) {
+          SET_FLAG_FROM_TEST(
+              flag, closure_decl->always_expanded, NODE_INTERFACE_SOCKET_ALWAYS_EXPANDED);
+        }
+      }
     }
 
     const StringRef io_name = name ? *name : node_socket_label(from_sock);
@@ -1400,7 +1447,6 @@ bNode *create_proxy_const_input_node(const eNodeSocketDatatype socket_type,
     case SOCK_SCENE:
     case SOCK_TEXT_ID:
     case SOCK_MASK:
-    case SOCK_SOUND:
     case SOCK_DYNAMIC:
       return nullptr;
 
@@ -1549,6 +1595,14 @@ bNode *create_proxy_const_input_node(const eNodeSocketDatatype socket_type,
       node->id = ptr ? &ptr->id : nullptr;
       id_us_plus(node->id);
       anim_basepaths.append({src_property_path, get_node_property_path(dst_tree, *node, "font")});
+      return node;
+    }
+    case SOCK_SOUND: {
+      bNode *node = bke::node_add_node(&C, dst_tree, "GeometryNodeInputSound"_ustr);
+      bSound *ptr = static_cast<const bNodeSocketValueSound *>(value)->value;
+      node->id = ptr ? &ptr->id : nullptr;
+      id_us_plus(node->id);
+      anim_basepaths.append({src_property_path, get_node_property_path(dst_tree, *node, "sound")});
       return node;
     }
   }

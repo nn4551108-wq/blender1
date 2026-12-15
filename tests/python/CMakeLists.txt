@@ -527,6 +527,13 @@ if(TEST_SRC_DIR_EXISTS)
   )
 
   add_blender_test(
+    dynamic_overrides
+    --python ${CMAKE_CURRENT_LIST_DIR}/bl_dynamic_overrides.py --
+    --output-dir ${TEST_OUT_DIR}/blendfile_io/
+    --test-dir "${TEST_SRC_DIR}/libraries_and_linking"
+  )
+
+  add_blender_test(
     blendfile_header
     --python ${CMAKE_CURRENT_LIST_DIR}/bl_blendfile_header.py --
     --testdir "${TEST_SRC_DIR}/io_tests/blend_parsing"
@@ -998,6 +1005,7 @@ if((WITH_CYCLES OR WITH_GPU_RENDER_TESTS) AND TEST_SRC_DIR_EXISTS)
     workbench
     camera
     colorspace
+    gsplat
     hair
     image_colorspace
     image_data_types
@@ -1846,10 +1854,17 @@ if(WITH_UI_TESTS)
     test_edit_mesh_select.view3d_mesh_edit_select_pick_extend
     test_edit_mesh_select.view3d_mesh_edit_select_pick_flushes
     test_edit_mesh_select.view3d_mesh_edit_select_pick_active_element
+    test_paint_mask_select.view3d_paint_face_mask_select_pick
+    test_paint_mask_select.view3d_paint_vert_mask_select_pick
+    test_paint_mask_select.view3d_paint_vert_mask_select_pick_xray
+    test_paint_mask_select.view3d_paint_mask_box_select
+    test_paint_mask_select.view3d_paint_mask_box_select_ops
+    test_paint_mask_select.view3d_paint_mask_circle_lasso_select
     test_transform.view3d_mesh_edit_snap_to_self
     test_transform.view3d_mesh_edit_snap_to_self_shape_key
     test_transform.view3d_mesh_edit_snap_skips_hidden
     test_transform.view3d_mesh_edit_snap_skips_selection
+    test_transform.view3d_curves_edit_transform_per_curve
     test_undo.compositor_make_group
     test_undo.text_editor_edit_mode_mix
     test_undo.text_editor_simple
