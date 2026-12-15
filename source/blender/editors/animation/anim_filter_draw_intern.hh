@@ -17,9 +17,9 @@ namespace blender::ed::animfilter {
 uchar4 channel_color_from_rna_pointer(const PointerRNA &ptr);
 
 /**
- * Loads the color specified in `bActioNGroup::customCol`.
- * Returns if any color was loaded, which is only the case when as custom color is specified.
+ * Loads the color specified in `bActioNGroup::customCol` and returns it.
+ * If no color is specified for the group std::nullopt is returned.
  */
-bool get_actiongroup_color(const bActionGroup *agrp, uchar4 &r_color);
+std::optional<uchar3> get_actiongroup_color(const bActionGroup *agrp);
 
 }  // namespace blender::ed::animfilter

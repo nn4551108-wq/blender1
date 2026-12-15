@@ -49,15 +49,15 @@
 
 namespace blender::ed::animfilter {
 
-bool get_actiongroup_color(const bActionGroup *agrp, uchar4 &r_color)
+std::optional<uchar3> get_actiongroup_color(const bActionGroup *agrp)
 {
   if (!agrp) {
-    return false;
+    return std::nullopt;
   }
 
   const int8_t color_index = agrp->customCol;
   if (color_index == 0) {
-    return false;
+    return std::nullopt;
   }
 
   const ThemeWireColor *wire_color;
@@ -68,11 +68,7 @@ bool get_actiongroup_color(const bActionGroup *agrp, uchar4 &r_color)
     const bTheme *btheme = ui::theme::theme_get();
     wire_color = &btheme->tarm[(color_index - 1)];
   }
-
-  r_color[0] = wire_color->solid[0];
-  r_color[1] = wire_color->solid[1];
-  r_color[2] = wire_color->solid[2];
-  return true;
+  return wire_color->solid;
 }
 
 uchar4 channel_color_from_rna_pointer(const PointerRNA &ptr)
@@ -105,7 +101,11 @@ uchar4 channel_color_from_rna_pointer(const PointerRNA &ptr)
   if (ptr.type == RNA_ActionGroup) {
     blender::ui::theme::get_color_4ubv(TH_GROUP, color);
     if ((U.animation_flag & USER_ANIM_SHOW_CHANNEL_GROUP_COLORS)) {
-      get_actiongroup_color(reinterpret_cast<bActionGroup *>(ptr.data), color);
+      std::optional<uchar3> action_group_color = get_actiongroup_color(
+          reinterpret_cast<bActionGroup *>(ptr.data));
+      if (action_group_color) {
+        color.xyz = action_group_color->xyz;
+      }
     }
   }
   return color;
@@ -347,8 +347,11 @@ void draw_dopesheet_key_area(SummaryChannel &root,
               data_channel.data_type() == DataChannelType::FCURVE)
           {
             FCurve *fcurve = data_channel.get_source<FCurve>();
-            get_actiongroup_color(fcurve->grp, color);
-            color[3] = 32;
+            std::optional<uchar3> action_group_color = get_actiongroup_color(fcurve->grp);
+            if (action_group_color) {
+              color.xyz = action_group_color->xyz;
+              color[3] = 32;
+            }
           }
         }
         else {

@@ -589,11 +589,11 @@ std::optional<const uchar4> ChannelItem::get_row_parent_color()
     return {};
   }
 
-  uchar4 color(255);
-  if (!get_actiongroup_color(group, color)) {
+  std::optional<uchar3> color = get_actiongroup_color(group);
+  if (!color) {
     return {};
   }
-  return color;
+  return uchar4(*color, 255);
 }
 
 std::optional<uchar4> ChannelItem::get_background_color() const
