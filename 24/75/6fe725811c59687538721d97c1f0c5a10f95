@@ -1,2 +1,3 @@
 Referenced by commit fd9db6888086187628e503c8fdc7773e89336f9d, Fix: Shader Tool: Macros from nested includes ignored by preprocessor
 Referenced by commit a93a5bc363620fedb044f486ed7dceec4a973377, Fix: Shader Tool: Includes kept in shaders using bsl preprocessor
+Referenced by commit 6178326f11fa17c7821ca93ab01331a9cf776eef, Fix: Shader Tool: Macro ending in line continuation breaks next macro
