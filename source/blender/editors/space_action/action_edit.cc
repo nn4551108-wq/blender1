@@ -1878,10 +1878,10 @@ static const EnumPropertyItem prop_actkeys_expo_types[] = {
 };
 
 /* For `mode` see `prop_actkeys_expo_types`. */
-static void set_fcurve_extrapolation(FCurve *fcurve, const short mode)
+static void set_fcurve_extrapolation(FCurve &fcurve, const short mode)
 {
   if (mode >= 0) {
-    fcurve->extend = eFCurve_Extend(mode);
+    fcurve.extend = eFCurve_Extend(mode);
     return;
   }
 
@@ -1890,33 +1890,67 @@ static void set_fcurve_extrapolation(FCurve *fcurve, const short mode)
    */
   if (mode == MAKE_CYCLIC_EXPO) {
     /* Only add if one doesn't exist. */
-    if (list_has_suitable_fmodifier(&fcurve->modifiers, FMODIFIER_TYPE_CYCLES, -1) == 0) {
+    if (list_has_suitable_fmodifier(&fcurve.modifiers, FMODIFIER_TYPE_CYCLES, -1) == 0) {
       /* TODO: add some more preset versions which set different extrapolation options? */
-      add_fmodifier(&fcurve->modifiers, FMODIFIER_TYPE_CYCLES, fcurve);
+      add_fmodifier(&fcurve.modifiers, FMODIFIER_TYPE_CYCLES, &fcurve);
     }
   }
   else if (mode == CLEAR_CYCLIC_EXPO) {
     /* Remove all the modifiers fitting this description. */
     FModifier *fcm, *fcn = nullptr;
 
-    for (fcm = fcurve->modifiers.first(); fcm; fcm = fcn) {
+    for (fcm = fcurve.modifiers.first(); fcm; fcm = fcn) {
       fcn = fcm->next;
 
       if (fcm->type == FMODIFIER_TYPE_CYCLES) {
-        remove_fmodifier(&fcurve->modifiers, fcm);
+        remove_fmodifier(&fcurve.modifiers, fcm);
       }
     }
   }
 }
 
 /* this function is responsible for setting extrapolation mode for keyframes */
-static void setexpo_action_keys(bContext &C, const short mode)
+static void setexpo_action_keys(bAnimContext *ac, const short mode)
 {
+
+  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
+  eAnimFilter_Flags filter;
+
+  /* filter data */
+  filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
+            ANIMFILTER_SEL | ANIMFILTER_FCURVESONLY | ANIMFILTER_NODUPLIS);
+  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+
+  /* loop through setting mode per F-Curve */
+  for (bAnimListElem &ale : anim_data) {
+    FCurve *fcu = static_cast<FCurve *>(ale.data);
+    set_fcurve_extrapolation(*fcu, mode);
+    ale.update |= ANIM_UPDATE_DEFAULT;
+  }
+
+  ANIM_animdata_update(ac, &anim_data);
+  ANIM_animdata_freelist(&anim_data);
+}
+
+/* ------------------- */
+
+static wmOperatorStatus actkeys_expo_exec(bContext *C, wmOperator *op)
+{
+  const SpaceAction *space_action = CTX_wm_space_action(C);
+
+  if (space_action && ELEM(space_action->mode, SACTCONT_GPENCIL, SACTCONT_MASK)) {
+    BKE_report(op->reports, RPT_ERROR, "Not implemented");
+    return OPERATOR_PASS_THROUGH;
+  }
+
+  /* get handle setting mode */
+  const short mode = RNA_enum_get(op->ptr, "type");
+
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
-    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(C);
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
     if (!arena.has_value() || !arena->root()) {
-      return;
+      return OPERATOR_CANCELLED;
     }
     const ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE |
                                         ChannelVisitRule::DATACHANNEL |
@@ -1928,54 +1962,19 @@ static void setexpo_action_keys(bContext &C, const short mode)
         return;
       }
       FCurve *fcurve = data_channel.source().data_as<FCurve>();
-      set_fcurve_extrapolation(fcurve, mode);
-      bAction *action = channel.tags().data_of_first_tag<bAction>(ChannelTagType::ACTION);
-      if (action) {
-        DEG_id_tag_update(&action->id, ID_RECALC_ANIMATION);
-      }
+      set_fcurve_extrapolation(*fcurve, mode);
+      BKE_fcurve_handles_recalc(*fcurve);
+      tag_id_for_update(channel);
     });
-    return;
   }
-
-  bAnimContext ac;
-  if (ANIM_animdata_get_context(&C, &ac) == 0) {
-    return;
+  else {
+    bAnimContext ac;
+    if (ANIM_animdata_get_context(C, &ac) == 0) {
+      return OPERATOR_CANCELLED;
+    }
+    /* set handle type */
+    setexpo_action_keys(&ac, mode);
   }
-  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  eAnimFilter_Flags filter;
-
-  /* filter data */
-  filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
-            ANIMFILTER_SEL | ANIMFILTER_FCURVESONLY | ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
-
-  /* loop through setting mode per F-Curve */
-  for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.data);
-    set_fcurve_extrapolation(fcu, mode);
-    ale.update |= ANIM_UPDATE_DEFAULT;
-  }
-
-  ANIM_animdata_update(&ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
-}
-
-/* ------------------- */
-
-static wmOperatorStatus actkeys_expo_exec(bContext *C, wmOperator *op)
-{
-  SpaceAction *space_action = CTX_wm_space_action(C);
-
-  if (space_action && ELEM(space_action->mode, SACTCONT_GPENCIL, SACTCONT_MASK)) {
-    BKE_report(op->reports, RPT_ERROR, "Not implemented");
-    return OPERATOR_PASS_THROUGH;
-  }
-
-  /* get handle setting mode */
-  const short mode = RNA_enum_get(op->ptr, "type");
-
-  /* set handle type */
-  setexpo_action_keys(*C, mode);
 
   /* set notifier that keyframe properties have changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
@@ -2012,7 +2011,7 @@ void ACTION_OT_extrapolation_type(wmOperatorType *ot)
 static wmOperatorStatus actkeys_ipo_exec(bContext *C, wmOperator *op)
 {
 
-  SpaceAction *space_action = CTX_wm_space_action(C);
+  const SpaceAction *space_action = CTX_wm_space_action(C);
 
   if (space_action && ELEM(space_action->mode, SACTCONT_GPENCIL, SACTCONT_MASK)) {
     BKE_report(op->reports, RPT_ERROR, "Not implemented");
@@ -2046,6 +2045,7 @@ static wmOperatorStatus actkeys_ipo_exec(bContext *C, wmOperator *op)
         edit_callback(nullptr, &key);
       }
       BKE_fcurve_handles_recalc(*fcurve);
+      tag_id_for_update(channel);
     });
   }
   else {
@@ -2129,6 +2129,7 @@ static wmOperatorStatus actkeys_easing_exec(bContext *C, wmOperator *op)
         edit_callback(nullptr, &key);
       }
       BKE_fcurve_handles_recalc(*fcurve);
+      tag_id_for_update(channel);
     });
   }
   else {
@@ -2219,7 +2220,7 @@ static void sethandles_action_keys(bAnimContext *ac, short mode)
 static wmOperatorStatus actkeys_handletype_exec(bContext *C, wmOperator *op)
 {
 
-  SpaceAction *space_action = CTX_wm_space_action(C);
+  const SpaceAction *space_action = CTX_wm_space_action(C);
   if (space_action && ELEM(space_action->mode, SACTCONT_GPENCIL, SACTCONT_MASK)) {
     BKE_report(op->reports, RPT_ERROR, "Not implemented");
     return OPERATOR_PASS_THROUGH;
@@ -2252,6 +2253,7 @@ static wmOperatorStatus actkeys_handletype_exec(bContext *C, wmOperator *op)
         edit_callback(nullptr, &key);
       }
       BKE_fcurve_handles_recalc(*fcurve);
+      tag_id_for_update(channel);
     });
   }
   else {
@@ -2347,10 +2349,10 @@ static void setkeytype_action_keys(bAnimContext *ac, eBezTriple_KeyframeType mod
 static wmOperatorStatus actkeys_keytype_exec(bContext *C, wmOperator *op)
 {
 
-  SpaceAction *space_action = CTX_wm_space_action(C);
-  if (space_action->mode == SACTCONT_MASK) {
+  const SpaceAction *space_action = CTX_wm_space_action(C);
+  if (space_action && space_action->mode == SACTCONT_MASK) {
     BKE_report(op->reports, RPT_ERROR, "Not implemented for Masks");
-    return OPERATOR_CANCELLED;
+    return OPERATOR_PASS_THROUGH;
   }
 
   const eBezTriple_KeyframeType mode = RNA_enum_get<eBezTriple_KeyframeType>(op->ptr, "type");
@@ -2383,7 +2385,7 @@ static wmOperatorStatus actkeys_keytype_exec(bContext *C, wmOperator *op)
         }
 
         case DataChannelType::GREASE_PENCIL: {
-          using namespace blender::bke::greasepencil;
+          using namespace bke::greasepencil;
           const PointerRNA gp_layer_ptr = data_channel.source();
           Layer &layer = gp_layer_ptr.data_as<GreasePencilLayer>()->wrap();
           ed::greasepencil::set_selected_frames_type(layer, mode);
