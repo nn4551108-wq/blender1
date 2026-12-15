@@ -408,7 +408,7 @@ void ANIM_sync_data_to_animchannels(const bContext *C)
 
     ed::animfilter::ChannelArenaMaybeOwner channels = ed::animfilter::get_summary_tree_for_context(
         *C);
-    if (!channels->root()) {
+    if (!channels.has_value()) {
       return;
     }
 
@@ -416,7 +416,7 @@ void ANIM_sync_data_to_animchannels(const bContext *C)
         channels->filters);
 
     bool has_set_active_group = false;
-    foreach_channel(*channels->root(), [&](AnimationChannel &channel) {
+    foreach_channel(channels, [&](AnimationChannel &channel) {
       if (channel.source_is_type(RNA_ActionGroup)) {
         animchan_sync_group(*C, channel, has_set_active_group, do_pose_bone_selection_sync);
       }

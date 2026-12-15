@@ -12,6 +12,8 @@
 namespace blender::ed::animfilter {
 
 class AnimationChannel;
+class ChannelArena;
+class ChannelArenaMaybeOwner;
 class SummaryChannel;
 
 /* The row_index is the depth first number of the row accounting for child channels. */
@@ -23,6 +25,24 @@ using ForEachChannelCallback = FunctionRef<void(AnimationChannel &channel)>;
  * (top to bottom) in the dope sheet channel list (assuming they're all expanded).
  */
 void foreach_channel(SummaryChannel &root, ForEachChannelCallback callback);
+
+/**
+ * Iterate all channels of the arena in depth-first order. This is the same order as the channels
+ * are listed (top to bottom) in the dope sheet channel list (assuming they're all expanded).
+ *
+ * \return whether the arena had a root summary channel at all (i.e. whether there were any
+ * channels to visit before the visit rules were considered).
+ */
+void foreach_channel(ChannelArena &arena, ForEachChannelCallback callback);
+
+/**
+ * Iterate all channels of the arena in depth-first order. This is the same order as the channels
+ * are listed (top to bottom) in the dope sheet channel list (assuming they're all expanded).
+ *
+ * \return whether the arena had a root summary channel at all (i.e. whether there were any
+ * channels to visit before the visit rules were considered).
+ */
+void foreach_channel(ChannelArenaMaybeOwner &arena, ForEachChannelCallback callback);
 
 enum ChannelVisitRule : uint8_t {
   /* Only visit channels that aren't hidden under collapsed parents. */
@@ -50,6 +70,36 @@ ENUM_OPERATORS(ChannelVisitRule);
  * multiple channels meaning it will be read in subsequent loops.
  */
 void foreach_channel(AnimationChannel &root,
+                     ChannelVisitRule visit_rule,
+                     ForEachChannelCallback callback);
+
+/**
+ * Iterate the child channels of `arena.root()` in depth-first order.
+ *
+ * \param visit_rule determines if the callback is called on a channel or not.
+ *
+ * \return whether the arena had a root summary channel at all (i.e. whether there were any
+ * channels to visit before the visit rules were considered).
+ *
+ * \warning Do not free source data structs in this loop as the same data may be referenced by
+ * multiple channels meaning it will be read in subsequent loops.
+ */
+void foreach_channel(ChannelArena &arena,
+                     ChannelVisitRule visit_rule,
+                     ForEachChannelCallback callback);
+
+/**
+ * Iterate the child channels of `arena->root()` in depth-first order.
+ *
+ * \param visit_rule determines if the callback is called on a channel or not.
+ *
+ * \return whether the arena had a root summary channel at all (i.e. whether there were any
+ * channels to visit before the visit rules were considered).
+ *
+ * \warning Do not free source data structs in this loop as the same data may be referenced by
+ * multiple channels meaning it will be read in subsequent loops.
+ */
+void foreach_channel(ChannelArenaMaybeOwner &arena,
                      ChannelVisitRule visit_rule,
                      ForEachChannelCallback callback);
 

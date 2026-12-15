@@ -107,4 +107,51 @@ void foreach_channel(AnimationChannel &channel,
   }
 }
 
+void foreach_channel(ChannelArena &arena, const ForEachChannelCallback callback)
+{
+  SummaryChannel *root = arena.root();
+  if (!root) {
+    return;
+  }
+  foreach_channel(*root, callback);
+  return;
+}
+
+void foreach_channel(ChannelArena &arena,
+                     const ChannelVisitRule visit_rule,
+                     const ForEachChannelCallback callback)
+{
+  SummaryChannel *root = arena.root();
+  if (!root) {
+    return;
+  }
+  foreach_channel(*root, visit_rule, callback);
+  return;
+}
+
+void foreach_channel(ChannelArenaMaybeOwner &arena, const ForEachChannelCallback callback)
+{
+  if (!arena.has_value()) {
+    return;
+  }
+  SummaryChannel *root = arena->root();
+  if (!root) {
+    return;
+  }
+  foreach_channel(*root, callback);
+  return;
+}
+
+void foreach_channel(ChannelArenaMaybeOwner &arena,
+                     const ChannelVisitRule visit_rule,
+                     const ForEachChannelCallback callback)
+{
+  SummaryChannel *root = arena->root();
+  if (!root) {
+    return;
+  }
+  foreach_channel(*root, visit_rule, callback);
+  return;
+}
+
 }  // namespace blender::ed::animfilter
