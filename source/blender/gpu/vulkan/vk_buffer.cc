@@ -8,9 +8,12 @@
 
 #include "vk_buffer.hh"
 #include "vk_backend.hh"
+#include "vk_buffer_cache.hh"
 #include "vk_context.hh"
+#include "vk_device.hh"
 #include <vulkan/vulkan_core.h>
 
+#include "BKE_global.hh"
 #include "CLG_log.h"
 
 namespace blender {
@@ -33,7 +36,9 @@ bool VKBuffer::create(size_t size_in_bytes,
                       float priority,
                       bool export_memory,
                       const char *debug_name,
-                      size_t alignment)
+                      size_t alignment,
+                      bool cacheable,
+                      bool aliased)
 {
   BLI_assert(!is_allocated());
   BLI_assert(resource_.vk_handle == VK_NULL_HANDLE);
@@ -50,6 +55,8 @@ bool VKBuffer::create(size_t size_in_bytes,
   alloc_size_in_bytes_ = ceil_to_multiple_ul(max_ulul(size_in_bytes_, 16), 16);
   VKDevice &device = VKBackend::get().device;
 
+  const bool use_cache = cacheable && !export_memory;
+
   /* Precheck max buffer size. */
   if (device.extensions_get().maintenance4 &&
       alloc_size_in_bytes_ > device.physical_device_maintenance4_properties_get().maxBufferSize)
@@ -63,58 +70,44 @@ bool VKBuffer::create(size_t size_in_bytes,
     return false;
   }
 
-  VmaAllocator allocator = device.mem_allocator_get();
-  VkBufferCreateInfo create_info = {};
-  create_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-  create_info.flags = 0;
-  create_info.size = alloc_size_in_bytes_;
-  create_info.usage = buffer_usage;
-  /* We use the same command queue for the compute and graphics pipeline, so it is safe to use
-   * exclusive resource handling. */
-  create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-  create_info.queueFamilyIndexCount = 1;
-  const uint32_t queue_family_indices[1] = {device.queue_family_get()};
-  create_info.pQueueFamilyIndices = queue_family_indices;
-
-  VkExternalMemoryBufferCreateInfo external_memory_create_info = {
-      VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, nullptr, 0};
-
-  VmaAllocationCreateInfo vma_create_info = {};
-  vma_create_info.flags = allocation_flags;
-  vma_create_info.priority = priority;
-  vma_create_info.usage = vma_memory_usage;
-
-  if (export_memory) {
-    create_info.pNext = &external_memory_create_info;
-    external_memory_create_info.handleTypes = vk_external_memory_handle_type();
-
-    /* Dedicated allocation for zero offset. */
-    vma_create_info.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
-    vma_create_info.pool = device.vma_pools.external_memory_pixel_buffer.pool;
+  /* Buffers that are cached are created (and bound) by VKBufferCache; others are created here.
+   */
+  if (use_cache) {
+    cache_info_ = VKBufferKey{
+        .size_in_bytes = vk_buffer_cache_size_bucket(alloc_size_in_bytes_),
+        .usage = buffer_usage,
+        .vma_memory_usage = vma_memory_usage,
+        .vma_allocation_create_flags = allocation_flags,
+    };
+    if (!device.buffer_cache.acquire(*cache_info_, resource_, allocation_)) {
+      allocation_failed_ = true;
+      size_in_bytes_ = 0;
+      alloc_size_in_bytes_ = 0;
+      return false;
+    }
+  }
+  else {
+    /* Use the shared buffer creation function. */
+    if (!create_buffer_internal(alloc_size_in_bytes_,
+                                buffer_usage,
+                                vma_memory_usage,
+                                allocation_flags,
+                                priority,
+                                export_memory,
+                                debug_name,
+                                alignment,
+                                aliased,
+                                resource_,
+                                allocation_))
+    {
+      allocation_failed_ = true;
+      size_in_bytes_ = 0;
+      alloc_size_in_bytes_ = 0;
+      return false;
+    }
   }
 
-  if (debug_name && G.debug & G_DEBUG_GPU) {
-    vma_create_info.flags |= VMA_ALLOCATION_CREATE_USER_DATA_COPY_STRING_BIT;
-    vma_create_info.pUserData = (void *)debug_name;
-  }
-
-  VkResult result = vmaCreateBufferWithAlignment(allocator,
-                                                 &create_info,
-                                                 &vma_create_info,
-                                                 alignment,
-                                                 &resource_.vk_handle,
-                                                 &allocation_,
-                                                 nullptr);
-  if (result != VK_SUCCESS) {
-    allocation_failed_ = true;
-    size_in_bytes_ = 0;
-    alloc_size_in_bytes_ = 0;
-    return false;
-  }
-
-  resource_.resource_handle = device.resources.add_buffer(resource_.vk_handle, allocation_);
-
-  if (bool(create_info.usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)) {
+  if (bool(buffer_usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)) {
     VkBufferDeviceAddressInfo vk_buffer_device_address_info = {
         VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, nullptr, resource_};
     vk_device_address = device.functions.vkGetBufferDeviceAddressKHR(
@@ -138,7 +131,7 @@ bool VKBuffer::create(size_t size_in_bytes,
     /* When HOST_ACCESS_ALLOW_TRANSFER_INSTEAD was requested, VMA may have selected a memory
      * type that is not HOST_VISIBLE. */
     VkMemoryPropertyFlags memory_properties = 0;
-    vmaGetAllocationMemoryProperties(allocator, allocation_, &memory_properties);
+    vmaGetAllocationMemoryProperties(device.mem_allocator_get(), allocation_, &memory_properties);
     if (memory_properties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) {
       return map();
     }
@@ -286,14 +279,19 @@ bool VKBuffer::free()
     unmap();
   }
 
-  /* Release the owner reference; at zero ref count the buffer becomes discardable. */
   if (resource_.vk_handle != VK_NULL_HANDLE) {
     VKDevice &device = VKBackend::get().device;
-    device.resources.deref_resource(resource_.resource_handle);
+    if (cache_info_.has_value()) {
+      device.buffer_cache.release(resource_, allocation_);
+    }
+    else {
+      /* Release the owner reference; at zero ref count the buffer becomes discardable. */
+      device.resources.deref_resource(resource_.resource_handle);
+    }
   }
   allocation_ = VK_NULL_HANDLE;
   resource_ = {};
-
+  cache_info_.reset();
   return true;
 }
 

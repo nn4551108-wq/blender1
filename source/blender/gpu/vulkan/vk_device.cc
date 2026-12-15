@@ -111,6 +111,7 @@ void VKDevice::deinit()
   deinit_submission_thread();
 
   dummy_buffer.free();
+  buffer_cache.free();
   samplers_.free();
   GPU_SHADER_FREE_SAFE(vk_backbuffer_blit_sh_);
 
@@ -270,7 +271,10 @@ void VKDevice::init_dummy_buffer()
                       VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
                       1.0f,
                       false,
-                      "DummyBuffer");
+                      "DummyBuffer",
+                      16,
+                      false /* Not cacheable to avoid initialization deadlock. */
+  );
   /* Default dummy buffer. Set the 4th element to 1 to fix missing orcos. */
   float data[16] = {
       0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
@@ -538,6 +542,7 @@ void VKDevice::debug_print() const
   os << " FragmentOutLib: " << pipelines.fragment_output_libs_.size() << "\n";
   os << "Descriptor sets\n";
   os << " VkDescriptorSetLayouts: " << descriptor_set_layouts_.size() << "\n";
+  os << " VkBuffers cached: " << buffer_cache.size() << "\n";
   os << "Discard pool\n";
   os << orphaned_data << "\n";
   os << "\n";

@@ -13,6 +13,7 @@
 #include "BLI_utility_mixins.hh"
 
 #include "render_graph/vk_resource_state_tracker.hh"
+#include "vk_buffer_cache.hh"
 #include "vk_common.hh"
 
 namespace blender::gpu {
@@ -36,6 +37,11 @@ class VKBuffer : public NonCopyable {
 
   VkDeviceAddress vk_device_address = 0;
 
+  /** Key identifying this buffer in VKBufferCache. */
+  std::optional<VKBufferKey> cache_info_;
+
+  friend class VKBufferCache;
+
  public:
   VKBuffer() = default;
   virtual ~VKBuffer();
@@ -53,7 +59,9 @@ class VKBuffer : public NonCopyable {
               float priority,
               bool export_memory = false,
               const char *debug_name = "VKBuffer",
-              size_t alignment = 0);
+              size_t alignment = 0,
+              bool cacheable = true,
+              bool aliased = false);
   void clear(VKContext &context, uint32_t clear_value);
   void update_immediately(const void *data) const;
   void update_sub_immediately(size_t start_offset, size_t data_size, const void *data) const;

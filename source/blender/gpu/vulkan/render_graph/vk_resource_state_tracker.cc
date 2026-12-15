@@ -102,6 +102,7 @@ ResourceHandle VKResourceStateTracker::add_swapchain_image(VkImage vk_image, con
 }
 
 ResourceHandle VKResourceStateTracker::add_buffer(VkBuffer vk_buffer,
+                                                  VKResourceBarrierState barrier_state,
                                                   VmaAllocation allocation,
                                                   const char *name)
 {
@@ -115,7 +116,7 @@ ResourceHandle VKResourceStateTracker::add_buffer(VkBuffer vk_buffer,
       .buffer = {.vk_buffer = vk_buffer},
       .ref_count = 1,
       .stamp = 0,
-      .barrier_state = {},
+      .barrier_state = barrier_state,
   };
   allocations_[handle] = allocation;
 
@@ -126,6 +127,24 @@ ResourceHandle VKResourceStateTracker::add_buffer(VkBuffer vk_buffer,
 #endif
 
   return handle;
+}
+
+ResourceHandle VKResourceStateTracker::add_buffer(VkBuffer vk_buffer,
+                                                  VmaAllocation allocation,
+                                                  const char *name)
+{
+  return add_buffer(vk_buffer, {}, allocation, name);
+}
+
+ResourceHandle VKResourceStateTracker::add_aliased_buffer(VkBuffer vk_buffer,
+                                                          VmaAllocation allocation,
+                                                          const char *name)
+{
+  return add_buffer(
+      vk_buffer,
+      {VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT},
+      allocation,
+      name);
 }
 
 /** \} */

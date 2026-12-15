@@ -203,6 +203,17 @@ class VKResourceStateTracker {
                             const char *name = nullptr);
 
   /**
+   * \brief Register a buffer resource that can have aliased memory.
+   *
+   * Re-issued buffer handles (e.g. from VKBufferCache) can still be in use by previous users. The
+   * buffer has to wait for all commands to be completed, before it can start writing to the
+   * aliased memory.
+   */
+  ResourceHandle add_aliased_buffer(VkBuffer vk_buffer,
+                                    VmaAllocation allocation = VK_NULL_HANDLE,
+                                    const char *name = nullptr);
+
+  /**
    * Register an image resource.
    *
    * When an image is created in VKTexture, it needs to be registered in the device resources so
@@ -386,6 +397,10 @@ class VKResourceStateTracker {
                            VKResourceBarrierState barrier_state,
                            VmaAllocation allocation,
                            const char *name = nullptr);
+  ResourceHandle add_buffer(VkBuffer vk_buffer,
+                            VKResourceBarrierState barrier_state,
+                            VmaAllocation allocation,
+                            const char *name = nullptr);
 
   ResourceHandle create_resource_slot();
 

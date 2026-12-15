@@ -18,6 +18,7 @@
 #include "render_graph/vk_render_graph.hh"
 #include "render_graph/vk_resource_state_tracker.hh"
 #include "vk_buffer.hh"
+#include "vk_buffer_cache.hh"
 #include "vk_common.hh"
 #include "vk_debug.hh"
 #include "vk_descriptor_pools.hh"
@@ -253,6 +254,8 @@ class VKDevice : public NonCopyable {
 
   /** Buffer to bind to unbound resource locations. */
   VKBuffer dummy_buffer;
+
+  VKBufferCache buffer_cache;
 
   VolkDeviceTable functions = {};
 

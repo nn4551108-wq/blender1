@@ -7,6 +7,7 @@
  */
 
 #include "vk_resource_pool.hh"
+
 #include "vk_backend.hh"
 #include "vk_context.hh"
 
@@ -102,6 +103,14 @@ void VKDiscardPool::discard_allocation(VmaAllocation vma_allocation)
   allocations_.append_timeline(timeline_, vma_allocation);
 }
 
+void VKDiscardPool::discard_buffer_for_reuse(ResourceHandle buffer_handle,
+                                             VmaAllocation allocation,
+                                             TimelineValue timeline)
+{
+  std::scoped_lock mutex(mutex_);
+  cached_buffers_.append_timeline(timeline, std::pair(buffer_handle, allocation));
+}
+
 void VKDiscardPool::discard_shader_module(VkShaderModule vk_shader_module)
 {
   std::scoped_lock mutex(mutex_);
@@ -183,6 +192,12 @@ void VKDiscardPool::destroy_discarded_resources(VKDevice &device, TimelineValue 
   descriptor_pools_.remove_old(current_timeline, [&](VkDescriptorPool vk_descriptor_pool) {
     device.descriptor_pools.recycle(vk_descriptor_pool);
   });
+  cached_buffers_.remove_old(
+      current_timeline, [&](std::pair<ResourceHandle, VmaAllocation> buffer_allocation) {
+        device.buffer_cache.recycle(
+            VKResourceWithHandle<VkBuffer>{.resource_handle = buffer_allocation.first},
+            buffer_allocation.second);
+      });
 
   acceleration_structures_.remove_old(
       current_timeline, [&](VkAccelerationStructureKHR vk_acceleration_structure) {

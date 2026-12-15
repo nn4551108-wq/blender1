@@ -83,6 +83,7 @@ class VKDiscardPool {
   TimelineResources<ResourceHandle> swapchain_images_;
   TimelineResources<std::pair<ResourceHandle, VmaAllocation>> images_;
   TimelineResources<std::pair<ResourceHandle, VmaAllocation>> buffers_;
+  TimelineResources<std::pair<ResourceHandle, VmaAllocation>> cached_buffers_;
   TimelineResources<VmaAllocation> allocations_;
   TimelineResources<VkImageView> image_views_;
   TimelineResources<VkBufferView> buffer_views_;
@@ -119,6 +120,14 @@ class VKDiscardPool {
   void discard_pipeline_layout(VkPipelineLayout vk_pipeline_layout);
   void discard_descriptor_pool_for_reuse(VkDescriptorPool vk_descriptor_pool);
   void discard_acceleration_structure(VkAccelerationStructureKHR vk_acceleration_structure);
+
+  /**
+   * Schedule a cache-managed buffer for reuse after all work recorded against the supplied
+   * timeline has completed.
+   */
+  void discard_buffer_for_reuse(ResourceHandle buffer_handle,
+                                VmaAllocation allocation,
+                                TimelineValue timeline);
 
   /**
    * Move discarded resources from src_pool into this.

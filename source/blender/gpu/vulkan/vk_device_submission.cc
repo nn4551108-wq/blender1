@@ -165,6 +165,9 @@ void VKDevice::submission_runner(VKDevice *device)
     if (assign_if_different(previous_gc_timeline, current_timeline)) {
       device->orphaned_data.destroy_discarded_resources(*device, current_timeline);
     }
+    /* Advance the buffer cache by a cycle. Buffers freed here are picked up by the discard flow
+     * below. */
+    device->buffer_cache.advance_cycle();
 
     if (!command_buffer.has_value()) {
       /* Check for completed command buffers that can be reused. */
