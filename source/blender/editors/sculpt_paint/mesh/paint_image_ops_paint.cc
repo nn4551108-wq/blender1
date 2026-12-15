@@ -579,7 +579,6 @@ bool ExperimentalTexturePaintStroke::test_start(wmOperator *op, float2 mouse)
       if (ED_view3d_project_float_global(
               this->vc.region, location, position, V3D_PROJ_TEST_CLIP_NEAR) != V3D_PROJ_RET_OK)
       {
-        /* TODO: What should happen in this case? Is an error fine? */
         BKE_report(op->reports, RPT_WARNING, "Clone source is not in view");
         return false;
       }
