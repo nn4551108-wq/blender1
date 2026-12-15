@@ -473,9 +473,9 @@ static bool set_rna_property_float3(bContext &C,
   return any_success;
 }
 
-static bool set_socket_value(bContext &C,
-                             bNodeSocket &socket,
-                             const SocketValueVariant &value_variant)
+static bool set_socket_value_in_shared_tree(bContext &C,
+                                            bNodeSocket &socket,
+                                            const SocketValueVariant &value_variant)
 {
   bNode &node = socket.owner_node();
   bNodeTree &tree = socket.owner_tree();
@@ -511,7 +511,71 @@ static bool set_socket_value(bContext &C,
   return false;
 }
 
-static bool set_value_node_value(bContext &C, bNode &node, const SocketValueVariant &value_variant)
+static bool socket_belongs_to_modifier_tree(const bNodeSocket &socket,
+                                            const NodesModifierData &nmd)
+{
+  return nmd.node_group && socket.owner_tree().id.session_uid == nmd.node_group->id.session_uid;
+}
+
+static bool set_socket_value(bContext &C,
+                             Object &object,
+                             NodesModifierData &nmd,
+                             bNodeSocket &socket,
+                             const SocketValueVariant &value_variant)
+{
+  if (!socket_belongs_to_modifier_tree(socket, nmd)) {
+    return set_socket_value_in_shared_tree(C, socket, value_variant);
+  }
+
+  bNode &node = socket.owner_node();
+
+  bool success = false;
+  switch (socket.type) {
+    case SOCK_FLOAT: {
+      double values[1] = {double(value_variant.copy_as<float>())};
+      gizmo_overrides_store_socket(nmd, node.identifier, socket.index(), Span<double>(values, 1));
+      success = true;
+      break;
+    }
+    case SOCK_INT: {
+      double values[1] = {double(value_variant.copy_as<int>())};
+      gizmo_overrides_store_socket(nmd, node.identifier, socket.index(), Span<double>(values, 1));
+      success = true;
+      break;
+    }
+    case SOCK_BOOLEAN: {
+      double values[1] = {value_variant.copy_as<bool>() ? 1.0 : 0.0};
+      gizmo_overrides_store_socket(nmd, node.identifier, socket.index(), Span<double>(values, 1));
+      success = true;
+      break;
+    }
+    case SOCK_VECTOR: {
+      const float3 value = value_variant.copy_as<float3>();
+      double values[3] = {double(value.x), double(value.y), double(value.z)};
+      gizmo_overrides_store_socket(nmd, node.identifier, socket.index(), Span<double>(values, 3));
+      success = true;
+      break;
+    }
+    case SOCK_ROTATION: {
+      const math::Quaternion rotation = value_variant.copy_as<math::Quaternion>();
+      const float3 euler = float3(math::to_euler(rotation));
+      double values[3] = {double(euler.x), double(euler.y), double(euler.z)};
+      gizmo_overrides_store_socket(nmd, node.identifier, socket.index(), Span<double>(values, 3));
+      success = true;
+      break;
+    }
+    default:
+      break;
+  }
+  if (success) {
+    DEG_id_tag_update(&object.id, ID_RECALC_GEOMETRY);
+  }
+  return success;
+}
+
+static bool set_value_node_value_in_shared_tree(bContext &C,
+                                                bNode &node,
+                                                const SocketValueVariant &value_variant)
 {
   bNodeTree &tree = node.owner_tree();
 
@@ -546,6 +610,58 @@ static bool set_value_node_value(bContext &C, bNode &node, const SocketValueVari
     }
   }
   return false;
+}
+
+static bool set_value_node_value(bContext &C,
+                                 Object &object,
+                                 NodesModifierData &nmd,
+                                 bNode &node,
+                                 const SocketValueVariant &value_variant)
+{
+  if (!socket_belongs_to_modifier_tree(node.output_socket(0), nmd)) {
+    return set_value_node_value_in_shared_tree(C, node, value_variant);
+  }
+
+  bool success = false;
+  switch (node.type_legacy) {
+    case SH_NODE_VALUE: {
+      double values[1] = {double(value_variant.copy_as<float>())};
+      gizmo_overrides_store_value_node(nmd, node.identifier, Span<double>(values, 1));
+      success = true;
+      break;
+    }
+    case FN_NODE_INPUT_INT: {
+      double values[1] = {double(value_variant.copy_as<int>())};
+      gizmo_overrides_store_value_node(nmd, node.identifier, Span<double>(values, 1));
+      success = true;
+      break;
+    }
+    case FN_NODE_INPUT_BOOL: {
+      double values[1] = {value_variant.copy_as<bool>() ? 1.0 : 0.0};
+      gizmo_overrides_store_value_node(nmd, node.identifier, Span<double>(values, 1));
+      success = true;
+      break;
+    }
+    case FN_NODE_INPUT_VECTOR: {
+      const float3 value = value_variant.copy_as<float3>();
+      double values[3] = {double(value.x), double(value.y), double(value.z)};
+      gizmo_overrides_store_value_node(nmd, node.identifier, Span<double>(values, 3));
+      success = true;
+      break;
+    }
+    case FN_NODE_INPUT_ROTATION: {
+      const math::Quaternion rotation = value_variant.copy_as<math::Quaternion>();
+      const float3 euler = float3(math::to_euler(rotation));
+      double values[3] = {double(euler.x), double(euler.y), double(euler.z)};
+      gizmo_overrides_store_value_node(nmd, node.identifier, Span<double>(values, 3));
+      success = true;
+      break;
+    }
+  }
+  if (success) {
+    DEG_id_tag_update(&object.id, ID_RECALC_GEOMETRY);
+  }
+  return success;
 }
 
 static bool set_modifier_value(bContext &C,
@@ -776,7 +892,7 @@ bool backpropagate_socket_values(bContext &C,
   for (const SocketInContext &ctx_socket : upstream_eval_targets.sockets) {
     if (const SocketValueVariant *value = value_by_socket.lookup_ptr(ctx_socket)) {
       bNodeSocket &socket_mutable = const_cast<bNodeSocket &>(*ctx_socket.socket);
-      any_success |= set_socket_value(C, socket_mutable, *value);
+      any_success |= set_socket_value(C, object, nmd, socket_mutable, *value);
     }
   }
   /* Set new values for value nodes. */
@@ -785,7 +901,7 @@ bool backpropagate_socket_values(bContext &C,
             {ctx_node.context, &ctx_node.node->output_socket(0)}))
     {
       bNode &node_mutable = const_cast<bNode &>(*ctx_node.node);
-      any_success |= set_value_node_value(C, node_mutable, *value);
+      any_success |= set_value_node_value(C, object, nmd, node_mutable, *value);
     }
   }
   /* Set new values for modifier inputs. */

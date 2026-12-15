@@ -48,6 +48,7 @@
 #include "BKE_main.hh"
 #include "BKE_mesh.hh"
 #include "BKE_modifier.hh"
+#include "BKE_node.hh"
 #include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_node_tree_update.hh"
@@ -432,6 +433,280 @@ void MOD_nodes_update_interface(Main &bmain, Object *object, NodesModifierData *
   nmd->runtime->usage_cache.reset();
 
   DEG_id_tag_update(&object->id, ID_RECALC_GEOMETRY);
+}
+
+namespace gizmo_overrides {
+
+static constexpr const char *override_group_name = "gizmo_overrides";
+static constexpr const char *values_prop_name = "values";
+
+static IDProperty *ensure_override_group(NodesModifierData &nmd)
+{
+  if (!nmd.modifier.system_properties) {
+    nmd.modifier.system_properties =
+        bke::idprop::create_group("NodesModifierProperties").release();
+  }
+  IDProperty *group = IDP_GetPropertyFromGroup(nmd.modifier.system_properties,
+                                               override_group_name);
+  if (!group) {
+    group = bke::idprop::create_group(override_group_name).release();
+    IDP_AddToGroup(nmd.modifier.system_properties, group);
+  }
+  return group;
+}
+
+static void store_override(NodesModifierData &nmd, StringRef key, Span<double> values)
+{
+  IDProperty *group = ensure_override_group(nmd);
+  IDProperty *item = IDP_GetPropertyFromGroup(group, key);
+  if (!item) {
+    item = bke::idprop::create_group(key).release();
+    IDP_AddToGroup(group, item);
+  }
+  if (IDProperty *old_values = IDP_GetPropertyFromGroup(item, values_prop_name)) {
+    IDP_FreeFromGroup(item, old_values);
+  }
+  IDP_AddToGroup(item, bke::idprop::create(values_prop_name, values).release());
+  if (nmd.runtime) {
+    nmd.runtime->gizmo_overrides_cache.reset();
+  }
+}
+
+static bool set_rna_property_from_double(ID &id, StringRefNull rna_path, double value)
+{
+  PointerRNA id_ptr = RNA_id_pointer_create(&id);
+  PointerRNA value_ptr;
+  PropertyRNA *prop;
+  int index;
+  if (!RNA_path_resolve_property_full(&id_ptr, rna_path.c_str(), &value_ptr, &prop, &index)) {
+    return false;
+  }
+  const int array_len = RNA_property_array_length(&value_ptr, prop);
+  switch (RNA_property_type(prop)) {
+    case PROP_FLOAT: {
+      float v = float(value);
+      float soft_min, soft_max, step, precision;
+      RNA_property_float_ui_range(&value_ptr, prop, &soft_min, &soft_max, &step, &precision);
+      v = std::clamp(v, soft_min, soft_max);
+      if (array_len == 0) {
+        RNA_property_float_set(&value_ptr, prop, v);
+        return true;
+      }
+      if (index >= 0 && index < array_len) {
+        RNA_property_float_set_index(&value_ptr, prop, index, v);
+        return true;
+      }
+      break;
+    }
+    case PROP_INT: {
+      int v = int(value);
+      int soft_min, soft_max, step;
+      RNA_property_int_ui_range(&value_ptr, prop, &soft_min, &soft_max, &step);
+      v = std::clamp(v, soft_min, soft_max);
+      if (array_len == 0) {
+        RNA_property_int_set(&value_ptr, prop, v);
+        return true;
+      }
+      if (index >= 0 && index < array_len) {
+        RNA_property_int_set_index(&value_ptr, prop, index, v);
+        return true;
+      }
+      break;
+    }
+    case PROP_BOOLEAN: {
+      const bool v = value != 0.0;
+      if (array_len == 0) {
+        RNA_property_boolean_set(&value_ptr, prop, v);
+        return true;
+      }
+      if (index >= 0 && index < array_len) {
+        RNA_property_boolean_set_index(&value_ptr, prop, index, v);
+        return true;
+      }
+      break;
+    }
+    default:
+      break;
+  }
+  return false;
+}
+
+static void apply_values(ID &id, StringRefNull base_path, Span<double> values)
+{
+  if (values.size() == 1) {
+    set_rna_property_from_double(id, base_path, values[0]);
+    return;
+  }
+  for (const int i : values.index_range()) {
+    const std::string path = fmt::format("{}[{}]", base_path, i);
+    set_rna_property_from_double(id, path, values[i]);
+  }
+}
+
+static void apply_socket_override(bNodeTree &tree,
+                                  const int node_identifier,
+                                  const int socket_index,
+                                  const Span<double> values)
+{
+  for (bNode *node : tree.all_nodes()) {
+    if (node->identifier != node_identifier) {
+      continue;
+    }
+    if (socket_index < 0 || socket_index >= node->input_sockets().size()) {
+      return;
+    }
+    const std::string base_path = fmt::format(
+        "nodes[\"{}\"].inputs[{}].default_value", BLI_str_escape(node->name), socket_index);
+    apply_values(tree.id, base_path, values);
+    return;
+  }
+}
+
+static void apply_value_node_override(bNodeTree &tree,
+                                      const int node_identifier,
+                                      const Span<double> values)
+{
+  for (bNode *node : tree.all_nodes()) {
+    if (node->identifier != node_identifier) {
+      continue;
+    }
+    std::string base_path;
+    switch (node->type_legacy) {
+      case SH_NODE_VALUE:
+        base_path = fmt::format("nodes[\"{}\"].outputs[0].default_value",
+                                BLI_str_escape(node->name));
+        break;
+      case FN_NODE_INPUT_INT:
+        base_path = fmt::format("nodes[\"{}\"].integer", BLI_str_escape(node->name));
+        break;
+      case FN_NODE_INPUT_BOOL:
+        base_path = fmt::format("nodes[\"{}\"].boolean", BLI_str_escape(node->name));
+        break;
+      case FN_NODE_INPUT_VECTOR:
+        base_path = fmt::format("nodes[\"{}\"].vector", BLI_str_escape(node->name));
+        break;
+      case FN_NODE_INPUT_ROTATION:
+        base_path = fmt::format("nodes[\"{}\"].rotation_euler", BLI_str_escape(node->name));
+        break;
+      default:
+        return;
+    }
+    apply_values(tree.id, base_path, values);
+    return;
+  }
+}
+
+/** Applies all stored overrides to the given (private) node tree copy. */
+static void apply_all_overrides(bNodeTree &tree, const NodesModifierData &nmd)
+{
+  if (!nmd.modifier.system_properties) {
+    return;
+  }
+  IDProperty *group = IDP_GetPropertyFromGroup(nmd.modifier.system_properties,
+                                               override_group_name);
+  if (!group) {
+    return;
+  }
+  for (IDProperty &item : group->data.group) {
+    IDProperty *values_prop = IDP_GetPropertyFromGroup(&item, values_prop_name);
+    if (!values_prop || values_prop->type != IDP_ARRAY || values_prop->subtype != IDP_DOUBLE) {
+      continue;
+    }
+    const Span<double> values(static_cast<const double *>(values_prop->data.pointer),
+                              values_prop->len);
+    const char *key = item.name;
+    if (key[0] == 's') {
+      int node_identifier, socket_index;
+      if (sscanf(key + 1, "%d:%d", &node_identifier, &socket_index) == 2) {
+        apply_socket_override(tree, node_identifier, socket_index, values);
+      }
+    }
+    else if (key[0] == 'v') {
+      int node_identifier;
+      if (sscanf(key + 1, "%d", &node_identifier) == 1) {
+        apply_value_node_override(tree, node_identifier, values);
+      }
+    }
+  }
+}
+
+void store_socket(NodesModifierData &nmd,
+                  const int node_identifier,
+                  const int socket_index,
+                  const Span<double> values)
+{
+  const std::string key = fmt::format("s{}:{}", node_identifier, socket_index);
+  store_override(nmd, key, values);
+}
+
+void store_value_node(NodesModifierData &nmd, const int node_identifier, const Span<double> values)
+{
+  const std::string key = fmt::format("v{}", node_identifier);
+  store_override(nmd, key, values);
+}
+
+bool has_any(const NodesModifierData &nmd)
+{
+  if (!nmd.modifier.system_properties) {
+    return false;
+  }
+  IDProperty *group = IDP_GetPropertyFromGroup(nmd.modifier.system_properties,
+                                               override_group_name);
+  return group && !BLI_listbase_is_empty(&group->data.group);
+}
+
+const bNodeTree *tree_for_eval(const NodesModifierData &nmd)
+{
+  if (!nmd.node_group || !nmd.runtime) {
+    return nullptr;
+  }
+  if (!has_any(nmd)) {
+    nmd.runtime->gizmo_overrides_cache.reset();
+    return nullptr;
+  }
+  const bNodeTree *base_tree = nmd.node_group;
+  const uint32_t topology_hash = base_tree->runtime ? base_tree->runtime->output_topology_hash : 0;
+  const NodesModifierGizmoOverridesCache *cache = nmd.runtime->gizmo_overrides_cache.get();
+  if (cache && cache->base_tree == base_tree && cache->topology_hash == topology_hash) {
+    return cache->tree.get();
+  }
+
+  std::shared_ptr<bNodeTree> tree_copy{bke::node_tree_copy_tree_ex(*base_tree, nullptr, false),
+                                       [](bNodeTree *tree) { BKE_id_free(nullptr, &tree->id); }};
+  apply_all_overrides(*tree_copy, nmd);
+  auto new_cache = std::make_unique<NodesModifierGizmoOverridesCache>();
+  new_cache->base_tree = base_tree;
+  new_cache->topology_hash = topology_hash;
+  new_cache->tree = tree_copy;
+  nmd.runtime->gizmo_overrides_cache = std::move(new_cache);
+  return tree_copy.get();
+}
+
+}  // namespace gizmo_overrides
+
+void gizmo_overrides_store_socket(NodesModifierData &nmd,
+                                  const int node_identifier,
+                                  const int socket_index,
+                                  const Span<double> values)
+{
+  gizmo_overrides::store_socket(nmd, node_identifier, socket_index, values);
+}
+
+void gizmo_overrides_store_value_node(NodesModifierData &nmd,
+                                      const int node_identifier,
+                                      const Span<double> values)
+{
+  gizmo_overrides::store_value_node(nmd, node_identifier, values);
+}
+
+bool gizmo_overrides_has_any(const NodesModifierData &nmd)
+{
+  return gizmo_overrides::has_any(nmd);
+}
+
+const bNodeTree *gizmo_overrides_tree_for_eval(const NodesModifierData &nmd)
+{
+  return gizmo_overrides::tree_for_eval(nmd);
 }
 
 NodesModifierBake *NodesModifierData::find_bake(const int id)
@@ -1761,7 +2036,8 @@ static void modifyGeometry(ModifierData *md,
     return;
   }
 
-  const bNodeTree &tree = *nmd->node_group;
+  const bNodeTree *override_tree = gizmo_overrides_tree_for_eval(*nmd_orig);
+  const bNodeTree &tree = override_tree ? *override_tree : *nmd->node_group;
 
   tree.ensure_topology_cache();
   const bNode *output_node = tree.group_output_node();
