@@ -22,11 +22,6 @@
 #include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_rect.hh"
-#include "BLI_string.hh"
-
-#include "DNA_windowmanager_types.h"
-
-#include "BLT_translation.hh"
 
 #include "BKE_context.hh"
 
@@ -40,13 +35,10 @@
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
-#include "WM_keymap.hh"
 #include "WM_types.hh"
 
 #include "ED_gizmo_library.hh"
 #include "ED_screen.hh"
-
-#include "UI_resources.hh"
 
 /* own includes */
 #include "../gizmo_library_intern.hh"
@@ -1065,7 +1057,6 @@ struct RectTransformInteraction {
   Dial *dial;
   bool use_temp_uniform;
   bool use_temp_center_pivot;
-  bool use_custom_status_text;
 };
 
 }  // namespace
@@ -1087,46 +1078,6 @@ static void gizmo_cage2d_setup(wmGizmo *gz)
   gz->flag |= WM_GIZMO_DRAW_MODAL | WM_GIZMO_DRAW_NO_SCALE;
 }
 
-static bool gizmo_cage2d_can_toggle_uniform_scale(const wmGizmo *gz)
-{
-  return (RNA_enum_get(gz->ptr, "transform") & ED_GIZMO_CAGE_XFORM_FLAG_SCALE_UNIFORM) == 0;
-}
-
-static bool gizmo_cage2d_can_toggle_center_pivot(const wmGizmo *gz)
-{
-  /* Scaling around the opposite edge or corner requires translation. */
-  return (RNA_enum_get(gz->ptr, "transform") & ED_GIZMO_CAGE_XFORM_FLAG_TRANSLATE) &&
-         gz->highlight_part != ED_GIZMO_CAGE2D_PART_SCALE;
-}
-
-static void gizmo_cage2d_status_text_set(bContext *C, const wmGizmo *gz)
-{
-  const RectTransformInteraction &data = *static_cast<const RectTransformInteraction *>(
-      gz->interaction_data);
-  if (!data.use_custom_status_text) {
-    return;
-  }
-
-  WorkspaceStatus status(C);
-  const wmOperatorType *ot = WM_operatortype_find("GIZMOGROUP_OT_gizmo_tweak", true);
-  const wmKeyMap *keymap = ot ? WM_keymap_active(CTX_wm_manager(C), ot->modalkeymap) : nullptr;
-  if (keymap && keymap->modal_items) {
-    const auto *items = static_cast<const EnumPropertyItem *>(keymap->modal_items);
-    for (const EnumPropertyItem *item = items; item->identifier; item++) {
-      if (STR_ELEM(item->identifier, "CONFIRM", "CANCEL")) {
-        status.modal_keymap(IFACE_(item->name), *keymap, item->value);
-      }
-    }
-  }
-
-  if (gizmo_cage2d_can_toggle_uniform_scale(gz)) {
-    status.item_bool(IFACE_("Uniform Scale"), data.use_temp_uniform, ICON_EVENT_SHIFT);
-  }
-  if (gizmo_cage2d_can_toggle_center_pivot(gz)) {
-    status.item_bool(IFACE_("Center Pivot"), data.use_temp_center_pivot, ICON_EVENT_ALT);
-  }
-}
-
 static wmOperatorStatus gizmo_cage2d_invoke(bContext *C, wmGizmo *gz, const wmEvent *event)
 {
   RectTransformInteraction *data = MEM_new_zeroed<RectTransformInteraction>("cage_interaction");
@@ -1139,16 +1090,6 @@ static wmOperatorStatus gizmo_cage2d_invoke(bContext *C, wmGizmo *gz, const wmEv
   }
 
   gz->interaction_data = data;
-
-  /* Replace precision/snapping hints with Shift for uniform scale and Alt for center pivot. */
-  const wmGizmoOpElem *gzop = WM_gizmo_operator_get(gz, gz->highlight_part);
-  const bool is_scale = !ELEM(
-      gz->highlight_part, ED_GIZMO_CAGE2D_PART_TRANSLATE, ED_GIZMO_CAGE2D_PART_ROTATE);
-  const bool has_operator = gzop && gzop->type;
-  data->use_custom_status_text = is_scale && !has_operator && !gz->custom_modal &&
-                                 (gizmo_cage2d_can_toggle_uniform_scale(gz) ||
-                                  gizmo_cage2d_can_toggle_center_pivot(gz));
-  gizmo_cage2d_status_text_set(C, gz);
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -1232,7 +1173,7 @@ static wmOperatorStatus gizmo_cage2d_modal(bContext *C,
   data->use_temp_center_pivot = use_temp_center_pivot;
 
   if (uniform_changed || pivot_changed) {
-    gizmo_cage2d_status_text_set(C, gz);
+    /* Always refresh. */
   }
   else if (event->type != MOUSEMOVE) {
     return OPERATOR_RUNNING_MODAL;
@@ -1450,10 +1391,6 @@ static void gizmo_cage2d_property_update(wmGizmo *gz, wmGizmoProperty *gz_prop)
 static void gizmo_cage2d_exit(bContext *C, wmGizmo *gz, const bool cancel)
 {
   RectTransformInteraction *data = static_cast<RectTransformInteraction *>(gz->interaction_data);
-
-  if (data->use_custom_status_text) {
-    ED_workspace_status_text(C, nullptr);
-  }
 
   if (data->dial) {
     BLI_dial_free(data->dial);
