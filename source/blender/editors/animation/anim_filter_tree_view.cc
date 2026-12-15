@@ -652,6 +652,7 @@ std::optional<uchar4> ChannelItem::get_background_color() const
   return color;
 }
 
+/* Callback for when the user changes channel slider values. Auto-inserts keys. */
 static void channel_slider_autokey_callback(bContext *C, void *channel, void * /* unused */)
 {
   AnimationChannel &anim_channel = *static_cast<AnimationChannel *>(channel);
