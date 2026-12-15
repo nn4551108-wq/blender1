@@ -2346,20 +2346,64 @@ static void setkeytype_action_keys(bAnimContext *ac, eBezTriple_KeyframeType mod
 
 static wmOperatorStatus actkeys_keytype_exec(bContext *C, wmOperator *op)
 {
-  bAnimContext ac;
 
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  SpaceAction *space_action = CTX_wm_space_action(C);
+  if (space_action->mode == SACTCONT_MASK) {
+    BKE_report(op->reports, RPT_ERROR, "Not implemented for Masks");
     return OPERATOR_CANCELLED;
   }
 
-  if (ac.datatype == ANIMCONT_MASK) {
-    BKE_report(op->reports, RPT_ERROR, "Not implemented for Masks");
-    return OPERATOR_PASS_THROUGH;
+  const eBezTriple_KeyframeType mode = RNA_enum_get<eBezTriple_KeyframeType>(op->ptr, "type");
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
+    if (!arena.has_value() || !arena->root()) {
+      return OPERATOR_CANCELLED;
+    }
+    KeyframeEditFunc edit_callback = ANIM_editkeyframes_keytype(mode);
+
+    const ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE |
+                                        ChannelVisitRule::DATACHANNEL;
+    foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      switch (data_channel.data_type()) {
+        case DataChannelType::DRIVER:
+        case DataChannelType::FCURVE: {
+          FCurve *fcurve = data_channel.source().data_as<FCurve>();
+          if (!fcurve->bezt) {
+            return;
+          }
+          for (int i = 0; i < fcurve->totvert; i++) {
+            BezTriple &key = fcurve->bezt[i];
+            /* The edit callback checks selection state. See ANIM_editkeyframes_keytype. */
+            edit_callback(nullptr, &key);
+          }
+          break;
+        }
+
+        case DataChannelType::GREASE_PENCIL: {
+          using namespace blender::bke::greasepencil;
+          const PointerRNA gp_layer_ptr = data_channel.source();
+          Layer &layer = gp_layer_ptr.data_as<GreasePencilLayer>()->wrap();
+          ed::greasepencil::set_selected_frames_type(layer, mode);
+          break;
+        }
+
+        case DataChannelType::SENTINEL:
+          break;
+      }
+    });
   }
 
-  const int mode = RNA_enum_get(op->ptr, "type");
-  setkeytype_action_keys(&ac, eBezTriple_KeyframeType(mode));
+  else {
+    bAnimContext ac;
+    /* get editor data */
+    if (ANIM_animdata_get_context(C, &ac) == 0) {
+      return OPERATOR_CANCELLED;
+    }
+    setkeytype_action_keys(&ac, mode);
+  }
 
   /* set notifier that keyframe properties have changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
