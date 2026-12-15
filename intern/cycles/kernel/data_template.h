@@ -128,6 +128,7 @@ KERNEL_STRUCT_MEMBER(film, int, pass_restir_previous_reprojection_surface)
 KERNEL_STRUCT_MEMBER(film, int, pass_restir_pt_previous_reservoir)
 KERNEL_STRUCT_MEMBER(film, int, pass_restir_pt_reservoir)
 KERNEL_STRUCT_MEMBER(film, int, pass_restir_pt_history_reservoir)
+KERNEL_STRUCT_MEMBER(film, int, restir_pt_prefix)
 
 KERNEL_STRUCT_MEMBER(film, int, pass_surface_data)
 

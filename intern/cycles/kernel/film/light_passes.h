@@ -531,14 +531,15 @@ ccl_device_inline void film_write_gi_primary(KernelGlobals kg,
                                              const Spectrum prefix,
                                              const float pdf)
 {
-  ccl_global float *ptr = film_pass_pixel_render_buffer(kg, state, render_buffer) +
-                          kernel_data.film.pass_restir_pt_reservoir;
+  ccl_global float *pixel = film_pass_pixel_render_buffer(kg, state, render_buffer);
+  ccl_global float *ptr = pixel + kernel_data.film.pass_restir_pt_reservoir;
+  ccl_global float *prefix_ptr = pixel + kernel_data.film.restir_pt_prefix;
 
   const float3 p = spectrum_to_rgb(prefix);
   film_overwrite_pass_float(ptr + RESTIR_PT_PDF, pdf);
-  film_overwrite_pass_float(ptr + RESTIR_PT_PREFIX, p.x);
-  film_overwrite_pass_float(ptr + RESTIR_PT_PREFIX + 1, p.y);
-  film_overwrite_pass_float(ptr + RESTIR_PT_PREFIX + 2, p.z);
+  film_overwrite_pass_float(prefix_ptr, p.x);
+  film_overwrite_pass_float(prefix_ptr + 1, p.y);
+  film_overwrite_pass_float(prefix_ptr + 2, p.z);
   /* M = 1, age = 0. */
   film_overwrite_pass_float(ptr + RESTIR_PT_MC, 1.0f);
 }
@@ -574,12 +575,13 @@ ccl_device_inline void film_add_reservoir_pt(KernelGlobals kg,
 
   ccl_global float *ptr = buffer + (write_prev ? kernel_data.film.pass_restir_pt_previous_reservoir :
                                                  kernel_data.film.pass_restir_pt_reservoir);
+  ccl_global float *prefix_ptr = buffer + kernel_data.film.restir_pt_prefix;
 
   const float pdf = kernel_read_pass_float(ptr + RESTIR_PT_PDF);
   const Spectrum prefix = rgb_to_spectrum(
-      make_float3(kernel_read_pass_float(ptr + RESTIR_PT_PREFIX),
-                  kernel_read_pass_float(ptr + RESTIR_PT_PREFIX + 1),
-                  kernel_read_pass_float(ptr + RESTIR_PT_PREFIX + 2)));
+      make_float3(kernel_read_pass_float(prefix_ptr),
+                  kernel_read_pass_float(prefix_ptr + 1),
+                  kernel_read_pass_float(prefix_ptr + 2)));
 
   /* Callers only reach here on a path with a gather sample, so `pdf` is always positive. */
   kernel_assert(pdf > 0.0f);

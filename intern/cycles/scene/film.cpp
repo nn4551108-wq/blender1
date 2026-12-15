@@ -148,6 +148,7 @@ static bool is_restir_bookkeeping_pass(const PassType type)
     case PASS_RESTIR_PT_PREVIOUS_RESERVOIR:
     case PASS_RESTIR_PT_RESERVOIR:
     case PASS_RESTIR_PT_HISTORY_RESERVOIR:
+    case PASS_RESTIR_PT_PREFIX:
     case PASS_RESTIR_TEMPORAL_HISTORY_RESERVOIR:
     case PASS_RESTIR_REPROJECTION_SURFACE:
     case PASS_RESTIR_PREVIOUS_REPROJECTION_SURFACE:
@@ -246,6 +247,7 @@ void Film::device_update(Device *device, DeviceScene *dscene, Scene *scene)
   kfilm->pass_restir_pt_previous_reservoir = PASS_UNUSED;
   kfilm->pass_restir_pt_reservoir = PASS_UNUSED;
   kfilm->pass_restir_pt_history_reservoir = PASS_UNUSED;
+  kfilm->restir_pt_prefix = PASS_UNUSED;
 
   kfilm->pass_surface_data = PASS_UNUSED;
 
@@ -497,6 +499,9 @@ void Film::device_update(Device *device, DeviceScene *dscene, Scene *scene)
       case PASS_RESTIR_PT_HISTORY_RESERVOIR:
         kfilm->pass_restir_pt_history_reservoir = kfilm->pass_stride;
         break;
+      case PASS_RESTIR_PT_PREFIX:
+        kfilm->restir_pt_prefix = kfilm->pass_stride;
+        break;
       case PASS_RESTIR_TEMPORAL_HISTORY_RESERVOIR:
         kfilm->pass_restir_temporal_history_reservoir = kfilm->pass_stride;
         break;
@@ -723,6 +728,7 @@ void Film::update_passes(Scene *scene)
       add_auto_pass(scene, PASS_RESTIR_PT_PREVIOUS_RESERVOIR);
       add_auto_pass(scene, PASS_RESTIR_PT_RESERVOIR);
       add_auto_pass(scene, PASS_RESTIR_PT_HISTORY_RESERVOIR);
+      add_auto_pass(scene, PASS_RESTIR_PT_PREFIX);
     }
 
     add_auto_pass(scene, PASS_RESTIR_TEMPORAL_HISTORY_RESERVOIR);

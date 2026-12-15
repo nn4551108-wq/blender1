@@ -111,6 +111,7 @@ const NodeEnum *Pass::get_type_enum()
     pass_type_enum.insert("restir_pt_reservoir", PASS_RESTIR_PT_RESERVOIR);
     pass_type_enum.insert("restir_previous_reservoir", PASS_RESTIR_PREVIOUS_RESERVOIR);
     pass_type_enum.insert("restir_pt_history_reservoir", PASS_RESTIR_PT_HISTORY_RESERVOIR);
+    pass_type_enum.insert("restir_pt_prefix", PASS_RESTIR_PT_PREFIX);
     pass_type_enum.insert("restir_reservoir", PASS_RESTIR_RESERVOIR);
     pass_type_enum.insert("surface_data", PASS_SURFACE_DATA);
 
@@ -449,16 +450,20 @@ PassInfo Pass::get_info(const PassType type,
      * 8      M + (age << 12), an exact integer
      * 9      path_flag
      * 10     pdf (scatter pdf of the primary hit)
-     * 11–13  prefix (temporary, read only while the path runs)
-     * 14     target of the selected sample
+     * 11     target of the selected sample
      */
-      pass_info.num_components = 15;
+      pass_info.num_components = 12;
       break;
     case PASS_RESTIR_PT_RESERVOIR:
-      pass_info.num_components = 15;
+      pass_info.num_components = 12;
       break;
     case PASS_RESTIR_PT_HISTORY_RESERVOIR:
-      pass_info.num_components = 15;
+      pass_info.num_components = 12;
+      break;
+    case PASS_RESTIR_PT_PREFIX:
+      /* Throughput right after the primary scatter. Read while the path runs, to turn a
+       * contribution into radiance per unit throughput. */
+      pass_info.num_components = 3;
       break;
 
 	  case PASS_SURFACE_DATA:
