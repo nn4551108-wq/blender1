@@ -2,11 +2,12 @@
  *
  * SPDX-License-Identifier: Apache-2.0 */
 
+#include <algorithm>
+
 #include "testing/testing.h"
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_array_utils_c.hh"
 #include "BLI_listbase.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_resource_strings.h"
@@ -199,6 +200,40 @@ TEST(listbase, FromLink)
   EXPECT_EQ(lb, BLI_listbase_from_link(link2));
 
   lb.free_no_destruct();
+}
+
+TEST(listbase, PopHeadTail)
+{
+  struct TestLink {
+    TestLink *next, *prev;
+    int value;
+  };
+
+  ListBaseT<TestLink> lb = {nullptr, nullptr};
+  EXPECT_EQ(BLI_pophead(&lb), nullptr);
+  EXPECT_EQ(BLI_poptail(&lb), nullptr);
+
+  TestLink link1 = {nullptr, nullptr, 1};
+  TestLink link2 = {nullptr, nullptr, 2};
+  TestLink link3 = {nullptr, nullptr, 3};
+  BLI_addtail(&lb, &link1);
+  BLI_addtail(&lb, &link2);
+  BLI_addtail(&lb, &link3);
+
+  TestLink *head = BLI_pophead(&lb);
+  EXPECT_EQ(head, &link1);
+  EXPECT_EQ(head->value, 1);
+  TestLink *tail = BLI_poptail(&lb);
+  EXPECT_EQ(tail, &link3);
+  EXPECT_EQ(tail->value, 3);
+  EXPECT_TRUE(listbase_is_valid(&lb));
+  EXPECT_TRUE(lb.is_single());
+  EXPECT_EQ(lb.first(), &link2);
+
+  /* Pop the last element: list becomes empty. */
+  EXPECT_EQ(BLI_pophead(&lb), &link2);
+  EXPECT_TRUE(lb.is_empty());
+  EXPECT_TRUE(listbase_is_valid(&lb));
 }
 
 TEST(listbase, SplitAfter)
@@ -548,7 +583,7 @@ TEST(listbase, Sort)
 
   /* sort (forward but after reversing, test stability in alternate direction) */
   {
-    BLI_array_reverse(words_arr, words_num);
+    std::reverse(words_arr, words_arr + words_num);
     BLI_listbase_reverse(&words_lb);
 
     EXPECT_TRUE(listbase_is_valid(&words_lb));
@@ -556,7 +591,7 @@ TEST(listbase, Sort)
     EXPECT_TRUE(testsort_listbase_sort_is_stable(&words_lb, false));
 
     /* and again */
-    BLI_array_reverse(words_arr, words_num);
+    std::reverse(words_arr, words_arr + words_num);
     BLI_listbase_sort(&words_lb, testsort_listbase_str_cmp_reverse);
     EXPECT_TRUE(testsort_listbase_array_str_cmp(&words_lb, words_arr, words_num));
     EXPECT_TRUE(testsort_listbase_sort_is_stable(&words_lb, false));

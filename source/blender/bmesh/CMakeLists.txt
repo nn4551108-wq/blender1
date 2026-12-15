@@ -52,6 +52,7 @@ set(SRC
   operators/bmo_subdivide.cc
   operators/bmo_subdivide_edgering.cc
   operators/bmo_symmetrize.cc
+  operators/bmo_fit_edge_loops_to_annotation.cc
   operators/bmo_triangulate.cc
   operators/bmo_unsubdivide.cc
   operators/bmo_utils.cc
@@ -177,7 +178,6 @@ set(LIB
   PRIVATE bf::intern::clog
   PRIVATE bf::intern::guardedalloc
   extern_rangetree
-  PRIVATE bf::intern::atomic
   PRIVATE bf::dependencies::optional::gmp
   PRIVATE bf::dependencies::optional::tbb
   PRIVATE bf::dependencies::optional::bullet

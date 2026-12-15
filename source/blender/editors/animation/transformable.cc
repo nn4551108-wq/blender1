@@ -105,7 +105,7 @@ Array<float> property_interpolated(const Span<float> a, const Span<float> b, con
   BLI_assert(a.size() == b.size());
   Array<float> interpolated(a.size());
   for (const int i : a.index_range()) {
-    interpolated[i] = interpf(b[i], a[i], factor);
+    interpolated[i] = math::interpolate(a[i], b[i], factor);
   }
   return interpolated;
 }
@@ -201,6 +201,25 @@ Rotation Rotation::converted_to_mode(const eRotationModes mode,
   return converted;
 }
 
+void Rotation::mirror()
+{
+  switch (mode) {
+    /* Both Axis-Angle and Quaternion have their x-y-z values on array index 1, 2 and 3. Since we
+     * are mirroring on the y-z plane we need to invert those two axes. */
+    case ROT_MODE_AXISANGLE:
+    case ROT_MODE_QUAT:
+      values[2] *= -1;
+      values[3] *= -1;
+      break;
+
+    default:
+      BLI_assert(mode <= ROT_MODE_ZYX);
+      values[1] *= -1;
+      values[2] *= -1;
+      break;
+  }
+}
+
 Rotation identity_rotation(const eRotationModes mode)
 {
   switch (mode) {
@@ -256,7 +275,7 @@ Rotation rotation_interpolated(const Rotation &a, const Rotation &b, const float
     default:
       /* Should axis angle use a different interpolation mode? */
       for (const int i : interpolated.values.index_range()) {
-        interpolated.values[i] = interpf(b_aligned.values[i], a.values[i], factor);
+        interpolated.values[i] = math::interpolate(a.values[i], b_aligned.values[i], factor);
       }
       break;
   }

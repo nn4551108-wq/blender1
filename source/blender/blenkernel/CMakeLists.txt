@@ -65,6 +65,7 @@ set(SRC
   intern/blender_cli_command.cc
   intern/blender_copybuffer.cc
   intern/blender_project.cc
+  intern/blender_project_config.cc
   intern/blender_undo.cc
   intern/blender_user_menu.cc
   intern/blendfile.cc
@@ -111,6 +112,7 @@ set(SRC
   intern/deform.cc
   intern/displist.cc
   intern/dynamicpaint.cc
+  intern/dynamic_override.cc
   intern/editlattice.cc
   intern/editmesh.cc
   intern/editmesh_bvh.cc
@@ -176,6 +178,7 @@ set(SRC
   intern/light_linking.cc
   intern/lightprobe.cc
   intern/linestyle.cc
+  intern/list.cc
   intern/main.cc
   intern/main_idmap.cc
   intern/main_invariants.cc
@@ -207,6 +210,7 @@ set(SRC
   intern/mesh_sample.cc
   intern/mesh_tangent.cc
   intern/mesh_tessellate.cc
+  intern/mesh_uvselect.cc
   intern/mesh_topology_state.cc
   intern/mesh_validate.cc
   intern/mesh_wrapper.cc
@@ -284,8 +288,8 @@ set(SRC
   intern/subdiv_displacement.cc
   intern/subdiv_displacement_multires.cc
   intern/subdiv_eval.cc
-  intern/subdiv_foreach.cc
   intern/subdiv_mesh.cc
+  intern/subdiv_mesh_layout.cc
   intern/subdiv_modifier.cc
   intern/subdiv_stats.cc
   intern/subdiv_topology.cc
@@ -307,6 +311,7 @@ set(SRC
   intern/vfont.cc
   intern/vfont_curve.cc
   intern/vfontdata_freetype.cc
+  intern/view3d_runtime.cc
   intern/viewer_path.cc
   intern/volume.cc
   intern/volume_grid.cc
@@ -398,6 +403,7 @@ set(SRC
   BKE_displist.h
   BKE_duplilist.hh
   BKE_dynamicpaint.h
+  BKE_dynamic_override.hh
   BKE_editlattice.h
   BKE_editmesh.hh
   BKE_editmesh_bvh.hh
@@ -449,6 +455,8 @@ set(SRC
   BKE_light_linking.h
   BKE_lightprobe.h
   BKE_linestyle.h
+  BKE_list.hh
+  BKE_list_fwd.hh
   BKE_main.hh
   BKE_main_idmap.hh
   BKE_main_invariants.hh
@@ -471,6 +479,7 @@ set(SRC
   BKE_mesh_tangent.hh
   BKE_mesh_topology_state.hh
   BKE_mesh_types.hh
+  BKE_mesh_uvselect.hh
   BKE_mesh_wrapper.hh
   BKE_modifier.hh
   BKE_movieclip.hh
@@ -526,8 +535,8 @@ set(SRC
   BKE_subdiv_ccg.hh
   BKE_subdiv_deform.hh
   BKE_subdiv_eval.hh
-  BKE_subdiv_foreach.hh
   BKE_subdiv_mesh.hh
+  BKE_subdiv_mesh_layout.hh
   BKE_subdiv_modifier.hh
   BKE_subdiv_topology.hh
   BKE_text.h
@@ -540,6 +549,7 @@ set(SRC
   BKE_uvproject.h
   BKE_vfont.hh
   BKE_vfontdata.hh
+  BKE_view3d_runtime.hh
   BKE_viewer_path.hh
   BKE_volume.hh
   BKE_volume_enums.hh
@@ -617,7 +627,6 @@ set(LIB
   bf_simulation
   PRIVATE bf::extern::toml
   PRIVATE bf::extern::xxhash
-  PRIVATE bf::intern::atomic
   PRIVATE bf::dependencies::zlib
   PRIVATE bf::dependencies::zstd
   PRIVATE bf::dependencies::freetype  # For `vfontdata_freetype.c`.
@@ -799,8 +808,12 @@ if(WITH_GTESTS)
     intern/lib_remap_test.cc
     intern/main_namemap_test.cc
     intern/main_test.cc
+    intern/mesh_validate_test.cc
     intern/nla_test.cc
     intern/node_socket_value_iter_test.cc
+    intern/node_socket_value_test.cc
+    intern/node_test.cc
+    intern/object_test.cc
     intern/path_templates_test.cc
     intern/recents_test.cc
     intern/scene_test.cc

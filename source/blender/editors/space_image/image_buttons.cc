@@ -54,23 +54,6 @@
 
 namespace blender {
 
-#define B_NOP -1
-#define MAX_IMAGE_INFO_LEN 128
-
-ImageUser *ntree_get_active_iuser(bNodeTree *ntree)
-{
-  if (ntree) {
-    for (bNode *node : ntree->all_nodes()) {
-      if (node->type_legacy == CMP_NODE_VIEWER) {
-        if (node->flag & NODE_DO_OUTPUT) {
-          return static_cast<ImageUser *>(node->storage);
-        }
-      }
-    }
-  }
-  return nullptr;
-}
-
 /* ********************* callbacks for standard image buttons *************** */
 
 static void ui_imageuser_slot_menu(bContext *C, ui::Layout *layout, void *image_p)
@@ -800,12 +783,7 @@ void uiTemplateImage(ui::Layout *layout,
   cb->ptr = *ptr;
   cb->prop = prop;
   cb->iuser = iuser;
-  block_funcN_set(block,
-                  rna_update_cb,
-                  cb,
-                  nullptr,
-                  ui::but_func_argN_free<RNAUpdateCb>,
-                  ui::but_func_argN_copy<RNAUpdateCb>);
+  block_funcN_set(block, rna_update_cb, cb, nullptr);
 
   /* Disable editing if image was modified, to avoid losing changes. */
   const bool is_dirty = BKE_image_is_dirty(ima);
@@ -955,7 +933,7 @@ void uiTemplateImage(ui::Layout *layout,
     }
   }
 
-  block_funcN_set(block, nullptr, nullptr, nullptr);
+  block_funcN_set(block, nullptr, nullptr, nullptr, nullptr, nullptr);
 }
 
 void uiTemplateImageSettings(ui::Layout *layout,
@@ -1194,6 +1172,8 @@ void uiTemplateImageLayers(ui::Layout *layout, bContext *C, Image *ima, ImageUse
     BKE_image_release_renderresult(scene, ima, rr);
   }
 }
+
+#define MAX_IMAGE_INFO_LEN 128
 
 void uiTemplateImageInfo(ui::Layout *layout, bContext *C, Image *ima, ImageUser *iuser)
 {

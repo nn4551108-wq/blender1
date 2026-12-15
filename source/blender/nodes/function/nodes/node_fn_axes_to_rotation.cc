@@ -200,7 +200,6 @@ static void node_rna(StructRNA *srna)
       {int(math::Axis::X), "X", ICON_NONE, "X", ""},
       {int(math::Axis::Y), "Y", ICON_NONE, "Y", ""},
       {int(math::Axis::Z), "Z", ICON_NONE, "Z", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   RNA_def_node_enum(srna,
@@ -208,7 +207,8 @@ static void node_rna(StructRNA *srna)
                     "Primary Axis",
                     "Axis that is aligned exactly to the provided primary direction",
                     axis_items,
-                    NOD_inline_enum_accessors(custom1));
+                    NOD_inline_enum_accessors(custom1),
+                    int(math::Axis::Z));
   RNA_def_node_enum(
       srna,
       "secondary_axis",

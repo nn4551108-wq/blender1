@@ -25,8 +25,9 @@ namespace blender::compositor {
 const StringRef SingleValueNodeInputOperation::output_identifier_ = StringRef("Output");
 
 SingleValueNodeInputOperation::SingleValueNodeInputOperation(Context &context,
-                                                             const bNodeSocket &input_socket)
-    : Operation(context), input_socket_(input_socket)
+                                                             const bNodeSocket &input_socket,
+                                                             const ComputeContext &compute_context)
+    : Operation(context), input_socket_(input_socket), compute_context_(compute_context)
 {
   this->populate_result(get_node_socket_result_type(&input_socket));
 }
@@ -154,11 +155,16 @@ void SingleValueNodeInputOperation::execute()
       result.set_single_value(nodes::Bundle::create());
       break;
     }
+    case SOCK_CLOSURE: {
+      result.set_single_value(Closure::create_builtin(
+          *input_socket_.default_value_typed<bNodeSocketValueClosure>(), compute_context_));
+      break;
+    }
     case SOCK_CUSTOM:
+    case SOCK_DYNAMIC:
       /* An undefined socket, its value does not matter. */
       break;
     default:
-      BLI_assert_unreachable();
       break;
   }
 }

@@ -147,18 +147,16 @@ static void sh_node_math_gather_link_searches(GatherLinkSearchOpParams &params)
       params.node_tree().type, NTREE_GEOMETRY, NTREE_COMPOSIT);
   const int weight = ELEM(params.other_socket().type, SOCK_FLOAT, SOCK_INT, SOCK_BOOLEAN) ? 0 : -1;
 
-  for (const EnumPropertyItem *item = rna_enum_node_math_items; item->identifier != nullptr;
-       item++)
-  {
-    if (item->name != nullptr && item->identifier[0] != '\0') {
+  for (const EnumPropertyItem &item : rna_enum_node_math_items) {
+    if (item.name != nullptr && item.identifier[0] != '\0') {
       if (is_compare_node_supported &&
-          ELEM(item->value, NODE_MATH_COMPARE, NODE_MATH_GREATER_THAN, NODE_MATH_LESS_THAN))
+          ELEM(item.value, NODE_MATH_COMPARE, NODE_MATH_GREATER_THAN, NODE_MATH_LESS_THAN))
       {
         /* Hide compare operations from the Math node if the Compare node is supported. */
         continue;
       }
-      params.add_item(CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, item->name),
-                      SocketSearchOp{"Value"_ustr, NodeMathOperation(item->value)},
+      params.add_item(CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, item.name),
+                      SocketSearchOp{"Value"_ustr, NodeMathOperation(item.value)},
                       weight);
     }
   }
@@ -473,6 +471,8 @@ void register_node_type_sh_math()
   ntype.eval_elem = file_ns::node_eval_elem;
   ntype.eval_inverse_elem = file_ns::node_eval_inverse_elem;
   ntype.eval_inverse = file_ns::node_eval_inverse;
+  ntype.deduplicate_equal = bke::node_equal_common;
+  ntype.deduplicate_hash = bke::node_hash_common;
 
   bke::node_register_type(ntype);
 }

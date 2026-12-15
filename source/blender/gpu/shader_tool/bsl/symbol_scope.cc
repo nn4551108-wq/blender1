@@ -16,7 +16,7 @@ namespace bsl {
 using namespace blender::gpu::shader::parser::ast;
 
 template<typename T, typename AstNodeT>
-static Result<T *> resolve_template_instantiation(const SymbolTable &table,
+static Result<T &> resolve_template_instantiation(const SymbolTable &table,
                                                   T *sym,
                                                   AstNodeT id,
                                                   const SymbolScope &scope)
@@ -25,9 +25,9 @@ static Result<T *> resolve_template_instantiation(const SymbolTable &table,
       param.is_valid() && sym && sym->template_data)
   {
     auto [inst, _, err] = sym->template_data->lookup_inst(param, scope, table);
-    return {inst, err};
+    return {*inst, err};
   }
-  return {sym, std::nullopt};
+  return {*sym, std::nullopt};
 }
 
 #if 0 /* For debugging. */
@@ -36,7 +36,7 @@ static Result<T *> resolve_template_instantiation(const SymbolTable &table,
 #  define LOOKUP_LOG(a)
 #endif
 
-Result<SymbolFunction *> SymbolScope::lookup_function(const SymbolTable &table,
+Result<SymbolFunction &> SymbolScope::lookup_function(const SymbolTable &table,
                                                       IdQualified id,
                                                       optional<SourceLocation> loc) const
 {
@@ -46,54 +46,57 @@ Result<SymbolFunction *> SymbolScope::lookup_function(const SymbolTable &table,
 }
 
 template<typename ArgOrParamList>
-Result<SymbolFunction *> SymbolScope::lookup_function(const SymbolTable &table,
+Result<SymbolFunction &> SymbolScope::lookup_function(const SymbolTable &table,
                                                       IdQualified id,
                                                       ArgOrParamList params,
                                                       const SymbolScope &arguments_scope,
                                                       optional<SourceLocation> loc) const
 {
   auto [func, err] = lookup_function(table, id, loc);
-  if (func->is_error) {
+  if (func.is_error) {
     /* Try to resolve type constructors (only for builtins for now). */
-    if (auto [cls, err_cls] = lookup_class(table, id); !cls->is_error && cls && cls->is_builtin())
-    {
-      return {table.root->lookup_function(cls->identifier), {}};
+    if (auto [cls, err_cls] = lookup_class(table, id); !cls.is_error && cls.is_builtin()) {
+      /* Some builtin types have no constructor (e.g. `bool32_t`). */
+      if (SymbolFunction *ctor = table.root.lookup_function(cls.identifier)) {
+        return {*ctor, {}};
+      }
     }
     return {func, err ? err : AstNodeException{id, Diag::UnknownFunction, string(id.str())}};
   }
 
-  if (func->template_data) {
+  if (func.template_data) {
     /* TODO(fclem): This doesn't resolve overloads of templated function. */
     TemplateParamList template_params = id.template_params();
     if (template_params.is_valid()) {
-      func = func->template_data->lookup_inst(template_params, arguments_scope, table)
-                 .unwrap(err)
-                 .first;
-      return {func, err};
+      SymbolFunction *func_ptr = func.template_data
+                                     ->lookup_inst(template_params, arguments_scope, table)
+                                     .unwrap(err)
+                                     .first;
+      return {*func_ptr, err};
     }
-    // if (!func->template_data->is_adl_possible()) {
+    // if (!func.template_data->is_adl_possible()) {
     //   return {table.err_func, AstNodeException{id, Diag::MissingExplicitTemplateArguments}};
     // }
   }
 
   auto arg_types = SymbolFunction::to_arg_types(table, arguments_scope, params).unwrap(err);
   /* Get exact match when querying for the declaration. */
-  func = func->lookup_overload(id, table, arg_types).unwrap(err);
-  return {func, err};
+  SymbolFunction *func_ptr = func.lookup_overload(id, table, arg_types).unwrap(err);
+  return {*func_ptr, err};
 }
 
-template Result<SymbolFunction *> SymbolScope::lookup_function(const SymbolTable &table,
+template Result<SymbolFunction &> SymbolScope::lookup_function(const SymbolTable &table,
                                                                IdQualified id,
                                                                FuncParamList params,
                                                                const SymbolScope &arguments_scope,
                                                                optional<SourceLocation> loc) const;
-template Result<SymbolFunction *> SymbolScope::lookup_function(const SymbolTable &table,
+template Result<SymbolFunction &> SymbolScope::lookup_function(const SymbolTable &table,
                                                                IdQualified id,
                                                                FuncArgList params,
                                                                const SymbolScope &arguments_scope,
                                                                optional<SourceLocation> loc) const;
 
-Result<SymbolClass *> SymbolScope::lookup_class(const SymbolTable &table,
+Result<SymbolClass &> SymbolScope::lookup_class(const SymbolTable &table,
                                                 IdQualified id,
                                                 optional<SourceLocation> loc) const
 {
@@ -102,32 +105,35 @@ Result<SymbolClass *> SymbolScope::lookup_class(const SymbolTable &table,
   return resolve_template_instantiation(table, cls, id, *this);
 }
 
-Result<SymbolClass *> SymbolScope::lookup_class(const SymbolTable &table,
+Result<SymbolClass &> SymbolScope::lookup_class(const SymbolTable &table,
                                                 Id id,
                                                 Id last,
                                                 optional<SourceLocation> loc) const
 {
   LOOKUP_LOG("\n")
   SymbolClass *cls = lookup_generic_nested<SymbolClass>(table, id, last, loc.value_or(id.front()));
+  if (cls == nullptr) {
+    return {*table.err_cls, std::nullopt};
+  }
   return resolve_template_instantiation(table, cls, last, *this);
 }
 
-SymbolFunction *SymbolScope::lookup_function_base(const SymbolTable &table, IdQualified id) const
+SymbolFunction &SymbolScope::lookup_function_base(const SymbolTable &table, IdQualified id) const
 {
   LOOKUP_LOG("\n")
-  return lookup_generic<SymbolFunction>(table, id, id.front());
+  return *lookup_generic<SymbolFunction>(table, id, id.front());
 }
 
-SymbolClass *SymbolScope::lookup_class_base(const SymbolTable &table, IdQualified id) const
+SymbolClass &SymbolScope::lookup_class_base(const SymbolTable &table, IdQualified id) const
 {
   LOOKUP_LOG("\n")
-  return lookup_generic<SymbolClass>(table, id, id.front());
+  return *lookup_generic<SymbolClass>(table, id, id.front());
 }
 
-SymbolVariable *SymbolScope::lookup_variable(const SymbolTable &table, IdQualified id) const
+SymbolVariable &SymbolScope::lookup_variable(const SymbolTable &table, IdQualified id) const
 {
   LOOKUP_LOG("\n")
-  return lookup_generic<SymbolVariable>(table, id, id.front());
+  return *lookup_generic<SymbolVariable>(table, id, id.front());
 }
 
 std::pair<ast::FuncForwardDecl, SymbolFunction *> SymbolScope::lookup_function_forward_decl(
@@ -137,7 +143,7 @@ std::pair<ast::FuncForwardDecl, SymbolFunction *> SymbolScope::lookup_function_f
    * functions. */
   for (const auto &fwd : function_prototypes) {
     /* Check identifier. */
-    if (fwd.first.identifier().str() != decl.identifier().str()) {
+    if (fwd.first.identifier().name().str() != decl.identifier().name().str()) {
       continue;
     }
     /* Check return type. */
@@ -159,31 +165,13 @@ std::pair<ast::FuncForwardDecl, SymbolFunction *> SymbolScope::lookup_function_f
       decl_par = decl_par.next();
     }
     /* Arg count or value doesn't match. */
-    if (decl_par.is_valid() != fwd_arg.is_valid()) {
+    if (decl_par.is_valid() || fwd_arg.is_valid()) {
       continue;
     }
     /* Match! */
     return fwd;
   }
   return {};
-}
-
-const SymbolScope *SymbolScope::root_scope() const
-{
-  const SymbolScope *scope = this;
-  while (scope->parent) {
-    scope = scope->parent;
-  }
-  return scope;
-}
-
-SymbolScope *SymbolScope::root_scope()
-{
-  SymbolScope *scope = this;
-  while (scope->parent) {
-    scope = scope->parent;
-  }
-  return scope;
 }
 
 /* Helper for debug print. */
@@ -233,10 +221,10 @@ T *SymbolScope::lookup_generic(const SymbolTable &table,
     LOOKUP_LOG("[Lookup] Member function scope ('this_' found). Checking class scope...\n")
     const SymbolVariable *this_var = it->second.second;
     /* Resolve class pointer/type from `this_` symbol */
-    const SymbolClass *cls = this_var->type;
-    const SymbolScope *this_scope = static_cast<const SymbolScope *>(cls);
-    if (auto v = this_scope->lookup_generic<T>(table, id, loc)) {
-      LOOKUP_LOG("[Lookup] Symbol found in class scope '" << cls->identifier << "'.\n")
+    const SymbolClass &cls = this_var->type;
+    const SymbolScope &this_scope = static_cast<const SymbolScope &>(cls);
+    if (auto v = this_scope.lookup_generic<T>(table, id, loc); v && !v->is_error) {
+      LOOKUP_LOG("[Lookup] Symbol found in class scope '" << cls.identifier << "'.\n")
       return v;
     }
   }
@@ -251,19 +239,13 @@ T *SymbolScope::lookup_generic(const SymbolTable &table,
   LOOKUP_LOG("[Lookup] FAILED at root scope.\n")
 
   if constexpr (is_same_v<T, SymbolFunction>) {
-    if (auto it = functions.find(SymbolTable::err_symbol); it != functions.end()) {
-      return it->second.second;
-    }
+    return table.err_func;
   }
   else if constexpr (is_same_v<T, SymbolClass>) {
-    if (auto it = classes.find(SymbolTable::err_symbol); it != classes.end()) {
-      return it->second.second;
-    }
+    return table.err_cls;
   }
   else if constexpr (is_same_v<T, SymbolVariable>) {
-    if (auto it = variables.find(SymbolTable::err_symbol); it != variables.end()) {
-      return it->second.second;
-    }
+    return table.err_var;
   }
   else {
     static_assert(false);
@@ -366,22 +348,29 @@ T *SymbolScope::lookup_generic_nested(const SymbolTable &table,
 
 SymbolClass *SymbolScope::lookup_class(string id) const
 {
-  return classes.find(id)->second.second;
+  auto it = classes.find(id);
+  return it != classes.end() ? it->second.second : nullptr;
 }
 
 SymbolFunction *SymbolScope::lookup_function(string id) const
 {
-  return functions.find(id)->second.second;
+  auto it = functions.find(id);
+  return it != functions.end() ? it->second.second : nullptr;
 }
 
 SymbolVariable *SymbolScope::lookup_variable(string id) const
 {
-  return variables.find(id)->second.second;
+  auto it = variables.find(id);
+  return it != variables.end() ? it->second.second : nullptr;
 }
 
 SymbolClass *SymbolScope::as_class()
 {
   return type == CLASS ? static_cast<SymbolClass *>(this) : nullptr;
+}
+const SymbolClass *SymbolScope::as_class() const
+{
+  return type == CLASS ? static_cast<const SymbolClass *>(this) : nullptr;
 }
 
 SymbolFunction *SymbolScope::as_function()
@@ -421,6 +410,10 @@ bool SymbolScope::function_emplace(SymbolFunction *fn, bool builtin)
       functions.erase(functions.find(fn->identifier));
       functions.emplace(fn);
     }
+    /* Check if redefinition is simply hiding a base class method. */
+    else if (it.first->is_method() && this->as_class() != it.first->parent_class()) {
+      functions.insert_override(fn);
+    }
     else {
       it.first->add_overload(fn);
       if (!builtin) {
@@ -453,17 +446,58 @@ bool SymbolScope::variable_emplace(SymbolVariable *var)
   return !variables.emplace(var->identifier, var).second;
 }
 
+bool SymbolScope::variable_override(string id, SymbolVariable *var)
+{
+  return !variables.insert_override(id, var).second;
+}
+
+bool SymbolScope::variable_override(SymbolVariable *var)
+{
+  return !variables.insert_override(var->identifier, var).second;
+}
+
 vector<SymbolVariable *> SymbolScope::non_static_variables_in_declaration_order() const
 {
   assert(this->type == CLASS);
   vector<SymbolVariable *> members;
   for (const auto &[k, v] : variables) {
+    /* Skip static members and template value parameters. Non-static constexpr members are not
+     * allowed, so constexpr variables are only template parameters. */
+    if (v.second->is_static || v.second->is_constexpr) {
+      continue;
+    }
+    /* Skip members of anonymous structs and unions, aliased in the enclosing class. These are
+     * already part of the anonymous member variable. Unions still list them, to emit their
+     * accessors. */
+    const SymbolClass *owner = v.second->parent ? v.second->parent->as_class() : nullptr;
+    if (owner && owner != this && owner->is_anonymous && !this->as_class()->is_union) {
+      continue;
+    }
     members.emplace_back(v.second);
   }
 
   /* Sort elements to guarantee deterministic order. */
   sort(members.begin(), members.end(), [](const SymbolVariable *a, const SymbolVariable *b) {
     return a->loc < b->loc;
+  });
+
+  return members;
+}
+
+vector<SymbolFunction *> SymbolScope::functions_in_declaration_order() const
+{
+  assert(this->type == CLASS);
+  vector<SymbolFunction *> members;
+  for (const auto &[k, v] : functions) {
+    members.emplace_back(v.second);
+  }
+
+  /* Sort elements to guarantee deterministic order. */
+  sort(members.begin(), members.end(), [](const SymbolFunction *a, const SymbolFunction *b) {
+    SourceLocation loc_a(a->decl_loc());
+    SourceLocation loc_b(b->decl_loc());
+    assert(loc_a != loc_b);
+    return loc_a < loc_b;
   });
 
   return members;
@@ -575,7 +609,7 @@ void SymbolScope::print() const
     /* Gather children based on the current node type. */
     for (const auto &[name, var] : node->variables) {
       children.emplace_back(
-          SymbolType::Variable, var.second->identifier, var.second, var.second->type);
+          SymbolType::Variable, var.second->identifier, var.second, &var.second->type);
     }
     for (const auto &[name, func] : node->functions) {
       children.emplace_back(SymbolType::Function, func.second->identifier, func.second, nullptr);

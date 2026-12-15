@@ -12,6 +12,7 @@
 #include <optional>
 
 #include "BLI_enum_flags.hh"
+#include "BLI_function_ref.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_string_ref.hh"
 #include "BLI_utility_mixins.hh"
@@ -25,6 +26,7 @@ struct bContext;
 struct bContextStore;
 struct EnumPropertyItem;
 struct IDProperty;
+struct ImBuf;
 struct uiList;
 struct uiStyle;
 struct MenuType;
@@ -317,6 +319,8 @@ struct Layout : public Item, NonCopyable, NonMovable {
 
   /** Add a new list box sub-layout. */
   Layout &list_box(uiList *ui_list, PointerRNA *actptr, PropertyRNA *actprop);
+  /** For lists storing their active item in the region, see #uiActiveItemState. */
+  Layout &list_box(uiList *ui_list, int *active_index);
 
   /**
    * Add a pie menu layout, buttons are arranged around a center.
@@ -348,6 +352,18 @@ struct Layout : public Item, NonCopyable, NonMovable {
   PanelLayout panel_prop(const bContext *C,
                          PointerRNA *open_prop_owner,
                          StringRefNull open_prop_name);
+  /**
+   * This is a variant of #panel_prop that does not draw anything into the header row by default.
+   * The caller is resposible for that. This gives the caller more flexibility.
+   */
+  PanelLayout panel_prop_custom_header(const bContext *C,
+                                       PointerRNA *open_prop_owner,
+                                       StringRefNull open_prop_name);
+  /**
+   * Mainly intended to be used with `panel_prop_custom_header`. It draws the icon to open and
+   * close the panel layout it is contained in.
+   */
+  void panel_header_arrow(bool is_open);
   /**
    * Variant of #panel_prop that automatically creates the header row with the
    * given label and only returns the body layout.
@@ -426,6 +442,17 @@ struct Layout : public Item, NonCopyable, NonMovable {
   void label_markdown(StringRef text);
 
   /**
+   * Adds an image filling the layout width, with the height following the image aspect ratio.
+   *
+   * To avoid recreating the image on every redraw, the image of the previous redraw is reused if
+   * it has the same #key. Otherwise #create_fn is called, and the button takes ownership of the
+   * returned image buffer.
+   *
+   * \return False if no image could be created.
+   */
+  bool image(StringRef key, FunctionRef<ImBuf *()> create_fn);
+
+  /**
    * Adds link item, displays a url that can be clicked in the layout.
    */
   void link(StringRef url, StringRef name, int icon);
@@ -456,9 +483,14 @@ struct Layout : public Item, NonCopyable, NonMovable {
    * \param name: Label to show in the menu button.
    * \param func: Function that generates the menu layout.
    * \param argN: Pointer to data used as last argument in \a func, it will be
-   * freed with the menu button.
+   * freed with the menu button, using \a argN_free_fn (see #but_func_argN_free).
    */
-  void menu_fn_argN_free(StringRefNull name, int icon, MenuCreateFunc func, void *argN);
+  void menu_fn_argN_free(StringRefNull name,
+                         int icon,
+                         MenuCreateFunc func,
+                         void *argN,
+                         void (*argN_free_fn)(void *argN),
+                         void *(*argN_copy_fn)(const void *argN));
   /**
    * Adds a operator item, places a button in the layout to call the operator.
    * \param ot: Operator to add.
@@ -531,8 +563,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
                      IDProperty *properties,
                      wm::OpCallContext context,
                      eUI_Item_Flag flag,
-                     const EnumPropertyItem *item_array,
-                     int totitem,
+                     Span<EnumPropertyItem> item_array,
                      int active = -1);
 
   /**
@@ -961,7 +992,7 @@ enum eUI_Item_Flag : uint32_t {
   ITEM_R_TEXT_BUT_LABEL_STYLE = 1 << 16,
 
   /**
-   * Do not automatically add the button to call an operator to open the filebrowser, for
+   * Do not automatically add the button to call an operator to open the file-browser, for
    * filepath/dirpath sub-types of string properties.
    */
   ITEM_R_PATH_NO_OPEN_BUTTON = 1 << 17,

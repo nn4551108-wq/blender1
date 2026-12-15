@@ -274,7 +274,7 @@ struct MLoopNorSpace {
   float ref_beta;
   /**
    * All loops using this lnor space (i.e. smooth fan of loops),
-   * as (depending on owning MLoopNorSpaceArrary.data_type):
+   * as (depending on owning MLoopNorSpaceArray.data_type):
    * - Indices (uint_in_ptr), or
    * - BMLoop pointers.
    */
@@ -331,7 +331,7 @@ void BKE_lnor_spacearr_tls_init(MLoopNorSpaceArray *lnors_spacearr,
 void BKE_lnor_spacearr_tls_join(MLoopNorSpaceArray *lnors_spacearr,
                                 MLoopNorSpaceArray *lnors_spacearr_tls);
 
-MLoopNorSpace *BKE_lnor_space_create(MLoopNorSpaceArray *lnors_spacearr);
+[[nodiscard]] MLoopNorSpace *BKE_lnor_space_create(MLoopNorSpaceArray *lnors_spacearr) ATTR_MALLOC;
 
 /**
  * Should only be called once.

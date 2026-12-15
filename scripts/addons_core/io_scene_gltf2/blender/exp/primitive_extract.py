@@ -717,13 +717,15 @@ class PrimitiveCreator:
             all_uvmaps = {}
             for tex in material_info['udim_info'].keys():
                 if material_info['uv_info'][tex]['type'] == "Render":
-                    index_uvmap = self.blender_mesh.uv_layers.active_render_index
+                    active_render_index = self.blender_mesh.uv_layers.active_render_index
+                    index_uvmap = active_render_index if active_render_index >= 0 else 0
                     uvmap_name = "TEXCOORD_" + str(index_uvmap)
                 elif material_info['uv_info'][tex]['type'] == "Fixed":
                     index_uvmap = self.blender_mesh.uv_layers.find(material_info['uv_info'][tex]['value'])
                     if index_uvmap < 0:
                         # Using render index
-                        index_uvmap = self.blender_mesh.uv_layers.active_render_index
+                        active_render_index = self.blender_mesh.uv_layers.active_render_index
+                        index_uvmap = active_render_index if active_render_index >= 0 else 0
                     uvmap_name = "TEXCOORD_" + str(index_uvmap)
                 else:  # Attribute
                     # This can be a regular UVMap, or a custom attribute
@@ -814,6 +816,23 @@ class PrimitiveCreator:
                     get_new_material_texture_shared(base_material, new_material)
 
                     for tex in material_info['udim_info'].keys():
+
+                        kind = 'DATA' if tex in [
+                            'normalTexture',
+                            'metallicRoughnessTexture',
+                            'occlusionTexture',
+                            'clearcoatTexture',
+                            'clearcoatRoughnessTexture',
+                            'clearcoatNormalTexture',
+                            'sheenRoughnessTexture',
+                            'specularTexture',
+                            'transmissionTexture',
+                            'thicknessTexture',
+                            'anisotropyTexture',
+                            'iridescenceTexture',
+                            'iridescenceThicknessTexture',
+                            'volumeTexture'] else 'DEFAULT'
+
                         new_tex = gather_udim_texture_info(
                             material_info['udim_info'][tex]['sockets'][0],
                             material_info['udim_info'][tex]['sockets'],
@@ -822,7 +841,8 @@ class PrimitiveCreator:
                                 'image': material_info['udim_info'][tex]['image']
                             },
                             tex,
-                            self.export_settings)
+                            self.export_settings,
+                            kind=kind)
 
                         if tex == "baseColorTexture":
                             new_material.pbr_metallic_roughness.base_color_texture = new_tex
@@ -1741,3 +1761,26 @@ class PrimitiveCreator:
                             ]["component_type"] = gltf2_blender_conversion.get_component_type(attr['blender_data_type'])
             self.attributes[attr['gltf_attribute_name']
                             ]["data_type"] = gltf2_blender_conversion.get_data_type(attr['blender_data_type'])
+
+
+def single_extract_attribute_data(attribute, export_settings):
+
+    if not attribute:
+        return None
+
+    len_attr = gltf2_blender_conversion.get_data_length(attribute.data_type)
+
+    data = extract_attribute_data(
+        attribute,
+        len(attribute.data),
+        np.float32,
+        attribute.data_type,
+        attribute.domain,
+        len_attr,
+        export_settings=export_settings
+    )
+
+    if len_attr > 1:
+        data = data.reshape(-1, len_attr)
+
+    return data

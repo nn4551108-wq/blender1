@@ -124,6 +124,7 @@ struct bNodeTree;
 struct bScreen;
 struct bSound;
 struct wmWindowManager;
+struct DynamicOverride;
 
 /**
  * Blender thumbnail, as written to the `.blend` file (width, height, and data as char RGBA).
@@ -346,6 +347,9 @@ struct Main : NonCopyable, NonMovable {
    */
   bool need_preview_render_restart = false;
 
+  /** Protect from recursive node tree updates, see #BKE_ntree_update. */
+  bool is_updating_node_trees = false;
+
   /**
    * The blend-file thumbnail. If set, it will show as image preview of the blend-file in the
    * system's file-browser.
@@ -425,6 +429,7 @@ struct Main : NonCopyable, NonMovable {
   ListBaseT<Curves> hair_curves = {};
   ListBaseT<PointCloud> pointclouds = {};
   ListBaseT<Volume> volumes = {};
+  ListBaseT<DynamicOverride> dynamic_overrides = {};
 
   /**
    * Must be generated, used and freed by same code - never assume this is valid data unless you

@@ -16,6 +16,7 @@
 #include "GPU_batch.hh"
 #include "GPU_common.hh"
 #include "gpu_shader_private.hh"
+#include "gpu_validation.hh"
 #include "gpu_vertex_format_private.hh"
 
 #include "mtl_batch.hh"
@@ -437,6 +438,15 @@ void MTLBatch::draw_advanced(int v_first, int v_count, int i_first, int i_count)
 
   /* Setup RenderPipelineState for batch. */
   MTLContext *ctx = MTLContext::get();
+  if (G.debug & G_DEBUG_GPU) {
+    gpu_validate_resources(ctx->shader,
+                           ctx->bound_ssbo_mask_get(),
+                           ctx->bound_texture_mask_get(),
+                           ctx->bound_image_mask_get(),
+                           ctx->bound_ubo_mask_get(),
+                           ctx->bound_tlas_mask_get(),
+                           "Batch");
+  }
   id<MTLRenderCommandEncoder> rec = this->bind();
   if (rec == nil) {
     /* End of draw. */
@@ -573,6 +583,15 @@ void MTLBatch::draw_advanced_indirect_internal(StorageBuf *indirect_buf,
 
   /* Setup RenderPipelineState for batch. */
   MTLContext *ctx = MTLContext::get();
+  if (G.debug & G_DEBUG_GPU) {
+    gpu_validate_resources(ctx->shader,
+                           ctx->bound_ssbo_mask_get(),
+                           ctx->bound_texture_mask_get(),
+                           ctx->bound_image_mask_get(),
+                           ctx->bound_ubo_mask_get(),
+                           ctx->bound_tlas_mask_get(),
+                           "Batch");
+  }
   id<MTLRenderCommandEncoder> rec = this->bind();
   if (rec == nil) {
     CLOG_ERROR(&LOG, "Failed to open Render Command encoder for DRAW INDIRECT");
@@ -639,6 +658,12 @@ void MTLBatch::draw_advanced_indirect_internal(StorageBuf *indirect_buf,
 
   /* Set depth stencil state (TODO: Move it back upstream, is legacy of depth bias). */
   ctx->ensure_depth_stencil_state();
+
+  /* A zero stride means the commands are tightly packed, matching `glMultiDraw*Indirect`. */
+  if (stride == 0) {
+    stride = (mtl_elem == nullptr) ? sizeof(MTLDrawPrimitivesIndirectArguments) :
+                                     sizeof(MTLDrawIndexedPrimitivesIndirectArguments);
+  }
 
   /* Issue one indirect draw per command. */
   for (int i = 0; i < count; i++) {

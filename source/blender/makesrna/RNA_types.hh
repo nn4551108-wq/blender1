@@ -18,6 +18,8 @@
 #include "../blenlib/BLI_sys_types.hh"
 #include "../blenlib/BLI_vector.hh"
 
+#include "DNA_ID_enums.h"
+
 namespace blender {
 
 struct BlenderRNA;
@@ -234,6 +236,8 @@ enum PropertyUnit {
   PROP_UNIT_WAVELENGTH = (13 << 16),        /* `nm` (independent of scene). */
   PROP_UNIT_COLOR_TEMPERATURE = (14 << 16), /* K */
   PROP_UNIT_FREQUENCY = (15 << 16),         /* Hz */
+  PROP_UNIT_WAVELENGTH_UM = (16 << 16),     /* `um` (independent of scene). */
+  PROP_UNIT_AUDIO_LEVEL = (17 << 16),       /* dB (independent of scene). */
 };
 ENUM_OPERATORS(PropertyUnit)
 
@@ -290,7 +294,7 @@ enum PropertySubType {
    * WARNING: Default generated RNA accessor code will treat the underlying data as a regular
    * C string (using `strlen` e.g. to get its length). If the bytes array may contain null chars,
    * the RNA property _must_ have custom accessors defined (through
-   * #RNA_def_property_string_funcs).
+   * #rna::StringPropertyBuilder::funcs).
    */
   PROP_BYTESTRING = 4,
   /* 5 was used by "PROP_TRANSLATE" sub-type, which is now a flag. */
@@ -343,7 +347,7 @@ enum PropertySubType {
   /* wavelength */
   PROP_WAVELENGTH = 44 | PROP_UNIT_WAVELENGTH,
 
-  /* wavelength */
+  /* color temperature */
   PROP_COLOR_TEMPERATURE = 45 | PROP_UNIT_COLOR_TEMPERATURE,
 
   PROP_FREQUENCY = 46 | PROP_UNIT_FREQUENCY,
@@ -351,6 +355,9 @@ enum PropertySubType {
   PROP_DISTANCE_DIAMETER = 48 | PROP_UNIT_LENGTH,
   /** Mass based on scene defined units. */
   PROP_MASS = 49 | PROP_UNIT_MASS,
+
+  /* Wavelength with default unit um. */
+  PROP_WAVELENGTH_UM = 50 | PROP_UNIT_WAVELENGTH_UM,
 };
 
 /** These two enum types can be combined. */
@@ -683,22 +690,24 @@ struct CountIterator {
 
 struct CollectionPropertyIterator {
   /* internal */
-  PointerRNA parent;
-  PointerRNA builtin_parent;
-  PropertyRNA *prop;
+  PointerRNA parent = {};
+  PointerRNA builtin_parent = {};
+  PropertyRNA *prop = nullptr;
   union {
     /* Keep biggest object first in the union, for zero-initialization to work properly. */
     ArrayIterator array;
     ListBaseIterator listbase;
     CountIterator count;
     void *custom;
-  } internal;
-  int idprop;
-  int level;
+  } internal = {};
+  /* When set, the underlying data is an IDProperty, and this contains the type of IDProperty
+   * container iterated over. */
+  std::optional<eIDPropertyType> idprop_type = {};
+  int level = 0;
 
   /* external */
-  PointerRNA ptr;
-  bool valid;
+  PointerRNA ptr = {};
+  bool valid = false;
 };
 
 struct CollectionVector {
@@ -730,6 +739,7 @@ struct RawArray {
 /**
  * This struct is typically defined in arrays which define an *enum* for RNA,
  * which is used by the RNA API both for user-interface and the Python API.
+ * Arrays of items are passed around as #Span.
  */
 struct EnumPropertyItem {
   /** The internal value of the enum, not exposed to users. */
@@ -737,8 +747,7 @@ struct EnumPropertyItem {
   /**
    * Note that identifiers must be unique within the array,
    * by convention they're upper case with underscores for separators.
-   * - An empty string is used to define menu separators.
-   * - NULL denotes the end of the array of items.
+   * An empty string is used to define menu separators.
    */
   const char *identifier;
   /** Optional icon, typically 'ICON_NONE' */
@@ -917,11 +926,13 @@ using EnumPropertyGetTransformFunc = int (*)(PointerRNA *ptr,
                                              bool is_set);
 using EnumPropertySetTransformFunc =
     int (*)(PointerRNA *ptr, PropertyRNA *prop, int new_value, int curr_value, bool is_set);
-/* same as PropEnumItemFunc */
-using EnumPropertyItemFunc = const EnumPropertyItem *(*)(bContext * C,
-                                                         PointerRNA *ptr,
-                                                         PropertyRNA *prop,
-                                                         bool *r_free);
+/**
+ * Same as #PropEnumItemFunc. Returns static items, or items appended to \a r_items.
+ */
+using EnumPropertyItemFunc = Span<EnumPropertyItem> (*)(bContext *C,
+                                                        PointerRNA *ptr,
+                                                        PropertyRNA *prop,
+                                                        Vector<EnumPropertyItem> &r_items);
 
 struct PropertyRNA;
 
@@ -1088,6 +1099,10 @@ enum StructFlag : int32_t {
    * checking for Struct or Property types, see: #161362.
    */
   STRUCT_RNA_DEFINITION = (1 << 12),
+  /** For example, operators don't support such properties. */
+  STRUCT_NO_DNASTRUCT_IDPROPERTIES = (1 << 13),
+  /** For PropertyGroup which contains struct IDProperties such as CurveMapping. */
+  STRUCT_CONTAINS_DNASTRUCT_IDPROPERTIES = (1 << 14),
 };
 ENUM_OPERATORS(StructFlag)
 
