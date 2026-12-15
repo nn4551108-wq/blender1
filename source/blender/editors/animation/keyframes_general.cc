@@ -1450,22 +1450,16 @@ class SlotMapper {
    * Ensure a Channelbag exists in the keyframe copy buffer for the F-Curve this DataChannel points
    * to.
    */
-  Channelbag &channelbag_for_data_channel(const ed::animfilter::DataChannel &data_channel)
+  Channelbag &channelbag_for_fcurve_channel(const ed::animfilter::FCurveChannel &fcurve_channel)
   {
     using namespace ed::animfilter;
 
-    /* Slots really only exist with F-Curves from Actions. */
-    const Action *map_key_action;
-    const Slot *map_slot;
+    /* Action and slot may be nullptr, e.g. if the FCurve is for an NLA strip control curve. */
+    const Action *map_key_action = fcurve_channel.tags().data_of_first_tag<Action>(
+        ChannelTagType::ACTION);
+    const Slot *map_slot = fcurve_channel.tags().data_of_first_tag<Slot>(
+        ChannelTagType::ACTION_SLOT);
     slot_handle_t map_key_handle;
-    if (data_channel.data_type() == DataChannelType::FCURVE) {
-      map_key_action = data_channel.tags().data_of_first_tag<Action>(ChannelTagType::ACTION);
-      map_slot = data_channel.tags().data_of_first_tag<Slot>(ChannelTagType::ACTION_SLOT);
-    }
-    else {
-      map_key_action = nullptr;
-      map_slot = nullptr;
-    }
 
     if (map_slot == nullptr) {
       map_key_handle = SLOTLESS_SLOT_HANDLE;
@@ -1509,7 +1503,7 @@ class SlotMapper {
     /* Might be nullptr on unassigned slots. */
     this->buffer.slot_animated_ids.add_new(
         internal_slot_handle,
-        data_channel.tags().data_of_first_tag<ID>(ChannelTagType::ANIMATED_ID));
+        fcurve_channel.tags().data_of_first_tag<ID>(ChannelTagType::ANIMATED_ID));
 
     return channelbag;
   }
@@ -1598,8 +1592,9 @@ bool copy_animedit_keys(ed::animfilter::ChannelArena &arena,
         if (data_channel.data_type() != DataChannelType::FCURVE) {
           return;
         }
+        FCurveChannel &fcurve_channel = static_cast<FCurveChannel &>(channel);
 
-        const FCurve *fcurve = data_channel.get_source<FCurve>();
+        const FCurve *fcurve = fcurve_channel.get_source<FCurve>();
         if (fcurve == nullptr) {
           BLI_assert_unreachable();
           return;
@@ -1623,7 +1618,7 @@ bool copy_animedit_keys(ed::animfilter::ChannelArena &arena,
           return;
         }
 
-        Channelbag &channelbag = slot_mapper.channelbag_for_data_channel(data_channel);
+        Channelbag &channelbag = slot_mapper.channelbag_for_fcurve_channel(fcurve_channel);
 
         /* Create an F-Curve on this ChannelBag. */
         FCurve &fcurve_copy = *BKE_fcurve_create();
@@ -1638,11 +1633,12 @@ bool copy_animedit_keys(ed::animfilter::ChannelArena &arena,
 
         /* Detect if this is a bone. We do that here rather than during pasting
          * because ID pointers will get invalidated on undo / loading another file. */
-        if (is_animating_bone(data_channel)) {
+        if (is_animating_bone(fcurve_channel)) {
           keyframe_copy_buffer->bone_fcurves.add(&fcurve_copy);
         }
 
         /* Add selected keyframes to the buffer F-Curve. */
+        const TimeMapping time_mapping = fcurve_channel.get_time_mapping();
         int bezt_index = 0;
         BezTriple *bezt = fcurve->bezt;
         for (; bezt_index < fcurve->totvert; bezt_index++, bezt++) {
@@ -1651,13 +1647,19 @@ bool copy_animedit_keys(ed::animfilter::ChannelArena &arena,
             continue;
           }
 
+          /* Do time remapping, so that the copy buffer is in scene time. */
+          BezTriple bezt_remapped = *bezt;
+          bezt_remapped.vec[0][0] = time_mapping.map(bezt_remapped.vec[0][0]);
+          bezt_remapped.vec[1][0] = time_mapping.map(bezt_remapped.vec[1][0]);
+          bezt_remapped.vec[2][0] = time_mapping.map(bezt_remapped.vec[2][0]);
+
           /* Use INSERTKEY_FAST as that avoids recalculating handles. They should
            * remain as-is in the buffer. */
           animrig::insert_bezt_fcurve(
-              &fcurve_copy, bezt, INSERTKEY_OVERWRITE_FULL | INSERTKEY_FAST);
+              &fcurve_copy, &bezt_remapped, INSERTKEY_OVERWRITE_FULL | INSERTKEY_FAST);
 
           /* Keep track of the extremities. */
-          const float bezt_frame = bezt->vec[1][0];
+          const float bezt_frame = bezt_remapped.vec[1][0];
           keyframe_copy_buffer->first_frame = std::min(keyframe_copy_buffer->first_frame,
                                                        bezt_frame);
           keyframe_copy_buffer->last_frame = std::max(keyframe_copy_buffer->last_frame,
