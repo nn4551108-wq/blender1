@@ -715,7 +715,7 @@ static eKeyPasteError paste_action_keys(ed::animfilter::ChannelArena &arena,
   }
 
   const eKeyPasteError ok = paste_animedit_keys(
-      target_fcurve_channels, paste_context, current_frame);
+      target_fcurve_channels, paste_context, current_frame, std::nullopt);
 
   return ok;
 }
@@ -804,7 +804,7 @@ static wmOperatorStatus actkeys_copy_exec(bContext *C, wmOperator *op)
      * just handle all key types in one place. */
     const bool kf_ok = copy_action_keys(*arena, current_frame);
 
-    const bool gpf_ok = false;  // TODO
+    const bool gpf_ok = false;  // TODO: grease pencil.
     // const bool gpf_ok = ED_gpencil_anim_copybuf_copy(&ac) ||
     //                     ed::greasepencil::grease_pencil_copy_keyframes(
     //                         &ac, get_grease_pencil_keyframe_clipboard());
@@ -896,7 +896,7 @@ static wmOperatorStatus actkeys_paste_exec(bContext *C, wmOperator *op)
      * just handle all key types in one place. */
     kf_empty = paste_action_keys(*arena, current_frame, offset_mode, merge_mode, flipped);
 
-    gpframes_inbuf = false;  // TODO
+    gpframes_inbuf = false;  // TODO: grease pencil.
     // gpframes_inbuf = ED_gpencil_anim_copybuf_paste(&ac, offset_mode) ||
     //                 ed::greasepencil::grease_pencil_paste_keyframes(
     //                     &ac, offset_mode, merge_mode, get_grease_pencil_keyframe_clipboard());

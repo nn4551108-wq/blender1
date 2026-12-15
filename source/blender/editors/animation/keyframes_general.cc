@@ -1380,6 +1380,7 @@ static bool is_animating_bone(const ed::animfilter::DataChannel &data_channel)
   return bone_ptr.data != nullptr;
 };
 
+/* XXX-OLD-ANIMFILTER-XXX */
 static bool is_animating_bone(const bAnimListElem *ale)
 {
   BLI_assert(ale->datatype == ALE_FCURVE);
@@ -1515,6 +1516,8 @@ class SlotMapper {
 
   /**
    * Ensure a Channelbag exists in the keyframe copy buffer for the F-Curve this 'ale' points to.
+   *
+   * XXX-OLD-ANIMFILTER-XXX
    */
   Channelbag &channelbag_for_ale(const bAnimListElem *ale)
   {
@@ -1867,8 +1870,8 @@ static SlotMatchMethod get_slot_match_method(const bool from_single,
  *
  * \param fcurve_to_match: the fcurve that's going to be pasted into, that we're
  *        trying to find a match for in the copy buffer.
- * \param fcurve_slot: the slot that `fcurve_to_match` belongs to. Can be null
- *        for fcurves without slots (e.g. animated NLA strip properties).
+ * \param fcurve_slot: the slot that `fcurve_to_match` belongs to. Can be nullptr
+ *        for fcurves without slots (e.g. NLA control curves).
  */
 static const FCurve *pastebuf_find_matching_copybuf_item(const pastebuf_match_func strategy,
                                                          const FCurve &fcurve_to_match,
@@ -1944,6 +1947,9 @@ static const FCurve *pastebuf_find_matching_copybuf_item(const pastebuf_match_fu
 
   for (const Channelbag *channelbag : channelbags_to_paste_from) {
     for (const FCurve *fcurve : channelbag->fcurves()) {
+      /* Note (Nathan): the first parameter is literally unused by all strategies,
+       * so I'm just setting it to null. Probably the parameter should just be
+       * removed? Leaving it for now in case there was a reason. */
       if (strategy(nullptr,
                    fcurve_to_match,
                    *fcurve,
@@ -2327,7 +2333,8 @@ static float paste_get_y_offset(const FCurve &fcurve_in_copy_buffer,
 
 eKeyPasteError paste_animedit_keys(Set<ed::animfilter::FCurveChannel *> &channels,
                                    const KeyframePasteContext &paste_context,
-                                   const float current_frame)
+                                   const float current_frame,
+                                   const std::optional<float> graph_editor_cursor_y)
 {
   using namespace ed::animfilter;
   using namespace ed::animation;
@@ -2394,12 +2401,11 @@ eKeyPasteError paste_animedit_keys(Set<ed::animfilter::FCurveChannel *> &channel
     const FCurve &fcurve_in_copy_buffer =
         *keyframe_copy_buffer->keyframe_data.channelbag(0)->fcurve(0);
 
-    // TODO: fill in `graph_editor_cursor_y` param at the end.
     offset[1] = paste_get_y_offset(fcurve_in_copy_buffer,
                                    *fcurve_to_paste_into,
                                    paste_context.value_offset_mode,
                                    current_frame,
-                                   0.0);
+                                   graph_editor_cursor_y);
 
     /* Do the actual pasting. */
     const TimeMapping time_mapping = fcurve_channel.get_time_mapping();
@@ -2438,12 +2444,11 @@ eKeyPasteError paste_animedit_keys(Set<ed::animfilter::FCurveChannel *> &channel
       }
 
       /* Copy the relevant data from the matching buffer curve. */
-      // TODO: fill in `graph_editor_cursor_y` param at the end.
       offset[1] = paste_get_y_offset(*fcurve_in_copy_buffer,
                                      *fcurve_to_paste_into,
                                      paste_context.value_offset_mode,
                                      current_frame,
-                                     0.0);
+                                     graph_editor_cursor_y);
 
       /* Do the actual pasting. */
       const TimeMapping time_mapping = fcurve_channel->get_time_mapping();
