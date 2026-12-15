@@ -3,3 +3,4 @@ Referenced by issue #162133, Geometry Nodes: Changing the boolean solver changes
 Referenced by issue #151809, Crash switching to edit mode on specific mesh
 Referenced by issue #149112, Difference boolean using exact solver crashes if resulting mesh is empty
 Referenced by issue #148695, macOS: UI lag when dragging value slider
+Referenced by issue #167668, Boolean modifier creates empty material slot after being applied with either Exact or Manifold was selected as Solver.
