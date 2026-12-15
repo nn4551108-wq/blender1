@@ -166,26 +166,10 @@ static float panoramic_front_face_extent_get(const CameraData &cam)
   }
 }
 
-static float2 fisheye_sensor_get(const Scene &scene, const blender::Camera &cam)
-{
-  int render_width, render_height;
-  BKE_render_resolution(&scene.r, false, &render_width, &render_height);
-  const float fit_xratio = float(render_width) * scene.r.xasp;
-  const float fit_yratio = float(render_height) * scene.r.yasp;
-  const int sensor_fit = BKE_camera_sensor_fit(cam.sensor_fit, fit_xratio, fit_yratio);
-  const float sensor_size = BKE_camera_sensor_size(cam.sensor_fit, cam.sensor_x, cam.sensor_y);
-  if (sensor_fit == CAMERA_SENSOR_FIT_HOR) {
-    return float2(sensor_size, sensor_size * fit_yratio / fit_xratio);
-  }
-  return float2(sensor_size * fit_xratio / fit_yratio, sensor_size);
-}
-
 /** UV per radian at center of camera frame. Assume the center is on the horizon. */
-static float2 panoramic_uv_per_radian_get(eCameraType type,
-                                          const Scene &scene,
-                                          const blender::Camera &cam)
+static float2 panoramic_uv_per_radian_get(const CameraData &data, const blender::Camera &cam)
 {
-  switch (type) {
+  switch (data.type) {
     case CAMERA_PANO_EQUIRECT:
       return math::safe_rcp(math::abs(
           float2(cam.longitude_max - cam.longitude_min, cam.latitude_max - cam.latitude_min)));
@@ -194,9 +178,9 @@ static float2 panoramic_uv_per_radian_get(eCameraType type,
     case CAMERA_PANO_EQUIDISTANT:
       return float2(math::safe_rcp(cam.fisheye_fov));
     case CAMERA_PANO_EQUISOLID:
-      return cam.fisheye_lens * math::safe_rcp(fisheye_sensor_get(scene, cam));
+      return cam.fisheye_lens * math::safe_rcp(data.fisheye_sensor);
     case CAMERA_PANO_FISHEYE_LENS_POLYNOMIAL:
-      return math::safe_rcp(math::abs(cam.fisheye_polynomial_k1) * fisheye_sensor_get(scene, cam));
+      return math::safe_rcp(math::abs(cam.fisheye_polynomial_k1) * data.fisheye_sensor);
     case CAMERA_PANO_CENTRAL_CYLINDRICAL:
       return math::safe_rcp(math::abs(
           float2(cam.central_cylindrical_range_u_max - cam.central_cylindrical_range_u_min,
@@ -258,7 +242,6 @@ void Camera::init()
         break;
       }
     }
-    panoramic_uv_per_radian_ = panoramic_uv_per_radian_get(data.type, *inst_.scene, *cam);
   }
   else if (inst_.drw_view) {
     data.type = inst_.drw_view->is_persp() ? CAMERA_PERSP : CAMERA_ORTHO;
@@ -296,7 +279,14 @@ void Camera::sync()
                 film_offset.y,
                 film_offset.y + film_extent.y);
 
-  const Bounds<float2> uv_region = this->frame_region_get(display_extent);
+  Bounds<float2> uv_region = {float2(0.0f), float2(display_extent)};
+  if (inst_.drw_view) {
+    float2 uv_scale = float4(inst_.rv3d->runtime->viewcamtexcofac).xy();
+    float2 uv_bias = float4(inst_.rv3d->runtime->viewcamtexcofac).zw();
+    /* UV region inside the display extent reference frame. */
+    uv_region.min = (-uv_bias * float2(display_extent)) / uv_scale;
+    uv_region.max = uv_region.min + (float2(display_extent) / uv_scale);
+  }
 
   data.uv_scale = float2(film_extent + film_overscan * 2) / uv_region.size();
   data.uv_bias = (float2(film_offset - film_overscan) - uv_region.min) / uv_region.size();
@@ -404,7 +394,23 @@ void Camera::sync()
         -cam->central_cylindrical_range_u_max,
         cam->central_cylindrical_range_v_min / cam->central_cylindrical_radius,
         cam->central_cylindrical_range_v_max / cam->central_cylindrical_radius);
-    data.fisheye_sensor = fisheye_sensor_get(*inst_.scene, *cam);
+    int render_width, render_height;
+    BKE_render_resolution(&inst_.scene->r, false, &render_width, &render_height);
+    const float fit_xratio = float(render_width) * inst_.scene->r.xasp;
+    const float fit_yratio = float(render_height) * inst_.scene->r.yasp;
+    const int sensor_fit = BKE_camera_sensor_fit(cam->sensor_fit, fit_xratio, fit_yratio);
+    const float sensor_size = BKE_camera_sensor_size(
+        cam->sensor_fit, cam->sensor_x, cam->sensor_y);
+    if (sensor_fit == CAMERA_SENSOR_FIT_HOR) {
+      data.fisheye_sensor.x = sensor_size;
+      data.fisheye_sensor.y = sensor_size * fit_yratio / fit_xratio;
+    }
+    else {
+      data.fisheye_sensor.x = sensor_size * fit_xratio / fit_yratio;
+      data.fisheye_sensor.y = sensor_size;
+    }
+    const float2 pixel_per_radian = uv_region.size() * panoramic_uv_per_radian_get(data, *cam);
+    panoramic_pixel_per_radian_ = math::sqrt(pixel_per_radian.x * pixel_per_radian.y);
     is_camera_object_ = true;
   }
   else if (inst_.drw_view) {
@@ -429,26 +435,6 @@ void Camera::sync()
   data_.initialized = true;
 
   update_bounds();
-}
-
-Bounds<float2> Camera::frame_region_get(int2 display_extent) const
-{
-  Bounds<float2> uv_region = {float2(0.0f), float2(display_extent)};
-  if (inst_.drw_view) {
-    float2 uv_scale = float4(inst_.rv3d->runtime->viewcamtexcofac).xy();
-    float2 uv_bias = float4(inst_.rv3d->runtime->viewcamtexcofac).zw();
-    /* UV region inside the display extent reference frame. */
-    uv_region.min = (-uv_bias * float2(display_extent)) / uv_scale;
-    uv_region.max = uv_region.min + (float2(display_extent) / uv_scale);
-  }
-  return uv_region;
-}
-
-float Camera::panoramic_pixel_per_radian(int2 display_extent) const
-{
-  const float2 pixel_per_radian = frame_region_get(display_extent).size() *
-                                  panoramic_uv_per_radian_;
-  return math::sqrt(pixel_per_radian.x * pixel_per_radian.y);
 }
 
 void Camera::update_bounds()

@@ -8,7 +8,6 @@
  * \ingroup eevee
  */
 
-#include "BLI_bounds_types.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_math_matrix_c.hh"
@@ -114,8 +113,7 @@ class Camera {
 
   float overscan_ = -1.0f;
   bool overscan_changed_;
-  /* Available before sync(). */
-  float2 panoramic_uv_per_radian_ = float2(0.0f);
+  float panoramic_pixel_per_radian_ = 0.0f;
   /** Whether or not the camera was synced from a camera object. */
   bool is_camera_object_ = false;
   /** Just for tracking camera changes, use Instance::camera_orig_object for data access. */
@@ -177,7 +175,10 @@ class Camera {
   {
     return overscan_changed_;
   }
-  float panoramic_pixel_per_radian(int2 display_extent) const;
+  float panoramic_pixel_per_radian() const
+  {
+    return panoramic_pixel_per_radian_;
+  }
   bool camera_changed() const
   {
     return camera_changed_;
@@ -185,8 +186,6 @@ class Camera {
 
  private:
   void update_bounds();
-
-  Bounds<float2> frame_region_get(int2 display_extent) const;
 
   float4x4 projection_crop_matrix(int2 film_offset, int2 film_extent, int2 display_extent);
   float4x4 projection_overscan_matrix(int2 film_extent, int2 film_overscan);

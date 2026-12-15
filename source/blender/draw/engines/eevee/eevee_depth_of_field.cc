@@ -498,24 +498,6 @@ static constexpr float panoramic_filter_margin = 2.0f;
 /* Error introduced by gather center jittering (see `bluring_radius_error`). */
 static constexpr float gather_error_multiplier = 1.0f + 1.0f / (DOF_GATHER_RING_COUNT + 0.5f);
 
-/** Sine of angle between the Y axis and the subview corner direction. */
-static float panoramic_corner_sin_get(float owned_extent)
-{
-  const float e2 = math::square(owned_extent);
-  return math::sqrt((1.0f + e2) / (1.0f + 2.0f * e2));
-}
-
-/** Return the max CoC at unit distance from camera with gather samples inside \a extent. */
-static float panoramic_gather_coc_max_get(float owned_extent, float extent)
-{
-  const float angle = math::atan(extent) - math::atan(owned_extent);
-  if (angle <= 0.0f) {
-    return 0.0f;
-  }
-  const float sin_angle = math::sin(angle) * panoramic_corner_sin_get(owned_extent);
-  return math::tan(math::asin(sin_angle)) / gather_error_multiplier;
-}
-
 /** Return the max CoC in pixels that fits inside the subview overscan. */
 static float panoramic_coc_max_get(const float4x4 &winmat, float overscan, int extent)
 {
@@ -524,15 +506,22 @@ static float panoramic_coc_max_get(const float4x4 &winmat, float overscan, int e
 
   const float pixel_per_tan = 0.5f * float(extent) * winmat[0][0];
   const float sample_extent = subview_extent - panoramic_filter_margin / pixel_per_tan;
-  return panoramic_gather_coc_max_get(owned_extent, sample_extent) * pixel_per_tan;
+  const float angle = math::atan(sample_extent) - math::atan(owned_extent);
+  if (angle <= 0.0f) {
+    return 0.0f;
+  }
+  /* Sine of angle between the Y axis and the subview corner direction. */
+  const float e2 = math::square(owned_extent);
+  const float corner_sin = math::sqrt((1.0f + e2) / (1.0f + 2.0f * e2));
+  const float sin_angle = math::sin(angle) * corner_sin;
+  return math::tan(math::asin(sin_angle)) / gather_error_multiplier * pixel_per_tan;
 }
 
 float DepthOfField::panoramic_max_size_tan_get() const
 {
   /* Max size is in pixels at center of camera frame. */
   const Film &film = inst_.film;
-  const float pixel_per_radian = inst_.camera.panoramic_pixel_per_radian(
-                                     film.display_extent_get()) /
+  const float pixel_per_radian = inst_.camera.panoramic_pixel_per_radian() /
                                  float(film.scaling_factor_get());
   const float angle = fx_max_coc_ * math::safe_rcp(pixel_per_radian);
   return (angle < float(M_PI_2)) ? math::tan(angle) : FLT_MAX;
