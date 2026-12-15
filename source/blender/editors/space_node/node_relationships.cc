@@ -2136,7 +2136,9 @@ static wmOperatorStatus node_parent_set_exec(bContext *C, wmOperator *op)
   }
 
   if (is_cycle) {
-    BKE_report(op->reports, RPT_WARNING, "Skipped frames that contain the active frame to prevent a cycle");
+    BKE_report(op->reports,
+               RPT_WARNING,
+               "Skipped frames that contain the active frame to prevent a cycle");
   }
 
   tree_draw_order_update(ntree);
