@@ -1303,6 +1303,7 @@ void calculatePropRatio(TransInfo *t)
       TransData *td = tc->data;
       const TransDataPropDist *td_dist = tc->data_dist;
       for (i = 0; i < tc->data_len; i++, td++) {
+        /* Use `rdist` for falloff calculations, it is the real distance. */
         const float elem_dist = connected ? td_dist[i].dist : td_dist[i].rdist;
         if (td->flag & TD_SELECTED) {
           td->factor = 1.0f;
@@ -1312,7 +1313,6 @@ void calculatePropRatio(TransInfo *t)
           restoreElement(tc, i);
         }
         else {
-          /* Use `rdist` for falloff calculations, it is the real distance. */
           dist = (t->prop_size - elem_dist) / t->prop_size;
 
           /*
