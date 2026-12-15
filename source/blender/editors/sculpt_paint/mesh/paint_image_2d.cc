@@ -15,7 +15,7 @@
 #include "DNA_scene_types.h"
 #include "DNA_space_types.h"
 
-#include "BLI_bitmap.hh"
+#include "BLI_bit_vector.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_color_blend.hh"
 #include "BLI_math_color_c.hh"
@@ -33,6 +33,7 @@
 
 #include "DEG_depsgraph.hh"
 
+#include "ED_image.hh"
 #include "ED_paint.hh"
 #include "ED_screen.hh"
 
@@ -759,8 +760,12 @@ static void brush_painter_2d_refresh_cache(ImagePaintState *s,
                              BRUSH_GRADIENT_SPACING_CLAMP) ||
                         (cache->last_pressure != pressure))) ||
                       BKE_brush_color_jitter_get_settings(painter->paint, brush);
-  float tex_rotation = -brush->mtex.rot;
-  float mask_rotation = -brush->mask_mtex.rot;
+  float tex_rotation = (brush->mtex.brush_map_mode == MTEX_MAP_MODE_STENCIL) ?
+                           -brush->mtex.stencil_angle :
+                           -brush->tip_settings.angle;
+  float mask_rotation = (brush->mask_mtex.brush_map_mode == MTEX_MAP_MODE_STENCIL) ?
+                            -brush->mask_mtex.stencil_angle :
+                            -brush->tip_settings.angle;
 
   painter->pool = BKE_image_pool_new();
 
@@ -785,7 +790,7 @@ static void brush_painter_2d_refresh_cache(ImagePaintState *s,
     bool do_partial_update_mask = false;
     /* invalidate case for all mapping modes */
     if (brush->mask_mtex.brush_map_mode == MTEX_MAP_MODE_VIEW) {
-      mask_rotation += paint_runtime->brush_rotation_sec;
+      mask_rotation += paint_runtime->brush_rotation;
     }
     else if (brush->mask_mtex.brush_map_mode == MTEX_MAP_MODE_RANDOM) {
       renew_maxmask = true;
@@ -1671,7 +1676,7 @@ void *paint_2d_new_stroke(bContext *C, wmOperator *op, const BrushStrokeMode mod
   s->brush_type = brush->image_brush_type;
   s->blend = brush->blend;
 
-  s->image = s->sima->image;
+  s->image = ED_space_image(s->sima);
   s->symmetry = settings->imapaint.paint.symmetry_flags;
 
   if (s->image == nullptr) {
@@ -1808,7 +1813,7 @@ static void paint_2d_fill_add_pixel_byte(const int x_px,
                                          const int y_px,
                                          ImBuf *ibuf,
                                          BLI_Stack *stack,
-                                         BLI_bitmap *touched,
+                                         MutableBitSpan touched,
                                          const float color[4],
                                          float threshold_sq)
 {
@@ -1820,7 +1825,7 @@ static void paint_2d_fill_add_pixel_byte(const int x_px,
 
   coordinate = size_t(y_px) * ibuf->x + x_px;
 
-  if (!BLI_BITMAP_TEST(touched, coordinate)) {
+  if (!touched[coordinate]) {
     float color_f[4];
     const uchar *color_b = ibuf->byte_data() + 4 * coordinate;
     rgba_uchar_to_float(color_f, color_b);
@@ -1829,7 +1834,7 @@ static void paint_2d_fill_add_pixel_byte(const int x_px,
     if (len_squared_v4v4(color_f, color) <= threshold_sq) {
       BLI_stack_push(stack, &coordinate);
     }
-    BLI_BITMAP_SET(touched, coordinate, true);
+    touched[coordinate].set();
   }
 }
 
@@ -1837,7 +1842,7 @@ static void paint_2d_fill_add_pixel_float(const int x_px,
                                           const int y_px,
                                           ImBuf *ibuf,
                                           BLI_Stack *stack,
-                                          BLI_bitmap *touched,
+                                          MutableBitSpan touched,
                                           const float color[4],
                                           float threshold_sq)
 {
@@ -1849,11 +1854,11 @@ static void paint_2d_fill_add_pixel_float(const int x_px,
 
   coordinate = size_t(y_px) * ibuf->x + x_px;
 
-  if (!BLI_BITMAP_TEST(touched, coordinate)) {
+  if (!touched[coordinate]) {
     if (len_squared_v4v4(ibuf->float_data() + 4 * coordinate, color) <= threshold_sq) {
       BLI_stack_push(stack, &coordinate);
     }
-    BLI_BITMAP_SET(touched, coordinate, true);
+    touched[coordinate].set();
   }
 }
 
@@ -1882,7 +1887,7 @@ void paint_2d_bucket_fill(const bContext *C,
 {
   SpaceImage *sima = CTX_wm_space_image(C);
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Image *ima = sima->image;
+  Image *ima = ED_space_image(sima);
 
   ImagePaintState *s = static_cast<ImagePaintState *>(ps);
 
@@ -1966,7 +1971,6 @@ void paint_2d_bucket_fill(const bContext *C,
     /* second case, start sweeping the neighboring pixels, looking for pixels whose
      * value is within the brush fill threshold from the fill color */
     BLI_Stack *stack;
-    BLI_bitmap *touched;
     size_t coordinate;
     int width = ibuf->x;
     float pixel_color[4];
@@ -1986,7 +1990,7 @@ void paint_2d_bucket_fill(const bContext *C,
     ED_imapaint_dirty_region(ima, ibuf, iuser, 0, 0, ibuf->x, ibuf->y);
 
     stack = BLI_stack_new(sizeof(size_t), __func__);
-    touched = BLI_BITMAP_NEW(size_t(ibuf->x) * ibuf->y, "bucket_fill_bitmap");
+    BitVector<> touched(int64_t(ibuf->x) * ibuf->y);
 
     coordinate = (size_t(y_px) * ibuf->x + x_px);
 
@@ -2000,7 +2004,7 @@ void paint_2d_bucket_fill(const bContext *C,
     }
 
     BLI_stack_push(stack, &coordinate);
-    BLI_BITMAP_SET(touched, coordinate, true);
+    touched[coordinate].set();
 
     if (do_float) {
       while (!BLI_stack_is_empty(stack)) {
@@ -2065,7 +2069,6 @@ void paint_2d_bucket_fill(const bContext *C,
       }
     }
 
-    MEM_delete(touched);
     BLI_stack_free(stack);
   }
 
@@ -2081,7 +2084,7 @@ void paint_2d_gradient_fill(
     const bContext *C, Brush *br, const float mouse_init[2], const float mouse_final[2], void *ps)
 {
   SpaceImage *sima = CTX_wm_space_image(C);
-  Image *ima = sima->image;
+  Image *ima = ED_space_image(sima);
   ImagePaintState *s = static_cast<ImagePaintState *>(ps);
 
   ImBuf *ibuf;

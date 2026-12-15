@@ -44,10 +44,12 @@ struct CurveMapping;
 struct CurveProfile;
 struct CustomData_MeshMasks;
 struct Depsgraph;
+struct DynamicOverride;
 struct Editing;
 struct Image;
 struct MovieClip;
 struct Object;
+struct RenderSlot;
 struct Scene;
 struct World;
 struct bGPdata;
@@ -246,7 +248,8 @@ struct AudioData {
   float speed_of_sound = 343.3f;
   float doppler_factor = 1.0f;
   int distance_model = 2.0f;
-  short flag = AUDIO_SYNC;
+  /** #eAudio_Flag. */
+  short flag = 0;
   char _pad[2] = {};
   float volume = 1.0f;
   char _pad2[4] = {};
@@ -3011,6 +3014,13 @@ struct Scene {
   ListBaseT<ViewLayer> view_layers = {nullptr, nullptr};
   /** Not an actual data-block, but memory owned by scene. */
   struct Collection *master_collection = nullptr;
+  /** Render slots holding render results, created with the render result image. */
+  ListBaseT<RenderSlot> render_slots = {nullptr, nullptr};
+  /** Render slot that is displayed and rendered to. */
+  short render_slot = 0;
+  /** Render slot with the result of the last render, which the renderer holds. */
+  short last_render_slot = 0;
+  char _pad_render_slot[4] = {};
 
   /** Settings to be override by work-spaces. */
   IDProperty *layer_properties = nullptr;
@@ -3027,7 +3037,12 @@ struct Scene {
   struct SceneGpencil grease_pencil_settings;
   struct SceneHydra hydra;
 
+  /** Pointer to the Scene-level active dynamic override ID. */
+  DynamicOverride *dynamic_override = nullptr;
+  void *_pad4 = nullptr;
+
   bke::SceneRuntime *runtime = nullptr;
+
 #ifdef __cplusplus
   /* Return the frame rate of the scene. */
   double frames_per_second() const;

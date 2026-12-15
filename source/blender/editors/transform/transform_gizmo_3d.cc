@@ -10,12 +10,12 @@
  * Used for 3D View
  */
 
-#include "BLI_array_utils_c.hh"
 #include "BLI_bounds.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix_c.hh"
+#include "BLI_span.hh"
 
 #include "DNA_armature_types.h"
 #include "DNA_lattice_types.h"
@@ -57,6 +57,7 @@
 #include "UI_resources.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "ANIM_armature.hh"
@@ -1824,7 +1825,7 @@ static wmOperatorStatus gizmo_modal(bContext *C,
 
     if (op != nullptr) {
       GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup->customdata);
-      const int axis_idx = BLI_array_findindex(ggd->gizmos, ARRAY_SIZE(ggd->gizmos), &widget);
+      const int axis_idx = Span(ggd->gizmos, ARRAY_SIZE(ggd->gizmos)).first_index_try(widget);
       const short axis_type = gizmo_get_axis_type(axis_idx);
 
       float twmat[4][4];
@@ -2241,7 +2242,7 @@ static void WIDGETGROUP_gizmo_invoke_prepare(const bContext *C,
                                              const wmEvent *event)
 {
   GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup->customdata);
-  const int axis_idx = BLI_array_findindex(ggd->gizmos, ARRAY_SIZE(ggd->gizmos), &gz);
+  const int axis_idx = Span(ggd->gizmos, ARRAY_SIZE(ggd->gizmos)).first_index_try(gz);
 
   const float mval[2] = {float(event->mval[0]), float(event->mval[1])};
   gizmo_3d_draw_invoke(gzgroup, CTX_wm_region(C), axis_idx, mval);
@@ -2388,14 +2389,12 @@ void VIEW3D_GGT_xform_gizmo(wmGizmoGroupType *gzgt)
       {V3D_GIZMO_SHOW_OBJECT_ROTATE, "ROTATE", 0, "Rotate", ""},
       {V3D_GIZMO_SHOW_OBJECT_SCALE, "SCALE", 0, "Scale", ""},
       {0, "NONE", 0, "None", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
-  RNA_def_enum(gzgt->srna,
-               "drag_action",
-               rna_enum_gizmo_items,
-               V3D_GIZMO_SHOW_OBJECT_TRANSLATE,
-               "Drag Action",
-               "");
+  rna::StructBuilder srna = gzgt->srna;
+  srna.add_enum("drag_action")
+      .label("Drag Action")
+      .items(rna_enum_gizmo_items)
+      .default_value(V3D_GIZMO_SHOW_OBJECT_TRANSLATE);
 
   g_GGT_xform_gizmo = gzgt;
 }

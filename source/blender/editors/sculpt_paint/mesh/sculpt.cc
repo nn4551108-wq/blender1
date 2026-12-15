@@ -100,6 +100,7 @@
 #include "sculpt_undo.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "bmesh.hh"
@@ -2748,20 +2749,19 @@ float3 tilt_effective_normal_get(const SculptSession &ss, const Brush &brush)
   return tilt_apply_to_normal(ss.cache->sculpt_normal_symm, *ss.cache, brush.tilt_strength_factor);
 }
 
-static void update_brush_local_mat(const Sculpt &sd, Object &ob)
+static void update_brush_texture_local_mat(const Sculpt &sd, Object &ob)
 {
   PRF_scope(ProfileCategory::Editor);
   StrokeCache *cache = ob.runtime->sculpt_session->cache;
 
   if (cache->mirror_symmetry_pass == 0 && cache->radial_symmetry_pass == 0) {
     const Brush *brush = BKE_paint_brush_for_read(&sd.paint);
-    const MTex *mask_tex = BKE_brush_mask_texture_get(brush, PaintMode::Sculpt);
     const float3 tip_normal = eBrushFalloffShape(brush->falloff_shape) ==
                                       PAINT_FALLOFF_SHAPE_SPHERE ?
                                   cache->sculpt_normal_symm :
                                   cache->view_normal_symm;
     const float3 motion_normal = calc_motion_normal_from_angle(
-        *cache->vc, cache->location_symm, mask_tex->rot + sd.paint.runtime->brush_rotation);
+        *cache->vc, cache->location_symm, bke::brush::tip_rotation_get(sd.paint, *brush));
     float4x4 unused;
     calc_brush_local_mat(tip_normal,
                          motion_normal,
@@ -3356,7 +3356,7 @@ static void do_brush_action(const Depsgraph &depsgraph,
     update_sculpt_normal(depsgraph, sd, ob, cursor_sample_result);
   }
 
-  update_brush_local_mat(sd, ob);
+  update_brush_texture_local_mat(sd, ob);
 
   if (brush.deform_target == BRUSH_DEFORM_TARGET_CLOTH_SIM) {
     if (!ss.cache->cloth_sim) {
@@ -5491,9 +5491,6 @@ static void stroke_cache_update(ViewContext &vc,
     paint_runtime.anchored_size = paint_runtime.pixel_radius;
   }
 
-  /* TODO: For brushes that does not support rake, we should allow users to set a starting
-   * rotation. Should be implemented after moving Rake and Rotation settings from the texture
-   * datablock. */
   const float tip_rotation = bke::brush::tip_rotation_get(paint, brush);
 
   /* Calculate brush's 3D normal direction from screen-space rotation. */
@@ -5779,21 +5776,19 @@ void SCULPT_OT_brush_stroke(wmOperatorType *ot)
 
   paint_stroke_operator_properties(ot);
 
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna,
-      "override_location",
-      false,
-      "Override Location",
-      "Override the given \"location\" array by recalculating object space positions from the "
-      "provided \"mouse_event\" positions");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("override_location")
+      .label("Override Location")
+      .description(
+          "Override the given \"location\" array by recalculating object space positions from the "
+          "provided \"mouse_event\" positions")
+      .hidden()
+      .skip_save();
 
-  prop = RNA_def_boolean(ot->srna,
-                         "ignore_background_click",
-                         false,
-                         "Ignore Background Click",
-                         "Clicks on the background do not start the stroke");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("ignore_background_click")
+      .label("Ignore Background Click")
+      .description("Clicks on the background do not start the stroke")
+      .skip_save();
 }
 
 /* Fake Neighbors. */
