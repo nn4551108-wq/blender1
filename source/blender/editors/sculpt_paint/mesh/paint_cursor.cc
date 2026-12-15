@@ -907,7 +907,8 @@ static void clone_source_cursor_draw(const PaintCursorOverlayContext &pcontext,
 void mesh_cursor_clone_source_draw(PaintCursorOverlayContext &pcontext)
 {
   if (pcontext.mode != PaintMode::Texture3D ||
-      pcontext.brush->image_brush_type != IMAGE_PAINT_BRUSH_TYPE_CLONE)
+      pcontext.brush->image_brush_type != IMAGE_PAINT_BRUSH_TYPE_CLONE ||
+      !USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint))
   {
     return;
   }
