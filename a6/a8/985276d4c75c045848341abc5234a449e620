@@ -2,3 +2,4 @@ Referenced by issue #168206, Vulkan crash after moving in/out of Edit mode (FATA
 Referenced by issue #168219, Popovers close unexpectedly when hovering over other buttons/menus/items in the UI
 Referenced by issue #168217, Color ramp and curve closure don't appear in Material Properties
 Referenced by issue #168218, Color stops of color ramp closure flicker when opening ramp from visual preview
+Referenced by issue #168234, Blender 5.4alpha crashes with: "00:38.416  gpu.vulkan       | FATAL Vulkan: failed to submit GPU work [VK_ERROR_DEVICE_LOST]"
