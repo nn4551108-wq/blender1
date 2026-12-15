@@ -178,7 +178,7 @@ static ModifierData *modifier_get_last_enabled_for_mode(const Scene *scene,
 
   while (md) {
     /* Particle system modifiers are skipped as they do not modify the mesh,
-     * and would otherwise prevent adaptive and GPU subdivision. */
+     * and would otherwise prevent lazy and adaptive subdivision. */
     if (md->type != eModifierType_ParticleSystem &&
         BKE_modifier_is_enabled(scene, md, required_mode))
     {
@@ -189,6 +189,20 @@ static ModifierData *modifier_get_last_enabled_for_mode(const Scene *scene,
   }
 
   return md;
+}
+
+static bool has_particle_system_after(const Scene *scene,
+                                      ModifierData *md,
+                                      const int required_mode)
+{
+  for (md = md->next; md; md = md->next) {
+    if (md->type == eModifierType_ParticleSystem &&
+        BKE_modifier_is_enabled(scene, md, required_mode))
+    {
+      return true;
+    }
+  }
+  return false;
 }
 
 /* Modifier itself. */
@@ -231,7 +245,10 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     /* Check if we are the last modifier in the stack. */
     ModifierData *md = modifier_get_last_enabled_for_mode(scene, ctx->object, required_mode);
     if (md == reinterpret_cast<const ModifierData *>(smd)) {
-      const bool has_gpu_subdiv = BKE_subsurf_modifier_can_do_gpu_subdiv(smd, mesh);
+      /* Particle systems need the subdivided mesh on the CPU, GPU subdivision would only add
+       * work. */
+      const bool has_gpu_subdiv = BKE_subsurf_modifier_can_do_gpu_subdiv(smd, mesh) &&
+                                  !has_particle_system_after(scene, md, required_mode);
       subdiv_cache_mesh_wrapper_settings(ctx, mesh, smd, runtime_data, has_gpu_subdiv);
 
       /* Delay for:
