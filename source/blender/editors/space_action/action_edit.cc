@@ -1848,8 +1848,9 @@ static void setexpo_action_keys(bContext &C, const short mode)
     if (!arena.has_value() || !arena->root()) {
       return;
     }
-    ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE | ChannelVisitRule::DATACHANNEL |
-                                  ChannelVisitRule::SELECTED | ChannelVisitRule::VISIBLE;
+    const ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE |
+                                        ChannelVisitRule::DATACHANNEL |
+                                        ChannelVisitRule::SELECTED | ChannelVisitRule::VISIBLE;
     foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
       BLI_assert(channel.type() == AnimationChannelType::DATA);
       DataChannel &data_channel = static_cast<DataChannel &>(channel);
@@ -1957,7 +1958,8 @@ static wmOperatorStatus actkeys_ipo_exec(bContext *C, wmOperator *op)
       return OPERATOR_CANCELLED;
     }
     KeyframeEditFunc edit_callback = ANIM_editkeyframes_ipo(mode);
-    ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE | ChannelVisitRule::DATACHANNEL;
+    const ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE |
+                                        ChannelVisitRule::DATACHANNEL;
     foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
       BLI_assert(channel.type() == AnimationChannelType::DATA);
       DataChannel &data_channel = static_cast<DataChannel &>(channel);
@@ -2039,7 +2041,8 @@ static wmOperatorStatus actkeys_easing_exec(bContext *C, wmOperator *op)
       return OPERATOR_CANCELLED;
     }
     KeyframeEditFunc edit_callback = ANIM_editkeyframes_easing(mode);
-    ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE | ChannelVisitRule::DATACHANNEL;
+    const ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE |
+                                        ChannelVisitRule::DATACHANNEL;
     foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
       BLI_assert(channel.type() == AnimationChannelType::DATA);
       DataChannel &data_channel = static_cast<DataChannel &>(channel);
@@ -2161,7 +2164,8 @@ static wmOperatorStatus actkeys_handletype_exec(bContext *C, wmOperator *op)
       return OPERATOR_CANCELLED;
     }
     KeyframeEditFunc edit_callback = ANIM_editkeyframes_handles(mode);
-    ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE | ChannelVisitRule::DATACHANNEL;
+    const ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE |
+                                        ChannelVisitRule::DATACHANNEL;
     foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
       BLI_assert(channel.type() == AnimationChannelType::DATA);
       DataChannel &data_channel = static_cast<DataChannel &>(channel);
