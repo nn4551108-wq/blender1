@@ -572,8 +572,7 @@ struct KeyframePasteContext {
   int num_fcurves_selected; /* Number of selected F-Curves to paste into. */
 };
 
-eKeyPasteError paste_animedit_keys(ed::animfilter::ChannelArena &arena,
-                                   Set<ed::animfilter::FCurveChannel *> &channels,
+eKeyPasteError paste_animedit_keys(Set<ed::animfilter::FCurveChannel *> &channels,
                                    const KeyframePasteContext &paste_context,
                                    float current_frame);
 

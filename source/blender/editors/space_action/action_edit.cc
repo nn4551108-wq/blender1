@@ -715,7 +715,7 @@ static eKeyPasteError paste_action_keys(ed::animfilter::ChannelArena &arena,
   }
 
   const eKeyPasteError ok = paste_animedit_keys(
-      arena, target_fcurve_channels, paste_context, current_frame);
+      target_fcurve_channels, paste_context, current_frame);
 
   return ok;
 }
