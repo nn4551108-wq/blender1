@@ -1104,7 +1104,10 @@ bool OSLCompiler::node_skip_input(ShaderNode *node, ShaderInput *input)
     return true;
   }
 
-  if (node->special_type == SHADER_SPECIAL_TYPE_OUTPUT) {
+  const bool is_output = node->special_type == SHADER_SPECIAL_TYPE_OUTPUT;
+  const bool is_bump = node->special_type == SHADER_SPECIAL_TYPE_BUMP;
+
+  if (is_output) {
     if (input->name() == "Surface" && current_type != SHADER_TYPE_SURFACE) {
       return true;
     }
@@ -1118,13 +1121,23 @@ bool OSLCompiler::node_skip_input(ShaderNode *node, ShaderInput *input)
       return true;
     }
   }
-  else if (node->special_type == SHADER_SPECIAL_TYPE_BUMP) {
-    if (input->name() == "Height") {
-      return true;
-    }
+  else if (is_bump && input->name() == "Height") {
+    return true;
   }
-  else if (current_type == SHADER_TYPE_DISPLACEMENT && input->link &&
-           input->link->parent->special_type == SHADER_SPECIAL_TYPE_BUMP)
+
+  if (!input->link) {
+    return false;
+  }
+
+  ShaderNode *parent = input->link->parent;
+  if (current_type == SHADER_TYPE_DISPLACEMENT && !is_output && !is_bump &&
+      parent->special_type == SHADER_SPECIAL_TYPE_BUMP)
+  {
+    return true;
+  }
+  else if (current_type == SHADER_TYPE_VOLUME &&
+           (is_output || node->special_type == SHADER_SPECIAL_TYPE_COMBINE_CLOSURE) &&
+           (parent->get_feature() & KERNEL_FEATURE_NODE_BSDF) != 0)
   {
     return true;
   }
@@ -1500,17 +1513,19 @@ void OSLCompiler::parameter_attribute(const char *name, ustring s)
 
 void OSLCompiler::find_dependencies(ShaderNodeSet &dependencies, ShaderInput *input)
 {
-  ShaderNode *node = (input->link) ? input->link->parent : nullptr;
-
-  if (node != nullptr && !dependencies.contains(node)) {
-    for (ShaderInput *in : node->inputs) {
-      if (!node_skip_input(node, in)) {
-        find_dependencies(dependencies, in);
-      }
-    }
-
-    dependencies.insert(node);
+  if (!input->link || node_skip_input(input->parent, input)) {
+    return;
   }
+
+  ShaderNode *node = input->link->parent;
+  if (dependencies.contains(node)) {
+    return;
+  }
+
+  for (ShaderInput *in : node->inputs) {
+    find_dependencies(dependencies, in);
+  }
+  dependencies.insert(node);
 }
 
 void OSLCompiler::generate_nodes(const ShaderNodeSet &nodes)
