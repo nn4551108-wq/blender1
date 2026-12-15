@@ -68,7 +68,7 @@ class NODE_OT_reset_selected(Operator):
             new_node = tree.nodes.new(node.bl_idname)
 
             if node == active_node:
-               tree.nodes.active = node
+                tree.nodes.active = node
 
             transfer_links(tree, node, new_node)
             for prop in props_to_copy:
