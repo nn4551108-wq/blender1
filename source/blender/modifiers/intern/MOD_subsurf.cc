@@ -247,8 +247,9 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     if (md == reinterpret_cast<const ModifierData *>(smd)) {
       /* Particle systems need the subdivided mesh on the CPU, GPU subdivision would only add
        * work. */
+      const bool has_particles = has_particle_system_after(scene, md, required_mode);
       const bool has_gpu_subdiv = BKE_subsurf_modifier_can_do_gpu_subdiv(smd, mesh) &&
-                                  !has_particle_system_after(scene, md, required_mode);
+                                  !has_particles;
       subdiv_cache_mesh_wrapper_settings(ctx, mesh, smd, runtime_data, has_gpu_subdiv);
 
       /* Delay for:
@@ -256,11 +257,12 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
        * - Render: Engine might do its own subdivision and not need this.
        * - GPU subdivision support: Might only need to display and not access tessellated mesh.
        * - Inactive depsgraph: Exporters might write the base mesh with a subdivision scheme.
+       * - Particle systems: Subdivide on demand, after the ORCO layer they need is added.
        *
        * If we can't delay, we still create the wrapper so external renderers can get the base
        * mesh. But we tessellate immediately to take advantage of better parallellization
        * as part of multithreaded depsgraph evaluation. */
-      const bool delay = G.background || is_render_mode || has_gpu_subdiv ||
+      const bool delay = G.background || is_render_mode || has_gpu_subdiv || has_particles ||
                          !DEG_is_active(ctx->depsgraph);
       if (!delay) {
         BKE_mesh_wrapper_ensure_subdivision(mesh);
