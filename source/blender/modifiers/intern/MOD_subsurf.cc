@@ -238,11 +238,13 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
        * - Background mode: Not sure if we are going to use the tessellated mesh.
        * - Render: Engine might do its own subdivision and not need this.
        * - GPU subdivision support: Might only need to display and not access tessellated mesh.
+       * - Inactive depsgraph: Exporters might write the base mesh with a subdivision scheme.
        *
        * If we can't delay, we still create the wrapper so external renderers can get the base
        * mesh. But we tessellate immediately to take advantage of better parallellization
        * as part of multithreaded depsgraph evaluation. */
-      const bool delay = G.background || is_render_mode || has_gpu_subdiv;
+      const bool delay = G.background || is_render_mode || has_gpu_subdiv ||
+                         !DEG_is_active(ctx->depsgraph);
       if (!delay) {
         BKE_mesh_wrapper_ensure_subdivision(mesh);
       }
