@@ -4,3 +4,4 @@ Referenced by commit 6178326f11fa17c7821ca93ab01331a9cf776eef, Fix: Shader Tool:
 Referenced by commit 2f53ed9522ff927a32fbffbe4db9923b1af9ffd5, Fix: Shader Tool: Parenthesized macros from includes not expanded
 Referenced by commit d40894aba555d403f12991a4240c9445585db503, Fix: Shader Tool: Include without trailing newline breaks preprocessor
 Referenced by commit f4b5d87286e378b45e476e971896be14124216b1, Fix: Shader Tool: GPU_SHADER undefined with bsl preprocessor
+Referenced by commit 8eeb537ae22f57901acaa5a37902ec21bbbf3436, Fix: Shader Tool: Assert on macro call with too few arguments
