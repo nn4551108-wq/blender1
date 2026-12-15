@@ -177,7 +177,11 @@ static ModifierData *modifier_get_last_enabled_for_mode(const Scene *scene,
   ModifierData *md = ob->modifiers.last();
 
   while (md) {
-    if (BKE_modifier_is_enabled(scene, md, required_mode)) {
+    /* Particle system modifiers are skipped as they do not modify the mesh,
+     * and would otherwise prevent adaptive and GPU subdivision. */
+    if (md->type != eModifierType_ParticleSystem &&
+        BKE_modifier_is_enabled(scene, md, required_mode))
+    {
       break;
     }
 
