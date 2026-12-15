@@ -321,16 +321,21 @@ ARegionType *ED_area_type_hud(int space_type)
   return art;
 }
 
+static void hud_region_link(ScrArea *area, ARegion *region)
+{
+  for (ARegion &region_iter : area->regionbase) {
+    if (ELEM(region_iter.regiontype, RGN_TYPE_WINDOW, RGN_TYPE_PREVIEW)) {
+      BLI_insertlinkbefore(&area->regionbase, &region_iter, region);
+      return;
+    }
+  }
+  BLI_addtail(&area->regionbase, region);
+}
+
 static ARegion *hud_region_add(ScrArea *area)
 {
   ARegion *region = BKE_area_region_new();
-  ARegion *region_win = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
-  if (region_win) {
-    BLI_insertlinkbefore(&area->regionbase, region_win, region);
-  }
-  else {
-    BLI_addtail(&area->regionbase, region);
-  }
+  hud_region_link(area, region);
   region->regiontype = RGN_TYPE_HUD;
   region->alignment = RGN_ALIGN_FLOAT;
   region->overlap = true;
@@ -394,6 +399,10 @@ void ED_area_type_hud_ensure(bContext *C, ScrArea *area)
     init = true;
     region = hud_region_add(area);
     region->runtime->type = art;
+  }
+  else {
+    BLI_remlink(&area->regionbase, region);
+    hud_region_link(area, region);
   }
 
   /* Let 'ED_area_update_region_sizes' do the work of placing the region.

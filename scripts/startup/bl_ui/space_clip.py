@@ -1348,6 +1348,9 @@ class CLIP_MT_view(Menu):
 
             layout.menu("CLIP_MT_view_zoom")
         else:
+            layout.prop(sc, "show_region_hud")
+            layout.separator()
+
             layout.operator_context = 'INVOKE_REGION_PREVIEW'
             layout.operator("clip.graph_view_all")
             if sc.view == 'GRAPH':
