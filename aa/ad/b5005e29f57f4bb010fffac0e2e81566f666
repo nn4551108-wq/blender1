@@ -1,3 +1,4 @@
 Referenced by issue #119041, UV: Support Edge and Vert Slide
 Referenced by issue #110868, WIP: UV Editor Edge Slide
 Referenced by pull request #168167, Fix #168143: Edge Slide (G, G) in the UV Editor can crash
+Referenced by commit b595191c281b5fc337c9363126d40f5143e39781, Fix #168143: Edge Slide (G, G) in the UV Editor can crash
