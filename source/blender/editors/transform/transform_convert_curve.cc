@@ -368,14 +368,14 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
           }
         }
       }
-      const int tail_index = td_index;
-      if (is_prop_edit && head_index != tail_index) {
+      const IndexRange td_range = IndexRange::from_begin_end(head_index, td_index);
+      if (is_prop_edit && !td_range.is_empty()) {
         if (is_prop_connected && has_any_selected) {
           bool cyclic = (nu.flagu & CU_NURB_CYCLIC) != 0;
-          calc_distanceCurveVerts(tc, head_index, tail_index - 1, cyclic);
+          calc_distanceCurveVerts(tc, td_range, cyclic);
         }
         else {
-          for (const int index : IndexRange::from_begin_end(head_index, tail_index)) {
+          for (const int index : td_range) {
             data_dist[index].dist = FLT_MAX;
           }
         }

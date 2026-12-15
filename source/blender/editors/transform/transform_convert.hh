@@ -15,6 +15,7 @@
 #include "DNA_scene_types.h"
 
 #include "BLI_index_mask.hh"
+#include "BLI_index_range.hh"
 #include "BLI_math_matrix_types.hh"
 #include "BLI_vector.hh"
 #include "BLI_vector_set.hh"
@@ -193,7 +194,7 @@ void transform_around_single_fallback(TransInfo *t);
  * this semi-hack ;-)    - Aligorith
  */
 bool constraints_list_needinv(TransInfo *t, ListBaseT<bConstraint> *list);
-void calc_distanceCurveVerts(TransDataContainer *tc, int head_index, int tail_index, bool cyclic);
+void calc_distanceCurveVerts(TransDataContainer *tc, IndexRange range, bool cyclic);
 /**
  * Utility function for getting the handle data from bezier's.
  */

@@ -358,18 +358,18 @@ static void createTransMaskingData(bContext *C, TransInfo *t)
         }
       }
 
-      const int tail_index = td_index;
-      if (is_prop_edit && head_index != tail_index) {
+      const IndexRange td_range = IndexRange::from_begin_end(head_index, td_index);
+      if (is_prop_edit && !td_range.is_empty()) {
         if (tc->data_dist == nullptr) {
           tc->data_dist = MEM_new_array_zeroed<TransDataPropDist>(tc->data_len, __func__);
         }
         TransDataPropDist *data_dist = tc->data_dist;
         if (is_prop_connected) {
           const bool cyclic = (spline.flag & MASK_SPLINE_CYCLIC) != 0;
-          calc_distanceCurveVerts(tc, head_index, tail_index - 1, cyclic);
+          calc_distanceCurveVerts(tc, td_range, cyclic);
         }
         else {
-          for (const int index : IndexRange::from_begin_end(head_index, tail_index)) {
+          for (const int index : td_range) {
             data_dist[index].dist = FLT_MAX;
           }
         }

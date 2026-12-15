@@ -394,15 +394,14 @@ void transform_autoik_update(TransInfo *t, short mode)
 /** \name Curve Surface
  * \{ */
 
-void calc_distanceCurveVerts(TransDataContainer *tc,
-                             const int head_index,
-                             const int tail_index,
-                             const bool cyclic)
+void calc_distanceCurveVerts(TransDataContainer *tc, const IndexRange range, const bool cyclic)
 {
+  const int first_index = int(range.first());
+  const int last_index = int(range.last());
   const TransData *data = tc->data;
   TransDataPropDist *data_dist = tc->data_dist;
   Vector<int> queue;
-  for (const int index : IndexRange::from_begin_end_inclusive(head_index, tail_index)) {
+  for (const int index : range) {
     if (data[index].flag & TD_SELECTED) {
       data_dist[index].dist = 0.0f;
       queue.append(index);
@@ -420,11 +419,11 @@ void calc_distanceCurveVerts(TransDataContainer *tc,
 
     int next_index = -1;
 
-    if (td_index + 1 <= tail_index) {
+    if (td_index + 1 <= last_index) {
       next_index = td_index + 1;
     }
     else if (cyclic) {
-      next_index = head_index;
+      next_index = first_index;
     }
 
     if (next_index != -1) {
@@ -440,11 +439,11 @@ void calc_distanceCurveVerts(TransDataContainer *tc,
 
     next_index = -1;
 
-    if (td_index - 1 >= head_index) {
+    if (td_index - 1 >= first_index) {
       next_index = td_index - 1;
     }
     else if (cyclic) {
-      next_index = tail_index;
+      next_index = last_index;
     }
 
     if (next_index != -1) {

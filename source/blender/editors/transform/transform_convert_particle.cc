@@ -137,9 +137,9 @@ static void createTransParticleVerts(bContext * /*C*/, TransInfo *t)
         td++;
         td_index++;
       }
-      const int tail_index = td_index;
-      if (is_prop_edit && head_index != tail_index) {
-        calc_distanceCurveVerts(tc, head_index, tail_index - 1, false);
+      const IndexRange td_range = IndexRange::from_begin_end(head_index, td_index);
+      if (is_prop_edit && !td_range.is_empty()) {
+        calc_distanceCurveVerts(tc, td_range, false);
       }
     }
   }
