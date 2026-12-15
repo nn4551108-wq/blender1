@@ -65,6 +65,7 @@
 #include "SEQ_proxy.hh"
 #include "SEQ_relations.hh"
 #include "SEQ_render.hh"
+#include "SEQ_scene_strip.hh"
 #include "SEQ_sequencer.hh"
 #include "SEQ_thumbnail_cache.hh"
 #include "SEQ_time.hh"
@@ -1572,7 +1573,7 @@ static ImBuf *seq_render_scene_strip_ex(const RenderData *context,
 
   const bool is_rendering = G.is_rendering;
   const bool is_preview = !context->render && (context->scene->r.seq_prev_type) != OB_RENDER;
-  const float frame = float(scene->r.sfra) + frame_index + float(strip->anim_startofs);
+  const float frame = scene_strip_scene_frame_get(strip, frame_index);
 
   ViewLayer *view_layer = get_view_layer_for_scene_strip(scene, strip);
   Depsgraph *depsgraph = get_depsgraph_for_scene_strip(context->bmain, scene, view_layer);
@@ -1711,7 +1712,7 @@ static ImBuf *seq_render_scene_strip_ex(const RenderData *context,
 }
 
 ImBuf *render_scene_strip_thumbnail(
-    Main *bmain, Scene *timeline_scene, const Strip *strip, float frame_index, int size)
+    Main *bmain, Scene *timeline_scene, const Strip *strip, float timeline_frame, int size)
 {
   if (view3d_fn == nullptr || G.is_rendering) {
     return nullptr;
@@ -1734,8 +1735,8 @@ ImBuf *render_scene_strip_thumbnail(
 
   SceneStripSavedState save_state(scene);
 
-  /* Note: passed frame index already includes `strip->anim_startofs`. */
-  const float frame = float(scene->r.sfra) + frame_index;
+  const float frame = scene_strip_scene_frame_get(
+      strip, give_frame_index(timeline_scene, strip, timeline_frame));
   BKE_scene_frame_set(scene, frame);
 
   Object *camera;

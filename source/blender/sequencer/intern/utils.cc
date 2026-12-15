@@ -39,6 +39,7 @@
 #include "SEQ_iterator.hh"
 #include "SEQ_relations.hh"
 #include "SEQ_render.hh"
+#include "SEQ_scene_strip.hh"
 #include "SEQ_select.hh"
 #include "SEQ_sequencer.hh"
 #include "SEQ_utils.hh"
@@ -194,7 +195,7 @@ ListBaseT<Strip> *get_seqbase_from_strip(Strip *strip,
         if (ed) {
           seqbase = &ed->seqbase;
           *r_channels = &ed->channels;
-          *r_offset = strip->scene->r.sfra;
+          *r_offset = int(scene_strip_scene_frame_get(strip, 0.0f));
         }
       }
       break;

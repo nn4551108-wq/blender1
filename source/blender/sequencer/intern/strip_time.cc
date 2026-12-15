@@ -30,6 +30,7 @@
 #include "SEQ_iterator.hh"
 #include "SEQ_render.hh"
 #include "SEQ_retiming.hh"
+#include "SEQ_scene_strip.hh"
 #include "SEQ_sequencer.hh"
 #include "SEQ_sound.hh"
 #include "SEQ_time.hh"
@@ -142,11 +143,16 @@ static void strip_update_sound_bounds_recursive_impl(const Scene *scene,
           offset_time = strip.sound->offset_time + strip.sound_offset;
         }
 
+        int frameskip = startofs + strip.anim_startofs;
+        if (strip.type == STRIP_TYPE_SCENE && strip.scene != nullptr) {
+          frameskip = int(scene_strip_scene_frame_get(&strip, startofs));
+        }
+
         BKE_sound_move_scene_sound(scene,
                                    strip.runtime->scene_sound,
                                    frames.min,
                                    frames.max,
-                                   startofs + strip.anim_startofs,
+                                   frameskip,
                                    offset_time);
       }
     }

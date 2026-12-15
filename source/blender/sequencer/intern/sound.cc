@@ -29,6 +29,7 @@
 #include "BKE_sound.hh"
 
 #include "SEQ_modifier.hh"
+#include "SEQ_scene_strip.hh"
 #include "SEQ_sequencer.hh"
 #include "SEQ_sound.hh"
 
@@ -126,7 +127,7 @@ void sound_update_bounds(Scene *scene, Strip *strip)
   if (strip->type == STRIP_TYPE_SCENE) {
     if (strip->scene && strip->runtime->scene_sound) {
       /* We have to take into account start frame of the sequence's scene! */
-      int startofs = strip->startofs + strip->anim_startofs + strip->scene->r.sfra;
+      int startofs = int(scene_strip_scene_frame_get(strip, strip->startofs));
 
       BKE_sound_move_scene_sound(scene,
                                  strip->runtime->scene_sound,

@@ -805,6 +805,7 @@ bool thumbnail_cache_update_scene_thumbs(const bContext *C, Scene *scene)
   const Strip *strip = nullptr;
   ThumbnailCache::SourceKey key;
   int frame_index = 0;
+  float timeline_frame = 0;
   uint64_t source_generation = 0;
   bool more_pending = false;
   {
@@ -817,6 +818,7 @@ bool thumbnail_cache_update_scene_thumbs(const bContext *C, Scene *scene)
     strip = first_request->scene_strip;
     key = first_request->source_key;
     frame_index = first_request->frame_index;
+    timeline_frame = first_request->timeline_frame;
     source_generation = first_request->source_generation;
     cache->scene_requests_.remove(first_request);
     more_pending = !cache->scene_requests_.is_empty();
@@ -834,8 +836,7 @@ bool thumbnail_cache_update_scene_thumbs(const bContext *C, Scene *scene)
       strip->scene != nullptr)
   {
     /* Render the strip thumbnail, outside of the cache lock. */
-    ImBuf *thumb = render_scene_strip_thumbnail(
-        bmain, scene, strip, float(frame_index), THUMB_SIZE);
+    ImBuf *thumb = render_scene_strip_thumbnail(bmain, scene, strip, timeline_frame, THUMB_SIZE);
     if (thumb != nullptr) {
       scale_to_thumbnail_size(thumb);
 

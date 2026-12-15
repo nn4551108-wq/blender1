@@ -120,6 +120,7 @@
 #include "RNA_prototypes.hh"
 
 #include "SEQ_iterator.hh"
+#include "SEQ_scene_strip.hh"
 #include "SEQ_sequencer.hh"
 #include "SEQ_sound.hh"
 
@@ -3718,7 +3719,7 @@ AUD_SequenceEntry BKE_sound_scene_add_scene_sound(Scene *scene, Strip *strip)
   if (strip->scene && scene != strip->scene) {
     int startframe = strip->left_handle();
     int endframe = strip->right_handle(scene);
-    int frameskip = strip->startofs + strip->anim_startofs;
+    int frameskip = int(seq::scene_strip_scene_frame_get(strip, strip->startofs));
     const double fps = scene->frames_per_second();
     return sound_entry_add(scene,
                            strip->scene->runtime->audio.sound_scene,

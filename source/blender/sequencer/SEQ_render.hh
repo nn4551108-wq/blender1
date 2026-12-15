@@ -107,7 +107,7 @@ void render_end_gpu(const RenderData &rd, GpuContextState state);
  * efficiency reasons. Needs to be called on the main thread, since it uses main GPU/DRW context.
  */
 ImBuf *render_scene_strip_thumbnail(
-    Main *bmain, Scene *timeline_scene, const Strip *strip, float frame_index, int size);
+    Main *bmain, Scene *timeline_scene, const Strip *strip, float timeline_frame, int size);
 
 }  // namespace seq
 }  // namespace blender

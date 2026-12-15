@@ -523,7 +523,8 @@ static bool strip_renders_scene_strip(const Scene *scene,
 
     const Scene *target_scene = strip->scene;
     Editing *target_ed = editing_get(target_scene);
-    int target_timeline_frame = give_frame_index(scene, strip, frame) + target_scene->r.sfra;
+    int target_timeline_frame = int(
+        scene_strip_scene_frame_get(strip, give_frame_index(scene, strip, frame)));
 
     if (seqbase_renders_scene_strip(target_scene,
                                     target_ed->current_channels(),

@@ -516,9 +516,9 @@ void sync_active_scene_and_time_with_scene_strip(bContext &C)
   }
 
   /* Compute the scene time based on the scene strip. */
-  const float frame_index = seq::give_frame_index(
-                                sequencer_scene, scene_strip, sequencer_scene->r.cfra) +
-                            active_scene->r.sfra + scene_strip->anim_startofs;
+  const float frame_index = seq::scene_strip_scene_frame_get(
+      scene_strip,
+      seq::give_frame_index(sequencer_scene, scene_strip, sequencer_scene->r.cfra));
   if (active_scene->r.flag & SCER_SHOW_SUBFRAME) {
     active_scene->r.cfra = int(frame_index);
     active_scene->r.subframe = frame_index - int(frame_index);
