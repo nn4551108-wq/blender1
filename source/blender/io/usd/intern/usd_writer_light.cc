@@ -8,6 +8,7 @@
 
 #include <pxr/usd/usdLux/diskLight.h>
 #include <pxr/usd/usdLux/distantLight.h>
+#include <pxr/usd/usdLux/portalLight.h>
 #include <pxr/usd/usdLux/rectLight.h>
 #include <pxr/usd/usdLux/shapingAPI.h>
 #include <pxr/usd/usdLux/sphereLight.h>
@@ -17,6 +18,8 @@
 
 #include "DNA_light_types.h"
 #include "DNA_object_types.h"
+
+#include "RNA_access.hh"
 
 namespace blender::io::usd {
 
@@ -36,6 +39,10 @@ void USDLightWriter::do_write(HierarchyContext &context)
   const Light *light = id_cast<const Light *>(context.object->data);
   pxr::UsdLuxLightAPI usd_light_api;
 
+  PointerRNA light_rna_ptr = RNA_id_pointer_create(const_cast<ID *>(&light->id));
+  PointerRNA clight = RNA_pointer_get(&light_rna_ptr, "cycles");
+  const bool is_portal = clight ? RNA_boolean_get(&clight, "is_portal") : false;
+
   switch (light->type) {
     case LA_AREA: {
       switch (light->area_shape) {
@@ -44,19 +51,44 @@ void USDLightWriter::do_write(HierarchyContext &context)
           const float width = light->area_size;
           const float height = (light->area_shape == LA_AREA_RECT) ? light->area_sizey :
                                                                      light->area_size;
-          pxr::UsdLuxRectLight rect_light = pxr::UsdLuxRectLight::Define(stage, usd_path);
-          set_attribute(
-              rect_light.CreateWidthAttr(pxr::VtValue(), true), width, time, usd_value_writer_);
-          set_attribute(
-              rect_light.CreateHeightAttr(pxr::VtValue(), true), height, time, usd_value_writer_);
-          usd_light_api = rect_light.LightAPI();
-
-          pxr::UsdLuxShapingAPI shaping_api = pxr::UsdLuxShapingAPI::Apply(rect_light.GetPrim());
-          if (shaping_api) {
-            set_attribute(shaping_api.CreateShapingConeAngleAttr(pxr::VtValue(), true),
-                          RAD2DEGF(light->area_spread) / 2.0f,
+          if (is_portal) {
+            pxr::UsdLuxPortalLight portal_light = pxr::UsdLuxPortalLight::Define(stage, usd_path);
+            set_attribute(portal_light.CreateWidthAttr(pxr::VtValue(), true),
+                          width,
                           time,
                           usd_value_writer_);
+            set_attribute(portal_light.CreateHeightAttr(pxr::VtValue(), true),
+                          height,
+                          time,
+                          usd_value_writer_);
+            usd_light_api = portal_light.LightAPI();
+
+            pxr::UsdLuxShapingAPI shaping_api = pxr::UsdLuxShapingAPI::Apply(
+                portal_light.GetPrim());
+            if (shaping_api) {
+              set_attribute(shaping_api.CreateShapingConeAngleAttr(pxr::VtValue(), true),
+                            RAD2DEGF(light->area_spread) / 2.0f,
+                            time,
+                            usd_value_writer_);
+            }
+          }
+          else {
+            pxr::UsdLuxRectLight rect_light = pxr::UsdLuxRectLight::Define(stage, usd_path);
+            set_attribute(
+                rect_light.CreateWidthAttr(pxr::VtValue(), true), width, time, usd_value_writer_);
+            set_attribute(rect_light.CreateHeightAttr(pxr::VtValue(), true),
+                          height,
+                          time,
+                          usd_value_writer_);
+            usd_light_api = rect_light.LightAPI();
+
+            pxr::UsdLuxShapingAPI shaping_api = pxr::UsdLuxShapingAPI::Apply(rect_light.GetPrim());
+            if (shaping_api) {
+              set_attribute(shaping_api.CreateShapingConeAngleAttr(pxr::VtValue(), true),
+                            RAD2DEGF(light->area_spread) / 2.0f,
+                            time,
+                            usd_value_writer_);
+            }
           }
 
           break;
@@ -64,6 +96,11 @@ void USDLightWriter::do_write(HierarchyContext &context)
 
         case LA_AREA_DISK:
         case LA_AREA_ELLIPSE: {
+          if (is_portal) {
+            /* USD only supports rectangular portal lights. */
+            return;
+          }
+
           const float radius = (light->area_shape == LA_AREA_DISK) ?
                                    (light->area_size / 2.0f) :
                                    (light->area_size + light->area_sizey) / 4.0f;

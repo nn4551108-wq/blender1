@@ -18,6 +18,7 @@
 #include <pxr/usd/usdGeom/xformCache.h>
 #include <pxr/usd/usdGeom/xformCommonAPI.h>
 #include <pxr/usd/usdLux/domeLight.h>
+#include <pxr/usd/usdLux/portalLight.h>
 #include <pxr/usd/usdLux/tokens.h>
 
 #include "BKE_image.hh"
@@ -216,6 +217,14 @@ void world_material_to_dome_light(const USDExportParams &params,
       BLI_path_join(dest_path, ".", "textures", file_name);
       BLI_string_replace_char(dest_path, '\\', '/');
       dome_light.CreateTextureFileAttr().Set(pxr::SdfAssetPath(dest_path));
+    }
+  }
+
+  /* Portal light relationships. */
+  pxr::UsdRelationship portals_rel = dome_light.CreatePortalsRel();
+  for (const pxr::UsdPrim &prim : stage->Traverse()) {
+    if (pxr::UsdLuxPortalLight(prim)) {
+      portals_rel.AddTarget(prim.GetPath());
     }
   }
 }

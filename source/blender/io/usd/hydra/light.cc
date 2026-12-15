@@ -15,6 +15,8 @@
 #include "BLI_math_constants.hh"
 #include "BLI_utildefines.hh"
 
+#include "RNA_access.hh"
+
 #include "DNA_light_types.h"
 #include "DNA_object_types.h"
 #include "DNA_view3d_types.h"
@@ -28,7 +30,17 @@ namespace blender::io::hydra {
 static pxr::TfToken light_prim_type(const Light *light)
 {
   switch (light->type) {
-    case LA_AREA:
+    case LA_AREA: {
+
+      PointerRNA light_rna_ptr = RNA_id_pointer_create(const_cast<ID *>(&light->id));
+      PointerRNA clight = RNA_pointer_get(&light_rna_ptr, "cycles");
+      const bool is_portal = clight ? RNA_boolean_get(&clight, "is_portal") : false;
+
+      if (is_portal) {
+        /* Hydra does not support portal lights. */
+        return pxr::TfToken();
+      }
+
       switch (light->area_shape) {
         case LA_AREA_SQUARE:
         case LA_AREA_RECT:
@@ -39,6 +51,7 @@ static pxr::TfToken light_prim_type(const Light *light)
         default:
           return pxr::HdPrimTypeTokens->rectLight;
       }
+    }
     case LA_LOCAL:
     case LA_SPOT:
       return pxr::HdPrimTypeTokens->sphereLight;
