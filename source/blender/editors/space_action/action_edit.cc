@@ -896,8 +896,8 @@ static wmOperatorStatus actkeys_paste_exec(bContext *C, wmOperator *op)
         *arena, current_frame, offset_mode, merge_mode, flipped);
 
     /* TODO: grease pencil. */
-    bool gpframes_inbuf = false;
-    /* Old code:
+    const bool gpframes_inbuf = false;
+    /* Old animfilter code:
      * gpframes_inbuf = ED_gpencil_anim_copybuf_paste(&ac, offset_mode) ||
      *                  ed::greasepencil::grease_pencil_paste_keyframes(
      *                  &ac, offset_mode, merge_mode, get_grease_pencil_keyframe_clipboard());
