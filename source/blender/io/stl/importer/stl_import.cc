@@ -124,7 +124,7 @@ Mesh *read_stl_file(const STLImportParams &import_params)
   const char *filepath = import_params.filepath;
   const int file = BLI_open(filepath, O_BINARY | O_RDONLY, 0);
   if (file == -1) {
-    CLOG_ERROR(&LOG, "Failed to open STL file:'%s'.", filepath);
+    CLOG_ERROR(&LOG, "Failed to open STL file: '%s'.", filepath);
     BKE_reportf(import_params.reports, RPT_ERROR, "STL Import: Cannot open file '%s'", filepath);
     return nullptr;
   }
