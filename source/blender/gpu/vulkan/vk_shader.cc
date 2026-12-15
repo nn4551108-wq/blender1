@@ -370,20 +370,6 @@ static void print_resource(std::ostream &os,
   print_resource(os, location, res, info);
 }
 
-static void print_resource(std::ostream &os,
-                           const VKShaderInterface &shader_interface,
-                           const ShaderCreateInfo::Resource &res,
-                           const ShaderCreateInfo &info,
-                           StringRefNull res_frequency,
-                           StringRefNull &active_info_name)
-{
-  if (assign_if_different(active_info_name, res.info_name)) {
-    os << "\n#define CREATE_INFO_RES_" << res_frequency << "_" << res.info_name << " \\\n";
-  }
-  print_resource(os, shader_interface, res, info);
-  os << " \\\n";
-}
-
 inline int get_location_count(const Type &type)
 {
   if (type == shader::Type::float4x4_t) {
@@ -763,35 +749,56 @@ std::string VKShader::resources_declare(const shader::ShaderCreateInfo &info) co
     }
   }
 
+  /* Group resources by info name so that each info name outputs a single #define
+   * directive holding all of its resources, whatever their frequency. */
   {
-    StringRefNull active_info = "";
-    for (const ShaderCreateInfo::SharedVariable &sv : info.shared_variables_) {
-      if (assign_if_different(active_info, sv.info_name)) {
-        ss << "\n#define CREATE_INFO_RES_SHARED_VARS_" << sv.info_name << " \\\n";
+    Vector<StringRefNull> info_names;
+
+    const auto add_info_name = [&info_names](StringRefNull info_name) {
+      if (!info_names.contains(info_name)) {
+        info_names.append(info_name);
       }
-      ss << "shared " << to_string(sv.type) << " " << sv.name << ";";
-      ss << " \\\n";
+    };
+
+    for (const ShaderCreateInfo::SharedVariable &sv : info.shared_variables_) {
+      add_info_name(sv.info_name);
     }
-    ss << "\n";
-  }
-  {
-    StringRefNull active_info = "";
     for (const ShaderCreateInfo::Resource &res : info.pass_resources_) {
-      print_resource(ss, vk_interface, res, info, "PASS", active_info);
+      add_info_name(res.info_name);
     }
-    ss << "\n";
-  }
-  {
-    StringRefNull active_info = "";
     for (const ShaderCreateInfo::Resource &res : info.batch_resources_) {
-      print_resource(ss, vk_interface, res, info, "BATCH", active_info);
+      add_info_name(res.info_name);
     }
-    ss << "\n";
-  }
-  {
-    StringRefNull active_info = "";
     for (const ShaderCreateInfo::Resource &res : info.geometry_resources_) {
-      print_resource(ss, vk_interface, res, info, "GEOMETRY", active_info);
+      add_info_name(res.info_name);
+    }
+
+    for (const StringRefNull info_name : info_names) {
+      ss << "\n#define CREATE_INFO_RES_" << info_name << " \\\n";
+      for (const ShaderCreateInfo::SharedVariable &sv : info.shared_variables_) {
+        if (sv.info_name == info_name) {
+          ss << "shared " << to_string(sv.type) << " " << sv.name << ";";
+          ss << " \\\n";
+        }
+      }
+      for (const ShaderCreateInfo::Resource &res : info.pass_resources_) {
+        if (res.info_name == info_name) {
+          print_resource(ss, vk_interface, res, info);
+          ss << " \\\n";
+        }
+      }
+      for (const ShaderCreateInfo::Resource &res : info.batch_resources_) {
+        if (res.info_name == info_name) {
+          print_resource(ss, vk_interface, res, info);
+          ss << " \\\n";
+        }
+      }
+      for (const ShaderCreateInfo::Resource &res : info.geometry_resources_) {
+        if (res.info_name == info_name) {
+          print_resource(ss, vk_interface, res, info);
+          ss << " \\\n";
+        }
+      }
     }
     ss << "\n";
   }
