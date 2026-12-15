@@ -229,10 +229,12 @@ ccl_device_noinline int streaming_pt_support_count(KernelGlobals kg,
 
     float3 neighbor_x1 = zero_float3();
     uint32_t neighbor_pixel = 0;
+    const uint32_t render_pixel_index = INTEGRATOR_STATE(state, path, render_pixel_index);
 
     if (!restir_unpack_neighbor(kg,
                                 resampling,
                                 receiver_sd,
+                                render_pixel_index,
                                 &neighbor,
                                 &neighbor_x1,
                                 &neighbor_pixel,
@@ -292,6 +294,8 @@ ccl_device_noinline void streaming_pt_pairwise(KernelGlobals kg,
   int valid_neighbors = 0;
   float canonical_mis = 1.0f;
 
+  const uint32_t render_pixel_index = INTEGRATOR_STATE(state, path, render_pixel_index);
+
   for (int i = 1; i < samples; i++) {
     const float4 rand = path_branched_rng_4D(kg,
                                              rng_state,
@@ -304,9 +308,9 @@ ccl_device_noinline void streaming_pt_pairwise(KernelGlobals kg,
     global_reservoir_init(kg, &neighbor);
     float3 neighbor_x1 = zero_float3();
     uint32_t neighbor_pixel = 0;
-    if (!restir_unpack_neighbor(kg, resampling, &receiver->sd, &neighbor, &neighbor_x1,
-                                &neighbor_pixel, i, float4_to_float3(rand), render_buffer,
-                                read_prev))
+    if (!restir_unpack_neighbor(kg, resampling, &receiver->sd, render_pixel_index,
+                                &neighbor, &neighbor_x1, &neighbor_pixel, i,
+                                float4_to_float3(rand), render_buffer, read_prev))
     {
       continue;
     }
@@ -400,8 +404,9 @@ ccl_device_noinline void streaming_pt_pairwise(KernelGlobals kg,
 
 // MARK: - 
 
-// !!!: still compares only object/type, so exit and non-exit pixels can mix
 /* GI/PT spatial neighbor-combine step.
+ * Neighbors must be the same object and the same kind of visible point (sss_exit || surface).
+ * NOTE:
  * A reused sample keeps the radiance it had towards its original pixel; it is not re-evaluated
  * for the receiver's direction. That is exact for a diffuse gather point & BIASED for a glossy
  * one. Accepted for now; Fixed in Enhanced-ReSTIR? */
@@ -486,8 +491,8 @@ if (canonical.pdf > 0.0f) {
       float3 neighbor_x1 = zero_float3();
       uint32_t neighbor_pixel = 0;
 
-      const bool is_unpacked = restir_unpack_neighbor(kg, resampling, &receiver.sd, &neighbor,
-                                                      &neighbor_x1, &neighbor_pixel, i,
+      const bool is_unpacked = restir_unpack_neighbor(kg, resampling, &receiver.sd, render_pixel_index,
+                                                      &neighbor, &neighbor_x1, &neighbor_pixel, i,
                                                       rand_neighbor, render_buffer, read_prev);
       if (!is_unpacked)
       {

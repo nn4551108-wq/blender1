@@ -384,10 +384,11 @@ ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg,
   return false;
 }
 
-/* GI overload: also returns the donor's visible point. */
+/* GI overload: also returns the donor's visible point and checks sss_exit point. */
 ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg,
                                               const ccl_private SpatialResampling *resampling,
                                               const ccl_private ShaderData *current_sd,
+                                              const uint32_t current_pixel,
                                               ccl_private GlobalReservoir *neighbor,
                                               ccl_private float3 *neighbor_x1,
                                               ccl_private uint32_t *neighbor_pixel,
@@ -407,6 +408,14 @@ ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg,
     return false;
   }
 
+  /* An SSS exit point and an ordinary surface point must not exchange samples. */
+  const bool current_is_exit = restir_sss_exit_record(kg, current_pixel, render_buffer) != nullptr;
+  if ((restir_sss_exit_record(kg, pixel_index.z, render_buffer) != nullptr) != current_is_exit) {
+ccl_debug_printf("restir_unpack_neighbor(): rejected exit mismatch: pixel=%u: neighbor=%u\n",
+                 current_pixel, pixel_index.z);
+    return false;
+  }
+
   ShaderData neighbor_sd;
   if (integrator_restir_unpack_shader(kg, &neighbor_sd, pixel_index.z, render_buffer)) {
     /* The donor's visible point, needed for the Jacobian of reusing its gather_sample. */
@@ -415,7 +424,6 @@ ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg,
 
     integrator_restir_unpack_reservoir(kg, neighbor, pixel_index.z, render_buffer, read_prev);
 
-    // TODO(Tri): is_sss_exit in GI as well?
     return resampling->is_valid_neighbor(current_sd, &neighbor_sd);
   }
 
