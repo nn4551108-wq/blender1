@@ -7,6 +7,7 @@
 #include "GPU_binding_array.hh"
 #include "GPU_capabilities.hh"
 #include "GPU_compute.hh"
+#include "GPU_context.hh"
 #include "GPU_shader.hh"
 #include "GPU_state.hh"
 #include "GPU_storage_buffer.hh"
@@ -26,6 +27,10 @@ static void test_buffer_binding_array_vertex_buffers()
   /* TODO: Vulkan only requests BDAs when ray queries are enabled/supported. */
   if (!GPU_ray_query_support()) {
     GTEST_SKIP() << "BDAs are disabled.";
+  }
+
+  if (GPU_backend_get_type() != GPU_BACKEND_VULKAN) {
+    GTEST_SKIP() << "Metal is not yet supported.";
   }
 
   static constexpr int buffer_len = 3;
@@ -104,6 +109,6 @@ static void test_buffer_binding_array_vertex_buffers()
   }
   GPU_shader_free(shader);
 }
-GPU_VULKAN_TEST(buffer_binding_array_vertex_buffers)
+GPU_TEST(buffer_binding_array_vertex_buffers)
 
 }  // namespace blender::gpu::tests
