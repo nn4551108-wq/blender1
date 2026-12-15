@@ -60,19 +60,14 @@ static void ensure_dependency_data(MeshRenderData &mr,
     mesh_render_data_update_corner_normals(mr);
   }
 
-  const bool calc_loose_geom = ibo_requests.contains(IBOType::Lines) ||
-                               ibo_requests.contains(IBOType::LinesLoose) ||
-                               ibo_requests.contains(IBOType::LinesPaintMask) ||
-                               ibo_requests.contains(IBOType::Points) ||
-                               vbo_requests.contains(VBOType::Position) ||
-                               vbo_requests.contains(VBOType::CornerNormal) ||
-                               vbo_requests.contains(VBOType::PaintOverlayFlag) ||
-                               vbo_requests.contains(VBOType::EditData) ||
-                               vbo_requests.contains(VBOType::VertexNormal) ||
-                               vbo_requests.contains(VBOType::IndexVert) ||
-                               vbo_requests.contains(VBOType::IndexEdge) ||
-                               vbo_requests.contains(VBOType::EdgeFactor) ||
-                               vbo_requests.contains(VBOType::ViewerColor);
+  const bool calc_loose_geom =
+      ibo_requests.contains(IBOType::Lines) || ibo_requests.contains(IBOType::LinesLoose) ||
+      ibo_requests.contains(IBOType::LinesPaintMask) || ibo_requests.contains(IBOType::Points) ||
+      vbo_requests.contains(VBOType::Position) || vbo_requests.contains(VBOType::CornerNormal) ||
+      vbo_requests.contains(VBOType::PaintOverlayFlag) ||
+      vbo_requests.contains(VBOType::EditData) || vbo_requests.contains(VBOType::VertexNormal) ||
+      vbo_requests.contains(VBOType::IndexVert) || vbo_requests.contains(VBOType::IndexEdge) ||
+      vbo_requests.contains(VBOType::EdgeFactor) || vbo_requests.contains(VBOType::ViewerColor);
 
   if (calc_loose_geom) {
     mesh_render_data_update_loose_geom(mr, cache);
