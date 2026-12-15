@@ -617,7 +617,7 @@ void ACTION_OT_view_frame(wmOperatorType *ot)
 static bool copy_action_keys(ed::animfilter::ChannelArena &arena, const float current_frame)
 {
   using namespace ed::animfilter;
-  return copy_animedit_keys(arena, current_frame, ChannelVisitRule::SELECTED);
+  return copy_animedit_keys(arena, current_frame, ChannelVisitRule(0));
 }
 
 /* NOTE: the backend code for this is shared with the graph editor */

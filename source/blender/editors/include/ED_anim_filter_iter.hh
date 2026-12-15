@@ -32,13 +32,13 @@ enum ChannelVisitRule : uint8_t {
   /* The channel has to be a datachannel. */
   DATACHANNEL = 1 << 2,
   /* Only visit summary channels. */
-  SUMMARYCHANNEL = 1 << 2,
+  SUMMARYCHANNEL = 1 << 3,
   /** The channel has to be unlocked and the data must be editable in the local file. See
    * ChannelSettingKey::LOCKED. */
-  DATA_EDITABLE = 1 << 3,
+  DATA_EDITABLE = 1 << 4,
   /** If set, the iteration will not visit children of a channel on which the callback is called.
    * This is useful for operations that already flush to children. */
-  IGNORE_CHILDREN_OF_VISITED = 1 << 4,
+  IGNORE_CHILDREN_OF_VISITED = 1 << 5,
 
 };
 ENUM_OPERATORS(ChannelVisitRule);
