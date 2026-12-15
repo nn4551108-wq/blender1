@@ -217,7 +217,7 @@ void clean_fcurve(FCurve *fcu,
   }
 }
 
-bool delete_fcurve_without_impact(ID &animated_id, FCurve &fcu)
+bool delete_non_contributing_fcurves(ID &animated_id, FCurve &fcu)
 {
   if (fcu.totvert > 1) {
     return false;

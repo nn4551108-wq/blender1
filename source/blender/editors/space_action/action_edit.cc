@@ -1501,7 +1501,7 @@ static void clean_action_keys(bContext &C, const float thresh, const bool clean_
     Set<FCurve *> visited_fcurves;
     for (std::pair<ID *, FCurve *> fcurve_data : fcurves_to_remove) {
       if (visited_fcurves.add(fcurve_data.second)) {
-        delete_fcurve_without_impact(*fcurve_data.first, *fcurve_data.second);
+        delete_non_contributing_fcurves(*fcurve_data.first, *fcurve_data.second);
       }
     }
     return;
@@ -1531,7 +1531,7 @@ static void clean_action_keys(bContext &C, const float thresh, const bool clean_
     FCurve *fcu = static_cast<FCurve *>(ale.key_data);
     clean_fcurve(fcu, thresh, clean_chan, only_selected_keys);
     if (clean_chan && ale.id) {
-      if (delete_fcurve_without_impact(*ale.id, *fcu)) {
+      if (delete_non_contributing_fcurves(*ale.id, *fcu)) {
         ale.key_data = nullptr;
       }
     }

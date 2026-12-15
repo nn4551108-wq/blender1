@@ -871,7 +871,7 @@ static void clean_graph_keys(bAnimContext *ac, float thresh, bool clean_chan)
     FCurve *fcu = static_cast<FCurve *>(ale.key_data);
     clean_fcurve(fcu, thresh, clean_chan, only_selected_keys);
     if (clean_chan && ale.id) {
-      if (delete_fcurve_without_impact(*ale.id, *fcu)) {
+      if (delete_non_contributing_fcurves(*ale.id, *fcu)) {
         ale.key_data = nullptr;
       }
     }
