@@ -62,9 +62,6 @@ void foreach_channel(AnimationChannel &root,
  *
  * \param visit_rule determines if the callback is called on a channel or not.
  *
- * \return whether the arena had a root summary channel at all (i.e. whether there were any
- * channels to visit before the visit rules were considered).
- *
  * \warning Do not free source data structs in this loop as the same data may be referenced by
  * multiple channels meaning it will be read in subsequent loops.
  */
@@ -76,9 +73,6 @@ void foreach_channel(ChannelArena &arena,
  * Iterate the child channels of `arena->root()` in depth-first order.
  *
  * \param visit_rule determines if the callback is called on a channel or not.
- *
- * \return whether the arena had a root summary channel at all (i.e. whether there were any
- * channels to visit before the visit rules were considered).
  *
  * \warning Do not free source data structs in this loop as the same data may be referenced by
  * multiple channels meaning it will be read in subsequent loops.
