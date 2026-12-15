@@ -117,6 +117,7 @@ void ImageData::reset_after_restore()
     tile_pushed.fill(0);
   }
 
+  /* Reset all the colors painted by earlier dabs. But keep the original scene-linear colors. */
   for (StrokeTiles &tiles : this->stroke_tiles.values()) {
     for (Vector<float4> &colors : tiles.colors) {
       colors.fill(float4(0.0f));
