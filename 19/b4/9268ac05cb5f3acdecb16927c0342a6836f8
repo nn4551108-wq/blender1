@@ -4,3 +4,4 @@ Referenced by issue #117190, Assert opening a file in the same directory as the 
 Referenced by issue #106964, Can't scroll through options on some drop down boxes with Ctrl+Shift+Scroll
 Referenced by issue #168169, Crash when selecting geometry outside of the Clipping Region
 Referenced by issue #41382, ESC - Right Click doesn't cancel transformation using topology mirror and ripping vertices.
+Referenced by issue #168220, Outliner: Object ordering not working properly
