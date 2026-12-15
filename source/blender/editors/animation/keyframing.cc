@@ -1434,6 +1434,8 @@ static wmOperatorStatus insert_key_button_exec(bContext *C, wmOperator *op)
   PointerRNA ptr = {};
   PropertyRNA *prop = nullptr;
   ui::Button *but;
+  const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
+      CTX_data_depsgraph_pointer(C), BKE_scene_frame_get(scene));
   int index;
   const bool all = RNA_boolean_get(op->ptr, "all");
   eInsertKeyFlags flag = INSERTKEY_NOFLAGS;
