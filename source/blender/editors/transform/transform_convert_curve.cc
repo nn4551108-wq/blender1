@@ -184,7 +184,6 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
     auto *data_axismtx = tc->data_axismtx;
     auto *data_dist = tc->data_dist;
 
-    TransData *td = tc->data;
     int td_index = 0;
     ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
     for (Nurb &nu : *nurbs) {
@@ -210,6 +209,7 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
             has_any_selected |= bezt_tx != 0;
 
             if (is_prop_edit || bezt_tx & SEL_F1) {
+              TransData *td = &tc->data[td_index];
               copy_v3_v3(td->iloc, bezt->vec[0]);
               td->loc = bezt->vec[0];
               copy_v3_v3(td->center,
@@ -241,12 +241,12 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
                 copy_m3_m3(data_axismtx[td_index], axismtx);
               }
 
-              td++;
               td_index++;
             }
 
             /* This is the Curve Point, the other two are handles. */
             if (is_prop_edit || bezt_tx & SEL_F2) {
+              TransData *td = &tc->data[td_index];
               copy_v3_v3(td->iloc, bezt->vec[1]);
               td->loc = bezt->vec[1];
               copy_v3_v3(td->center, td->loc);
@@ -282,10 +282,10 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
                 }
               }
 
-              td++;
               td_index++;
             }
             if (is_prop_edit || bezt_tx & SEL_F3) {
+              TransData *td = &tc->data[td_index];
               copy_v3_v3(td->iloc, bezt->vec[2]);
               td->loc = bezt->vec[2];
               copy_v3_v3(td->center,
@@ -320,7 +320,6 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
                 copy_m3_m3(data_axismtx[td_index], axismtx);
               }
 
-              td++;
               td_index++;
             }
 
@@ -332,6 +331,7 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
         for (a = nu.pntsu * nu.pntsv, bp = nu.bp; a > 0; a--, bp++) {
           if (bp->hide == 0) {
             if (is_prop_edit || (bp->f1 & SELECT)) {
+              TransData *td = &tc->data[td_index];
               copy_v3_v3(td->iloc, bp->vec);
               td->loc = bp->vec;
               copy_v3_v3(td->center, td->loc);
@@ -363,7 +363,6 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
                 }
               }
 
-              td++;
               td_index++;
             }
           }
