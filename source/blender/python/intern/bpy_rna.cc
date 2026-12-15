@@ -8875,13 +8875,13 @@ PyObject *pyrna_struct_CreatePyObject(PointerRNA *ptr)
     Py_RETURN_NONE;
   }
 
-  BPy_StructRNA *old_pyrna = nullptr;
+  BPy_StructRNA *pyrna = nullptr;
 
   /* NOTE(@ideasman42): New in 2.8x, since not many types support instancing
    * we may want to use a flag to avoid looping over all classes. */
   void **instance = *ptr ? RNA_struct_instance(ptr) : nullptr;
   if (instance && *instance) {
-    BPy_StructRNA *pyrna = static_cast<BPy_StructRNA *>(*instance);
+    pyrna = static_cast<BPy_StructRNA *>(*instance);
 
     /* Refine may have changed types after the first instance was created. */
     if (ptr->type == pyrna->ptr->type) {
@@ -8890,20 +8890,15 @@ PyObject *pyrna_struct_CreatePyObject(PointerRNA *ptr)
     }
 
     /* Existing users will need to use 'type_recast' method. */
+    Py_DECREF(pyrna);
     *instance = nullptr;
-    old_pyrna = pyrna;
     /* Continue as if no instance was available. */
   }
 
   PyTypeObject *tp = reinterpret_cast<PyTypeObject *>(pyrna_struct_Subtype(ptr));
-  BPy_StructRNA *pyrna = reinterpret_cast<BPy_StructRNA *>(
+  pyrna = reinterpret_cast<BPy_StructRNA *>(
       pyrna_struct_CreatePyObject_from_type(ptr, tp, instance));
   Py_XDECREF(tp); /* `srna` owns, can't hold a reference. */
-
-  /* Release the previous cached instance after `instance` has been updated so any reentrant
-   * Python `__del__` that frees the underlying ID invalidates the new wrapper rather than
-   * leaving `instance` dangling. */
-  Py_XDECREF(old_pyrna);
 
   return reinterpret_cast<PyObject *>(pyrna);
 }
@@ -10033,12 +10028,9 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
     if (*ptr) {
       void **instance = RNA_struct_instance(ptr);
 
-      if (instance && *instance) {
-        BPy_StructRNA *pyrna = static_cast<BPy_StructRNA *>(*instance);
-        /* Refine may have changed types after the first instance was created.
-         * Fall through to #pyrna_struct_CreatePyObject when mismatched. */
-        if (ptr->type == pyrna->ptr->type) {
-          py_class_instance = reinterpret_cast<PyObject *>(pyrna);
+      if (instance) {
+        if (*instance) {
+          py_class_instance = static_cast<PyObject *>(*instance);
           Py_INCREF(py_class_instance);
         }
       }
