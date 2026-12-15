@@ -677,7 +677,7 @@ static wmOperatorStatus sequencer_snap_exec(bContext *C, wmOperator *op)
     /* Try to use the active strip as the snap anchor. */
     Strip *strip_anchor = seq::select_active_get(scene);
     /* Fallback to the closest selected strip to the playhead. */
-    if (strip_anchor == nullptr) {
+    if (!selected.contains(strip_anchor)) {
       int best_dist = std::numeric_limits<int>::max();
       for (Strip *strip : selected) {
         const int dist = math::min(math::abs(snap_frame - strip->left_handle()),
@@ -687,10 +687,6 @@ static wmOperatorStatus sequencer_snap_exec(bContext *C, wmOperator *op)
           strip_anchor = strip;
         }
       }
-    }
-    else if (!(strip_anchor->flag & SEQ_SELECT)) {
-      strip_anchor->flag |= SEQ_SELECT;
-      selected.add(strip_anchor);
     }
 
     const bool left_sel = strip_anchor->flag & SEQ_LEFTSEL;
