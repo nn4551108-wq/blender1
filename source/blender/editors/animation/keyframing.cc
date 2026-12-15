@@ -153,10 +153,10 @@ void ED_keyframes_add(FCurve *fcu, int num_keys_to_add)
 bool ED_insert_key_prop(bContext *C,
                         PointerRNA ptr,
                         PropertyRNA *prop,
-                        const int index,
+                        const int array_index,
+                        const bool key_entire_array,
                         const AnimationEvalContext anim_eval_context,
                         const eBezTriple_KeyframeType keyframe_type,
-                        const bool all,
                         const eInsertKeyFlags flag,
                         ReportList *reports)
 {
@@ -173,7 +173,7 @@ bool ED_insert_key_prop(bContext *C,
        * not have any effect.
        */
       NlaStrip *strip = static_cast<NlaStrip *>(ptr.data);
-      FCurve *fcu = BKE_fcurve_find(&strip->fcurves, RNA_property_identifier(prop), index);
+      FCurve *fcu = BKE_fcurve_find(&strip->fcurves, RNA_property_identifier(prop), array_index);
 
       if (fcu) {
         const SingleKeyingResult result = insert_keyframe_direct(
@@ -196,7 +196,7 @@ bool ED_insert_key_prop(bContext *C,
       bool driven, special;
 
       fcu = BKE_fcurve_find_by_rna_context_ui(
-          C, &ptr, prop, index, nullptr, nullptr, &driven, &special);
+          C, &ptr, prop, array_index, nullptr, nullptr, &driven, &special);
 
       if (fcu && driven) {
         /* Driven property. */
@@ -217,15 +217,16 @@ bool ED_insert_key_prop(bContext *C,
 
         ANIM_deselect_keys_in_animation_editors(C);
 
-        /* NOTE: `index == -1` is a magic number, meaning either "operate on all
+        /* NOTE: `array_index == -1` is a magic number, meaning either "operate on all
          * elements" or "not an array property". */
-        const std::optional<int> array_index = (all || index < 0) ? std::nullopt :
-                                                                    std::optional(index);
+        const std::optional<int> index = (key_entire_array || array_index < 0) ?
+                                             std::nullopt :
+                                             std::optional(array_index);
         PointerRNA owner_ptr = RNA_id_pointer_create(ptr.owner_id);
         CombinedKeyingResult result = insert_keyframes(bmain,
                                                        &owner_ptr,
                                                        group,
-                                                       {{*path, {}, array_index}},
+                                                       {{*path, {}, index}},
                                                        std::nullopt,
                                                        anim_eval_context,
                                                        keyframe_type,
@@ -1451,9 +1452,9 @@ static wmOperatorStatus insert_key_button_exec(bContext *C, wmOperator *op)
                                           ptr,
                                           prop,
                                           index,
+                                          all,
                                           anim_eval_context,
                                           eBezTriple_KeyframeType(ts->keyframe_type),
-                                          all,
                                           flag,
                                           op->reports);
 

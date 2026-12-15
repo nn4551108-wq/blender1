@@ -236,6 +236,63 @@ static AnimfilterSpaceRuntime *get_animfilter_runtime_from_context(bContext &C)
   return nullptr;
 }
 
+/**
+ * The RNA property that a channel represents.
+ */
+struct ChannelProperty {
+  PointerRNA ptr;
+  PropertyRNA *prop;
+  int array_index;
+};
+
+/**
+ * Get the animatable property that a channel represents, if any.
+ */
+static std::optional<ChannelProperty> get_channel_animatable_property(AnimationChannel &channel)
+{
+  /* Special case for shape key summary channels.  Resolve to the shape
+   * key's value property. */
+  if (channel.type() == AnimationChannelType::SUMMARY && channel.source_is_type(RNA_ShapeKey)) {
+    PointerRNA key_block_ptr = channel.source();
+    PointerRNA ptr;
+    PropertyRNA *prop;
+    if (!RNA_path_resolve_property(&key_block_ptr,
+                                   {
+                                       rna_path::Item(rna_path::Member("value"_ustr)),
+                                   },
+                                   &ptr,
+                                   &prop))
+    {
+      return {};
+    }
+    return ChannelProperty{ptr, prop, {}};
+  }
+
+  if (channel.type() != AnimationChannelType::DATA) {
+    return {};
+  }
+  const DataChannel &data_channel = static_cast<DataChannel &>(channel);
+  if (data_channel.data_type() != DataChannelType::FCURVE) {
+    /* For now, only F-Curves have sliders. */
+    return {};
+  }
+
+  const PointerRNA animated_id_ptr = data_channel.tags().source_of_first_tag(
+      ChannelTagType::ANIMATED_ID);
+  if (!animated_id_ptr.has_data()) {
+    return {};
+  }
+
+  FCurve *fcurve = data_channel.get_source<FCurve>();
+  PointerRNA ptr;
+  PropertyRNA *prop;
+  if (!RNA_path_resolve_property(&animated_id_ptr, fcurve->rna_path_parsed(), &ptr, &prop)) {
+    return {};
+  }
+
+  return ChannelProperty{ptr, prop, fcurve->array_index};
+}
+
 class ChannelTreeView;
 class ChannelItem : public ui::AbstractTreeViewItem {
   /* Keeping a reference to the short-lived AnimationChannel is fine, because the ChannelItem is
@@ -252,12 +309,6 @@ class ChannelItem : public ui::AbstractTreeViewItem {
   std::unique_ptr<AbstractChannelAPI> channel_api_;
 
  public:
-  struct SliderProperty {
-    PointerRNA ptr;
-    PropertyRNA *prop;
-    int array_index;
-  };
-
   ChannelItem(AnimationChannel &channel)
       : channel_(channel), source_(channel.source()), chan_ident_(channel.identifier())
   {
@@ -347,7 +398,7 @@ class ChannelItem : public ui::AbstractTreeViewItem {
   /* The channel row consists of a few different parts, from left to right. Not every channel type
    * supports all of these. */
   std::optional<const uchar4> get_row_channel_color();
-  std::optional<SliderProperty> get_row_slider_property();
+  std::optional<ChannelProperty> get_row_slider_property();
   void build_row_settings(const ChannelTreeView &tree_view, ui::Layout &layout);
   std::optional<const uchar4> get_row_parent_color();
 };
@@ -497,72 +548,19 @@ std::optional<const uchar4> ChannelItem::get_row_channel_color()
   return get_fcurve_color(*fcurve);
 }
 
-std::optional<ChannelItem::SliderProperty> get_row_slider_property_from_channel(
-    AnimationChannel &channel)
-{
-  /* Special case for shape key summary channels in shape key mode of dopesheet. */
-  if (channel.type() == AnimationChannelType::SUMMARY && channel.source_is_type(RNA_ShapeKey)) {
-    PointerRNA key_block_ptr = channel.source();
-    PointerRNA ptr;
-    PropertyRNA *prop;
-    if (!RNA_path_resolve_property(&key_block_ptr,
-                                   {
-                                       rna_path::Item(rna_path::Member("value"_ustr)),
-                                   },
-                                   &ptr,
-                                   &prop))
-    {
-      return {};
-    }
-    return ChannelItem::SliderProperty{ptr, prop, {}};
-  }
-
-  if (channel.type() != AnimationChannelType::DATA) {
-    return {};
-  }
-  const DataChannel &data_channel = static_cast<DataChannel &>(channel);
-  if (data_channel.data_type() != DataChannelType::FCURVE) {
-    /* For now, only F-Curves have sliders. */
-    return {};
-  }
-
-  const PointerRNA animated_id_ptr = data_channel.tags().source_of_first_tag(
-      ChannelTagType::ANIMATED_ID);
-  if (!animated_id_ptr.has_data()) {
-    return {};
-  }
-
-  FCurve *fcurve = data_channel.get_source<FCurve>();
-  PointerRNA ptr;
-  PropertyRNA *prop;
-  if (!RNA_path_resolve_property(&animated_id_ptr, fcurve->rna_path_parsed(), &ptr, &prop)) {
-    return {};
-  }
-
-  return ChannelItem::SliderProperty{ptr, prop, fcurve->array_index};
-}
-
-std::optional<ChannelItem::SliderProperty> ChannelItem::get_row_slider_property()
+std::optional<ChannelProperty> ChannelItem::get_row_slider_property()
 {
   const ChannelTreeView &tree_view = static_cast<ChannelTreeView &>(this->get_tree_view());
 
-  /* Special case for shape key summary channels in shape key mode of dopesheet. */
-  switch (this->channel_.type()) {
-    case AnimationChannelType::UNKNOWN:
-      return {};
-    case AnimationChannelType::SUMMARY: {
-      if (!(tree_view.is_shape_key_editor() && channel_.source_is_type(RNA_ShapeKey))) {
-        /* Currently the only summary channel with sliders are shape key
-         * channels, and only when they're in the shape key editor. */
-        return {};
-      }
-      break;
-    }
-    case AnimationChannelType::DATA:
-      break;
+  /* Special case: no sliders for shape key summary channels outside the
+   * shape key mode of the dope sheet. */
+  if (!tree_view.is_shape_key_editor() && channel_.type() == AnimationChannelType::SUMMARY &&
+      channel_.source_is_type(RNA_ShapeKey))
+  {
+    return {};
   }
 
-  return get_row_slider_property_from_channel(this->channel_);
+  return get_channel_animatable_property(this->channel_);
 }
 
 void ChannelItem::build_row_settings(const ChannelTreeView &tree_view, ui::Layout &layout)
@@ -654,12 +652,11 @@ std::optional<uchar4> ChannelItem::get_background_color() const
   return color;
 }
 
-static void channel_slider_callback(bContext *C, void *channel, void * /* unused */)
+static void channel_slider_autokey_callback(bContext *C, void *channel, void * /* unused */)
 {
   AnimationChannel &anim_channel = *static_cast<AnimationChannel *>(channel);
 
-  std::optional<ChannelItem::SliderProperty> slider_property =
-      get_row_slider_property_from_channel(anim_channel);
+  std::optional<ChannelProperty> slider_property = get_channel_animatable_property(anim_channel);
 
   if (!slider_property) {
     return;
@@ -669,15 +666,23 @@ static void channel_slider_callback(bContext *C, void *channel, void * /* unused
   BLI_assert(scene != nullptr);
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
       CTX_data_depsgraph_pointer(C), float(scene->r.cfra));
-  ED_insert_key_prop(C,
-                     slider_property->ptr,
-                     slider_property->prop,
-                     slider_property->array_index,
-                     anim_eval_context,
-                     eBezTriple_KeyframeType::BEZT_KEYTYPE_KEYFRAME,
-                     /*all=*/false,
-                     eInsertKeyFlags::INSERTKEY_NOFLAGS,
-                     nullptr);
+  const eInsertKeyFlags flags = animrig::get_keyframing_flags(scene);
+  const eBezTriple_KeyframeType keyframe_type = eBezTriple_KeyframeType(
+      scene->toolsettings->keyframe_type);
+
+  const bool keys_were_inserted = ED_insert_key_prop(C,
+                                                     slider_property->ptr,
+                                                     slider_property->prop,
+                                                     slider_property->array_index,
+                                                     /*key_entire_array=*/false,
+                                                     anim_eval_context,
+                                                     keyframe_type,
+                                                     flags,
+                                                     nullptr);
+
+  if (keys_were_inserted) {
+    WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
+  }
 }
 
 void ChannelItem::build_row(ui::Layout &layout)
@@ -711,19 +716,10 @@ void ChannelItem::build_row(ui::Layout &layout)
 
   /* Draw the property sliders. */
   if (tree_view.show_property_sliders()) {
-    std::optional<SliderProperty> slider_prop = get_row_slider_property();
+    std::optional<ChannelProperty> slider_prop = get_row_slider_property();
     if (slider_prop) {
       ui::Block *block = layout.block();
       block_emboss_set(block, ui::EmbossType::Emboss);
-
-      // layout.prop(&slider_prop->ptr,
-      //             slider_prop->prop,
-      //             slider_prop->array_index,
-      //             0,
-      //             UI_ITEM_NONE,
-      //             "",
-      //             ICON_NONE,
-      //             std::nullopt);
 
       /* Create the slider button, and assign callback that always auto-keys. */
       ui::Button *but = uiDefAutoButR(block,
@@ -734,35 +730,9 @@ void ChannelItem::build_row(ui::Layout &layout)
                                       ICON_NONE,
                                       0,
                                       0,
-                                      60,
+                                      4.0 * UI_UNIT_X, /* Same as in old animfilter system. */
                                       this->get_tree_view().row_height());
-      button_func_set(but, channel_slider_callback, &this->channel_, nullptr);
-
-      // ui::Button *but = ui::uiDefIconBut(layout.block(),
-      //                                  ui::ButtonType::ButToggle,
-      //                                  icon_for_channel_setting(key, state.value),
-      //                                  0,
-      //                                  0,
-      //                                  UI_UNIT_X,
-      //                                  this->get_tree_view().row_height(),
-      //                                  nullptr,
-      //                                  0,
-      //                                  0,
-      //                                  "");
-
-      // Button *uiDefButR(Block *block,
-      //              ButtonType type,
-      //              const std::optional<StringRef> str,
-      //              int x,
-      //              int y,
-      //              short width,
-      //              short height,
-      //              PointerRNA *ptr,
-      //              const StringRefNull propname,
-      //              int index,
-      //              float min,
-      //              float max,
-      //              const std::optional<StringRef> tip);
+      button_func_set(but, channel_slider_autokey_callback, &this->channel_, nullptr);
 
       block_emboss_set(block, ui::EmbossType::None);
     }
