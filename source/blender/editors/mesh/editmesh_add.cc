@@ -50,18 +50,9 @@ namespace blender {
 
 #define MESH_ADD_VERTS_MAXI 10000000
 
-/* ********* add primitive operators ************* */
+#define MESH_CYLINDER_CONE_LOOP_MAXI 512
 
-static void mesh_select_all(Mesh &mesh)
-{
-  bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
-  for (const auto &[name, domain] : {std::pair(".select_vert", bke::AttrDomain::Point),
-                                     std::pair(".select_edge", bke::AttrDomain::Edge),
-                                     std::pair(".select_poly", bke::AttrDomain::Face)})
-  {
-    attributes.add_override(name, domain, bke::AttrType::Bool, bke::AttributeInitValue(true));
-  }
-}
+/* ********* add primitive operators ************* */
 
 static void primitive_face_set_init(const Mesh *object_mesh, Mesh *primitive_mesh)
 {
@@ -141,7 +132,7 @@ static void mesh_join_editmesh(Object &ob, Mesh *primitive_mesh)
   /* Merging also applies the primitive's active face (0 by default), keep the object's. */
   primitive_mesh->act_face = -1;
   /* Selection is applied when merging into the BMesh, so the new geometry ends up selected. */
-  mesh_select_all(*primitive_mesh);
+  bke::mesh_select_all(*primitive_mesh);
 
   BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
   BMeshFromMeshParams convert_params{};
@@ -168,7 +159,7 @@ static void mesh_assign(Object &ob, Mesh *primitive_mesh)
   Mesh *object_mesh = id_cast<Mesh *>(ob.data);
 
   /* Primitives are added selected, as expected when entering edit-mode. */
-  mesh_select_all(*primitive_mesh);
+  bke::mesh_select_all(*primitive_mesh);
   bke::mesh_ensure_active_uv_map(*primitive_mesh);
   bke::mesh_ensure_default_uv_map(*primitive_mesh);
   BKE_mesh_nomain_to_mesh(primitive_mesh, object_mesh, &ob);
@@ -302,7 +293,12 @@ static wmOperatorStatus add_primitive_cube_exec(bContext *C, wmOperator *op)
   WM_operator_view3d_unit_defaults(C, op);
   const float size = RNA_float_get(op->ptr, "size");
   const std::optional<std::string> uv_map_id = add_primitive_uv_map(C, op);
-  Mesh *primitive_mesh = geometry::create_cuboid_mesh(float3(size), 2, 2, 2, uv_map_id);
+
+  static constexpr int corners = 2;
+  const int vertices = RNA_int_get(op->ptr, "subdivisions") + corners;
+
+  Mesh *primitive_mesh = geometry::create_cuboid_mesh(
+      float3(size), vertices, vertices, vertices, uv_map_id);
   return add_primitive_from_mesh(
       C, op, CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Cube"), 'Z', primitive_mesh, uv_map_id);
 }
@@ -320,6 +316,10 @@ void MESH_OT_primitive_cube_add(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  /* props */
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("subdivisions").label("Subdivisions").range(0, 1000).soft_range(0, 64).skip_save();
 
   ed::object::add_unit_props_size(ot);
   ed::object::add_mesh_props(ot);
@@ -381,8 +381,8 @@ static wmOperatorStatus add_primitive_cylinder_exec(bContext *C, wmOperator *op)
 {
   WM_operator_view3d_unit_defaults(C, op);
   const float radius = RNA_float_get(op->ptr, "radius");
-  const int side_segments = 1;
-  const int fill_segments = 1;
+  const int side_segments = RNA_int_get(op->ptr, "rings");
+  const int fill_segments = RNA_int_get(op->ptr, "fill_segments");
   geometry::ConeAttributeOutputs attributes;
   attributes.uv_map_id = add_primitive_uv_map(C, op);
   Mesh *primitive_mesh = geometry::create_cylinder_or_cone_mesh(
@@ -432,6 +432,20 @@ void MESH_OT_primitive_cylinder_add(wmOperatorType *ot)
       .step(1);
   srna.add_enum("end_fill_type").label("Cap Fill Type").items(fill_type_items).default_value(1);
 
+  srna.add_int("rings")
+      .label("Rings")
+      .default_value(1)
+      .range(1, MESH_CYLINDER_CONE_LOOP_MAXI)
+      .soft_range(1, 64)
+      .skip_save();
+
+  srna.add_int("fill_segments")
+      .label("Fill Segments")
+      .default_value(1)
+      .range(1, MESH_CYLINDER_CONE_LOOP_MAXI)
+      .soft_range(1, 64)
+      .skip_save();
+
   ed::object::add_mesh_props(ot);
   ed::object::add_generic_props(ot, true);
 }
@@ -439,8 +453,8 @@ void MESH_OT_primitive_cylinder_add(wmOperatorType *ot)
 static wmOperatorStatus add_primitive_cone_exec(bContext *C, wmOperator *op)
 {
   WM_operator_view3d_unit_defaults(C, op);
-  const int side_segments = 1;
-  const int fill_segments = 1;
+  const int side_segments = RNA_int_get(op->ptr, "rings");
+  const int fill_segments = RNA_int_get(op->ptr, "fill_segments");
   geometry::ConeAttributeOutputs attributes;
   attributes.uv_map_id = add_primitive_uv_map(C, op);
   /* The operator's "radius1" is the bottom radius,
@@ -501,6 +515,20 @@ void MESH_OT_primitive_cone_add(wmOperatorType *ot)
       .soft_range(0.001, 100.00)
       .step(1);
   srna.add_enum("end_fill_type").label("Base Fill Type").items(fill_type_items).default_value(1);
+
+  srna.add_int("rings")
+      .label("Rings")
+      .default_value(1)
+      .range(1, MESH_CYLINDER_CONE_LOOP_MAXI)
+      .soft_range(1, 64)
+      .skip_save();
+
+  srna.add_int("fill_segments")
+      .label("Fill Segments")
+      .default_value(1)
+      .range(1, MESH_CYLINDER_CONE_LOOP_MAXI)
+      .soft_range(1, 64)
+      .skip_save();
 
   ed::object::add_mesh_props(ot);
   ed::object::add_generic_props(ot, true);
