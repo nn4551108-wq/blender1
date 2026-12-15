@@ -59,6 +59,136 @@ class TestBMeshBasic(unittest.TestCase):
 
         bm.free()
 
+    def test_extrude_edge_only_deterministic_order(self):
+        bm = bmesh.new()
+        try:
+            edge_count = 16
+            verts = [bm.verts.new((float(i), 0.0, 0.0)) for i in range(edge_count + 1)]
+            edges = [bm.edges.new((verts[i], verts[i + 1])) for i in range(edge_count)]
+            ret = bmesh.ops.extrude_edge_only(bm, edges=edges)
+            faces = [ele for ele in ret["geom"] if isinstance(ele, bmesh.types.BMFace)]
+            order = [int(min(v.co.x for v in f.verts)) for f in faces]
+            self.assertEqual(order, list(range(edge_count)))
+        finally:
+            bm.free()
+
+    def test_duplicate_and_extrude_face_region_deterministic(self):
+        bm = bmesh.new()
+        try:
+            bmesh.ops.create_grid(bm, x_segments=4, y_segments=4, size=1.0)
+            orig_verts = list(bm.verts)
+            dup = bmesh.ops.duplicate(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces))
+            expected_keys = []
+            for v in orig_verts:
+                expected_keys.append(v)
+                expected_keys.append(dup["vert_map"][v])
+            self.assertEqual(list(dup["vert_map"].keys()), expected_keys)
+        finally:
+            bm.free()
+
+        expected_edges = None
+        expected_faces = None
+        for pad in range(4):
+            dummies = []
+            bm = None
+            try:
+                for j in range(pad):
+                    d = bmesh.new()
+                    dummies.append(d)
+                    bmesh.ops.create_grid(d, x_segments=3 + j, y_segments=3 + j)
+                bm = bmesh.new()
+                bmesh.ops.create_grid(bm, x_segments=3, y_segments=3, size=1.0)
+                iso_vert = bm.verts.new((5.0, 0.0, 0.0))
+                excl_edge = next(e for e in bm.edges if e.is_boundary)
+                ext = bmesh.ops.extrude_face_region(
+                    bm,
+                    geom=list(bm.faces) + [iso_vert],
+                    edges_exclude={excl_edge},
+                    use_dissolve_ortho_edges=True,
+                )
+                bm.verts.index_update()
+                edges = [tuple(v.index for v in e.verts) for e in bm.edges]
+                faces = [tuple(v.index for v in f.verts) for f in bm.faces]
+                self.assertGreater(len(ext["geom"]), 0)
+                self.assertEqual(len(faces), 29)
+                if expected_faces is None:
+                    expected_edges = edges
+                    expected_faces = faces
+                else:
+                    self.assertEqual(edges, expected_edges)
+                    self.assertEqual(faces, expected_faces)
+            finally:
+                if bm is not None:
+                    bm.free()
+                for d in dummies:
+                    d.free()
+
+    def test_spin_deterministic_edge_and_face_order(self):
+        import math
+        expected_edges = None
+        expected_faces = None
+        for pad in range(6):
+            dummies = []
+            bm = None
+            try:
+                for j in range(pad):
+                    d = bmesh.new()
+                    dummies.append(d)
+                    bmesh.ops.create_grid(d, x_segments=3 + j, y_segments=3 + j)
+                bm = bmesh.new()
+                bmesh.ops.create_grid(bm, x_segments=2, y_segments=2, size=0.5)
+                for v in bm.verts:
+                    v.co.x += 2.0
+                bmesh.ops.spin(
+                    bm,
+                    geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
+                    cent=(0.0, 0.0, 0.0),
+                    axis=(0.0, 0.0, 1.0),
+                    angle=math.pi,
+                    steps=6,
+                )
+                bm.verts.index_update()
+                edges = [tuple(v.index for v in e.verts) for e in bm.edges]
+                faces = [tuple(v.index for v in f.verts) for f in bm.faces]
+                self.assertGreater(len(edges), 0)
+                self.assertGreater(len(faces), 0)
+                if expected_edges is None:
+                    expected_edges = edges
+                    expected_faces = faces
+                else:
+                    self.assertEqual(edges, expected_edges)
+                    self.assertEqual(faces, expected_faces)
+            finally:
+                if bm is not None:
+                    bm.free()
+                for d in dummies:
+                    d.free()
+
+    def test_create_uvsphere_deterministic_face_order(self):
+        expected = None
+        for pad in range(8):
+            dummies = []
+            bm = None
+            try:
+                for j in range(pad):
+                    d = bmesh.new()
+                    dummies.append(d)
+                    bmesh.ops.create_grid(d, x_segments=3 + j, y_segments=3 + j)
+                bm = bmesh.new()
+                bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=4, radius=1.0)
+                bm.verts.index_update()
+                faces = [tuple(v.index for v in f.verts) for f in bm.faces]
+                self.assertEqual(len(faces), 32)
+                if expected is None:
+                    expected = faces
+                else:
+                    self.assertEqual(faces, expected)
+            finally:
+                if bm is not None:
+                    bm.free()
+                for d in dummies:
+                    d.free()
+
 
 # ------------------------------------------------------------------------------
 # UV Selection

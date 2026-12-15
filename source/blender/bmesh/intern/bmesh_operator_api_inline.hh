@@ -151,14 +151,19 @@ ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1) BLI_INLINE
     bool BMO_slot_map_contains(BMOpSlot *slot, const void *element)
 {
   BLI_assert(slot->slot_type == BMO_OP_SLOT_MAPPING);
-  return BLI_ghash_haskey(slot->data.ghash, element);
+  return slot->data.map->contains_as(element);
 }
 
+/**
+ * Return the address of the stored value for \a element, or `nullptr` if absent.
+ * The returned pointer is invalidated by subsequent insertions into or destruction of the slot.
+ */
 ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1) BLI_INLINE
     void **BMO_slot_map_data_get(BMOpSlot *slot, const void *element)
 {
-
-  return BLI_ghash_lookup_p(slot->data.ghash, element);
+  BLI_assert(slot->slot_type == BMO_OP_SLOT_MAPPING);
+  const BMOSlotMapEntry *entry = slot->data.map->lookup_key_ptr_as(element);
+  return entry ? &entry->value : nullptr;
 }
 
 ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1) BLI_INLINE

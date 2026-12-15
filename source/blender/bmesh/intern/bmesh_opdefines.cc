@@ -409,9 +409,7 @@ static BMOpDefine bmo_bisect_edges_def = {
         {"edges", BMO_OP_SLOT_ELEMENT_BUF, {BM_EDGE}},
         /* Number of cuts. */
         {"cuts", BMO_OP_SLOT_INT},
-        {"edge_percents",
-         BMO_OP_SLOT_MAPPING,
-         {eBMOpSlotSubType_Elem(BMO_OP_SLOT_SUBTYPE_MAP_FLT)}},
+        {"edge_percents", BMO_OP_SLOT_MAPPING, to_subtype_union(BMO_OP_SLOT_SUBTYPE_MAP_FLT)},
         {{'\0'}},
     },
     /*slot_types_out*/
@@ -497,9 +495,7 @@ static BMOpDefine bmo_find_doubles_def = {
     },
     /*slot_types_out*/
     {
-        {"targetmap.out",
-         BMO_OP_SLOT_MAPPING,
-         {eBMOpSlotSubType_Elem(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)}},
+        {"targetmap.out", BMO_OP_SLOT_MAPPING, to_subtype_union(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)},
         {{'\0'}},
     },
     /*init*/ nullptr,
@@ -743,7 +739,7 @@ static BMOpDefine bmo_weld_verts_def = {
     /*slot_types_in*/
     {
         /* Maps welded vertices to verts they should weld to. */
-        {"targetmap", BMO_OP_SLOT_MAPPING, {eBMOpSlotSubType_Elem(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)}},
+        {"targetmap", BMO_OP_SLOT_MAPPING, to_subtype_union(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)},
         /* Merge vertices to their centroid position,
          * otherwise use the position of the target vertex. */
         {"use_centroid", BMO_OP_SLOT_BOOL},
@@ -1791,13 +1787,11 @@ static BMOpDefine bmo_triangulate_def = {
     {
         {"edges.out", BMO_OP_SLOT_ELEMENT_BUF, {BM_EDGE}},
         {"faces.out", BMO_OP_SLOT_ELEMENT_BUF, {BM_FACE}},
-        {"face_map.out",
-         BMO_OP_SLOT_MAPPING,
-         {eBMOpSlotSubType_Elem(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)}},
+        {"face_map.out", BMO_OP_SLOT_MAPPING, to_subtype_union(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)},
         /* Duplicate faces. */
         {"face_map_double.out",
          BMO_OP_SLOT_MAPPING,
-         {eBMOpSlotSubType_Elem(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)}},
+         to_subtype_union(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)},
         {{'\0'}},
     },
     /*init*/ nullptr,
@@ -2060,23 +2054,13 @@ static BMOpDefine bmo_duplicate_def = {
         /* NOTE: face_map maps from source faces to dupe faces,
          * and from dupe faces to source faces. */
 
-        {"vert_map.out",
-         BMO_OP_SLOT_MAPPING,
-         {eBMOpSlotSubType_Elem(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)}},
-        {"edge_map.out",
-         BMO_OP_SLOT_MAPPING,
-         {eBMOpSlotSubType_Elem(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)}},
-        {"face_map.out",
-         BMO_OP_SLOT_MAPPING,
-         {eBMOpSlotSubType_Elem(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)}},
+        {"vert_map.out", BMO_OP_SLOT_MAPPING, to_subtype_union(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)},
+        {"edge_map.out", BMO_OP_SLOT_MAPPING, to_subtype_union(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)},
+        {"face_map.out", BMO_OP_SLOT_MAPPING, to_subtype_union(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)},
         /* Boundary edges from the split geometry that maps edges from the original geometry
          * to the destination edges. */
-        {"boundary_map.out",
-         BMO_OP_SLOT_MAPPING,
-         {eBMOpSlotSubType_Elem(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)}},
-        {"isovert_map.out",
-         BMO_OP_SLOT_MAPPING,
-         {eBMOpSlotSubType_Elem(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)}},
+        {"boundary_map.out", BMO_OP_SLOT_MAPPING, to_subtype_union(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)},
+        {"isovert_map.out", BMO_OP_SLOT_MAPPING, to_subtype_union(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)},
         {{'\0'}},
     },
     /*init*/ nullptr,
@@ -2110,12 +2094,8 @@ static BMOpDefine bmo_split_def = {
          *
          * When the source edges have been deleted, the destination edge will be used
          * for both the key and the value. */
-        {"boundary_map.out",
-         BMO_OP_SLOT_MAPPING,
-         {eBMOpSlotSubType_Elem(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)}},
-        {"isovert_map.out",
-         BMO_OP_SLOT_MAPPING,
-         {eBMOpSlotSubType_Elem(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)}},
+        {"boundary_map.out", BMO_OP_SLOT_MAPPING, to_subtype_union(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)},
+        {"isovert_map.out", BMO_OP_SLOT_MAPPING, to_subtype_union(BMO_OP_SLOT_SUBTYPE_MAP_ELEM)},
         {{'\0'}},
     },
     /*init*/ nullptr,

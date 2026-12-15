@@ -97,7 +97,7 @@ static void bmo_op_slots_init(const BMOSlotType *slot_types, BMOpSlot *slot_args
 
     switch (slot->slot_type) {
       case BMO_OP_SLOT_MAPPING:
-        slot->data.ghash = BLI_ghash_ptr_new("bmesh slot map hash");
+        slot->data.map = MEM_new<BMOSlotMap>(__func__);
         break;
       case BMO_OP_SLOT_INT:
         if (ELEM(slot->slot_subtype.intg,
@@ -122,7 +122,7 @@ static void bmo_op_slots_free(const BMOSlotType *slot_types, BMOpSlot *slot_args
     slot = &slot_args[i];
     switch (slot->slot_type) {
       case BMO_OP_SLOT_MAPPING:
-        BLI_ghash_free(slot->data.ghash, nullptr, nullptr);
+        MEM_delete(slot->data.map);
         break;
       default:
         break;
@@ -291,11 +291,14 @@ void _bmo_slot_copy(BMOpSlot slot_args_src[BMO_OP_MAX_SLOTS],
     }
   }
   else if (slot_dst->slot_type == BMO_OP_SLOT_MAPPING) {
-    GHashIterator gh_iter;
-    GHASH_ITER (gh_iter, slot_src->data.ghash) {
-      void *key = BLI_ghashIterator_getKey(&gh_iter);
-      void *val = BLI_ghashIterator_getValue(&gh_iter);
-      BLI_ghash_insert(slot_dst->data.ghash, key, val);
+    /* Value-bearing destination slots must not already contain keys from `slot_src`. */
+    for (const BMOSlotMapEntry &entry : *slot_src->data.map) {
+      if (slot_dst->slot_subtype.map == BMO_OP_SLOT_SUBTYPE_MAP_EMPTY) {
+        slot_dst->data.map->add({entry.key, nullptr});
+      }
+      else {
+        slot_dst->data.map->add_new(entry);
+      }
     }
   }
   else {
@@ -640,7 +643,7 @@ int BMO_slot_map_len(BMOpSlot slot_args[BMO_OP_MAX_SLOTS], const char *slot_name
 {
   BMOpSlot *slot = BMO_slot_get(slot_args, slot_name);
   BLI_assert(slot->slot_type == BMO_OP_SLOT_MAPPING);
-  return BLI_ghash_len(slot->data.ghash);
+  return int(slot->data.map->size());
 }
 
 void BMO_slot_map_insert(BMOperator *op, BMOpSlot *slot, const void *element, const void *data)
@@ -650,7 +653,12 @@ void BMO_slot_map_insert(BMOperator *op, BMOpSlot *slot, const void *element, co
   BLI_assert(slot->slot_type == BMO_OP_SLOT_MAPPING);
   BMO_ASSERT_SLOT_IN_OP(slot, op);
 
-  BLI_ghash_insert(slot->data.ghash, const_cast<void *>(element), const_cast<void *>(data));
+  if (slot->slot_subtype.map == BMO_OP_SLOT_SUBTYPE_MAP_EMPTY) {
+    slot->data.map->add({element, nullptr});
+  }
+  else {
+    slot->data.map->add_new({element, const_cast<void *>(data)});
+  }
 }
 
 void BMO_slot_map_to_flag(BMesh *bm,
@@ -659,14 +667,11 @@ void BMO_slot_map_to_flag(BMesh *bm,
                           const char htype,
                           const short oflag)
 {
-  GHashIterator gh_iter;
   BMOpSlot *slot = BMO_slot_get(slot_args, slot_name);
-  BMElemF *ele_f;
-
   BLI_assert(slot->slot_type == BMO_OP_SLOT_MAPPING);
 
-  GHASH_ITER (gh_iter, slot->data.ghash) {
-    ele_f = static_cast<BMElemF *>(BLI_ghashIterator_getKey(&gh_iter));
+  for (const BMOSlotMapEntry &entry : *slot->data.map) {
+    BMElemF *ele_f = static_cast<BMElemF *>(const_cast<void *>(entry.key));
     if (ele_f->head.htype & htype) {
       BMO_elem_flag_enable(bm, ele_f, oflag);
     }
@@ -1338,7 +1343,7 @@ void *BMO_iter_new(BMOIter *iter,
   iter->restrictmask = restrictmask;
 
   if (iter->slot->slot_type == BMO_OP_SLOT_MAPPING) {
-    BLI_ghashIterator_init(&iter->giter, slot->data.ghash);
+    /* `iter->cur` starts at 0. */
   }
   else if (iter->slot->slot_type == BMO_OP_SLOT_ELEMENT_BUF) {
     BLI_assert(restrictmask & slot->slot_subtype.elem);
@@ -1375,20 +1380,14 @@ void *BMO_iter_step(BMOIter *iter)
     return ele;
   }
   if (slot->slot_type == BMO_OP_SLOT_MAPPING) {
-    void *ret;
-
-    if (BLI_ghashIterator_done(&iter->giter) == false) {
-      ret = BLI_ghashIterator_getKey(&iter->giter);
-      iter->val = BLI_ghashIterator_getValue_p(&iter->giter);
-
-      BLI_ghashIterator_step(&iter->giter);
+    const BMOSlotMap &map = *slot->data.map;
+    if (iter->cur < map.size()) {
+      const BMOSlotMapEntry &entry = map[iter->cur++];
+      iter->val = &entry.value;
+      return const_cast<void *>(entry.key);
     }
-    else {
-      ret = nullptr;
-      iter->val = nullptr;
-    }
-
-    return ret;
+    iter->val = nullptr;
+    return nullptr;
   }
   BLI_assert(0);
 

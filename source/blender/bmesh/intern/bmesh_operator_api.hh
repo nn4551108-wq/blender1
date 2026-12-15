@@ -10,6 +10,7 @@
 
 #include "BLI_enum_flags.hh"
 #include "BLI_ghash.hh"
+#include "BLI_vector_set.hh"
 
 #include <cstdarg>
 
@@ -54,8 +55,6 @@ namespace blender {
  *
  * \note only #BMLoop items can't be put into slots as with verts, edges & faces.
  */
-
-struct GHashIterator;
 
 BLI_INLINE BMFlagLayer *BMO_elem_flag_from_header(BMHeader *ele_head)
 {
@@ -246,6 +245,20 @@ struct BMO_FlagSet {
   const char *identifier;
 };
 
+struct BMOSlotMapEntry {
+  const void *key;
+  mutable void *value;
+};
+
+struct BMOSlotMapKeyGetter {
+  const void *operator()(const BMOSlotMapEntry &entry) const
+  {
+    return entry.key;
+  }
+};
+
+using BMOSlotMap = CustomIDVectorSet<BMOSlotMapEntry, BMOSlotMapKeyGetter>;
+
 /* please ignore all these structures, don't touch them in tool code, except
  * for when your defining an operator with BMOpDefine. */
 
@@ -263,7 +276,7 @@ struct BMOpSlot {
     void *p;
     float vec[3];
     void **buf;
-    GHash *ghash;
+    BMOSlotMap *map;
     struct {
       /** Don't clobber (i) when assigning flags, see #eBMOpSlotSubType_Int. */
       int _i;
@@ -279,7 +292,7 @@ struct BMOpSlot {
 #define BMO_SLOT_AS_VECTOR(slot) ((slot)->data.vec)
 #define BMO_SLOT_AS_MATRIX(slot) ((float (*)[4])((slot)->data.p))
 #define BMO_SLOT_AS_BUFFER(slot) ((slot)->data.buf)
-#define BMO_SLOT_AS_GHASH(slot) ((slot)->data.ghash)
+#define BMO_SLOT_AS_MAP(slot) ((slot)->data.map)
 
 #define BMO_ASSERT_SLOT_IN_OP(slot, op) \
   BLI_assert(((slot >= (op)->slots_in) && (slot < &(op)->slots_in[BMO_OP_MAX_SLOTS])) || \
@@ -796,8 +809,7 @@ void BMO_slot_buffer_from_all(BMesh *bm,
  * don't directly access. */
 struct BMOIter {
   BMOpSlot *slot;
-  int cur;  // for arrays
-  GHashIterator giter;
+  int cur; /* For element buffers and mapping slots. */
   void **val;
   /** Bit-wise '&' with #BMHeader.htype */
   char restrictmask;
@@ -820,7 +832,8 @@ void *BMO_iter_step(BMOIter *iter);
 
 /**
  * Returns a pointer to the key-value when iterating over mappings.
- * remember for pointer maps this will be a pointer to a pointer.
+ * Remember for pointer maps this will be a pointer to a pointer.
+ * The returned pointer is invalidated by subsequent insertions into or destruction of the slot.
  */
 void **BMO_iter_map_value_p(BMOIter *iter);
 void *BMO_iter_map_value_ptr(BMOIter *iter);
