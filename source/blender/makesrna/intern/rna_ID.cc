@@ -3171,163 +3171,173 @@ static void rna_def_idproperty_ui(BlenderRNA *brna)
       .default_value(3);
 
   srna.add_bool("is_overridable_library")
-  .sdna("flag", IDP_FLAG_OVERRIDABLE_LIBRARY)
-  .label("Library Overridable")
-  .description("Allow the property to be overridden when the data-block is linked");
+      .sdna("flag", IDP_FLAG_OVERRIDABLE_LIBRARY)
+      .label("Library Overridable")
+      .description("Allow the property to be overridden when the data-block is linked");
 
   /* Float UI Data. */
   srna = rna::add_struct(brna, "IDPropertyUIDataFloat");
   srna.label("float IDProperty UI")
-  .description("UI data for a float ID property")
-  .no_datablock_idproperties();
+      .description("UI data for a float ID property")
+      .no_datablock_idproperties();
 
-  srna.add_float("default_value").label("Default Value").description("Default value of this property");
-  srna.add_string("description").sdna("base.description").label("Description").description("Tooltip description for this property");
+  srna.add_float("default_value")
+      .label("Default Value")
+      .description("Default value of this property");
+  srna.add_string("description")
+      .sdna("base.description")
+      .label("Description")
+      .description("Tooltip description for this property");
 
+  srna.add_float("min")
+      .label("Min")
+      .description("Minimum value")
+      .update(0, "rna_idproperty_ui_float_limits_update")
+      .default_value(-FLT_MAX);
 
-  srna.add_float("min").label("Min").description("Minimum value").update(0, "rna_idproperty_ui_float_limits_update")
-  .default_value(-FLT_MAX);
+  srna.add_float("max")
+      .label("Max")
+      .description("Maximum value")
+      .update(0, "rna_idproperty_ui_float_limits_update")
+      .default_value(FLT_MAX);
 
-  srna.add_float("max").label("Max").description("Maximum value")
-  .update(0, "rna_idproperty_ui_float_limits_update")
-  .default_value(FLT_MAX);
-
-  srna.add_float("soft_min").label("Soft Min").description("Soft minimum value in the UI")
-  .update(0, "rna_idproperty_ui_float_limits_update")
-  .default_value(-FLT_MAX);
+  srna.add_float("soft_min")
+      .label("Soft Min")
+      .description("Soft minimum value in the UI")
+      .update(0, "rna_idproperty_ui_float_limits_update")
+      .default_value(-FLT_MAX);
 
   srna.add_float("soft_max")
-  .label("Soft Max").description("Soft maximum value in the UI")
-  .update(0, "rna_idproperty_ui_float_limits_update")
-  .default_value(FLT_MAX);
+      .label("Soft Max")
+      .description("Soft maximum value in the UI")
+      .update(0, "rna_idproperty_ui_float_limits_update")
+      .default_value(FLT_MAX);
 
   srna.add_bool("use_soft_limits")
-  .label("Use Soft Limits").description("Use soft limits in the UI")
-  .sdna("base.flag", IDP_UI_USE_SOFT_LIMITS)
-  .update(0, "rna_idproperty_ui_float_limits_update");
+      .label("Use Soft Limits")
+      .description("Use soft limits in the UI")
+      .sdna("base.flag", IDP_UI_USE_SOFT_LIMITS)
+      .update(0, "rna_idproperty_ui_float_limits_update");
 
   srna.add_float("step")
-  .label("Step").description("Step size")
-  .default_value(0.1f)
-  .range(0.001f, FLT_MAX);
+      .label("Step")
+      .description("Step size")
+      .default_value(0.1f)
+      .range(0.001f, FLT_MAX);
 
-  srna.add_int("precision") 
-  .sdna("precision")
-  .label("Precision").description("Number of decimal places to display")
-  .range(0, 8)
-  .default_value(3);
+  srna.add_int("precision")
+      .sdna("precision")
+      .label("Precision")
+      .description("Number of decimal places to display")
+      .range(0, 8)
+      .default_value(3);
 
   srna.add_enum("subtype")
-  .items(rna_enum_idproperty_float_sutypes_items)
-  .label("").description("Subtype for float property")
-  .sdna("base.rna_subtype")
-  .funcs(nullptr, nullptr, "rna_idproperty_ui_float_subtype_itemf");
+      .items(rna_enum_idproperty_float_sutypes_items)
+      .label("")
+      .description("Subtype for float property")
+      .sdna("base.rna_subtype")
+      .funcs(nullptr, nullptr, "rna_idproperty_ui_float_subtype_itemf");
 
   srna.add_float_array("default_array", 1)
-  .animatable(false)
-  .dynamic("rna_idproperty_ui_default_array_length")
-  .funcs("rna_idproperty_ui_default_array_float_get",
-               "rna_idproperty_ui_default_array_float_set",
-               nullptr);
-  // prop = RNA_def_property(srna, "default_array", PROP_FLOAT, PROP_NONE);
-  // RNA_def_property_flag(prop, PROP_DYNAMIC);
-  // RNA_def_property_multi_array(prop, 1, nullptr);
-  // RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  // RNA_def_property_dynamic_array_funcs(prop, "rna_idproperty_ui_default_array_length");
-  // RNA_def_property_float_funcs(prop,
-  //                              "rna_idproperty_ui_default_array_float_get",
-  //                              "rna_idproperty_ui_default_array_float_set",
-  //                              nullptr);
+      .animatable(false)
+      .dynamic("rna_idproperty_ui_default_array_length")
+      .funcs("rna_idproperty_ui_default_array_float_get",
+             "rna_idproperty_ui_default_array_float_set",
+             nullptr);
 
   /* Int UIData. */
   srna = rna::add_struct(brna, "IDPropertyUIDataInt");
   srna.label("int IDProperty UI")
-  .description("UI data for an int ID property")
-  .no_datablock_idproperties();
+      .description("UI data for an int ID property")
+      .no_datablock_idproperties();
 
-  srna.add_int("default_value").label("Default Value").description("Default value of this property");
-  srna.add_string("description").sdna("base.description").label("Description").description("Tooltip description for this property");
+  srna.add_int("default_value")
+      .label("Default Value")
+      .description("Default value of this property");
+  srna.add_string("description")
+      .sdna("base.description")
+      .label("Description")
+      .description("Tooltip description for this property");
 
-  srna.add_int("min").label("Min").description("Minimum value").update(0, "rna_idproperty_ui_int_limits_update")
-  .default_value(INT_MIN);
+  srna.add_int("min")
+      .label("Min")
+      .description("Minimum value")
+      .update(0, "rna_idproperty_ui_int_limits_update")
+      .default_value(INT_MIN);
 
-  srna.add_int("max").label("Max").description("Maximum value")
-  .update(0, "rna_idproperty_ui_int_limits_update")
-  .default_value(INT_MAX);
+  srna.add_int("max")
+      .label("Max")
+      .description("Maximum value")
+      .update(0, "rna_idproperty_ui_int_limits_update")
+      .default_value(INT_MAX);
 
-  srna.add_int("soft_min").label("Soft Min").description("Soft minimum value in the UI")
-  .update(0, "rna_idproperty_ui_int_limits_update")
-  .default_value(INT_MIN);
+  srna.add_int("soft_min")
+      .label("Soft Min")
+      .description("Soft minimum value in the UI")
+      .update(0, "rna_idproperty_ui_int_limits_update")
+      .default_value(INT_MIN);
 
   srna.add_int("soft_max")
-  .label("Soft Max").description("Soft maximum value in the UI")
-  .update(0, "rna_idproperty_ui_int_limits_update")
-  .default_value(INT_MAX);
+      .label("Soft Max")
+      .description("Soft maximum value in the UI")
+      .update(0, "rna_idproperty_ui_int_limits_update")
+      .default_value(INT_MAX);
 
   srna.add_bool("use_soft_limits")
-  .label("Use Soft Limits").description("Use soft limits in the UI")
-  .sdna("base.flag", IDP_UI_USE_SOFT_LIMITS)
-  .update(0, "rna_idproperty_ui_int_limits_update");
+      .label("Use Soft Limits")
+      .description("Use soft limits in the UI")
+      .sdna("base.flag", IDP_UI_USE_SOFT_LIMITS)
+      .update(0, "rna_idproperty_ui_int_limits_update");
 
-  srna.add_int("step")
-  .label("Step").description("Step size")
-  .default_value(1)
-  .range(1, INT_MAX);
+  srna.add_int("step").label("Step").description("Step size").default_value(1).range(1, INT_MAX);
 
   srna.add_int_array("default_array", 1)
-  .animatable(false)
-  .dynamic("rna_idproperty_ui_default_array_length")
-  .funcs("rna_idproperty_ui_default_array_int_get",
+      .animatable(false)
+      .dynamic("rna_idproperty_ui_default_array_length")
+      .funcs("rna_idproperty_ui_default_array_int_get",
              "rna_idproperty_ui_default_array_int_set",
              nullptr);
-  // prop = RNA_def_property(srna, "default_array", PROP_INT, PROP_NONE);
-  // RNA_def_property_flag(prop, PROP_DYNAMIC);
-  // RNA_def_property_multi_array(prop, 1, nullptr);
-  // RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  // RNA_def_property_dynamic_array_funcs(prop, "rna_idproperty_ui_default_array_length");
-  // RNA_def_property_int_funcs(prop,
-  //                            "rna_idproperty_ui_default_array_int_get",
-  //                            "rna_idproperty_ui_default_array_int_set",
-  //                            nullptr);
 
   /* Bool UI Data. */
   srna = rna::add_struct(brna, "IDPropertyUIDataBool");
   srna.label("bool IDProperty UI")
-  .description("UI data for a bool ID property")
-  .no_datablock_idproperties();
+      .description("UI data for a bool ID property")
+      .no_datablock_idproperties();
 
-  srna.add_bool("default_value").label("Default Value").description("Default value of this property");
-  srna.add_string("description").sdna("base.description").label("Description").description("Tooltip description for this property");
+  srna.add_bool("default_value")
+      .label("Default Value")
+      .description("Default value of this property");
+  srna.add_string("description")
+      .sdna("base.description")
+      .label("Description")
+      .description("Tooltip description for this property");
 
   srna.add_bool_array("default_array", 1)
-  .animatable(false)
-  .dynamic("rna_idproperty_ui_default_array_length")
-  .funcs("rna_idproperty_ui_default_array_bool_get",
-                 "rna_idproperty_ui_default_array_bool_set");
-  // 
-  // prop = RNA_def_property(srna, "default_array", PROP_BOOLEAN, PROP_NONE);
-  // RNA_def_property_flag(prop, PROP_DYNAMIC);
-  // RNA_def_property_multi_array(prop, 1, nullptr);
-  // RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  // RNA_def_property_dynamic_array_funcs(prop, "rna_idproperty_ui_default_array_length");
-  // RNA_def_property_boolean_funcs(prop,
-  //                                "rna_idproperty_ui_default_array_bool_get",
-  //                                "rna_idproperty_ui_default_array_bool_set");
+      .animatable(false)
+      .dynamic("rna_idproperty_ui_default_array_length")
+      .funcs("rna_idproperty_ui_default_array_bool_get",
+             "rna_idproperty_ui_default_array_bool_set");
 
   /* String UI Data. */
   srna = rna::add_struct(brna, "IDPropertyUIDataString");
   srna.label("string IDProperty UI")
-  .description("UI data for a string ID property")
-  .no_datablock_idproperties();
+      .description("UI data for a string ID property")
+      .no_datablock_idproperties();
 
-  srna.add_string("default_value").label("Default Value").description("Default value of this property");
-  srna.add_string("description").sdna("base.description").label("Description").description("Tooltip description for this property");
+  srna.add_string("default_value")
+      .label("Default Value")
+      .description("Default value of this property");
+  srna.add_string("description")
+      .sdna("base.description")
+      .label("Description")
+      .description("Tooltip description for this property");
 
   /* ID UI Data. */
   srna = rna::add_struct(brna, "IDPropertyUIDataID");
   srna.label("ID IDProperty UI")
-  .description("UI data for an ID ID property")
-  .no_datablock_idproperties();
+      .description("UI data for an ID ID property")
+      .no_datablock_idproperties();
 
   srna.add_enum("id_type")
       .items(rna_enum_id_type_items)
@@ -3336,7 +3346,10 @@ static void rna_def_idproperty_ui(BlenderRNA *brna)
       .sdna("id_type")
       .default_value(int(ID_OB));
 
-  srna.add_string("description").sdna("base.description").label("Description").description("Tooltip description for this property");
+  srna.add_string("description")
+      .sdna("base.description")
+      .label("Description")
+      .description("Tooltip description for this property");
 }
 
 void RNA_def_ID(BlenderRNA *brna)
