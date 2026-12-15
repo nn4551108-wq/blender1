@@ -1683,7 +1683,7 @@ static bool draw_subdiv_create_requested_buffers(Object &ob,
   draw_subdiv_cache_update_extra_coarse_face_data(draw_cache, mesh_eval, mr, edit_mapping_valid);
 
   mesh_buffer_cache_create_requested_subdiv(
-      batch_cache, mbc, scene, ibo_requests, vbo_requests, draw_cache, mr);
+      batch_cache, mbc, ob, scene, ibo_requests, vbo_requests, draw_cache, mr);
 
   maybe_increment_cache_ref(subdiv);
   return true;
