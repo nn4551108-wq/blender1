@@ -408,9 +408,27 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 15)) {
-    do_versions_idproperty_ui_data(bmain);
+    FOREACH_NODETREE_BEGIN (bmain, tree, id) {
+      for (bNode &node : tree->nodes) {
+        for (ListBaseT<bNodeSocket> *sockets : {&node.inputs, &node.outputs}) {
+          for (bNodeSocket &socket : *sockets) {
+            if (socket.type != SOCK_CLOSURE) {
+              continue;
+            }
+            if (socket.default_value) {
+              continue;
+            }
+            socket.default_value = bke::socket_value_new(SOCK_CLOSURE, PROP_NONE);
+          }
+        }
+      }
+    }
+    FOREACH_NODETREE_END;
   }
 
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 16)) {
+    do_versions_idproperty_ui_data(bmain);
+  }
   /**
    * Always bump subversion in BKE_blender_version.h when adding versioning
    * code here, and wrap it inside a MAIN_VERSION_FILE_ATLEAST check.
