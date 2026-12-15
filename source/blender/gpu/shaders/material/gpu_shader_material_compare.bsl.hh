@@ -306,3 +306,17 @@ void compare_color_darker(float4 a, float4 b, float3 luminance_coefficients, boo
   float luminance_b = get_luminance(b.rgb, luminance_coefficients);
   result = (luminance_a < luminance_b);
 }
+
+/* String. */
+
+[[node]]
+void compare_string_equal(string a, string b, bool &result)
+{
+  result = (a == b);
+}
+
+[[node]]
+void compare_string_not_equal(string a, string b, bool &result)
+{
+  result = (a != b);
+}
