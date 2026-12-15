@@ -327,11 +327,13 @@ static bool get_show_adaptive_options(const bContext *C, Panel *panel)
     return false;
   }
 
-  /* Only show adaptive options if this is the last modifier. */
+  /* Only show adaptive options if this is the last modifier, ignoring particle systems. */
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
   ModifierData *md = static_cast<ModifierData *>(ptr->data);
-  if (md->next != nullptr) {
-    return false;
+  for (const ModifierData *md_next = md->next; md_next; md_next = md_next->next) {
+    if (md_next->type != eModifierType_ParticleSystem) {
+      return false;
+    }
   }
 
   return true;
