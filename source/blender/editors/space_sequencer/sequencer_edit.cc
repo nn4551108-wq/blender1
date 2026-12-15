@@ -654,6 +654,7 @@ static wmOperatorStatus sequencer_snap_exec(bContext *C, wmOperator *op)
   Editing *ed = seq::editing_get(scene);
   const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
   const bool keep_offset = RNA_boolean_get(op->ptr, "keep_offset");
+  const bool use_active_anchor = RNA_boolean_get(op->ptr, "use_active_anchor");
   const int snap_frame = RNA_int_get(op->ptr, "frame");
   const auto snap_side = RNA_enum_get<seq::Side>(op->ptr, "side");
 
@@ -674,16 +675,16 @@ static wmOperatorStatus sequencer_snap_exec(bContext *C, wmOperator *op)
 
   std::optional<int> group_delta;
   if (keep_offset) {
-    /* Try to use the active strip as the snap anchor. */
-    Strip *strip_anchor = seq::select_active_get(scene);
-    /* Fallback to the closest selected strip to the playhead. */
+    /* Get "anchor", we will move all strips by the distance from the playhead to this anchor. */
+    Strip *strip_anchor = use_active_anchor ? seq::select_active_get(scene) : nullptr;
+    /* Fallback to the outermost selected strip on the side of the playhead to snap to. */
     if (!selected.contains(strip_anchor)) {
-      int best_dist = std::numeric_limits<int>::max();
+      strip_anchor = selected[0];
       for (Strip *strip : selected) {
-        const int dist = math::min(math::abs(snap_frame - strip->left_handle()),
-                                   math::abs(snap_frame - strip->right_handle(scene)));
-        if (dist < best_dist) {
-          best_dist = dist;
+        if (snap_side == seq::Side::Right ?
+                strip->left_handle() < strip_anchor->left_handle() :
+                strip->right_handle(scene) > strip_anchor->right_handle(scene))
+        {
           strip_anchor = strip;
         }
       }
@@ -779,19 +780,35 @@ static wmOperatorStatus sequencer_snap_invoke(bContext *C, wmOperator *op, const
   return sequencer_snap_exec(C, op);
 }
 
+static void sequencer_snap_ui(bContext * /*C*/, wmOperator *op)
+{
+  ui::Layout &layout = *op->layout;
+  layout.use_property_split_set(true);
+  layout.use_property_decorate_set(false);
+
+  layout.prop(op->ptr, "frame", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(op->ptr, "side", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(op->ptr, "keep_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+  if (RNA_boolean_get(op->ptr, "keep_offset")) {
+    layout.prop(op->ptr, "use_active_anchor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+}
+
 void SEQUENCER_OT_snap(wmOperatorType *ot)
 {
   /* Identifiers. */
   ot->name = "Snap Strips to the Current Frame";
   ot->idname = "SEQUENCER_OT_snap";
   ot->description =
-      "Snap strips to the current frame, using the active (or closest) strip as the anchor, and "
-      "the mouse cursor relative to the playhead to determine the side of the playhead to snap to";
+      "Snap strips to the current frame, using the mouse cursor relative to the playhead to "
+      "determine the side of the playhead to snap to";
 
   /* API callbacks. */
   ot->invoke = sequencer_snap_invoke;
   ot->exec = sequencer_snap_exec;
   ot->poll = sequencer_edit_poll;
+  ot->ui = sequencer_snap_ui;
 
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
@@ -814,6 +831,12 @@ void SEQUENCER_OT_snap(wmOperatorType *ot)
       .description(
           "Whether the selection should be snapped as a whole or by each individual strip")
       .default_value(true);
+
+  srna.add_bool("use_active_anchor")
+      .label("Anchor on Active")
+      .description(
+          "Align the active strip with the playhead when keeping offset, instead of the outermost "
+          "selected strip");
 }
 
 /** \} */
