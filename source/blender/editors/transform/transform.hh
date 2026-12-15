@@ -425,8 +425,6 @@ struct TransDataBasic {
   float center[3];
   /** Various flags. */
   int flag;
-  /** If set, copy of Object or #bPoseChannel protection. */
-  short protectflag;
 };
 
 struct TransDataMirror : public TransDataBasic {
@@ -543,6 +541,8 @@ struct TransData : public TransDataBasic {
   float ival;
   /** Factor of the transformation (for Proportional Editing). */
   float factor;
+  /** If set, copy of Object or #bPoseChannel protection. */
+  short protectflag;
 };
 
 /** \} */
