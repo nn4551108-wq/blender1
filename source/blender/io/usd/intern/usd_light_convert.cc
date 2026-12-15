@@ -13,6 +13,7 @@
 
 #include <pxr/base/gf/rotation.h>
 #include <pxr/base/gf/vec3f.h>
+#include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdGeom/xformCache.h>
