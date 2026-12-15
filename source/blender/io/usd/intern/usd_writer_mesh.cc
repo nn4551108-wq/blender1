@@ -345,7 +345,9 @@ void USDGenericMeshWriter::write_mesh(HierarchyContext &context,
 
   USDMeshData usd_mesh_data;
   /* Ensure data exists if currently in edit mode. */
-  BKE_mesh_wrapper_ensure_mdata(mesh);
+  if (mesh->runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH) {
+    BKE_mesh_wrapper_ensure_mdata(mesh);
+  }
   get_geometry_data(mesh, usd_mesh_data);
 
   pxr::UsdAttribute attr_points = usd_mesh.CreatePointsAttr(pxr::VtValue(), true);

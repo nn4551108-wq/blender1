@@ -208,7 +208,9 @@ void ABCGenericMeshWriter::do_write(HierarchyContext &context)
   }
 
   /* Ensure data exists if currently in edit mode. */
-  BKE_mesh_wrapper_ensure_mdata(mesh);
+  if (mesh->runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH) {
+    BKE_mesh_wrapper_ensure_mdata(mesh);
+  }
 
   if (args_.export_params->triangulate) {
     const bool tag_only = false;
