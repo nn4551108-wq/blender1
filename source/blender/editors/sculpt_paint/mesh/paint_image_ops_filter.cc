@@ -127,6 +127,8 @@ static FilterData *filter_data_init(bContext *C, wmOperator *op)
     data->mask_data = ImageData::init_mask_image(settings);
   }
 
+  ED_image_undo_push_begin(op->type->name, PaintMode::Texture3D);
+
   return data;
 }
 
