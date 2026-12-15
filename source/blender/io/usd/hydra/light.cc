@@ -31,9 +31,10 @@ static pxr::TfToken light_prim_type(const Light *light)
 {
   switch (light->type) {
     case LA_AREA: {
-
       PointerRNA light_rna_ptr = RNA_id_pointer_create(const_cast<ID *>(&light->id));
-      PointerRNA clight = RNA_pointer_get(&light_rna_ptr, "cycles");
+      PointerRNA clight = RNA_struct_find_property(&light_rna_ptr, "cycles") ?
+                              RNA_pointer_get(&light_rna_ptr, "cycles") :
+                              PointerRNA();
       const bool is_portal = clight ? RNA_boolean_get(&clight, "is_portal") : false;
 
       if (is_portal) {
