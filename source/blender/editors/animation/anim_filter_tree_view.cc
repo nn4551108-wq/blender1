@@ -601,7 +601,8 @@ std::optional<uchar4> ChannelItem::get_background_color() const
   if (this->channel_.type() == AnimationChannelType::DATA) {
     return std::nullopt;
   }
-  uchar4 color = channel_color_from_rna_pointer(this->channel_.source());
+  uchar4 color = channel_color_from_rna_pointer(this->channel_.source(),
+                                                /*read_custom_group_colors=*/false);
   /* This makes the tree view colors brighter than the key 'swimlanes'.
    * Skipping this will break the background color of the active tree item, making it appear
    * completely transparent */

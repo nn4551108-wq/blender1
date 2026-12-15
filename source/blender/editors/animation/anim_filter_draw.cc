@@ -71,7 +71,7 @@ std::optional<uchar3> get_actiongroup_color(const bActionGroup *agrp)
   return wire_color->solid;
 }
 
-uchar4 channel_color_from_rna_pointer(const PointerRNA &ptr)
+uchar4 channel_color_from_rna_pointer(const PointerRNA &ptr, const bool read_custom_group_colors)
 {
   uchar4 color(0, 0, 0, 0);
   /* All those were queried by the legacy system via `get_backdrop_color`. */
@@ -100,7 +100,7 @@ uchar4 channel_color_from_rna_pointer(const PointerRNA &ptr)
   }
   if (ptr.type == RNA_ActionGroup) {
     blender::ui::theme::get_color_4ubv(TH_GROUP, color);
-    if ((U.animation_flag & USER_ANIM_SHOW_CHANNEL_GROUP_COLORS)) {
+    if (read_custom_group_colors) {
       std::optional<uchar3> action_group_color = get_actiongroup_color(
           reinterpret_cast<bActionGroup *>(ptr.data));
       if (action_group_color) {
@@ -327,6 +327,8 @@ void draw_dopesheet_key_area(SummaryChannel &root,
   const float channel_step = ANIM_UI_get_channel_step();
   const float skip = ANIM_UI_get_channel_skip();
   const float first_channel = ANIM_UI_get_first_channel_top(&v2d);
+  constexpr int8_t summary_alpha = 90;
+  constexpr int8_t data_alpha = 50;
 
   GPUVertFormat *format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
@@ -346,16 +348,18 @@ void draw_dopesheet_key_area(SummaryChannel &root,
           if ((U.animation_flag & USER_ANIM_SHOW_CHANNEL_GROUP_COLORS) &&
               data_channel.data_type() == DataChannelType::FCURVE)
           {
-            FCurve *fcurve = data_channel.get_source<FCurve>();
+            FCurve *fcurve = data_channel.source().data_as<FCurve>();
             std::optional<uchar3> action_group_color = get_actiongroup_color(fcurve->grp);
             if (action_group_color) {
               color.xyz = action_group_color->xyz;
-              color[3] = 32;
             }
           }
+          color[3] = data_alpha;
         }
         else {
-          color = channel_color_from_rna_pointer(channel.source());
+          color = channel_color_from_rna_pointer(
+              channel.source(), U.animation_flag & USER_ANIM_SHOW_CHANNEL_GROUP_COLORS);
+          color[3] = summary_alpha;
         }
         immUniformColor4ubv(color);
         immRectf(pos,
