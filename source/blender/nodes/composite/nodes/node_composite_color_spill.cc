@@ -26,7 +26,6 @@ static const EnumPropertyItem rgb_channel_items[] = {
     {int(RGBChannel::R), "R", 0, "R", ""},
     {int(RGBChannel::G), "G", 0, "G", ""},
     {int(RGBChannel::B), "B", 0, "B", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem limit_method_items[] = {
@@ -40,7 +39,6 @@ static const EnumPropertyItem limit_method_items[] = {
      0,
      N_("Average"),
      N_("Limit by the average of the other two channels")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -201,8 +199,10 @@ static void node_register()
   ntype.nclass = NODE_CLASS_MATTE;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeColorspill", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeColorspill",
+                         node_free_standard_storage<NodeColorspill>,
+                         node_copy_standard_storage<NodeColorspill>);
   ntype.gpu_fn = node_gpu_material;
   ntype.build_multi_function = node_build_multi_function;
   ntype.default_width = bke::NodeWidth::_160;

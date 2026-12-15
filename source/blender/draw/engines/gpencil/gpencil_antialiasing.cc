@@ -74,7 +74,7 @@ void Instance::antialiasing_init()
     pass.bind_texture("color_tx", &this->color_tx);
     pass.bind_texture("reveal_tx", &this->reveal_tx);
     pass.push_constant("viewport_metrics", metrics);
-    pass.push_constant("luma_weight", luma_weight);
+    pass.push_constant("luminance_coefficients", float3(luma_weight));
     pass.clear_color(float4(0.0f));
     pass.draw_procedural(GPU_PRIM_TRIS, 1, 3);
   }
@@ -220,7 +220,11 @@ void Instance::antialiasing_accumulate(Manager &manager, const float alpha)
 
   accumulation_fb.ensure(size);
   GPU_framebuffer_bind(this->accumulation_fb);
+
+  /* Critical section. Potential gpu::Shader concurrent usage. */
+  DRW_submission_start();
   manager.submit(this->accumulate_ps);
+  DRW_submission_end();
 }
 
 }  // namespace blender::draw::gpencil

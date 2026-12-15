@@ -26,6 +26,7 @@ namespace blender::seq {
 void set_input_result_from_rna(PointerRNA &inputs_ptr,
                                const bNodeTreeInterfaceSocket &socket,
                                eNodeSocketDatatype socket_type,
+                               const ComputeContext &compute_context,
                                compositor::Result &result);
 
 class CompositorContext : public compositor::Context {
@@ -78,6 +79,8 @@ class CompositorContext : public compositor::Context {
     }
     return compositor::SideEffectOutputTypes::None;
   }
+
+  StringRef get_view_name() const override;
 
   compositor::ResultPrecision get_precision() const override;
 

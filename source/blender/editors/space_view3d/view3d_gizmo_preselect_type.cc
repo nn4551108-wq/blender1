@@ -31,6 +31,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -63,7 +64,8 @@ namespace blender {
  * outside the scope of what gizmos are meant to be used for, so keep this workaround localized
  * to this gizmo type unless this seems worth supporting for more typical use-cases.
  *
- * Longer term it may be better to use #wmPaintCursor instead of gizmos (as snapping preview does).
+ * Longer term it may be better to use #wmCursorOverlay instead of gizmos (as snapping preview
+ * does).
  */
 static bool gizmo_preselect_poll_for_draw(const bContext *C, wmGizmo *gz)
 {
@@ -311,10 +313,11 @@ static void GIZMO_GT_mesh_preselect_elem_3d(wmGizmoType *gzt)
 
   gzt->struct_size = sizeof(MeshElemGizmo3D);
 
-  RNA_def_int(gzt->srna, "object_index", -1, -1, INT_MAX, "Object Index", "", -1, INT_MAX);
-  RNA_def_int(gzt->srna, "vert_index", -1, -1, INT_MAX, "Vert Index", "", -1, INT_MAX);
-  RNA_def_int(gzt->srna, "edge_index", -1, -1, INT_MAX, "Edge Index", "", -1, INT_MAX);
-  RNA_def_int(gzt->srna, "face_index", -1, -1, INT_MAX, "Face Index", "", -1, INT_MAX);
+  rna::StructBuilder srna = gzt->srna;
+  srna.add_int("object_index").label("Object Index").default_value(-1).range(-1, INT_MAX);
+  srna.add_int("vert_index").label("Vert Index").default_value(-1).range(-1, INT_MAX);
+  srna.add_int("edge_index").label("Edge Index").default_value(-1).range(-1, INT_MAX);
+  srna.add_int("face_index").label("Face Index").default_value(-1).range(-1, INT_MAX);
 }
 
 /** \} */
@@ -502,8 +505,9 @@ static void GIZMO_GT_mesh_preselect_edgering_3d(wmGizmoType *gzt)
 
   gzt->struct_size = sizeof(MeshEdgeRingGizmo3D);
 
-  RNA_def_int(gzt->srna, "object_index", -1, -1, INT_MAX, "Object Index", "", -1, INT_MAX);
-  RNA_def_int(gzt->srna, "edge_index", -1, -1, INT_MAX, "Edge Index", "", -1, INT_MAX);
+  rna::StructBuilder srna = gzt->srna;
+  srna.add_int("object_index").label("Object Index").default_value(-1).range(-1, INT_MAX);
+  srna.add_int("edge_index").label("Edge Index").default_value(-1).range(-1, INT_MAX);
 }
 
 /** \} */

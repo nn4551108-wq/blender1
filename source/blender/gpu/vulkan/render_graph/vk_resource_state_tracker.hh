@@ -66,9 +66,9 @@ ENUM_OPERATORS(VKResourceType);
  * State being tracked for a resource.
  */
 struct VKResourceBarrierState {
-  /** Last used access flags. Will be reset by the last write. Reads will accumulate flags. */
+  /** Last used access flags. */
   VkAccessFlags vk_access = VK_ACCESS_NONE;
-  /* Last known pipeline stage. Will be reset by the last write. Reads will accumulate flags. */
+  /* Last known pipeline stage. */
   VkPipelineStageFlags vk_pipeline_stages = VK_PIPELINE_STAGE_NONE;
   /** Last known image layout of an image resource. */
   VkImageLayout image_layout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -339,6 +339,16 @@ class VKResourceStateTracker {
   inline ResourceWithStamp get_buffer_and_increase_stamp(ResourceHandle buffer_handle)
   {
     return {.handle = buffer_handle, .stamp = resources_[buffer_handle].stamp++};
+  }
+
+  /**
+   * Increase the stamp of a buffer written by the host outside the render graph, so later
+   * transfers to it are not moved before nodes reading the host written data.
+   */
+  void increase_buffer_stamp(ResourceHandle buffer_handle)
+  {
+    std::scoped_lock lock(mutex);
+    resources_[buffer_handle].stamp++;
   }
 
   /**

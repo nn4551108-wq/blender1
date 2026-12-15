@@ -47,6 +47,7 @@
 #endif
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh" /* RNA_def_property_free_identifier */
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -1363,23 +1364,10 @@ static void pyrna_struct_reference_set(BPy_StructRNA *self, PyObject *reference)
 
 static const char *pyrna_enum_as_string(PointerRNA *ptr, PropertyRNA *prop)
 {
-  const EnumPropertyItem *item;
-  const char *result;
-  bool free = false;
-
-  RNA_property_enum_items(BPY_context_get(), ptr, prop, &item, nullptr, &free);
-  if (item) {
-    result = pyrna_enum_repr(item);
-  }
-  else {
-    result = "";
-  }
-
-  if (free) {
-    MEM_delete(item);
-  }
-
-  return result;
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> items = RNA_property_enum_items(
+      BPY_context_get(), ptr, prop, items_buffer);
+  return pyrna_enum_repr(items);
 }
 
 static int pyrna_string_to_enum(
@@ -1412,9 +1400,7 @@ static int pyrna_string_to_enum(
 static int pyrna_prop_to_enum_bitfield(
     PointerRNA *ptr, PropertyRNA *prop, PyObject *value, int *r_value, const char *error_prefix)
 {
-  const EnumPropertyItem *item;
   int ret;
-  bool free = false;
 
   *r_value = 0;
 
@@ -1428,10 +1414,12 @@ static int pyrna_prop_to_enum_bitfield(
     return -1;
   }
 
-  RNA_property_enum_items(BPY_context_get(), ptr, prop, &item, nullptr, &free);
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> items = RNA_property_enum_items(
+      BPY_context_get(), ptr, prop, items_buffer);
 
-  if (item) {
-    ret = pyrna_enum_bitfield_from_set(item, value, r_value, error_prefix);
+  if (!items.is_empty()) {
+    ret = pyrna_enum_bitfield_from_set(items, value, r_value, error_prefix);
   }
   else {
     if (PySet_GET_SIZE(value)) {
@@ -1444,10 +1432,6 @@ static int pyrna_prop_to_enum_bitfield(
     else {
       ret = 0;
     }
-  }
-
-  if (free) {
-    MEM_delete(item);
   }
 
   return ret;
@@ -1479,14 +1463,14 @@ static PyObject *pyrna_enum_to_py(PointerRNA *ptr, PropertyRNA *prop, int val)
     }
     else {
       /* Static, no need to free. */
-      const EnumPropertyItem *enum_item;
-      bool free_dummy;
-      RNA_property_enum_items_ex(nullptr, ptr, prop, true, &enum_item, nullptr, &free_dummy);
-      BLI_assert(!free_dummy);
+      Vector<EnumPropertyItem> items_buffer;
+      const Span<EnumPropertyItem> enum_items = RNA_property_enum_items_ex(
+          nullptr, ptr, prop, true, items_buffer);
+      BLI_assert(items_buffer.is_empty());
 
       /* Do not print warning in case of #rna_enum_dummy_NULL_items,
        * this one will never match any value... */
-      if (enum_item != rna_enum_dummy_NULL_items) {
+      if (!enum_items.is_empty()) {
         const char *ptr_name = RNA_struct_name_get_alloc(ptr, std::nullopt, nullptr);
 
         /* Prefer not to fail silently in case of API errors, maybe disable it later. */
@@ -1629,6 +1613,9 @@ int pyrna_pydict_to_props(PointerRNA *ptr,
     arg_name = RNA_property_identifier(prop);
 
     if (STREQ(arg_name, "rna_type")) {
+      continue;
+    }
+    if (RNA_property_is_shadowed(*ptr, *prop)) {
       continue;
     }
 
@@ -8556,9 +8543,8 @@ static void pyrna_subtype_set_rna(PyObject *newclass, StructRNA *srna)
   /* Add `staticmethod` and `classmethod` functions. */
   {
     const PointerRNA func_ptr = {nullptr, srna, nullptr};
-    Span<std::unique_ptr<FunctionRNA>> lb = RNA_struct_type_functions(srna);
-    for (const std::unique_ptr<FunctionRNA> &link : lb) {
-      FunctionRNA *func = link.get();
+    Span<FunctionRNA *> lb = RNA_struct_type_functions(srna);
+    for (FunctionRNA *func : lb) {
       const int flag = RNA_function_flag(func);
       if ((flag & FUNC_NO_SELF) &&         /* Is `staticmethod` or `classmethod`. */
           (flag & FUNC_REGISTER) == false) /* Is not for registration. */
@@ -8993,6 +8979,11 @@ bool pyrna_id_CheckPyObject(PyObject *obj)
 {
   return BPy_StructRNA_Check(obj) &&
          RNA_struct_is_ID((reinterpret_cast<BPy_StructRNA *>(obj))->ptr->type);
+}
+
+bool pyrna_struct_CheckPyObject(PyObject *obj)
+{
+  return BPy_StructRNA_Check(obj);
 }
 
 void BPY_rna_init()
@@ -9503,6 +9494,22 @@ static int deferred_register_prop(StructRNA *srna, PyObject *key, PyObject *item
         }
       }
     }
+    if (!RNA_struct_idprops_struct_allowed(srna)) {
+      PyCFunctionWithKeywords py_func_ref = *(
+          PyCFunctionWithKeywords)(void *)PyCFunction_GET_FUNCTION(py_func);
+      if (ELEM(py_func_ref, BPy_PointerProperty, BPy_CollectionProperty)) {
+        if (RNA_struct_idprops_contains_struct(type_srna)) {
+          PyErr_Format(PyExc_ValueError,
+                       "bpy_struct \"%.200s\" registration error: "
+                       "'%.200s' %.200s could not register because "
+                       "this type doesn't support struct properties (e.g. CurveMapping)",
+                       RNA_struct_identifier(srna),
+                       key_str,
+                       func_name);
+          return -1;
+        }
+      }
+    }
   }
 
   PyObject *py_srna_cobject = PyCapsule_New(srna, nullptr, nullptr);
@@ -9517,13 +9524,13 @@ static int deferred_register_prop(StructRNA *srna, PyObject *key, PyObject *item
 
   if (py_ret) {
     Py_DECREF(py_ret);
-    Py_DECREF(args_fake); /* Free's py_srna_cobject too. */
+    Py_DECREF(args_fake); /* Frees py_srna_cobject too. */
   }
   else {
     /* _must_ print before decrefing args_fake. */
     PyErr_Print();
 
-    Py_DECREF(args_fake); /* Free's py_srna_cobject too. */
+    Py_DECREF(args_fake); /* Frees py_srna_cobject too. */
 
     PyErr_Format(PyExc_ValueError,
                  "bpy_struct \"%.200s\" registration error: "
@@ -9741,10 +9748,9 @@ static int bpy_class_validate_recursive(PointerRNA *dummy_ptr,
   }
 
   /* Verify callback functions. */
-  Span<std::unique_ptr<FunctionRNA>> lb_func = RNA_struct_type_functions(srna);
+  Span<FunctionRNA *> lb_func = RNA_struct_type_functions(srna);
   i = 0;
-  for (const std::unique_ptr<FunctionRNA> &link : lb_func) {
-    FunctionRNA *func = link.get();
+  for (FunctionRNA *func : lb_func) {
     const int flag = RNA_function_flag(func);
     if (!(flag & FUNC_REGISTER)) {
       continue;
@@ -10561,8 +10567,8 @@ static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
     return nullptr;
   }
 
-  if (PyDict_GetItem((reinterpret_cast<PyTypeObject *>(py_class))->tp_dict, bpy_intern_str_bl_rna))
-  {
+  PyObject *py_class_dict = reinterpret_cast<PyTypeObject *>(py_class)->tp_dict;
+  if (py_class_dict && PyDict_GetItem(py_class_dict, bpy_intern_str_bl_rna)) {
     PyErr_Format(PyExc_ValueError,
                  "%s already registered as a subclass '%.200s'",
                  error_prefix,
@@ -10710,8 +10716,9 @@ static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
    *  - the current type has a different string property using the same identifier.
    *
    * This allows to keep using the default PropertyGroup `name` property (see the call to
-   * #RNA_def_struct_name_property on 'PropertyGroup' StructRNA, in #rna_def_ID_properties), while
-   * allowing to override it by another `name` string property in Python sub-types when required.
+   * #rna::StringPropertyBuilder::name_property on 'PropertyGroup' StructRNA, in
+   * #rna_def_ID_properties), while allowing to override it by another `name` string property in
+   * Python sub-types when required.
    */
   PropertyRNA *parent_name_prop = RNA_struct_name_property(srna_new);
   if (parent_name_prop) {
@@ -10719,16 +10726,17 @@ static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
         srna_new, RNA_property_identifier(parent_name_prop));
     if (name_prop && name_prop != parent_name_prop && RNA_property_type(name_prop) == PROP_STRING)
     {
-      RNA_def_struct_name_property(srna_new, name_prop, true);
+      rna::StringPropertyBuilder(srna_new, nullptr, name_prop).name_property(true);
     }
     else if (name_prop == RNA_struct_name_property(RNA_PropertyGroup)) {
       /* The `name` property inherited from 'PropertyGroup' is read-only, to avoid issues
        * with types that have a fixed set of ID properties. For backwards compatibility,
        * add a writable property here. */
-      name_prop = RNA_def_property(srna_new, "name", PROP_STRING, PROP_NONE);
-      RNA_def_property_ui_text(name_prop, "Name", "Unique name used in the code and scripting");
-      RNA_def_property_duplicate_pointers(srna_new, name_prop);
-      RNA_def_struct_name_property(srna_new, name_prop, true);
+      rna::StringPropertyBuilder name_builder =
+          rna::StructBuilder(srna_new).add_string("name").label("Name").description(
+              "Unique name used in the code and scripting");
+      RNA_def_property_duplicate_pointers(srna_new, name_builder);
+      name_builder.name_property(true);
     }
   }
 

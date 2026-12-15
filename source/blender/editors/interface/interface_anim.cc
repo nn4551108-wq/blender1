@@ -179,6 +179,10 @@ void button_anim_decorate_update_from_flag(ButtonDecorator *but)
     but->icon = ICON_DECORATE_ANIMATE;
     but->toggle_keyframe_on_click = true;
   }
+  else if (flag & BUT_DYNAMIC_OVERRIDDEN) {
+    but->icon = ICON_DECORATE_OVERRIDE; /* FIXME add dedicated icon? */
+    but->toggle_keyframe_on_click = false;
+  }
   else if (flag & BUT_OVERRIDDEN) {
     but->icon = ICON_DECORATE_OVERRIDE;
     but->toggle_keyframe_on_click = false;
@@ -244,7 +248,6 @@ bool button_anim_expression_set(Button *but, const char *str)
 
       /* clear invalid flags which may prevent this from working */
       driver->flag &= ~DRIVER_FLAG_INVALID;
-      fcu->flag &= ~FCURVE_DISABLED;
 
       /* this notifier should update the Graph Editor and trigger depsgraph refresh? */
       WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME, nullptr);

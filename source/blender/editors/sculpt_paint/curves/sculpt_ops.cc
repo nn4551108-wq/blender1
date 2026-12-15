@@ -47,6 +47,7 @@
 #include "DNA_screen_types.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -132,8 +133,8 @@ static std::unique_ptr<CurvesSculptStrokeOperation> start_brush_operation(
     const Object &object,
     const StrokeExtension &stroke_start)
 {
-  const auto mode = BrushStrokeMode(RNA_enum_get(op.ptr, "mode"));
-  const auto brush_switch_mode = BrushSwitchMode(RNA_enum_get(op.ptr, "brush_toggle"));
+  const auto mode = RNA_enum_get<BrushStrokeMode>(op.ptr, "mode");
+  const auto brush_switch_mode = RNA_enum_get<BrushSwitchMode>(op.ptr, "brush_toggle");
 
   const CurvesSculpt &curves_sculpt = *scene.toolsettings->curves_sculpt;
   const Brush &brush = *BKE_paint_brush_for_read(&curves_sculpt.paint);
@@ -516,40 +517,28 @@ static void SCULPT_CURVES_OT_select_random(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_int(ot->srna,
-              "seed",
-              0,
-              INT32_MIN,
-              INT32_MAX,
-              "Seed",
-              "Source of randomness",
-              INT32_MIN,
-              INT32_MAX);
-  RNA_def_boolean(
-      ot->srna, "partial", false, "Partial", "Allow points or curves to be selected partially");
-  RNA_def_float(ot->srna,
-                "probability",
-                0.5f,
-                0.0f,
-                1.0f,
-                "Probability",
-                "Chance of every point or curve being included in the selection",
-                0.0f,
-                1.0f);
-  RNA_def_float(ot->srna,
-                "min",
-                0.0f,
-                0.0f,
-                1.0f,
-                "Min",
-                "Minimum value for the random selection",
-                0.0f,
-                1.0f);
-  RNA_def_boolean(ot->srna,
-                  "constant_per_curve",
-                  true,
-                  "Constant per Curve",
-                  "The generated random number is the same for every control point of a curve");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("seed")
+      .label("Seed")
+      .description("Source of randomness")
+      .range(INT32_MIN, INT32_MAX);
+  srna.add_bool("partial").label("Partial").description(
+      "Allow points or curves to be selected partially");
+  srna.add_float("probability")
+      .label("Probability")
+      .description("Chance of every point or curve being included in the selection")
+      .default_value(0.5f)
+      .range(0.0f, 1.0f)
+      .step(1);
+  srna.add_float("min")
+      .label("Min")
+      .description("Minimum value for the random selection")
+      .range(0.0f, 1.0f)
+      .step(1);
+  srna.add_bool("constant_per_curve")
+      .label("Constant per Curve")
+      .description("The generated random number is the same for every control point of a curve")
+      .default_value(true);
 }
 namespace select_grow {
 
@@ -819,17 +808,15 @@ static void SCULPT_CURVES_OT_select_grow(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  PropertyRNA *prop;
-  prop = RNA_def_float(ot->srna,
-                       "distance",
-                       0.1f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Distance",
-                       "By how much to grow the selection",
-                       -10.0f,
-                       10.0f);
-  RNA_def_property_subtype(prop, PROP_DISTANCE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("distance")
+      .label("Distance")
+      .description("By how much to grow the selection")
+      .default_value(0.1f)
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-10.0f, 10.0f)
+      .step(1)
+      .subtype(PROP_DISTANCE);
 }
 
 namespace min_distance_edit {
@@ -863,7 +850,7 @@ struct MinDistanceEditData {
   float initial_minimum_distance;
 
   /** The operator uses a new cursor, but the existing cursors should be restored afterwards. */
-  ListBaseT<wmPaintCursor> orig_paintcursors;
+  ListBaseT<wmCursorOverlay> orig_cursor_overlays;
   void *cursor;
 
   /** Store the viewport region in case the operator was called from the header. */
@@ -1089,11 +1076,11 @@ static wmOperatorStatus min_distance_edit_invoke(bContext *C, wmOperator *op, co
 
   /* Temporarily disable other paint cursors. */
   wmWindowManager *wm = CTX_wm_manager(C);
-  op_data->orig_paintcursors = wm->runtime->paintcursors;
-  wm->runtime->paintcursors.clear_no_delete();
+  op_data->orig_cursor_overlays = wm->runtime->cursor_overlays;
+  wm->runtime->cursor_overlays.clear_no_delete();
 
   /* Add minimum distance paint cursor. */
-  op_data->cursor = WM_paint_cursor_activate(
+  op_data->cursor = WM_cursor_overlay_activate(
       SPACE_TYPE_ANY, RGN_TYPE_ANY, op->type->poll, min_distance_edit_draw, op_data);
 
   op_data->region = CTX_wm_region(C);
@@ -1113,9 +1100,9 @@ static wmOperatorStatus min_distance_edit_modal(bContext *C, wmOperator *op, con
     wmWindowManager *wm = CTX_wm_manager(C);
 
     /* Remove cursor. */
-    WM_paint_cursor_end(static_cast<wmPaintCursor *>(op_data.cursor));
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(op_data.cursor));
     /* Restore original paint cursors. */
-    wm->runtime->paintcursors = op_data.orig_paintcursors;
+    wm->runtime->cursor_overlays = op_data.orig_cursor_overlays;
 
     ED_region_tag_redraw(region);
     MEM_delete(&op_data);
