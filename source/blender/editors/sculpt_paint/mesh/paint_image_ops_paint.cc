@@ -8,6 +8,7 @@
  */
 
 #include "DNA_brush_types.h"
+#include "DNA_image_types.h"
 #include "DNA_scene_types.h"
 #include "DNA_space_types.h"
 #include "DNA_windowmanager_types.h"
@@ -17,14 +18,18 @@
 #include "BLI_math_matrix.hh"
 #include "BLI_math_vector_c.hh"
 
+#include "BLT_translation.hh"
+
 #include "BKE_brush.hh"
 #include "BKE_colortools.hh"
 #include "BKE_context.hh"
 #include "BKE_global.hh"
+#include "BKE_image.hh"
 #include "BKE_layer.hh"
 #include "BKE_object_types.hh"
 #include "BKE_paint.hh"
 #include "BKE_paint_types.hh"
+#include "BKE_report.hh"
 #include "BKE_undo_system.hh"
 #include "BKE_view3d_runtime.hh"
 
@@ -875,6 +880,35 @@ static bool should_check_before_stroke_creation(bContext *C, wmOperator *op)
   return false;
 }
 
+static Image *create_stencil_if_needed(Main &bmain, Scene &scene)
+{
+  ImagePaintSettings &imapaint = scene.toolsettings->imapaint;
+  const Brush *brush = BKE_paint_brush_for_read(&imapaint.paint);
+  if (!brush || brush->image_brush_type != IMAGE_PAINT_BRUSH_TYPE_MASK || imapaint.stencil) {
+    return nullptr;
+  }
+
+  /* Size and color of the #IMAGE_OT_new defaults. Use non-color data, as the stencil is a mask. */
+  const float color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+  Image *image = BKE_image_add_generated(&bmain,
+                                         1024,
+                                         1024,
+                                         DATA_("Stencil"),
+                                         32,
+                                         false,
+                                         IMA_GENTYPE_BLANK,
+                                         color,
+                                         false,
+                                         true,
+                                         false);
+  if (!image) {
+    return nullptr;
+  }
+
+  imapaint.stencil = image;
+  return image;
+}
+
 static bool check_preconditions(bContext *C, wmOperator *op)
 {
   const Main &bmain = *CTX_data_main(C);
@@ -883,9 +917,16 @@ static bool check_preconditions(bContext *C, wmOperator *op)
   BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
   Object &ob = *BKE_view_layer_active_object_get(view_layer);
 
-  bool uvs, mat, tex, stencil;
-  if (!ED_paint_proj_mesh_data_check(scene, ob, &uvs, &mat, &tex, &stencil)) {
-    ED_paint_data_warning(op->reports, uvs, mat, tex, stencil);
+  if (Image *stencil = create_stencil_if_needed(*CTX_data_main(C), scene)) {
+    BKE_reportf(op->reports, RPT_INFO, "Added new stencil image");
+
+    WM_main_add_notifier(NC_IMAGE | NA_ADDED, stencil);
+    WM_main_add_notifier(NC_SCENE | ND_TOOLSETTINGS, nullptr);
+  }
+
+  bool uvs, mat, tex;
+  if (!ED_paint_proj_mesh_data_check(scene, ob, &uvs, &mat, &tex, nullptr)) {
+    ED_paint_data_warning(op->reports, uvs, mat, tex, true);
     WM_event_add_notifier(C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
     return false;
   }
