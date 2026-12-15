@@ -383,7 +383,7 @@ static bool is_any_data_selected(ed::animfilter::DataChannel &channel)
   switch (channel.data_type()) {
     case DataChannelType::DRIVER:
     case DataChannelType::FCURVE: {
-      FCurve *fcurve = channel.get_source<FCurve>();
+      FCurve *fcurve = channel.source().data_as<FCurve>();
       if (!fcurve->bezt) {
         return false;
       }
@@ -395,7 +395,7 @@ static bool is_any_data_selected(ed::animfilter::DataChannel &channel)
       break;
     }
     case DataChannelType::GREASE_PENCIL: {
-      GreasePencilLayer *gp_layer = channel.get_source<GreasePencilLayer>();
+      GreasePencilLayer *gp_layer = channel.source().data_as<GreasePencilLayer>();
       if (ed::greasepencil::has_any_frame_selected(gp_layer->wrap())) {
         return true;
       }
@@ -2216,6 +2216,7 @@ static wmOperatorStatus handle_channel_keys_click(ed::animfilter::ChannelArena &
                                                   const ClickSelectRange range_mode,
                                                   const bool extend,
                                                   const bool deselect_all,
+                                                  const bool show_summary,
                                                   bool wait_to_deselect_others)
 {
   using namespace ed::animfilter;
@@ -2228,9 +2229,8 @@ static wmOperatorStatus handle_channel_keys_click(ed::animfilter::ChannelArena &
   if (extend) {
     wait_to_deselect_others = false;
   }
-
-  auto [channel_under_cursor,
-        closest_datapoint] = dopesheet_key_area_closest_to_pos(*channels.root(), v2d, mval);
+  auto [channel_under_cursor, closest_datapoint] = dopesheet_key_area_closest_to_pos(
+      *channels.root(), v2d, mval, show_summary);
 
   if (!channel_under_cursor || !closest_datapoint) {
     return handle_no_key_under_cursor(channels, deselect_all, wait_to_deselect_others);
@@ -2301,8 +2301,15 @@ static wmOperatorStatus actkeys_clickselect_exec(bContext *C, wmOperator *op)
     else if (channel) {
       range_mode = ClickSelectRange::ROW;
     }
-    ret_value = handle_channel_keys_click(
-        channels, ac.region->v2d, mval, range_mode, extend, deselect_all, wait_to_deselect_others);
+    const bool show_summary = ac.ads && (ac.ads->filterflag & ADS_FILTER_SUMMARY);
+    ret_value = handle_channel_keys_click(channels,
+                                          ac.region->v2d,
+                                          mval,
+                                          range_mode,
+                                          extend,
+                                          deselect_all,
+                                          show_summary,
+                                          wait_to_deselect_others);
   }
   else {
     /* Select keyframe(s) based upon mouse position. */
@@ -2409,7 +2416,7 @@ static wmOperatorStatus select_by_type_exec(bContext *C, wmOperator *op)
         if (data_channel.data_type() != DataChannelType::FCURVE) {
           return;
         }
-        FCurve *fcurve = data_channel.get_source<FCurve>();
+        FCurve *fcurve = data_channel.source().data_as<FCurve>();
         if (fcurve == nullptr) {
           BLI_assert_unreachable();
           return;
