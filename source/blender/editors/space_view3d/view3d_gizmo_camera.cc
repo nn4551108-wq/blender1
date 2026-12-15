@@ -496,17 +496,6 @@ static bool WIDGETGROUP_camera_view_poll(const bContext *C, wmGizmoGroupType * /
   const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
 
-  /* This is just so the border isn't always in the way,
-   * stealing mouse clicks from regular usage.
-   * We could change the rules for when to show. */
-  {
-    ViewLayer *view_layer = CTX_data_view_layer(C);
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-    if (scene->camera != BKE_view_layer_active_object_get(view_layer)) {
-      return false;
-    }
-  }
-
   View3D *v3d = CTX_wm_view3d(C);
   if (v3d->gizmo_flag & (V3D_GIZMO_HIDE | V3D_GIZMO_HIDE_CONTEXT)) {
     return false;
@@ -515,6 +504,15 @@ static bool WIDGETGROUP_camera_view_poll(const bContext *C, wmGizmoGroupType * /
   ARegion *region = CTX_wm_region(C);
   RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
   if (rv3d->persp == RV3D_CAMOB) {
+    /* This is just so the border isn't always in the way,
+     * stealing mouse clicks from regular usage.
+     * We could change the rules for when to show. */
+    ViewLayer *view_layer = CTX_data_view_layer(C);
+    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+    if (scene->camera != BKE_view_layer_active_object_get(view_layer)) {
+      return false;
+    }
+
     if (scene->r.mode & R_BORDER) {
       /* TODO: support overrides. */
       if (BKE_id_is_editable(CTX_data_main(C), &scene->id)) {
