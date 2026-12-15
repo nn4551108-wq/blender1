@@ -59,6 +59,16 @@ void update_autoflags_fcurve(FCurve *fcu, bContext *C, ReportList *reports, Poin
  */
 void ED_keyframes_add(FCurve *fcu, int num_keys_to_add);
 
+bool ED_insert_key_prop(bContext *C,
+                        PointerRNA ptr,
+                        PropertyRNA *prop,
+                        int index,
+                        const AnimationEvalContext anim_eval_context,
+                        eBezTriple_KeyframeType keyframe_type,
+                        bool all,
+                        eInsertKeyFlags flag,
+                        ReportList *reports);
+
 /** \} */
 
 /* -------------------------------------------------------------------- */

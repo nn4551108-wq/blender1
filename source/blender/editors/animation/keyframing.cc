@@ -150,6 +150,116 @@ void ED_keyframes_add(FCurve *fcu, int num_keys_to_add)
   }
 }
 
+bool ED_insert_key_prop(bContext *C,
+                        PointerRNA ptr,
+                        PropertyRNA *prop,
+                        const int index,
+                        const AnimationEvalContext anim_eval_context,
+                        const eBezTriple_KeyframeType keyframe_type,
+                        const bool all,
+                        const eInsertKeyFlags flag,
+                        ReportList *reports)
+{
+  using namespace animrig;
+
+  Main *bmain = CTX_data_main(C);
+
+  bool changed = false;
+
+  if ((ptr && ptr.has_owner_id() && prop) && RNA_property_anim_editable(&ptr, prop)) {
+    if (ptr.type == RNA_NlaStrip) {
+      /* Handle special properties for NLA Strips, whose F-Curves are stored on the
+       * strips themselves. These are stored separately or else the properties will
+       * not have any effect.
+       */
+      NlaStrip *strip = static_cast<NlaStrip *>(ptr.data);
+      FCurve *fcu = BKE_fcurve_find(&strip->fcurves, RNA_property_identifier(prop), index);
+
+      if (fcu) {
+        const SingleKeyingResult result = insert_keyframe_direct(
+            ptr, *prop, *fcu, anim_eval_context.eval_time, keyframe_type, eInsertKeyFlags{});
+        changed = result == SingleKeyingResult::SUCCESS;
+        if (result != SingleKeyingResult::SUCCESS) {
+          generate_single_keying_result_report(result, reports);
+        }
+      }
+      else {
+        /* This special case exists because we have to allow drivers and clearing the
+         * PROP_ANIMATABLE flag from the properties would prevent that. */
+        BKE_report(reports,
+                   RPT_ERROR,
+                   "This property cannot be animated as it will not get updated correctly");
+      }
+    }
+    else {
+      FCurve *fcu;
+      bool driven, special;
+
+      fcu = BKE_fcurve_find_by_rna_context_ui(
+          C, &ptr, prop, index, nullptr, nullptr, &driven, &special);
+
+      if (fcu && driven) {
+        /* Driven property. */
+        const float driver_frame = evaluate_driver_from_rna_pointer(
+            &anim_eval_context, &ptr, prop, fcu);
+        const SingleKeyingResult result = insert_keyframe_direct(
+            ptr, *prop, *fcu, driver_frame, keyframe_type, INSERTKEY_NOFLAGS);
+        changed = result == SingleKeyingResult::SUCCESS;
+        if (result != SingleKeyingResult::SUCCESS) {
+          generate_single_keying_result_report(result, reports);
+        }
+      }
+      else if (const std::optional<std::string> path = RNA_path_from_ID_to_property(&ptr, prop)) {
+        /* Standard properties. */
+        const char *identifier = RNA_property_identifier(prop);
+        const std::optional<StringRefNull> group = default_channel_group_for_path(&ptr,
+                                                                                  identifier);
+
+        ANIM_deselect_keys_in_animation_editors(C);
+
+        /* NOTE: `index == -1` is a magic number, meaning either "operate on all
+         * elements" or "not an array property". */
+        const std::optional<int> array_index = (all || index < 0) ? std::nullopt :
+                                                                    std::optional(index);
+        PointerRNA owner_ptr = RNA_id_pointer_create(ptr.owner_id);
+        CombinedKeyingResult result = insert_keyframes(bmain,
+                                                       &owner_ptr,
+                                                       group,
+                                                       {{*path, {}, array_index}},
+                                                       std::nullopt,
+                                                       anim_eval_context,
+                                                       keyframe_type,
+                                                       flag);
+        changed = result.get_count(SingleKeyingResult::SUCCESS) != 0;
+      }
+      else {
+        BKE_report(reports,
+                   RPT_WARNING,
+                   "Failed to resolve path to property, "
+                   "try manually specifying this using a Keying Set instead");
+      }
+    }
+  }
+  else {
+    if (prop && !RNA_property_anim_editable(&ptr, prop)) {
+      BKE_reportf(reports,
+                  RPT_WARNING,
+                  "\"%s\" property cannot be animated",
+                  RNA_property_identifier(prop));
+    }
+    else {
+      BKE_reportf(reports,
+                  RPT_WARNING,
+                  "Button does not appear to have any property information attached (ptr.data = "
+                  "%p, prop = %p)",
+                  ptr.data,
+                  static_cast<void *>(prop));
+    }
+  }
+
+  return changed;
+}
+
 /** \} */
 
 /* -------------------------------------------------------------------- */
@@ -1315,7 +1425,6 @@ void ANIM_OT_keyframe_delete_v3d(wmOperatorType *ot)
 static wmOperatorStatus insert_key_button_exec(bContext *C, wmOperator *op)
 {
   using namespace blender::animrig;
-  Main *bmain = CTX_data_main(C);
   Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
@@ -1324,9 +1433,6 @@ static wmOperatorStatus insert_key_button_exec(bContext *C, wmOperator *op)
   PointerRNA ptr = {};
   PropertyRNA *prop = nullptr;
   ui::Button *but;
-  const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
-      CTX_data_depsgraph_pointer(C), BKE_scene_frame_get(scene));
-  bool changed = false;
   int index;
   const bool all = RNA_boolean_get(op->ptr, "all");
   eInsertKeyFlags flag = INSERTKEY_NOFLAGS;
@@ -1338,108 +1444,18 @@ static wmOperatorStatus insert_key_button_exec(bContext *C, wmOperator *op)
     return (OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH);
   }
 
-  if ((ptr && ptr.has_owner_id() && prop) && RNA_property_anim_editable(&ptr, prop)) {
-    if (ptr.type == RNA_NlaStrip) {
-      /* Handle special properties for NLA Strips, whose F-Curves are stored on the
-       * strips themselves. These are stored separately or else the properties will
-       * not have any effect.
-       */
-      NlaStrip *strip = static_cast<NlaStrip *>(ptr.data);
-      FCurve *fcu = BKE_fcurve_find(&strip->fcurves, RNA_property_identifier(prop), index);
+  const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
+      CTX_data_depsgraph_pointer(C), BKE_scene_frame_get(scene));
 
-      if (fcu) {
-        const SingleKeyingResult result = insert_keyframe_direct(
-            ptr,
-            *prop,
-            *fcu,
-            anim_eval_context.eval_time,
-            eBezTriple_KeyframeType(ts->keyframe_type),
-            eInsertKeyFlags{});
-        changed = result == SingleKeyingResult::SUCCESS;
-        if (result != SingleKeyingResult::SUCCESS) {
-          generate_single_keying_result_report(result, op->reports);
-        }
-      }
-      else {
-        /* This special case exists because we have to allow drivers and clearing the
-         * PROP_ANIMATABLE flag from the properties would prevent that. */
-        BKE_report(op->reports,
-                   RPT_ERROR,
-                   "This property cannot be animated as it will not get updated correctly");
-      }
-    }
-    else if (button_flag_is_set(but, ui::BUT_DRIVEN)) {
-      /* Driven property - Find driver */
-      FCurve *fcu;
-      bool driven, special;
-
-      fcu = BKE_fcurve_find_by_rna_context_ui(
-          C, &ptr, prop, index, nullptr, nullptr, &driven, &special);
-
-      if (fcu && driven) {
-        const float driver_frame = evaluate_driver_from_rna_pointer(
-            &anim_eval_context, &ptr, prop, fcu);
-        const SingleKeyingResult result = insert_keyframe_direct(
-            ptr,
-            *prop,
-            *fcu,
-            driver_frame,
-            eBezTriple_KeyframeType(ts->keyframe_type),
-            INSERTKEY_NOFLAGS);
-        changed = result == SingleKeyingResult::SUCCESS;
-        if (result != SingleKeyingResult::SUCCESS) {
-          generate_single_keying_result_report(result, op->reports);
-        }
-      }
-    }
-    else {
-      /* standard properties */
-      if (const std::optional<std::string> path = RNA_path_from_ID_to_property(&ptr, prop)) {
-        const char *identifier = RNA_property_identifier(prop);
-        const std::optional<StringRefNull> group = default_channel_group_for_path(&ptr,
-                                                                                  identifier);
-
-        ANIM_deselect_keys_in_animation_editors(C);
-
-        /* NOTE: `index == -1` is a magic number, meaning either "operate on all
-         * elements" or "not an array property". */
-        const std::optional<int> array_index = (all || index < 0) ? std::nullopt :
-                                                                    std::optional(index);
-        PointerRNA owner_ptr = RNA_id_pointer_create(ptr.owner_id);
-        CombinedKeyingResult result = insert_keyframes(bmain,
-                                                       &owner_ptr,
-                                                       group,
-                                                       {{*path, {}, array_index}},
-                                                       std::nullopt,
-                                                       anim_eval_context,
-                                                       eBezTriple_KeyframeType(ts->keyframe_type),
-                                                       flag);
-        changed = result.get_count(SingleKeyingResult::SUCCESS) != 0;
-      }
-      else {
-        BKE_report(op->reports,
-                   RPT_WARNING,
-                   "Failed to resolve path to property, "
-                   "try manually specifying this using a Keying Set instead");
-      }
-    }
-  }
-  else {
-    if (prop && !RNA_property_anim_editable(&ptr, prop)) {
-      BKE_reportf(op->reports,
-                  RPT_WARNING,
-                  "\"%s\" property cannot be animated",
-                  RNA_property_identifier(prop));
-    }
-    else {
-      BKE_reportf(op->reports,
-                  RPT_WARNING,
-                  "Button does not appear to have any property information attached (ptr.data = "
-                  "%p, prop = %p)",
-                  ptr.data,
-                  static_cast<void *>(prop));
-    }
-  }
+  const bool changed = ED_insert_key_prop(C,
+                                          ptr,
+                                          prop,
+                                          index,
+                                          anim_eval_context,
+                                          eBezTriple_KeyframeType(ts->keyframe_type),
+                                          all,
+                                          flag,
+                                          op->reports);
 
   if (changed) {
     ID *id = ptr.owner_id;

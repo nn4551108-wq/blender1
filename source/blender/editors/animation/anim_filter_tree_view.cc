@@ -2,12 +2,14 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+#include "BKE_animsys.hh"
 #include "BLI_rect.hh"
 #include "BLI_string.hh"
 
 #include "BKE_context.hh"
 #include "BKE_global.hh"
 #include "BKE_library.hh"
+#include "BKE_scene_context.hh"
 #include "BKE_screen.hh"
 
 #include "BLT_translation.hh"
@@ -36,6 +38,7 @@
 #include "ED_anim_api.hh"
 #include "ED_anim_filter.hh"
 #include "ED_keyframes_draw.hh"
+#include "ED_keyframing.hh"
 #include "ED_space_action.hh"
 #include "ED_space_graph.hh"
 #include "ED_undo.hh"
@@ -249,6 +252,12 @@ class ChannelItem : public ui::AbstractTreeViewItem {
   std::unique_ptr<AbstractChannelAPI> channel_api_;
 
  public:
+  struct SliderProperty {
+    PointerRNA ptr;
+    PropertyRNA *prop;
+    int array_index;
+  };
+
   ChannelItem(AnimationChannel &channel)
       : channel_(channel), source_(channel.source()), chan_ident_(channel.identifier())
   {
@@ -338,11 +347,6 @@ class ChannelItem : public ui::AbstractTreeViewItem {
   /* The channel row consists of a few different parts, from left to right. Not every channel type
    * supports all of these. */
   std::optional<const uchar4> get_row_channel_color();
-  struct SliderProperty {
-    PointerRNA ptr;
-    PropertyRNA *prop;
-    int array_index;
-  };
   std::optional<SliderProperty> get_row_slider_property();
   void build_row_settings(const ChannelTreeView &tree_view, ui::Layout &layout);
   std::optional<const uchar4> get_row_parent_color();
@@ -493,20 +497,12 @@ std::optional<const uchar4> ChannelItem::get_row_channel_color()
   return get_fcurve_color(*fcurve);
 }
 
-std::optional<ChannelItem::SliderProperty> ChannelItem::get_row_slider_property()
+std::optional<ChannelItem::SliderProperty> get_row_slider_property_from_channel(
+    AnimationChannel &channel)
 {
-  const ChannelTreeView &tree_view = static_cast<ChannelTreeView &>(this->get_tree_view());
-
   /* Special case for shape key summary channels in shape key mode of dopesheet. */
-  if (tree_view.is_shape_key_editor() && channel_.type() == AnimationChannelType::SUMMARY &&
-      channel_.source_is_type(RNA_ShapeKey))
-  {
-    const SummaryChannel &summary_channel = static_cast<const SummaryChannel &>(channel_);
-    if (!summary_channel.children().is_empty() && !this->is_collapsed()) {
-      return {};
-    }
-
-    PointerRNA key_block_ptr = this->channel_.source();
+  if (channel.type() == AnimationChannelType::SUMMARY && channel.source_is_type(RNA_ShapeKey)) {
+    PointerRNA key_block_ptr = channel.source();
     PointerRNA ptr;
     PropertyRNA *prop;
     if (!RNA_path_resolve_property(&key_block_ptr,
@@ -518,13 +514,13 @@ std::optional<ChannelItem::SliderProperty> ChannelItem::get_row_slider_property(
     {
       return {};
     }
-    return SliderProperty{ptr, prop, {}};
+    return ChannelItem::SliderProperty{ptr, prop, {}};
   }
 
-  if (channel_.type() != AnimationChannelType::DATA) {
+  if (channel.type() != AnimationChannelType::DATA) {
     return {};
   }
-  const DataChannel &data_channel = static_cast<DataChannel &>(channel_);
+  const DataChannel &data_channel = static_cast<DataChannel &>(channel);
   if (data_channel.data_type() != DataChannelType::FCURVE) {
     /* For now, only F-Curves have sliders. */
     return {};
@@ -543,7 +539,30 @@ std::optional<ChannelItem::SliderProperty> ChannelItem::get_row_slider_property(
     return {};
   }
 
-  return SliderProperty{ptr, prop, fcurve->array_index};
+  return ChannelItem::SliderProperty{ptr, prop, fcurve->array_index};
+}
+
+std::optional<ChannelItem::SliderProperty> ChannelItem::get_row_slider_property()
+{
+  const ChannelTreeView &tree_view = static_cast<ChannelTreeView &>(this->get_tree_view());
+
+  /* Special case for shape key summary channels in shape key mode of dopesheet. */
+  switch (this->channel_.type()) {
+    case AnimationChannelType::UNKNOWN:
+      return {};
+    case AnimationChannelType::SUMMARY: {
+      if (!(tree_view.is_shape_key_editor() && channel_.source_is_type(RNA_ShapeKey))) {
+        /* Currently the only summary channel with sliders are shape key
+         * channels, and only when they're in the shape key editor. */
+        return {};
+      }
+      break;
+    }
+    case AnimationChannelType::DATA:
+      break;
+  }
+
+  return get_row_slider_property_from_channel(this->channel_);
 }
 
 void ChannelItem::build_row_settings(const ChannelTreeView &tree_view, ui::Layout &layout)
@@ -635,6 +654,32 @@ std::optional<uchar4> ChannelItem::get_background_color() const
   return color;
 }
 
+static void channel_slider_callback(bContext *C, void *channel, void * /* unused */)
+{
+  AnimationChannel &anim_channel = *static_cast<AnimationChannel *>(channel);
+
+  std::optional<ChannelItem::SliderProperty> slider_property =
+      get_row_slider_property_from_channel(anim_channel);
+
+  if (!slider_property) {
+    return;
+  }
+
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
+  BLI_assert(scene != nullptr);
+  const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
+      CTX_data_depsgraph_pointer(C), float(scene->r.cfra));
+  ED_insert_key_prop(C,
+                     slider_property->ptr,
+                     slider_property->prop,
+                     slider_property->array_index,
+                     anim_eval_context,
+                     eBezTriple_KeyframeType::BEZT_KEYTYPE_KEYFRAME,
+                     /*all=*/false,
+                     eInsertKeyFlags::INSERTKEY_NOFLAGS,
+                     nullptr);
+}
+
 void ChannelItem::build_row(ui::Layout &layout)
 {
   const ChannelTreeView &tree_view = static_cast<ChannelTreeView &>(this->get_tree_view());
@@ -670,14 +715,55 @@ void ChannelItem::build_row(ui::Layout &layout)
     if (slider_prop) {
       ui::Block *block = layout.block();
       block_emboss_set(block, ui::EmbossType::Emboss);
-      layout.prop(&slider_prop->ptr,
-                  slider_prop->prop,
-                  slider_prop->array_index,
-                  0,
-                  UI_ITEM_NONE,
-                  "",
-                  ICON_NONE,
-                  std::nullopt);
+
+      // layout.prop(&slider_prop->ptr,
+      //             slider_prop->prop,
+      //             slider_prop->array_index,
+      //             0,
+      //             UI_ITEM_NONE,
+      //             "",
+      //             ICON_NONE,
+      //             std::nullopt);
+
+      /* Create the slider button, and assign callback that always auto-keys. */
+      ui::Button *but = uiDefAutoButR(block,
+                                      &slider_prop->ptr,
+                                      slider_prop->prop,
+                                      slider_prop->array_index,
+                                      "",
+                                      ICON_NONE,
+                                      0,
+                                      0,
+                                      60,
+                                      this->get_tree_view().row_height());
+      button_func_set(but, channel_slider_callback, &this->channel_, nullptr);
+
+      // ui::Button *but = ui::uiDefIconBut(layout.block(),
+      //                                  ui::ButtonType::ButToggle,
+      //                                  icon_for_channel_setting(key, state.value),
+      //                                  0,
+      //                                  0,
+      //                                  UI_UNIT_X,
+      //                                  this->get_tree_view().row_height(),
+      //                                  nullptr,
+      //                                  0,
+      //                                  0,
+      //                                  "");
+
+      // Button *uiDefButR(Block *block,
+      //              ButtonType type,
+      //              const std::optional<StringRef> str,
+      //              int x,
+      //              int y,
+      //              short width,
+      //              short height,
+      //              PointerRNA *ptr,
+      //              const StringRefNull propname,
+      //              int index,
+      //              float min,
+      //              float max,
+      //              const std::optional<StringRef> tip);
+
       block_emboss_set(block, ui::EmbossType::None);
     }
   }
