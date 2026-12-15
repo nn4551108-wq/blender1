@@ -136,7 +136,12 @@ enum eImageAlphaMode : char {
 struct ImageUser {
   /********************************* Saved Data ******************************/
 
-  /** Layer and pass selection. */
+  /** Layer and pass selection. An empty name selects an unnamed layer or pass if any, or else
+   * the first. */
+  char layer_name[/*MAX_NAME*/ 64] = "";
+  char pass_name[/*MAX_NAME*/ 64] = "";
+  /** Layer and pass indices of old files without names, converted to names when the selection
+   * changes. The pass index is for each view. Zero otherwise. */
   short layer = 0;
   short pass = 0;
 
