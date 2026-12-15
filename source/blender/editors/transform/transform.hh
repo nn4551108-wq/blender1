@@ -708,7 +708,11 @@ struct TransDataContainer {
   TransData2D *data_2d;
   /** Transformed data for mirror elements (array). */
   TransDataMirror *data_mirror;
-  /** Transformed data matrix (array). */
+  /**
+   * Transformed data matrix (array).
+   * `data_mtx` is optional and when it's null, #mat3 and #imat3 are used as fallbacks
+   * for #TransDataMatrix::mtx and #TransDataMatrix::smtx respectively.
+   */
   TransDataMatrix *data_mtx;
   /** Axis orientation matrix of the data (array). */
   float (*data_axismtx)[3][3];
