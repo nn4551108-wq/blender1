@@ -1371,5 +1371,14 @@ void delete_datachannel_source(DataChannel &data_channel, Set<void *> &deleted_d
  */
 void tag_id_for_update(AnimationChannel &channel);
 
+/** Returns true if any datapoint in this channel is selected. */
+bool is_any_data_selected(DataChannel &channel);
+/** Select all datapoints of channels that have at least one selected datapoint. */
+void select_linked(Span<DataChannel *> channels);
+/** Select the datapoints next to selected ones. */
+void select_more(Span<DataChannel *> channels);
+/** Deselect the datapoints at the ends of selection islands. */
+void select_less(Span<DataChannel *> channels);
+
 }  // namespace ed::animfilter
 }  // namespace blender

@@ -33,6 +33,7 @@
 #include "UI_view2d.hh"
 
 #include "ED_anim_api.hh"
+#include "ED_anim_filter.hh"
 #include "ED_keyframes_edit.hh"
 #include "ED_markers.hh"
 #include "ED_select_utils.hh"
@@ -1333,8 +1334,26 @@ void GRAPH_OT_select_column(wmOperatorType *ot)
 /** \name Select Linked Operator
  * \{ */
 
+/** The visible F-Curve channels, like the `ANIMFILTER_CURVE_VISIBLE` filter of the legacy code. */
+static Vector<ed::animfilter::DataChannel *> get_visible_fcurve_channels(const bContext &C)
+{
+  Vector<ed::animfilter::DataChannel *> channels;
+  for (ed::animfilter::DataChannel *channel : ed::graph::get_summary_tree(C).data_channels) {
+    if (channel->source().data_as<FCurve>()->flag & FCURVE_VISIBLE) {
+      channels.append(channel);
+    }
+  }
+  return channels;
+}
+
 static wmOperatorStatus graphkeys_select_linked_exec(bContext *C, wmOperator * /*op*/)
 {
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    ed::animfilter::select_linked(get_visible_fcurve_channels(*C));
+    WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+    return OPERATOR_FINISHED;
+  }
+
   bAnimContext ac;
 
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
@@ -1446,7 +1465,12 @@ static wmOperatorStatus graphkeys_select_more_exec(bContext *C, wmOperator * /*o
   }
 
   /* perform select changes */
-  select_moreless_graph_keys(&ac, SELMAP_MORE);
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    ed::animfilter::select_more(get_visible_fcurve_channels(*C));
+  }
+  else {
+    select_moreless_graph_keys(&ac, SELMAP_MORE);
+  }
 
   /* set notifier that keyframe selection has changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
@@ -1481,7 +1505,12 @@ static wmOperatorStatus graphkeys_select_less_exec(bContext *C, wmOperator * /*o
   }
 
   /* perform select changes */
-  select_moreless_graph_keys(&ac, SELMAP_LESS);
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    ed::animfilter::select_less(get_visible_fcurve_channels(*C));
+  }
+  else {
+    select_moreless_graph_keys(&ac, SELMAP_LESS);
+  }
 
   /* set notifier that keyframe selection has changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);

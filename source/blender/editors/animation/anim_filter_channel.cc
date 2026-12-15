@@ -1825,4 +1825,87 @@ Span<ChannelTag> ChannelTagSet::by_type(const ChannelTagType tag_type)
   return Span<ChannelTag>(const_cast<ChannelTag *>(found.data()), found.size());
 }
 
+bool is_any_data_selected(DataChannel &channel)
+{
+  switch (channel.data_type()) {
+    case DataChannelType::DRIVER:
+    case DataChannelType::FCURVE: {
+      FCurve *fcurve = channel.source().data_as<FCurve>();
+      if (!fcurve->bezt) {
+        return false;
+      }
+      for (uint i = 0; i < fcurve->totvert; i++) {
+        if (BEZT_ISSEL_ANY(&fcurve->bezt[i])) {
+          return true;
+        }
+      }
+      break;
+    }
+    case DataChannelType::GREASE_PENCIL: {
+      GreasePencilLayer *gp_layer = channel.source().data_as<GreasePencilLayer>();
+      if (ed::greasepencil::has_any_frame_selected(gp_layer->wrap())) {
+        return true;
+      }
+      break;
+    }
+    case DataChannelType::SENTINEL: {
+      /* Sentinel channels have no data. */
+      break;
+    }
+  }
+
+  return false;
+}
+
+void select_linked(const Span<DataChannel *> channels)
+{
+  for (DataChannel *channel : channels) {
+    if (is_any_data_selected(*channel)) {
+      channel->change_datapoint_selection(SelectionMode::ADD);
+    }
+  }
+}
+
+void select_more(const Span<DataChannel *> channels)
+{
+  for (DataChannel *channel : channels) {
+    const Span<KeyPoint> keys = channel->datapoints();
+    Vector<float> frames_to_select;
+    for (const int i : keys.index_range()) {
+      if (keys[i].is_selected) {
+        continue;
+      }
+      const bool prev_selected = i > 0 && keys[i - 1].is_selected;
+      const bool next_selected = i < keys.size() - 1 && keys[i + 1].is_selected;
+      if (prev_selected || next_selected) {
+        frames_to_select.append(keys[i].frame);
+      }
+    }
+    for (const float frame : frames_to_select) {
+      channel->change_datapoint_selection(SelectionMode::ADD, Bounds<float>{frame, frame});
+    }
+  }
+}
+
+void select_less(const Span<DataChannel *> channels)
+{
+  for (DataChannel *channel : channels) {
+    const Span<KeyPoint> keys = channel->datapoints();
+    Vector<float> frames_to_deselect;
+    for (const int i : keys.index_range()) {
+      if (!keys[i].is_selected) {
+        continue;
+      }
+      const bool prev_selected = i > 0 && keys[i - 1].is_selected;
+      const bool next_selected = i < keys.size() - 1 && keys[i + 1].is_selected;
+      if (!prev_selected || !next_selected) {
+        frames_to_deselect.append(keys[i].frame);
+      }
+    }
+    for (const float frame : frames_to_deselect) {
+      channel->change_datapoint_selection(SelectionMode::SUBTRACT, Bounds<float>{frame, frame});
+    }
+  }
+}
+
 }  // namespace blender::ed::animfilter

@@ -377,40 +377,6 @@ static void deselect_action_keys(bAnimContext *ac, short test, eEditKeyframes_Se
 
 /* ------------------- */
 
-/* Returns true if any datapoint in this channel is selected. */
-static bool is_any_data_selected(ed::animfilter::DataChannel &channel)
-{
-  using namespace ed::animfilter;
-  switch (channel.data_type()) {
-    case DataChannelType::DRIVER:
-    case DataChannelType::FCURVE: {
-      FCurve *fcurve = channel.source().data_as<FCurve>();
-      if (!fcurve->bezt) {
-        return false;
-      }
-      for (uint i = 0; i < fcurve->totvert; i++) {
-        if (BEZT_ISSEL_ANY(&fcurve->bezt[i])) {
-          return true;
-        }
-      }
-      break;
-    }
-    case DataChannelType::GREASE_PENCIL: {
-      GreasePencilLayer *gp_layer = channel.source().data_as<GreasePencilLayer>();
-      if (ed::greasepencil::has_any_frame_selected(gp_layer->wrap())) {
-        return true;
-      }
-      break;
-    }
-    case DataChannelType::SENTINEL: {
-      /* Sentinel channels have no data. */
-      break;
-    }
-  }
-
-  return false;
-}
-
 static void change_selection_on_all(ed::animfilter::ChannelArena &channels, const int action)
 {
   using namespace ed::animfilter;
@@ -1509,11 +1475,7 @@ static wmOperatorStatus actkeys_select_linked_exec(bContext *C, wmOperator * /*o
     using namespace ed::animfilter;
     ChannelArena channels = ed::action::get_data_channels(*C);
 
-    for (DataChannel *channel : channels.data_channels) {
-      if (is_any_data_selected(*channel)) {
-        channel->change_datapoint_selection(SelectionMode::ADD);
-      }
-    }
+    select_linked(channels.data_channels);
   }
   else {
     KeyframeEditFunc ok_cb = ANIM_editkeyframes_ok(BEZT_OK_SELECTED);
@@ -1627,23 +1589,7 @@ static wmOperatorStatus actkeys_select_more_exec(bContext *C, wmOperator * /*op*
     using namespace ed::animfilter;
     ChannelArena channels = ed::action::get_data_channels(*C);
 
-    for (DataChannel *channel : channels.data_channels) {
-      const Span<KeyPoint> keys = channel->datapoints();
-      Vector<float> frames_to_select;
-      for (const int i : keys.index_range()) {
-        if (keys[i].is_selected) {
-          continue;
-        }
-        const bool prev_selected = i > 0 && keys[i - 1].is_selected;
-        const bool next_selected = i < keys.size() - 1 && keys[i + 1].is_selected;
-        if (prev_selected || next_selected) {
-          frames_to_select.append(keys[i].frame);
-        }
-      }
-      for (const float frame : frames_to_select) {
-        channel->change_datapoint_selection(SelectionMode::ADD, Bounds<float>{frame, frame});
-      }
-    }
+    select_more(channels.data_channels);
   }
   else {
     /* perform select changes */
@@ -1688,23 +1634,7 @@ static wmOperatorStatus actkeys_select_less_exec(bContext *C, wmOperator * /*op*
     using namespace ed::animfilter;
     ChannelArena channels = ed::action::get_data_channels(*C);
 
-    for (DataChannel *channel : channels.data_channels) {
-      const Span<KeyPoint> keys = channel->datapoints();
-      Vector<float> frames_to_deselect;
-      for (const int i : keys.index_range()) {
-        if (!keys[i].is_selected) {
-          continue;
-        }
-        const bool prev_selected = i > 0 && keys[i - 1].is_selected;
-        const bool next_selected = i < keys.size() - 1 && keys[i + 1].is_selected;
-        if (!prev_selected || !next_selected) {
-          frames_to_deselect.append(keys[i].frame);
-        }
-      }
-      for (const float frame : frames_to_deselect) {
-        channel->change_datapoint_selection(SelectionMode::SUBTRACT, Bounds<float>{frame, frame});
-      }
-    }
+    select_less(channels.data_channels);
   }
   else {
     /* perform select changes */
