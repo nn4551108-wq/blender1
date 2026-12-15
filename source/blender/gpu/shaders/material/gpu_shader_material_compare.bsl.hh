@@ -319,4 +319,3 @@ void compare_string_equal(string a, string b, bool &result)
 void compare_string_not_equal(string a, string b, bool &result)
 {
   result = (a != b);
-}
