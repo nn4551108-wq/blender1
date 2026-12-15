@@ -876,11 +876,9 @@ static wmOperatorStatus actkeys_paste_exec(bContext *C, wmOperator *op)
   const eKeyMergeMode merge_mode = RNA_enum_get<eKeyMergeMode>(op->ptr, "merge");
   const bool flipped = RNA_boolean_get(op->ptr, "flipped");
 
-  eKeyPasteError kf_empty = KEYFRAME_PASTE_NOTHING_TO_PASTE;
-  bool gpframes_inbuf = false;
-
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
+
     ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
     if (!arena.has_value()) {
       return OPERATOR_CANCELLED;
@@ -894,66 +892,102 @@ static wmOperatorStatus actkeys_paste_exec(bContext *C, wmOperator *op)
 
     /* Unlike the old animfilter system, we don't care about editor mode and
      * just handle all key types in one place. */
-    kf_empty = paste_action_keys(*arena, current_frame, offset_mode, merge_mode, flipped);
+    eKeyPasteError kf_empty = paste_action_keys(
+        *arena, current_frame, offset_mode, merge_mode, flipped);
 
-    gpframes_inbuf = false;  // TODO: grease pencil.
-    // gpframes_inbuf = ED_gpencil_anim_copybuf_paste(&ac, offset_mode) ||
-    //                 ed::greasepencil::grease_pencil_paste_keyframes(
-    //                     &ac, offset_mode, merge_mode, get_grease_pencil_keyframe_clipboard());
+    /* TODO: grease pencil. */
+    bool gpframes_inbuf = false;
+    /* Old code:
+     * gpframes_inbuf = ED_gpencil_anim_copybuf_paste(&ac, offset_mode) ||
+     *                  ed::greasepencil::grease_pencil_paste_keyframes(
+     *                  &ac, offset_mode, merge_mode, get_grease_pencil_keyframe_clipboard());
+     */
+
+    /* Only report an error if nothing was pasted, i.e. when both FCurve and GPencil failed. */
+    if (!gpframes_inbuf) {
+      switch (kf_empty) {
+        case KEYFRAME_PASTE_OK:
+          /* FCurve paste was ok, so it's all good. */
+          break;
+
+        case KEYFRAME_PASTE_NOWHERE_TO_PASTE:
+          BKE_report(op->reports, RPT_ERROR, "No selected F-Curves to paste into");
+          return OPERATOR_CANCELLED;
+
+        case KEYFRAME_PASTE_NOTHING_TO_PASTE:
+          BKE_report(op->reports, RPT_ERROR, "No data in the internal clipboard to paste");
+          return OPERATOR_CANCELLED;
+      }
+    }
+
+    /* Grease Pencil needs extra update to refresh the added keyframes. */
+    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA, nullptr);
+
+    /* set notifier that keyframes have changed */
+    WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+
+    return OPERATOR_FINISHED;
+  }
+
+  bAnimContext ac;
+
+  bool gpframes_inbuf = false;
+
+  /* get editor data */
+  if (ANIM_animdata_get_context(C, &ac) == 0) {
+    return OPERATOR_CANCELLED;
+  }
+
+  /* ac.reports by default will be the global reports list, which won't show warnings */
+  ac.reports = op->reports;
+
+  /* paste keyframes */
+  if (ac.datatype == ANIMCONT_GPENCIL) {
+    if (ED_gpencil_anim_copybuf_paste(&ac, offset_mode) == false &&
+        ed::greasepencil::grease_pencil_paste_keyframes(
+            &ac, offset_mode, merge_mode, get_grease_pencil_keyframe_clipboard()) == false)
+    {
+      BKE_report(op->reports, RPT_ERROR, "No data in the internal clipboard to paste");
+      return OPERATOR_CANCELLED;
+    }
+  }
+  else if (ac.datatype == ANIMCONT_MASK) {
+    /* FIXME: support this case. */
+    BKE_report(op->reports,
+               RPT_ERROR,
+               "Keyframe pasting is not available for Grease Pencil or mask mode");
+    return OPERATOR_CANCELLED;
   }
   else {
-    bAnimContext ac;
+    /* Both paste function needs to be evaluated to account for mixed selection */
+    const eKeyPasteError kf_empty = paste_action_keys(&ac, offset_mode, merge_mode, flipped);
+    /* non-zero return means an error occurred while trying to paste */
+    gpframes_inbuf = ED_gpencil_anim_copybuf_paste(&ac, offset_mode) ||
+                     ed::greasepencil::grease_pencil_paste_keyframes(
+                         &ac, offset_mode, merge_mode, get_grease_pencil_keyframe_clipboard());
 
-    /* get editor data */
-    if (ANIM_animdata_get_context(C, &ac) == 0) {
-      return OPERATOR_CANCELLED;
-    }
+    /* Only report an error if nothing was pasted, i.e. when both FCurve and GPencil failed. */
+    if (!gpframes_inbuf) {
+      switch (kf_empty) {
+        case KEYFRAME_PASTE_OK:
+          /* FCurve paste was ok, so it's all good. */
+          break;
 
-    /* ac.reports by default will be the global reports list, which won't show warnings */
-    ac.reports = op->reports;
+        case KEYFRAME_PASTE_NOWHERE_TO_PASTE:
+          BKE_report(op->reports, RPT_ERROR, "No selected F-Curves to paste into");
+          return OPERATOR_CANCELLED;
 
-    /* paste keyframes */
-    if (ac.datatype == ANIMCONT_GPENCIL) {
-      gpframes_inbuf = ED_gpencil_anim_copybuf_paste(&ac, offset_mode) ||
-                       ed::greasepencil::grease_pencil_paste_keyframes(
-                           &ac, offset_mode, merge_mode, get_grease_pencil_keyframe_clipboard());
-    }
-    else if (ac.datatype == ANIMCONT_MASK) {
-      /* FIXME: support this case. */
-      BKE_report(op->reports,
-                 RPT_ERROR,
-                 "Keyframe pasting is not available for Grease Pencil or mask mode");
-      return OPERATOR_CANCELLED;
-    }
-    else {
-      /* Both paste function needs to be evaluated to account for mixed selection */
-      kf_empty = paste_action_keys(&ac, offset_mode, merge_mode, flipped);
-      /* non-zero return means an error occurred while trying to paste */
-      gpframes_inbuf = ED_gpencil_anim_copybuf_paste(&ac, offset_mode) ||
-                       ed::greasepencil::grease_pencil_paste_keyframes(
-                           &ac, offset_mode, merge_mode, get_grease_pencil_keyframe_clipboard());
-    }
-  }
-
-  /* Only report an error if nothing was pasted, i.e. when both FCurve and GPencil failed. */
-  if (!gpframes_inbuf) {
-    switch (kf_empty) {
-      case KEYFRAME_PASTE_OK:
-        /* FCurve paste was ok, so it's all good. */
-        break;
-
-      case KEYFRAME_PASTE_NOWHERE_TO_PASTE:
-        BKE_report(op->reports, RPT_ERROR, "No selected F-Curves to paste into");
-        return OPERATOR_CANCELLED;
-
-      case KEYFRAME_PASTE_NOTHING_TO_PASTE:
-        BKE_report(op->reports, RPT_ERROR, "No data in the internal clipboard to paste");
-        return OPERATOR_CANCELLED;
+        case KEYFRAME_PASTE_NOTHING_TO_PASTE:
+          BKE_report(op->reports, RPT_ERROR, "No data in the internal clipboard to paste");
+          return OPERATOR_CANCELLED;
+      }
     }
   }
 
   /* Grease Pencil needs extra update to refresh the added keyframes. */
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA, nullptr);
+  if (ac.datatype == ANIMCONT_GPENCIL || gpframes_inbuf) {
+    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA, nullptr);
+  }
   /* set notifier that keyframes have changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
@@ -1419,8 +1453,8 @@ static bool delete_action_keys(bContext &C)
     if (!arena.has_value()) {
       return false;
     }
-    /* We want to visit all data channels here even if collapsed. Any channel selection will
-     * bubble up to the summary so it will be visible to the user. */
+    /* We want to visit all data channels here even if collapsed. Any channel selection will bubble
+     * up to the summary so it will be visible to the user. */
     const ChannelVisitRule visit_rule = ChannelVisitRule::DATACHANNEL |
                                         ChannelVisitRule::DATA_EDITABLE;
     Vector<DataChannel *> modified_channels;

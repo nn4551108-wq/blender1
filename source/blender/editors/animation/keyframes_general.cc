@@ -1371,12 +1371,10 @@ void ANIM_fcurves_copybuf_free()
 
 /* ------------------- */
 
-static bool is_animating_bone(const ed::animfilter::DataChannel &data_channel)
+static bool is_animating_bone(const ed::animfilter::FCurveChannel &fcurve_channel)
 {
   using namespace ed::animfilter;
-  BLI_assert(data_channel.data_type() == DataChannelType::FCURVE);
-
-  PointerRNA bone_ptr = data_channel.tags().source_of_first_tag(ChannelTagType::BONE);
+  PointerRNA bone_ptr = fcurve_channel.tags().source_of_first_tag(ChannelTagType::BONE);
   return bone_ptr.data != nullptr;
 };
 
@@ -1872,7 +1870,7 @@ static SlotMatchMethod get_slot_match_method(const bool from_single,
  *
  * \param fcurve_to_match: the fcurve that's going to be pasted into, that we're
  *        trying to find a match for in the copy buffer.
- * \param fcurve_slot: the slot that `fcurve_to_match` belongs to. Can be nullptr
+ * \param fcurve_slot: the Slot that `fcurve_to_match` belongs to. Can be nullptr
  *        for fcurves without slots (e.g. NLA control curves).
  */
 static const FCurve *pastebuf_find_matching_copybuf_item(const pastebuf_match_func strategy,
@@ -2569,6 +2567,7 @@ eKeyPasteError paste_animedit_keys(bAnimContext *ac,
         ale_slot = ale_action.slot_for_handle(ale.slot_handle);
         BLI_assert(ale_slot);
       }
+
       /* See if there is an F-Curve in the copy buffer that matches this ALE. */
       const FCurve *fcurve_in_copy_buffer = pastebuf_find_matching_copybuf_item(
           matcher, *fcurve_to_paste_into, ale_slot, from_single, to_single, paste_context);
@@ -2583,7 +2582,6 @@ eKeyPasteError paste_animedit_keys(bAnimContext *ac,
                                      current_frame,
                                      graph_editor_cursor_y);
 
-      /* Do the actual pasting. */
       ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve_to_paste_into, false, false);
       paste_animedit_keys_fcurve(fcurve_to_paste_into,
                                  *fcurve_in_copy_buffer,
