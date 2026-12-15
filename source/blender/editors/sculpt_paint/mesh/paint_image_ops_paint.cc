@@ -765,7 +765,7 @@ static void restore_from_undo_step_if_necessary(wmWindowManager &wm,
   if (!ELEM(brush.stroke_method, BRUSH_STROKE_DRAG_DOT, BRUSH_STROKE_ANCHORED)) {
     return;
   }
-  if (brush.image_brush_type == IMAGE_PAINT_BRUSH_TYPE_SMEAR) {
+  if (!bke::brush::supports_restore_step(brush)) {
     return;
   }
   UndoStack *ustack = wm.runtime->undo_stack;

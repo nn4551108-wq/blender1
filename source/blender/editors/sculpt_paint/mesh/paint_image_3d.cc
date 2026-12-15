@@ -2332,9 +2332,7 @@ void do_3d_image_smear_brush(const Depsgraph &depsgraph,
 
   /* TODO: does this need to be projected in some way? Based on the normals of the specific vertex
    * maybe, or the view plane? */
-  const float3 brush_delta = -1.0f * (brush.stroke_method == BRUSH_STROKE_ANCHORED ?
-                                          ss.cache->grab_delta_symm :
-                                          ss.cache->location_symm - ss.cache->last_location_symm);
+  const float3 brush_delta = ss.cache->last_location_symm - ss.cache->location_symm;
 
   /* Every affected pixel is inside the brush bounds, and nothing further from its sample position
    * than its own position is used, so these bounds contain every pixel that can be sampled. */
