@@ -64,15 +64,6 @@ void USDLightWriter::do_write(HierarchyContext &context)
                           time,
                           usd_value_writer_);
             usd_light_api = portal_light.LightAPI();
-
-            pxr::UsdLuxShapingAPI shaping_api = pxr::UsdLuxShapingAPI::Apply(
-                portal_light.GetPrim());
-            if (shaping_api) {
-              set_attribute(shaping_api.CreateShapingConeAngleAttr(pxr::VtValue(), true),
-                            RAD2DEGF(light->area_spread) / 2.0f,
-                            time,
-                            usd_value_writer_);
-            }
           }
           else {
             pxr::UsdLuxRectLight rect_light = pxr::UsdLuxRectLight::Define(stage, usd_path);
@@ -166,6 +157,15 @@ void USDLightWriter::do_write(HierarchyContext &context)
     default:
       BLI_assert_unreachable();
       break;
+  }
+
+  if (light->type == LA_AREA && is_portal) {
+    /* Portals don't emit light, leave intensity, color etc. at neutral defaults. */
+    pxr::UsdPrim prim = usd_light_api.GetPrim();
+    add_to_prim_map(prim.GetPath(), &light->id);
+    write_id_properties(prim, light->id, time);
+    this->author_extent(pxr::UsdGeomBoundable(prim), time);
+    return;
   }
 
   float intensity;
