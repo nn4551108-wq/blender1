@@ -10,5 +10,5 @@ void main()
 {
   int vertex_index = int(gl_GlobalInvocationID.x);
   int buffer_index = int(gl_GlobalInvocationID.y);
-  out_data[buffer_index * vertex_len + vertex_index] = in_buffers[buffer_index]._ptr[vertex_index];
+  out_buffers[buffer_index]._ptr[vertex_index] = in_buffers[buffer_index]._ptr[vertex_index];
 }

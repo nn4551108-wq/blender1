@@ -40,7 +40,9 @@ static void test_buffer_binding_array_vertex_buffers()
   };
 
   Array<VertBufPtr> vbos(buffer_len);
-  BufferBindingArrayPtr binding_array(GPU_buffer_binding_array_create(__func__, buffer_len));
+  Array<StorageBuf *> ssbos(buffer_len);
+  BufferBindingArrayPtr in_array(GPU_buffer_binding_array_create("in_buffers", buffer_len));
+  BufferBindingArrayPtr out_array(GPU_buffer_binding_array_create("out_buffers", buffer_len));
 
   for (int buffer : IndexRange(buffer_len)) {
     vbos[buffer] = VertBufPtr(GPU_vertbuf_create_with_format(format));
@@ -49,8 +51,10 @@ static void test_buffer_binding_array_vertex_buffers()
     for (int i : IndexRange(vertex_len)) {
       data[i] = vbo_value(buffer, i);
     }
+    in_array->set(buffer, vbos[buffer].get());
 
-    binding_array->set(buffer, vbos[buffer].get());
+    ssbos[buffer] = GPU_storagebuf_create(vertex_len * sizeof(float4));
+    out_array->set(buffer, ssbos[buffer]);
   }
 
   using namespace gpu::shader;
@@ -58,45 +62,46 @@ static void test_buffer_binding_array_vertex_buffers()
   create_info.compute_source("gpu_buffer_binding_array_test.glsl");
   create_info.local_group_size(1, 1);
   create_info.buffer_binding_array(0, Qualifier::read, "float4", "in_buffers");
-  create_info.storage_buf(0, Qualifier::write, "float4", "out_data[]");
-  create_info.push_constant(Type::int_t, "vertex_len");
+  create_info.buffer_binding_array(1, Qualifier::write, "float4", "out_buffers");
 
   gpu::Shader *shader = GPU_shader_create_from_info(
       reinterpret_cast<GPUShaderCreateInfo *>(&create_info));
   ASSERT_NE(shader, nullptr);
 
-  StorageBuf *out_buf = GPU_storagebuf_create(buffer_len * vertex_len * sizeof(float4));
-
   auto run_test = [&](Span<int> vbo_order) {
-    GPU_storagebuf_clear_to_zero(out_buf);
+    for (StorageBuf *ssbo : ssbos) {
+      GPU_storagebuf_clear_to_zero(ssbo);
+    }
 
     GPU_shader_bind(shader);
-    GPU_shader_uniform_1i(shader, "vertex_len", vertex_len);
-    binding_array->bind(GPU_shader_get_buffer_binding_array_binding(shader, "in_buffers"));
-    GPU_storagebuf_bind(out_buf, GPU_shader_get_ssbo_binding(shader, "out_data"));
+    in_array->bind(GPU_shader_get_buffer_binding_array_binding(shader, "in_buffers"));
+    out_array->bind(GPU_shader_get_buffer_binding_array_binding(shader, "out_buffers"));
     GPU_compute_dispatch(shader, vertex_len, buffer_len, 1);
     GPU_shader_unbind();
-    binding_array->unbind();
+    in_array->unbind();
+    out_array->unbind();
 
     GPU_memory_barrier(GPU_BARRIER_BUFFER_UPDATE);
-    Array<float4> result(buffer_len * vertex_len);
-    GPU_storagebuf_read(out_buf, result.data());
-
-    Array<float4> expected(buffer_len * vertex_len);
     for (int slot : IndexRange(buffer_len)) {
+      Array<float4> result(vertex_len);
+      GPU_storagebuf_read(ssbos[slot], result.data());
+
+      Array<float4> expected(vertex_len);
       for (int i : IndexRange(vertex_len)) {
-        expected[slot * vertex_len + i] = vbo_value(vbo_order[slot], i);
+        expected[i] = vbo_value(vbo_order[slot], i);
       }
+      EXPECT_EQ_SPAN(expected.as_span(), result.as_span());
     }
-    EXPECT_EQ_SPAN(expected.as_span(), result.as_span());
   };
 
   run_test({0, 1, 2});
-  binding_array->set(0, vbos[2].get());
-  binding_array->set(2, vbos[0].get());
+  in_array->set(0, vbos[2].get());
+  in_array->set(2, vbos[0].get());
   run_test({2, 1, 0});
 
-  GPU_storagebuf_free(out_buf);
+  for (StorageBuf *ssbo : ssbos) {
+    GPU_storagebuf_free(ssbo);
+  }
   GPU_shader_free(shader);
 }
 GPU_VULKAN_TEST(buffer_binding_array_vertex_buffers)

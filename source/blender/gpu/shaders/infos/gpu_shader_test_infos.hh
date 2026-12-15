@@ -221,8 +221,7 @@ GPU_SHADER_CREATE_END()
 
 GPU_SHADER_CREATE_INFO(gpu_buffer_binding_array_test)
 BUFFER_BINDING_ARRAY(0, read, float4, in_buffers)
-STORAGE_BUF(0, write, float4, out_data[])
-PUSH_CONSTANT(int, vertex_len)
+BUFFER_BINDING_ARRAY(1, write, float4, out_buffers)
 /* Runtime-only. Buffer binding arrays are Vulkan-only for now. */
 /* TODO: Enable static compilation when Metal support is added and OpenGL backend is removed. */
 // DO_STATIC_COMPILATION()
