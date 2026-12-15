@@ -1,2 +1,3 @@
 Referenced by issue #168206, Vulkan crash after moving in/out of Edit mode (FATAL Vulkan: failed to submit GPU work [VK_ERROR_DEVICE_LOST])
 Referenced by issue #168219, Popovers close unexpectedly when hovering over other buttons/menus/items in the UI
+Referenced by issue #168217, Color ramp and curve closure don't appear in Material Properties
