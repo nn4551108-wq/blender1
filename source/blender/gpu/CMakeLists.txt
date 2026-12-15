@@ -19,11 +19,7 @@ set(INC
   ../compositor/shaders/infos
   ../draw/engines/eevee
   ../draw/engines/gpencil
-  ../draw/engines/gpencil/shaders/infos
-  ../draw/engines/image/shaders/infos
-  ../draw/engines/overlay/shaders/infos
   ../draw/engines/select
-  ../draw/engines/select/shaders/infos
   ../draw/engines/workbench
   ../draw/engines/workbench/shaders/infos
   ../draw/intern
@@ -121,6 +117,7 @@ set(SRC
   shader_tool/intermediate.cc
   shader_tool/metadata.cc
   shader_tool/namespace.cc
+  shader_tool/preprocessor.cc
   shader_tool/processor.cc
   shader_tool/resource_table.cc
   shader_tool/string.cc
@@ -556,7 +553,7 @@ set(GLSL_SRC
   shaders/gpu_shader_sequencer_widget.bsl.hh
   shaders/gpu_shader_sequencer_zebra.bsl.hh
 
-  shaders/gpu_shader_codegen_lib.glsl
+  shaders/gpu_shader_codegen_lib.bsl.hh
 
   shaders/python/gpu_shader_python_base.glsl
   shaders/python/gpu_shader_python_colorspace_lib.glsl
@@ -577,7 +574,7 @@ set(GLSL_SRC
   shaders/common/gpu_shader_fullscreen.bsl.hh
   shaders/common/gpu_shader_index_load_lib.glsl
   shaders/common/gpu_shader_index_load.bsl.hh
-  shaders/common/gpu_shader_index_range_lib.glsl
+  shaders/common/gpu_shader_index_range_lib.bsl.hh
   shaders/common/gpu_shader_math_angle.bsl.hh
   shaders/common/gpu_shader_math_axis_angle.bsl.hh
   shaders/common/gpu_shader_math_base.bsl.hh
@@ -608,8 +605,10 @@ set(GLSL_SRC
   shaders/common/gpu_shader_print_lib.glsl
   shaders/common/gpu_shader_ray.bsl.hh
   shaders/common/gpu_shader_ray_utils.bsl.hh
+  shaders/common/gpu_shader_sampling.bsl.hh
   shaders/common/gpu_shader_shared_exponent.bsl.hh
   shaders/common/gpu_shader_smaa_lib.glsl
+  shaders/common/gpu_shader_smaa_lib.bsl.hh
   shaders/common/gpu_shader_test_lib.bsl.hh
   shaders/common/gpu_shader_tiled_image_lookup.bsl.hh
   shaders/common/gpu_shader_utildefines.bsl.hh
@@ -975,6 +974,7 @@ if(WITH_GTESTS)
     list(APPEND TEST_SRC
       vulkan/tests/vk_data_conversion_test.cc
       vulkan/tests/vk_memory_layout_test.cc
+      vulkan/tests/vk_push_constants_test.cc
       vulkan/render_graph/tests/vk_render_graph_test_compute.cc
       vulkan/render_graph/tests/vk_render_graph_test_present.cc
       vulkan/render_graph/tests/vk_render_graph_test_render.cc

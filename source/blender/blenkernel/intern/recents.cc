@@ -21,12 +21,15 @@
 #include "BKE_blender_version.h"
 #include "BKE_global.hh"
 #include "BKE_recents.hh"
+#include "BKE_toml_byte_string.hh"
 
 #include "BLI_fileops.hh"
 #include "BLI_mutex.hh"
 #include "BLI_path_utils.hh"
 
 #include "MEM_guardedalloc.h"
+
+BKE_TOML_BYTE_STRING_ASSERT_CONVERSION();
 
 namespace blender::recents {
 
@@ -112,10 +115,8 @@ static void recents_init_impl()
     const std::string path = recents_file_path();
     if (!path.empty() && BLI_exists(path.c_str())) {
       /* Read with Blender file API for UTF-8 path support on Windows. */
-      size_t size = 0;
-      char *data = BLI_file_read_text_as_mem(path.c_str(), 0, &size);
-      std::string content = data ? std::string(data, size) : std::string();
-      MEM_delete(data);
+      const std::optional<Vector<char>> data = BLI_file_read_text_as_mem(path.c_str());
+      std::string content = data ? std::string(data->data(), data->size()) : std::string();
       toml::result file_result = toml::try_parse_str(std::move(content), version);
       if (file_result.is_ok()) {
         std::lock_guard lock(recents_mutex);
@@ -409,9 +410,19 @@ template std::vector<float> Section::get<std::vector<float>>(const std::string &
 template void Section::set<std::vector<float>>(const std::string &item_key,
                                                const std::vector<float> &value);
 
+template bke::TomlByteString Section::get<bke::TomlByteString>(const std::string &item_key) const;
+template void Section::set<bke::TomlByteString>(const std::string &item_key,
+                                                const bke::TomlByteString &value);
+
 template std::vector<std::map<std::string, std::string>> Section::get<
     std::vector<std::map<std::string, std::string>>>(const std::string &item_key) const;
 template void Section::set<std::vector<std::map<std::string, std::string>>>(
     const std::string &item_key, const std::vector<std::map<std::string, std::string>> &value);
+
+template std::vector<std::map<std::string, bke::TomlByteString>> Section::get<
+    std::vector<std::map<std::string, bke::TomlByteString>>>(const std::string &item_key) const;
+template void Section::set<std::vector<std::map<std::string, bke::TomlByteString>>>(
+    const std::string &item_key,
+    const std::vector<std::map<std::string, bke::TomlByteString>> &value);
 
 }  // namespace blender::recents

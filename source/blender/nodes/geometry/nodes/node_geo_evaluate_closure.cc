@@ -84,17 +84,19 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.use_custom_socket_order();
   b.allow_any_socket_order();
 
-  b.add_input<decl::Closure>("Closure"_ustr).create_signature([](const bNode &node) {
-    const auto &storage = node_storage(node);
-    return nodes::ClosureSignature::from_evaluate_closure_node(
-        node, storage.flag & NODE_EVALUATE_CLOSURE_FLAG_DEFINE_SIGNATURE);
-  });
+  auto &closure =
+      b.add_input<decl::Closure>("Closure"_ustr).create_signature([](const bNode &node) {
+        const auto &storage = node_storage(node);
+        return nodes::ClosureSignature::from_evaluate_closure_node(
+            node, storage.flag & NODE_EVALUATE_CLOSURE_FLAG_DEFINE_SIGNATURE);
+      });
 
   const bNode *node = b.node_or_null();
   const bNodeTree *tree = b.tree_or_null();
   auto &panel = b.add_panel("Interface"_ustr);
   if (node) {
     const auto &storage = node_storage(*node);
+    closure.closure_type(storage.closure_socket_type);
     for (const int i : IndexRange(storage.output_items.items_num)) {
       const NodeEvaluateClosureOutputItem &item = storage.output_items.items[i];
       const eNodeSocketDatatype socket_type = item.socket_type;
@@ -193,6 +195,7 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 
   layout.op("node.sockets_sync", IFACE_("Sync"), ICON_FILE_REFRESH);
   layout.prop(ptr, "define_signature", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(ptr, "closure_socket_type", UI_ITEM_NONE, IFACE_("Type"), ICON_NONE);
 
   if (ui::Layout *panel = layout.panel(C, "input_items", false, IFACE_("Input Items"))) {
     socket_items::ui::draw_items_list_with_operators<EvaluateClosureInputItemsAccessor>(
@@ -325,9 +328,9 @@ class EvaluateClosureOperation : public NodeOperation {
     this->add_missing_inputs_outputs_warnings(closure);
   }
 
-  /* Write a default value for each of the needed outputs, if an input with the same name and type
-   * as the output exists, the output shares the value of that input, otherwise, the output is
-   * default initialized. */
+  /* Write a default value for each of the needed outputs, if an input with the same name as an
+   * output exists, the output shares the value of that input, otherwise, the output is default
+   * initialized. */
   void write_default_outputs()
   {
     for (const bNodeSocket *output : this->node().output_sockets()) {
@@ -346,12 +349,24 @@ class EvaluateClosureOperation : public NodeOperation {
         continue;
       }
 
-      Result &input = this->get_input(matching_input->identifier);
-      if (input.type() != result.type()) {
+      const Result &input = this->get_input(matching_input->identifier);
+      if (input.type() == result.type()) {
+        result.share_data(input);
         continue;
       }
 
-      result.share_data(input);
+      const bke::DataTypeConversions &conversions = bke::get_implicit_type_conversions();
+      if (!conversions.is_convertible(input.get_cpp_type(), result.get_cpp_type())) {
+        continue;
+      }
+
+      ConversionOperation conversion_operation(this->context(), input.type(), result.type());
+      Result conversion_input = this->context().create_result(input.type(), input.precision());
+      conversion_input.share_data(input);
+      conversion_operation.map_input_to_result(&conversion_input);
+      conversion_operation.evaluate();
+      result.share_data(conversion_operation.get_result());
+      conversion_operation.get_result().release();
     }
 
     this->allocate_default_remaining_outputs();

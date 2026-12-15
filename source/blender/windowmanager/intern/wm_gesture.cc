@@ -48,7 +48,6 @@ wmGesture *WM_gesture_new(wmWindow *window, const ARegion *region, const wmEvent
   gesture->event_modifier = event->modifier;
   gesture->event_keymodifier = event->keymodifier;
   gesture->winrct = region->winrct;
-  gesture->user_data.use_free = true; /* Free if user-data is set. */
   gesture->modal_state = GESTURE_MODAL_NOP;
   gesture->move = false;
 
@@ -450,8 +449,8 @@ static void draw_start_vertex_circle(const wmGesture &gt, const uint shdr_pos)
 
   if (dist < limit && numverts > 2) {
     const float u = smoothstep(0.0f, limit, dist);
-    const float radius = interpf(
-        1.0f * UI_SCALE_FAC, wm::gesture::POLYLINE_CLICK_RADIUS * UI_SCALE_FAC, u);
+    const float radius = math::interpolate(
+        wm::gesture::POLYLINE_CLICK_RADIUS * UI_SCALE_FAC, 1.0f * UI_SCALE_FAC, u);
 
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 

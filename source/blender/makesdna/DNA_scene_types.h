@@ -44,6 +44,7 @@ struct CurveMapping;
 struct CurveProfile;
 struct CustomData_MeshMasks;
 struct Depsgraph;
+struct DynamicOverride;
 struct Editing;
 struct Image;
 struct MovieClip;
@@ -246,7 +247,8 @@ struct AudioData {
   float speed_of_sound = 343.3f;
   float doppler_factor = 1.0f;
   int distance_model = 2.0f;
-  short flag = AUDIO_SYNC;
+  /** #eAudio_Flag. */
+  short flag = 0;
   char _pad[2] = {};
   float volume = 1.0f;
   char _pad2[4] = {};
@@ -3027,7 +3029,12 @@ struct Scene {
   struct SceneGpencil grease_pencil_settings;
   struct SceneHydra hydra;
 
+  /** Pointer to the Scene-level active dynamic override ID. */
+  DynamicOverride *dynamic_override = nullptr;
+  void *_pad4 = nullptr;
+
   bke::SceneRuntime *runtime = nullptr;
+
 #ifdef __cplusplus
   /* Return the frame rate of the scene. */
   double frames_per_second() const;
