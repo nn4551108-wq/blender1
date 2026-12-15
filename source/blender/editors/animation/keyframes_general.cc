@@ -1648,7 +1648,7 @@ bool copy_animedit_keys(ed::animfilter::ChannelArena &arena,
         for (; bezt_index < fcurve->totvert; bezt_index++, bezt++) {
           /* Don't copy if only a handle is selected. */
           if (!BEZT_ISSEL_IDX(bezt, 1)) {
-            return;
+            continue;
           }
 
           /* Use INSERTKEY_FAST as that avoids recalculating handles. They should
