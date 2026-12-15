@@ -1049,13 +1049,13 @@ static Span<EnumPropertyItem> rna_Brush_stroke_itemf(bContext *C,
     case PaintMode::Texture3D: {
       const Brush *brush = static_cast<const Brush *>(ptr->data);
       if (brush && !bke::brush::supports_restore_step(*brush)) {
-          for (const EnumPropertyItem &item : sculpt_stroke_method_items) {
-            /* These two methods require the restore step support. */
-            if (!ELEM(item.value, BRUSH_STROKE_DRAG_DOT, BRUSH_STROKE_ANCHORED)) {
-              r_items.append(item);
-            }
+        for (const EnumPropertyItem &item : sculpt_stroke_method_items) {
+          /* These two methods require the restore step support. */
+          if (!ELEM(item.value, BRUSH_STROKE_DRAG_DOT, BRUSH_STROKE_ANCHORED)) {
+            r_items.append(item);
           }
-          return r_items;
+        }
+        return r_items;
       }
       return sculpt_stroke_method_items;
     }
