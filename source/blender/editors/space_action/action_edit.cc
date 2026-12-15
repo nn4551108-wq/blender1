@@ -867,10 +867,10 @@ enum class KeyInsertMode : uint8_t {
   ALL = 1,
   /* Only insert keys in selected channels. */
   SELECTED,
-  /* Only insert keys when an FCUrve group channel is active into FCurves of that group. This is a
-     bandaid fix for quickly inserting keys to a bone in the dope sheet. In the new animfilter
-     system this can easily be handled by just selecting any summary channel. Remove with the old
-     system. */
+  /** Only insert keys when an F-Curve group channel is active into FCurves of that group. This is
+   * a bandaid fix for quickly inserting keys to a bone in the dope sheet. In the new animfilter
+   * system this can easily be handled by just selecting any summary channel. Remove with the old
+   * system. */
   GROUP,
 };
 
@@ -1037,9 +1037,9 @@ static void insert_fcurve_key(FCurve &fcu,
  * Insert keys into all datachannels starting at and including the given `root`.
  */
 static void insert_keys_to_channel_tree(Main &bmain,
-                                        AnimationEvalContext anim_eval_context,
+                                        const AnimationEvalContext anim_eval_context,
                                         ed::animfilter::AnimationChannel &root,
-                                        Scene &scene)
+                                        const Scene &scene)
 {
   using namespace ed::animfilter;
 
@@ -1074,7 +1074,7 @@ static void insert_keys_to_channel_tree(Main &bmain,
           bAction *action = data_channel.tags().data_of_first_tag<bAction>(ChannelTagType::ACTION);
           if (action) {
             /* Once layered actions are added, `animrig::insert_keyframes` is the wrong function to
-             * call. The main key insertion function has to decide where keys go which could put
+             * call. The main key insertion function has to decide where keys go, which could put
              * them into a different channel than the one currently selected. What we need here is
              * to answer the question of "What value should the key have for the channel given the
              * layer stack" and insert that. */
@@ -1090,7 +1090,7 @@ static void insert_keys_to_channel_tree(Main &bmain,
                                     flag);
         }
         else {
-          TimeMapping fcurve_to_scene_time = fcurve_channel.get_time_mapping();
+          const TimeMapping fcurve_to_scene_time = fcurve_channel.get_time_mapping();
           const float fcurve_frame = fcurve_to_scene_time.unmap(scene_frame);
           insert_fcurve_key(*fcu, *ts, fcurve_frame, flag);
         }
@@ -1108,7 +1108,7 @@ static void insert_keys_to_channel_tree(Main &bmain,
           if (active_frame_number) {
             /* Duplicate the active frame. */
             changed = grease_pencil->insert_duplicate_frame(
-                layer, *active_frame_number, scene_frame, false);
+                layer, *active_frame_number, scene_frame, /*do_instance=*/false);
           }
           else {
             /* There is no active frame to hold to, or it's an end frame. Therefore just insert a
@@ -1135,10 +1135,10 @@ static void insert_keys_to_channel_tree(Main &bmain,
 }
 
 static void insert_action_keys(Main &bmain,
-                               AnimationEvalContext anim_eval_context,
+                               const AnimationEvalContext anim_eval_context,
                                ed::animfilter::ChannelArena &arena,
                                const KeyInsertMode mode,
-                               Scene &scene)
+                               const Scene &scene)
 {
   using namespace ed::animfilter;
   if (!arena.root()) {
