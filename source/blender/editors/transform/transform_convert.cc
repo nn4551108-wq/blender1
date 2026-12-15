@@ -275,15 +275,15 @@ static void set_prop_dist(TransInfo *t, const bool with_dist)
       const float3 vec = prop_dist_loc_get(tc, i, use_island, proj_vec);
 
       float distance_sq;
-      const int td_index = td_tree.find_nearest(
+      const int nearest_index = td_tree.find_nearest(
           vec, std::numeric_limits<float>::max(), &distance_sq);
 
       data_dist[i].rdist = -1.0f;
-      if (td_index != -1) {
+      if (nearest_index != -1) {
         data_dist[i].rdist = std::sqrt(distance_sq);
         if (use_island) {
           /* Use center and axismtx of closest point found. */
-          const SelectedTDRef &src = td_table[td_index];
+          const SelectedTDRef &src = td_table[nearest_index];
           copy_v3_v3(td->center, src.tc->data[src.index].center);
           if (tc->data_axismtx && src.tc->data_axismtx) {
             copy_m3_m3(tc->data_axismtx[i], src.tc->data_axismtx[src.index]);
