@@ -325,7 +325,7 @@ endif()
 
 if(WITH_METALFX AND WITH_CYCLES_DEVICE_METAL)
   if(XCODE AND XCODE_VERSION VERSION_LESS 26.0)
-    message(STATUS "MetalFX denoising requires Xcode 26 or newer, disabling)
+    message(STATUS "MetalFX denoising requires Xcode 26 or newer, disabling")
     set(WITH_METALFX OFF)
   else()
     add_definitions(-DWITH_METALFX)
