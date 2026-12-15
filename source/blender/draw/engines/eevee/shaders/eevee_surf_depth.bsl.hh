@@ -7,10 +7,10 @@
  */
 #pragma once
 
+#include "draw_transparency_lib.bsl.hh"
 #include "eevee_nodetree_frag_lib.bsl.hh"
 #include "eevee_sampling_lib.bsl.hh"
 #include "eevee_surf_common.bsl.hh"
-#include "eevee_transparency.bsl.hh"
 #include "eevee_utility_tx.bsl.hh"
 #include "eevee_velocity.bsl.hh"
 
@@ -89,13 +89,12 @@ void surf_depth([[resource_table]] KernelGlobals &kg,
       sd.transmittance = gsplat_amend_transmittance(gsplat_interp, sd.transmittance);
     }
 
-    float noise_offset = sampling.rng_1D_get(SAMPLING_TRANSPARENCY);
-
-    float threshold = hashed_transparency::alpha_threshold(
-        uni.pipeline_buf.alpha_hash_scale, noise_offset, sd.P);
-
-    float transparency = average(sd.transmittance);
-    if (transparency > threshold) {
+    /* Hashed alpha test. Transparency is 1 - alpha, so `(1 - alpha) > alpha_threshold`. */
+    const float alpha_hash_offset = sampling.rng_1D_get(SAMPLING_TRANSPARENCY);
+    const float alpha_threshold = draw::transparency::hashed_alpha_threshold(
+        uni.pipeline_buf.alpha_hash_scale, alpha_hash_offset, sd.P);
+    const float transparency = average(sd.transmittance);
+    if (transparency > alpha_threshold) {
       gpu_discard_fragment();
       return;
     }
@@ -113,9 +112,11 @@ void surf_depth([[resource_table]] KernelGlobals &kg,
 
   if constexpr (with_velocity) {
     if (pipe.use_velocity) [[static_branch]] {
-      frag_out.velocity = geo_vel.camera.surface_velocity(
-          interp.P + motion.prev, interp.P, interp.P + motion.next);
-      frag_out.velocity = velocity::pack(frag_out.velocity);
+      float3 P_prv = interp.P + motion.prev;
+      float3 P_nxt = interp.P + motion.next;
+      const ViewMatrices view = views.get(0);
+      frag_out.velocity = velocity::pack(
+          geo_vel.camera.surface_velocity_local(view, P_prv, interp.P, P_nxt));
     }
   }
 

@@ -42,6 +42,7 @@
 #  include "BLT_translation.hh"
 
 #  include "RNA_access.hh"
+#  include "RNA_builder.hh"
 #  include "RNA_define.hh"
 
 #  include "UI_interface_icons.hh"
@@ -195,19 +196,30 @@ static void generate_texture_cache(Main *bmain,
   std::atomic<int> failed_num = 0;
   std::mutex reports_mutex;
 
+  const auto cancel = [&]() { return worker_status && (G.is_break || worker_status->stop); };
+
   blender::threading::parallel_for_each(outdated, [&](const auto &item) {
+    if (cancel()) {
+      return;
+    }
     if (worker_status) {
-      if (G.is_break || worker_status->stop) {
-        return;
-      }
       worker_status->progress = (completed_num + failed_num) / float(outdated.size());
       worker_status->do_update = true;
     }
 
-    if (CCL_generate_texture_cache(item.first, item.second.c_str(), U.texture_cachedir)) {
+    /* Track if generation stopped due to cancel or failure. */
+    bool cancelled = false;
+    const auto item_cancel = [&]() {
+      cancelled = cancelled || cancel();
+      return cancelled;
+    };
+
+    if (CCL_generate_texture_cache(
+            item.first, item.second.c_str(), U.texture_cachedir, item_cancel))
+    {
       completed_num++;
     }
-    else {
+    else if (!cancelled) {
       std::scoped_lock lock(reports_mutex);
       BKE_reportf(
           reports, RPT_ERROR, "Failed to generate texture cache for: %s", item.second.c_str());
@@ -383,11 +395,11 @@ void RENDER_OT_generate_texture_cache(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER;
 
   /* properties */
-  RNA_def_boolean(ot->srna,
-                  "generate_sequences",
-                  true,
-                  "Image Sequences",
-                  "Generate texture cache files for all frames of image sequences");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("generate_sequences")
+      .label("Image Sequences")
+      .description("Generate texture cache files for all frames of image sequences")
+      .default_value(true);
 }
 
 /** \} */

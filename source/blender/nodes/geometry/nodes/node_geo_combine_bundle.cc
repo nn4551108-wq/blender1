@@ -68,7 +68,7 @@ static void node_declare(NodeDeclarationBuilder &b)
         }
       }
 
-      if (i == 0 && socket_type == SOCK_STRING && name == Bundle::type_item_name.ustr()) {
+      if (i == 0 && socket_type == SOCK_STRING && name == Bundle::type_item_name().ustr()) {
         decl.optional_label();
         b.add_separator();
       }
@@ -197,6 +197,11 @@ class CombineBundleOperation : public NodeOperation {
     output.allocate_single_value();
     output.set_single_value(std::move(bundle_ptr));
   }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
+  }
 };
 
 static NodeOperation *get_compositor_operation(Context &context, const bNode &node)
@@ -323,7 +328,7 @@ std::optional<StringRefNull> combine_bundle_node_type(const bNodeTree & /*tree*/
     if (socket.type != SOCK_STRING) {
       continue;
     }
-    if (socket.name != Bundle::type_item_name.ustr()) {
+    if (socket.name != Bundle::type_item_name().ustr()) {
       continue;
     }
     return socket.default_value_typed<bNodeSocketValueString>()->value;

@@ -10,6 +10,7 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 
 #include "BLI_function_ref.hh"
 #include "BLI_string_ref.hh"
@@ -42,24 +43,6 @@ struct SearchItems;
 void button_func_set(Button *but, std::function<void(bContext &)> func);
 void button_func_pushed_state_set(Button *but, std::function<bool(const Button &)> func);
 
-/**
- * Template generating a freeing callback matching the #uiButArgNFree signature, for data created
- * with #MEM_new.
- */
-template<typename T> void but_func_argN_free(void *argN)
-{
-  MEM_delete(static_cast<T *>(argN));
-}
-
-/**
- * Template generating a copying callback matching the #uiButArgNCopy signature, for data created
- * with #MEM_new.
- */
-template<typename T> void *but_func_argN_copy(const void *argN)
-{
-  return MEM_new<T>(__func__, *static_cast<const T *>(argN));
-}
-
 class AbstractGridView;
 class AbstractTreeView;
 class DropTargetInterface;
@@ -76,7 +59,7 @@ struct ContextPathItem {
   int icon_indicator_number;
 
   std::function<void(bContext &)> handle_func;
-  /* Optional dropdown menu opened by the arrow button. */
+  /* Optional drop-down menu opened by the arrow button. */
   MenuCreateFunc menu_func;
   void *menu_arg;
 };
@@ -282,6 +265,9 @@ void uilist_filter_and_sort_items(uiList *ui_list,
  * Override this for all available view types.
  * \param idname: Used for restoring persistent state of this view, potentially written to files.
  * Must not be longer than #BKE_ST_MAXNAME (including 0 terminator).
+ * Views that persist their active item (#AbstractView::use_persistent_active_item) should
+ * compose this with #WM_uilisttype_to_full_list_id, so scripts can access it with
+ * `Region.active_item_index_get`.
  */
 AbstractGridView *block_add_view(Block &block,
                                  StringRef idname,

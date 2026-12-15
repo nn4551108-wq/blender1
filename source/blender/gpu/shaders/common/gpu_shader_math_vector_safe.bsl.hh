@@ -130,8 +130,9 @@ template<typename VecT> VecT safe_normalize_and_get_length(VecT vector, float &o
   float length_squared = dot(vector, vector);
   constexpr float threshold = 1e-35f;
   if (length_squared > threshold) {
-    out_length = sqrt(length_squared);
-    return vector / out_length;
+    float length_inv = inversesqrt(length_squared);
+    out_length = 1.0f / length_inv;
+    return vector * length_inv;
   }
   /* Either the vector is small or one of its values contained `nan`. */
   out_length = 0.0f;
@@ -220,6 +221,34 @@ float4 compatible_pow(float4 a, float4 b)
                 compatible_pow(a.y, b.y),
                 compatible_pow(a.z, b.z),
                 compatible_pow(a.w, b.w));
+}
+
+bool2 compatible_isnan(float2 a)
+{
+  return bool2(compatible_isnan(a.x), compatible_isnan(a.y));
+}
+bool3 compatible_isnan(float3 a)
+{
+  return bool3(compatible_isnan(a.x), compatible_isnan(a.y), compatible_isnan(a.z));
+}
+bool4 compatible_isnan(float4 a)
+{
+  return bool4(
+      compatible_isnan(a.x), compatible_isnan(a.y), compatible_isnan(a.z), compatible_isnan(a.w));
+}
+
+bool2 compatible_isinf(float2 a)
+{
+  return bool2(compatible_isinf(a.x), compatible_isinf(a.y));
+}
+bool3 compatible_isinf(float3 a)
+{
+  return bool3(compatible_isinf(a.x), compatible_isinf(a.y), compatible_isinf(a.z));
+}
+bool4 compatible_isinf(float4 a)
+{
+  return bool4(
+      compatible_isinf(a.x), compatible_isinf(a.y), compatible_isinf(a.z), compatible_isinf(a.w));
 }
 
 /**

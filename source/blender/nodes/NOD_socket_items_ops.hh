@@ -22,6 +22,7 @@
 #include "BKE_node_tree_zones.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -108,15 +109,11 @@ template<typename Accessor> inline bool editable_node_active_poll(bContext *C)
 
 inline void add_node_identifier_property(wmOperatorType *ot)
 {
-  RNA_def_int(ot->srna,
-              "node_identifier",
-              0,
-              0,
-              INT32_MAX,
-              "Node Identifier",
-              "Optional identifier of the node to operate on",
-              0,
-              INT32_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("node_identifier")
+      .label("Node Identifier")
+      .description("Optional identifier of the node to operate on")
+      .range(0, INT32_MAX);
 }
 
 template<typename Accessor>
@@ -176,7 +173,8 @@ inline void remove_item_by_index(wmOperatorType *ot,
     return OPERATOR_FINISHED;
   };
 
-  RNA_def_int(ot->srna, "index", 0, 0, INT32_MAX, "Index", "Index to remove", 0, INT32_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("index").label("Index").description("Index to remove").range(0, INT32_MAX);
 }
 
 template<typename Accessor>
@@ -253,7 +251,7 @@ inline void add_item(wmOperatorType *ot,
     std::optional<eNodeSocketDatatype> socket_type;
     if constexpr (Accessor::has_type) {
       if (!init_from_active) {
-        socket_type = eNodeSocketDatatype(RNA_enum_get(op->ptr, socket_type_id));
+        socket_type = RNA_enum_get<eNodeSocketDatatype>(op->ptr, socket_type_id);
       }
       else if (active_item) {
         socket_type = Accessor::get_socket_type(*active_item);
@@ -289,51 +287,45 @@ inline void add_item(wmOperatorType *ot,
 
   add_node_identifier_property(ot);
 
-  PropertyRNA *prop;
-  prop = RNA_def_boolean(ot->srna,
-                         "show_dialog",
-                         false,
-                         "Show Dialog",
-                         "Show a dialog to edit the initial properties");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("show_dialog")
+      .label("Show Dialog")
+      .description("Show a dialog to edit the initial properties")
+      .skip_save();
 
-  prop = RNA_def_boolean(
-      ot->srna,
-      "init_from_active",
-      true,
-      "Init from Active",
-      "Instead of using the provided name or type, copy the state of the active item");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("init_from_active")
+      .label("Init from Active")
+      .description("Instead of using the provided name or type, copy the state of the active item")
+      .default_value(true)
+      .skip_save();
 
   if constexpr (Accessor::has_type) {
-    prop = RNA_def_enum(ot->srna,
-                        socket_type_id,
-                        rna_enum_node_socket_data_type_items,
-                        SOCK_FLOAT,
-                        "Socket Type",
-                        "Type of the new socket item");
-    RNA_def_property_enum_funcs_runtime(
-        prop,
-        nullptr,
-        nullptr,
-        [](bContext *C, PointerRNA * /*ptr*/, PropertyRNA * /*prop*/, bool *r_free) {
-          if (!C) {
-            *r_free = false;
-            return rna_enum_node_socket_data_type_items;
-          }
-          *r_free = true;
-          SpaceNode *snode = CTX_wm_space_node(C);
-          return enum_items_filter(rna_enum_node_socket_data_type_items,
-                                   [&](const EnumPropertyItem &item) -> bool {
-                                     return Accessor::supports_socket_type(
-                                         eNodeSocketDatatype(item.value), snode->edittree->type);
-                                   });
-        },
-        nullptr,
-        nullptr);
+    srna.add_enum(socket_type_id)
+        .label("Socket Type")
+        .description("Type of the new socket item")
+        .items(rna_enum_node_socket_data_type_items)
+        .default_value(SOCK_FLOAT)
+        .funcs(nullptr,
+               nullptr,
+               [](bContext *C,
+                  PointerRNA * /*ptr*/,
+                  PropertyRNA * /*prop*/,
+                  Vector<EnumPropertyItem> &r_items) -> Span<EnumPropertyItem> {
+                 SpaceNode *snode = C ? CTX_wm_space_node(C) : nullptr;
+                 if (!snode || !snode->edittree) {
+                   return rna_enum_node_socket_data_type_items;
+                 }
+                 return enum_items_filter(
+                     rna_enum_node_socket_data_type_items,
+                     [&](const EnumPropertyItem &item) -> bool {
+                       return Accessor::supports_socket_type(eNodeSocketDatatype(item.value),
+                                                             snode->edittree->type);
+                     },
+                     r_items);
+               });
   }
   if constexpr (Accessor::has_name) {
-    RNA_def_string(ot->srna, item_name_id, nullptr, 0, "Item Name", "Name of the new socket item");
+    srna.add_string(item_name_id).label("Item Name").description("Name of the new socket item");
   }
 }
 
@@ -360,7 +352,7 @@ inline void move_active_item(wmOperatorType *ot,
       return OPERATOR_CANCELLED;
     }
     bNode &node = *static_cast<bNode *>(node_ptr.data);
-    const MoveDirection direction = MoveDirection(RNA_enum_get(op->ptr, "direction"));
+    const MoveDirection direction = RNA_enum_get<MoveDirection>(op->ptr, "direction");
 
     SocketItemsRef ref = Accessor::get_items_from_node(node);
     const int old_active_index = *ref.active_index;
@@ -380,10 +372,13 @@ inline void move_active_item(wmOperatorType *ot,
   static const EnumPropertyItem direction_items[] = {
       {int(MoveDirection::Up), "UP", 0, "Up", ""},
       {int(MoveDirection::Down), "DOWN", 0, "Down", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  RNA_def_enum(ot->srna, "direction", direction_items, 0, "Direction", "Move direction");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .description("Move direction")
+      .items(direction_items);
   add_node_identifier_property(ot);
 }
 

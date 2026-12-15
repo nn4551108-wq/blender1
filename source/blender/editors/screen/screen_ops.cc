@@ -18,6 +18,7 @@
 #include "BLI_listbase.hh"
 #include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector_c.hh"
+#include "BLI_threads.hh"
 #include "BLI_time.hh"
 #include "BLI_utildefines.hh"
 
@@ -54,6 +55,7 @@
 #include "BKE_scene_context.hh"
 #include "BKE_screen.hh"
 #include "BKE_sound.hh"
+#include "BKE_view3d_runtime.hh"
 #include "BKE_workspace.hh"
 
 #include "WM_api.hh"
@@ -68,6 +70,7 @@
 #include "ED_fileselect.hh"
 #include "ED_image.hh"
 #include "ED_keyframes_keylist.hh"
+#include "ED_markers.hh"
 #include "ED_mesh.hh"
 #include "ED_object.hh"
 #include "ED_scene.hh"
@@ -79,6 +82,7 @@
 #include "ED_view3d.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -801,12 +805,10 @@ bool ED_operator_uvmap(bContext *C)
   if (obedit->type != OB_MESH) {
     return false;
   }
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
-  if (!em) {
-    return false;
-  }
-  const BMesh *bm = BKE_editmesh_bmesh_get(obedit);
-  if (bm->totface == 0) {
+  const Mesh &mesh = id_cast<Mesh &>(*obedit->data);
+  const BMesh *bm = BKE_editmesh_bmesh_get(&mesh);
+  const int faces_num = bm ? bm->totface : mesh.faces_num;
+  if (faces_num == 0) {
     return false;
   }
   return true;
@@ -1498,7 +1500,8 @@ static void SCREEN_OT_actionzone(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_BLOCKING | OPTYPE_INTERNAL;
 
-  RNA_def_int(ot->srna, "modifier", 0, 0, 2, "Modifier", "Modifier state", 0, 2);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("modifier").label("Modifier").description("Modifier state").range(0, 2);
 }
 
 /** \} */
@@ -1692,8 +1695,8 @@ static void SCREEN_OT_area_swap(wmOperatorType *ot)
   ot->flag = OPTYPE_BLOCKING;
 
   /* rna */
-  RNA_def_int_vector(
-      ot->srna, "cursor", 2, nullptr, INT_MIN, INT_MAX, "Cursor", "", INT_MIN, INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int_array("cursor", 2, PROP_XYZ).label("Cursor").range(INT_MIN, INT_MAX);
 }
 
 /** \} */
@@ -2606,8 +2609,6 @@ static wmOperatorStatus area_move_modal(bContext *C, wmOperator *op, const wmEve
 
 static void SCREEN_OT_area_move(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Move Area Edges";
   ot->description = "Move selected area edges";
@@ -2623,12 +2624,12 @@ static void SCREEN_OT_area_move(wmOperatorType *ot)
   ot->flag = OPTYPE_BLOCKING | OPTYPE_INTERNAL;
 
   /* rna */
-  RNA_def_int(ot->srna, "x", 0, INT_MIN, INT_MAX, "X", "", INT_MIN, INT_MAX);
-  RNA_def_int(ot->srna, "y", 0, INT_MIN, INT_MAX, "Y", "", INT_MIN, INT_MAX);
-  RNA_def_int(ot->srna, "delta", 0, INT_MIN, INT_MAX, "Delta", "", INT_MIN, INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("x").label("X").range(INT_MIN, INT_MAX);
+  srna.add_int("y").label("Y").range(INT_MIN, INT_MAX);
+  srna.add_int("delta").label("Delta").range(INT_MIN, INT_MAX);
 
-  prop = RNA_def_boolean(ot->srna, "snap", false, "Snapping", "Enable snapping");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("snap").label("Snapping").description("Enable snapping").skip_save();
 }
 
 /** \} */
@@ -2661,8 +2662,6 @@ static wmOperatorStatus area_edge_merge_exec(bContext *C, wmOperator *op)
 
 static void SCREEN_OT_edge_merge(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Merge Area Edge";
   ot->description = "Merge aligned area edges";
@@ -2674,9 +2673,8 @@ static void SCREEN_OT_edge_merge(wmOperatorType *ot)
   ot->flag = OPTYPE_INTERNAL;
 
   /* rna */
-  prop = RNA_def_int_vector(
-      ot->srna, "cursor", 2, nullptr, INT_MIN, INT_MAX, "Cursor", "", INT_MIN, INT_MAX);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int_array("cursor", 2, PROP_XYZ).label("Cursor").range(INT_MIN, INT_MAX).skip_save();
 }
 
 /** \} */
@@ -2754,7 +2752,7 @@ static void area_split_draw_cb(const wmWindow * /*win*/, void *userdata)
   const wmOperator *op = static_cast<const wmOperator *>(userdata);
 
   sAreaSplitData *sd = static_cast<sAreaSplitData *>(op->customdata);
-  const eScreenAxis dir_axis = eScreenAxis(RNA_enum_get(op->ptr, "direction"));
+  const eScreenAxis dir_axis = RNA_enum_get<eScreenAxis>(op->ptr, "direction");
 
   if (area_split_allowed(sd->sarea, dir_axis)) {
     float fac = RNA_float_get(op->ptr, "factor");
@@ -2785,7 +2783,7 @@ static bool area_split_init(bContext *C, wmOperator *op)
   }
 
   /* required properties */
-  const eScreenAxis dir_axis = eScreenAxis(RNA_enum_get(op->ptr, "direction"));
+  const eScreenAxis dir_axis = RNA_enum_get<eScreenAxis>(op->ptr, "direction");
 
   /* custom data */
   sAreaSplitData *sd = MEM_new_zeroed<sAreaSplitData>("op_area_split");
@@ -2841,7 +2839,7 @@ static bool area_split_apply(bContext *C, wmOperator *op)
   sAreaSplitData *sd = static_cast<sAreaSplitData *>(op->customdata);
 
   float fac = RNA_float_get(op->ptr, "factor");
-  const eScreenAxis dir_axis = eScreenAxis(RNA_enum_get(op->ptr, "direction"));
+  const eScreenAxis dir_axis = RNA_enum_get<eScreenAxis>(op->ptr, "direction");
 
   if (!area_split_allowed(sd->sarea, dir_axis)) {
     return false;
@@ -2915,7 +2913,7 @@ static void area_split_exit(bContext *C, wmOperator *op)
 static void area_split_preview_update_cursor(bContext *C, wmOperator *op)
 {
   sAreaSplitData *sd = static_cast<sAreaSplitData *>(op->customdata);
-  const eScreenAxis dir_axis = eScreenAxis(RNA_enum_get(op->ptr, "direction"));
+  const eScreenAxis dir_axis = RNA_enum_get<eScreenAxis>(op->ptr, "direction");
   if (area_split_allowed(sd->sarea, dir_axis)) {
     WM_cursor_set(CTX_wm_window(C),
                   (dir_axis == SCREEN_AXIS_H) ? WM_CURSOR_H_SPLIT : WM_CURSOR_V_SPLIT);
@@ -2993,7 +2991,7 @@ static wmOperatorStatus area_split_invoke(bContext *C, wmOperator *op, const wmE
     if (area == nullptr) {
       return OPERATOR_CANCELLED;
     }
-    dir_axis = eScreenAxis(RNA_property_enum_get(op->ptr, prop_dir));
+    dir_axis = RNA_property_enum_get<eScreenAxis>(op->ptr, prop_dir);
     if (dir_axis == SCREEN_AXIS_H) {
       RNA_property_float_set(
           op->ptr, prop_factor, float(event->xy[0] - area->v1->vec.x) / float(area->winx));
@@ -3164,7 +3162,7 @@ static wmOperatorStatus area_split_modal(bContext *C, wmOperator *op, const wmEv
     case EVT_TABKEY:
       if (event->val == KM_PRESS) {
         if (sd->sarea) {
-          const eScreenAxis dir_axis = eScreenAxis(RNA_property_enum_get(op->ptr, prop_dir));
+          const eScreenAxis dir_axis = RNA_property_enum_get<eScreenAxis>(op->ptr, prop_dir);
           RNA_property_enum_set(
               op->ptr, prop_dir, (dir_axis == SCREEN_AXIS_V) ? SCREEN_AXIS_H : SCREEN_AXIS_V);
           area_split_preview_update_cursor(C, op);
@@ -3189,7 +3187,7 @@ static wmOperatorStatus area_split_modal(bContext *C, wmOperator *op, const wmEv
   }
 
   if (update_factor) {
-    const eScreenAxis dir_axis = eScreenAxis(RNA_property_enum_get(op->ptr, prop_dir));
+    const eScreenAxis dir_axis = RNA_property_enum_get<eScreenAxis>(op->ptr, prop_dir);
 
     sd->delta = (dir_axis == SCREEN_AXIS_V) ? event->xy[0] - sd->origval :
                                               event->xy[1] - sd->origval;
@@ -3243,7 +3241,6 @@ static wmOperatorStatus area_split_modal(bContext *C, wmOperator *op, const wmEv
 static const EnumPropertyItem prop_direction_items[] = {
     {SCREEN_AXIS_H, "HORIZONTAL", 0, "Horizontal", ""},
     {SCREEN_AXIS_V, "VERTICAL", 0, "Vertical", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void SCREEN_OT_area_split(wmOperatorType *ot)
@@ -3263,10 +3260,13 @@ static void SCREEN_OT_area_split(wmOperatorType *ot)
   ot->flag = OPTYPE_BLOCKING | OPTYPE_INTERNAL;
 
   /* rna */
-  RNA_def_enum(ot->srna, "direction", prop_direction_items, SCREEN_AXIS_H, "Direction", "");
-  RNA_def_float(ot->srna, "factor", 0.5f, 0.0, 1.0, "Factor", "", 0.0, 1.0);
-  RNA_def_int_vector(
-      ot->srna, "cursor", 2, nullptr, INT_MIN, INT_MAX, "Cursor", "", INT_MIN, INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .items(prop_direction_items)
+      .default_value(SCREEN_AXIS_H);
+  srna.add_float("factor").label("Factor").default_value(0.5f).range(0.0, 1.0).step(1);
+  srna.add_int_array("cursor", 2, PROP_XYZ).label("Cursor").range(INT_MIN, INT_MAX);
 }
 
 /** \} */
@@ -3421,7 +3421,7 @@ static void region_scale_toggle_hidden(bContext *C, RegionMoveData *rmd, bool do
     ui::view2d_curRect_validate(&rmd->region->v2d);
   }
 
-  region_toggle_hidden(C, rmd->region, do_fade);
+  region_toggle_hidden(C, rmd->area, rmd->region, do_fade);
   region_scale_validate_size(rmd);
 
   if ((rmd->region->flag & RGN_FLAG_HIDDEN) == 0) {
@@ -3431,7 +3431,7 @@ static void region_scale_toggle_hidden(bContext *C, RegionMoveData *rmd, bool do
         if ((region_tool_header->flag & RGN_FLAG_HIDDEN_BY_USER) == 0 &&
             (region_tool_header->flag & RGN_FLAG_HIDDEN) != 0)
         {
-          region_toggle_hidden(C, region_tool_header, do_fade);
+          region_toggle_hidden(C, rmd->area, region_tool_header, do_fade);
         }
       }
     }
@@ -3906,7 +3906,7 @@ static wmOperatorStatus frame_offset_exec(bContext *C, wmOperator *op)
 
   const bool wrap_timeline_navigation = scene->r.flag & SCER_WRAP_TIMELINE_NAVIGATION;
   if (wrap_timeline_navigation) {
-    const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(scene);
+    const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
     scene->r.cfra = wrap_frame_in_range(scene->r.cfra, playback_range);
   }
   else {
@@ -3938,7 +3938,8 @@ static void SCREEN_OT_frame_offset(wmOperatorType *ot)
   ot->undo_group = "Frame Change";
 
   /* rna */
-  RNA_def_int(ot->srna, "delta", 0, INT_MIN, INT_MAX, "Delta", "", INT_MIN, INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("delta").label("Delta").range(INT_MIN, INT_MAX);
 }
 
 /** \} */
@@ -3955,7 +3956,7 @@ static wmOperatorStatus frame_jump_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
   wmTimer *animtimer = CTX_wm_screen(C)->animtimer;
-  const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(scene);
+  const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
 
   /* Don't change scene->r.cfra directly if animtimer is running as this can cause
    * first/last frame not to be actually shown (bad since for example physics
@@ -4007,8 +4008,10 @@ static void SCREEN_OT_frame_jump(wmOperatorType *ot)
   ot->undo_group = "Frame Change";
 
   /* rna */
-  RNA_def_boolean(
-      ot->srna, "end", false, "Last Frame", "Jump to the last frame of the frame range");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("end")
+      .label("Last Frame")
+      .description("Jump to the last frame of the frame range");
 }
 
 /** \} */
@@ -4059,7 +4062,7 @@ static wmOperatorStatus frame_jump_delta_exec(bContext *C, wmOperator *op)
 
   const bool wrap_timeline_navigation = scene->r.flag & SCER_WRAP_TIMELINE_NAVIGATION;
   if (wrap_timeline_navigation) {
-    const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(scene);
+    const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
     scene->r.cfra = wrap_frame_in_range(scene->r.cfra, playback_range);
   }
   else {
@@ -4089,7 +4092,8 @@ static void SCREEN_OT_time_jump(wmOperatorType *ot)
   ot->undo_group = "Frame Change";
 
   /* rna */
-  RNA_def_boolean(ot->srna, "backward", false, "Backwards", "Jump backwards in time");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("backward").label("Backwards").description("Jump backwards in time");
 }
 
 /** \} */
@@ -4222,7 +4226,7 @@ static wmOperatorStatus keyframe_jump_exec(bContext *C, wmOperator *op)
   const float cfra = BKE_scene_frame_get(scene);
 
   const bool wrap_timeline_navigation = scene->r.flag & SCER_WRAP_TIMELINE_NAVIGATION;
-  const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(scene);
+  const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
 
   /* Find matching keyframe in the right direction. */
   const ActKeyColumn *ak;
@@ -4327,7 +4331,8 @@ static void SCREEN_OT_keyframe_jump(wmOperatorType *ot)
   ot->undo_group = "Frame Change";
 
   /* properties */
-  RNA_def_boolean(ot->srna, "next", true, "Next Keyframe", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("next").label("Next Keyframe").default_value(true);
 }
 
 /** \} */
@@ -4336,16 +4341,43 @@ static void SCREEN_OT_keyframe_jump(wmOperatorType *ot)
 /** \name Jump to Marker Operator
  * \{ */
 
-template<typename MarkerIterator>
-static std::optional<int> get_first_marker_in_range(const ScenePlaybackRange playback_range,
-                                                    MarkerIterator markers)
+enum class SearchDirection {
+  BACKWARDS,
+  FORWARDS,
+};
+
+static std::optional<int> find_marker_in_direction(
+    const ListBaseT<TimeMarker> &markers,
+    const int from_frame,
+    const SearchDirection direction,
+    const std::optional<ScenePlaybackRange> playback_range)
 {
+  std::optional<int> closest;
   for (const TimeMarker &marker : markers) {
-    if (playback_range.contains(marker.frame)) {
-      return marker.frame;
+    /* Ignore markers outside the playback range, when one is provided. */
+    if (playback_range && !playback_range->contains(marker.frame)) {
+      continue;
+    }
+
+    if (direction == SearchDirection::FORWARDS) {
+      /* Ignore frames at or before from_frame. */
+      if (marker.frame <= from_frame) {
+        continue;
+      }
+      /* Keep the earliest marker's frame. */
+      closest = std::min(closest.value_or(marker.frame), marker.frame);
+    }
+    else {
+      /* Ignore frames at or after from_frame. */
+      if (marker.frame >= from_frame) {
+        continue;
+      }
+      /* Keep the latest marker's frame. */
+      closest = std::max(closest.value_or(marker.frame), marker.frame);
     }
   }
-  return std::nullopt;
+
+  return closest;
 }
 
 /* function to be called outside UI context, or for redo */
@@ -4356,62 +4388,43 @@ static wmOperatorStatus marker_jump_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  const bool wrap_timeline_navigation = scene->r.flag & SCER_WRAP_TIMELINE_NAVIGATION;
-  const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(scene);
-
-  int closest = scene->r.cfra;
-  const bool next = RNA_boolean_get(op->ptr, "next");
-  bool found = false;
-
-  /* Find matching marker in the right direction. */
-  for (TimeMarker &marker : scene->markers) {
-    /* Ignore markers outside of playback_range. */
-    if (wrap_timeline_navigation && !playback_range.contains(marker.frame)) {
-      continue;
-    }
-
-    if (next) {
-      if ((marker.frame > scene->r.cfra) && (!found || closest > marker.frame)) {
-        closest = marker.frame;
-        found = true;
-      }
-    }
-    else {
-      if ((marker.frame < scene->r.cfra) && (!found || closest < marker.frame)) {
-        closest = marker.frame;
-        found = true;
-      }
-    }
+  std::optional<ScenePlaybackRange> playback_range;
+  if (scene->r.flag & SCER_WRAP_TIMELINE_NAVIGATION) {
+    playback_range = ED_scene_get_effective_playback_range(*C, scene);
   }
 
-  /* Wrap around playback range and try to look for markers again. */
-  if (!found && wrap_timeline_navigation) {
-    if (next) {
-      if (const std::optional<int> frame = get_first_marker_in_range(playback_range,
-                                                                     scene->markers))
-      {
-        closest = *frame;
-        found = true;
-      }
-    }
-    else {
-      if (const std::optional<int> frame = get_first_marker_in_range(
-              playback_range, scene->markers.items_reversed()))
-      {
-        closest = *frame;
-        found = true;
-      }
-    }
+  const bool next = RNA_boolean_get(op->ptr, "next");
+  const SearchDirection direction = next ? SearchDirection::FORWARDS : SearchDirection::BACKWARDS;
+
+  ListBaseT<TimeMarker> *markers = ED_scene_markers_get(C, scene);
+  if (!markers) {
+    BKE_report(op->reports, RPT_INFO, "No markers to jump to");
+    return OPERATOR_CANCELLED;
+  }
+
+  /* Find matching marker in the right direction. */
+  std::optional<int> frame_to_jump_to = find_marker_in_direction(
+      *markers, scene->r.cfra, direction, playback_range);
+
+  /* Wrap around playback range and try to look for markers again.
+   * Anchor just outside the range, so a marker sitting on the boundary still passes the
+   * strict comparison in the scan. */
+  if (!frame_to_jump_to && playback_range) {
+    const int from_frame = direction == SearchDirection::FORWARDS ?
+                               (playback_range->start_frame - 1) :
+                               (playback_range->end_frame + 1);
+    frame_to_jump_to = find_marker_in_direction(*markers, from_frame, direction, playback_range);
   }
 
   /* any success? */
-  if (!found) {
+  if (!frame_to_jump_to) {
     BKE_report(op->reports, RPT_INFO, "No more markers to jump to in this direction");
 
     return OPERATOR_CANCELLED;
   }
 
-  scene->r.cfra = closest;
+  scene->r.cfra = *frame_to_jump_to;
+  scene->r.subframe = 0.0f;
 
   ED_areas_do_frame_follow(C, true);
 
@@ -4437,7 +4450,8 @@ static void SCREEN_OT_marker_jump(wmOperatorType *ot)
   ot->undo_group = "Frame Change";
 
   /* properties */
-  RNA_def_boolean(ot->srna, "next", true, "Next Marker", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("next").label("Next Marker").default_value(true);
 }
 
 /** \} */
@@ -4471,7 +4485,8 @@ static void SCREEN_OT_screen_set(wmOperatorType *ot)
   ot->poll = ED_operator_screenactive;
 
   /* rna */
-  RNA_def_int(ot->srna, "delta", 1, -1, 1, "Delta", "", -1, 1);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("delta").label("Delta").default_value(1).range(-1, 1);
 }
 
 /** \} */
@@ -4539,8 +4554,6 @@ static bool screen_maximize_area_poll(bContext *C)
 
 static void SCREEN_OT_screen_full_area(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Toggle Maximize Area";
   ot->description = "Toggle display selected area as fullscreen/maximized";
   ot->idname = "SCREEN_OT_screen_full_area";
@@ -4549,9 +4562,11 @@ static void SCREEN_OT_screen_full_area(wmOperatorType *ot)
   ot->poll = screen_maximize_area_poll;
   ot->flag = 0;
 
-  prop = RNA_def_boolean(
-      ot->srna, "use_hide_panels", false, "Hide Panels", "Hide all the panels (Focus Mode)");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_hide_panels")
+      .label("Hide Panels")
+      .description("Hide all the panels (Focus Mode)")
+      .skip_save();
 }
 
 /** \} */
@@ -4902,10 +4917,6 @@ void static area_docking_apply(bContext *C, wmOperator *op)
         jd->win1->global_areas.areabase.is_empty())
     {
       jd->close_win = true;
-      /* Clear the active region in each screen, otherwise they are pointing
-       * at incorrect regions and will cause errors in uiTemplateInputStatus. */
-      WM_window_get_active_screen(jd->win1)->active_region = nullptr;
-      WM_window_get_active_screen(jd->win2)->active_region = nullptr;
     }
     else {
       float inner[4] = {0.0f, 0.0f, 0.0f, 0.7f};
@@ -5536,26 +5547,9 @@ static void SCREEN_OT_area_join(wmOperatorType *ot)
   ot->flag = OPTYPE_BLOCKING;
 
   /* rna */
-  RNA_def_int_vector(ot->srna,
-                     "source_xy",
-                     2,
-                     nullptr,
-                     INT_MIN,
-                     INT_MAX,
-                     "Source location",
-                     "",
-                     INT_MIN,
-                     INT_MAX);
-  RNA_def_int_vector(ot->srna,
-                     "target_xy",
-                     2,
-                     nullptr,
-                     INT_MIN,
-                     INT_MAX,
-                     "Target location",
-                     "",
-                     INT_MIN,
-                     INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int_array("source_xy", 2, PROP_XYZ).label("Source location").range(INT_MIN, INT_MAX);
+  srna.add_int_array("target_xy", 2, PROP_XYZ).label("Target location").range(INT_MIN, INT_MAX);
 }
 
 /** \} */
@@ -5824,7 +5818,8 @@ static void SCREEN_OT_repeat_history(wmOperatorType *ot)
   ot->exec = repeat_history_exec;
   ot->poll = repeat_history_poll;
 
-  RNA_def_int(ot->srna, "index", 0, 0, INT_MAX, "Index", "", 0, 1000);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("index").label("Index").range(0, INT_MAX).soft_range(0, 1000);
 }
 
 /** \} */
@@ -5888,7 +5883,7 @@ static void region_quadview_init_rv3d(ScrArea *area,
   }
 
   rv3d->viewlock = viewlock;
-  rv3d->runtime_viewlock = eRegionView3D_ViewLock{};
+  rv3d->runtime->viewlock = eRegionView3D_ViewLock{};
   rv3d->view = view;
   rv3d->view_axis_roll = RV3D_VIEW_AXIS_ROLL_0;
   rv3d->persp = persp;
@@ -5911,7 +5906,6 @@ static wmOperatorStatus region_quadview_exec(bContext *C, wmOperator *op)
   }
   else if (region->alignment == RGN_ALIGN_QSPLIT) {
     /* Exit quad-view */
-    bScreen *screen = CTX_wm_screen(C);
     ScrArea *area = CTX_wm_area(C);
 
     /* keep current region */
@@ -5938,7 +5932,7 @@ static wmOperatorStatus region_quadview_exec(bContext *C, wmOperator *op)
 
       /* FIXME: This fixes missing update to workbench TAA. (see #76216)
        * However, it would be nice if the tagging should be done in a more conventional way. */
-      rv3d->rflag |= RV3D_GPULIGHT_UPDATE;
+      rv3d->runtime->tags |= bke::RV3D_TAG_GPULIGHT_UPDATE;
 
       /* Accumulate locks, in case they're mixed. */
       for (ARegion &region_iter : area->regionbase) {
@@ -5952,9 +5946,6 @@ static wmOperatorStatus region_quadview_exec(bContext *C, wmOperator *op)
     for (ARegion &region_iter : area->regionbase.items_mutable()) {
       if (region_iter.alignment == RGN_ALIGN_QSPLIT) {
         ED_region_remove(C, area, &region_iter);
-        if (&region_iter == screen->active_region) {
-          screen->active_region = nullptr;
-        }
       }
     }
     ED_area_tag_redraw(area);
@@ -6045,16 +6036,17 @@ static wmOperatorStatus region_toggle_exec(bContext *C, wmOperator *op)
 {
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "region_type");
 
+  ScrArea *area = CTX_wm_area(C);
   ARegion *region;
   if (RNA_property_is_set(op->ptr, prop)) {
-    region = BKE_area_find_region_type(CTX_wm_area(C), RNA_property_enum_get(op->ptr, prop));
+    region = BKE_area_find_region_type(area, RNA_property_enum_get(op->ptr, prop));
   }
   else {
     region = CTX_wm_region(C);
   }
 
-  if (region && (region->alignment != RGN_ALIGN_NONE)) {
-    ED_region_toggle_hidden(C, region);
+  if (region && (region->alignment != RGN_ALIGN_NONE) && area != nullptr) {
+    ED_region_toggle_hidden(C, area, region);
   }
   ED_region_tag_redraw(region);
 
@@ -6086,12 +6078,11 @@ static void SCREEN_OT_region_toggle(wmOperatorType *ot)
   ot->poll = region_toggle_poll;
   ot->flag = 0;
 
-  RNA_def_enum(ot->srna,
-               "region_type",
-               rna_enum_region_type_items,
-               0,
-               "Region Type",
-               "Type of the region to toggle");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("region_type")
+      .label("Region Type")
+      .description("Type of the region to toggle")
+      .items(rna_enum_region_type_items);
 }
 
 /** \} */
@@ -6552,6 +6543,12 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
                                                      wmOperator * /*op*/,
                                                      const wmEvent *event)
 {
+  /* This function touches a lot of things that only the main thread should touch.
+   * For example cfra and the animation timer.
+   * If this is not called by the main thread we will run into a lot of race conditions.
+   */
+  BLI_assert(BLI_thread_is_main());
+
   bScreen *screen = CTX_wm_screen(C);
   wmTimer *wt = screen->animtimer;
 
@@ -6595,7 +6592,17 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
   else if ((scene->audio.flag & AUDIO_SYNC) && (sad->flag & ANIMPLAY_FLAG_REVERSE) == false &&
            isfinite(time = BKE_sound_sync_scene(scene_eval)))
   {
+    /* Go to the closest frame according to the audio backend. */
     scene->r.cfra = round(time * scene->frames_per_second());
+
+    /* Calculate how much offset there is between the audio backend and the blender frame timer.
+     * As we can't know how long each frame will take to render, we just try to make sure
+     * that the audio clock and Blender's frame pacing clock is aligned.
+     */
+    double seconds_per_frame = 1.0 / scene->frames_per_second();
+    double audio_delay = remainder(time, seconds_per_frame);
+    double time_to_next_refresh = wt->time_next - BLI_time_now_seconds();
+    double time_offset = audio_delay + time_to_next_refresh - seconds_per_frame;
 
 #ifdef PROFILE_AUDIO_SYNC
     newfra_int = scene->r.cfra;
@@ -6605,9 +6612,34 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
     else if (newfra_int > old_frame + 1) {
       printf("forward +%d jump detected, frame %d!\n", newfra_int - old_frame, old_frame);
     }
+    printf("frame: %f\n", time * scene->frames_per_second());
+    printf("delta time: %f ms, audio delay: %f ms, time offset %f ms\n",
+           wt->time_delta * 1000.0,
+           audio_delay * 1000.0,
+           time_offset * 1000.0);
+
     fflush(stdout);
     old_frame = newfra_int;
 #endif
+
+    double abs_time_offset = abs(time_offset);
+    if (abs_time_offset > 0.02) {
+      /* The desync is larger than 20 ms, do quick adjustment to try to get us back on time as
+       * quick as possible.
+       */
+      wt->time_last -= time_offset;
+      wt->time_next -= time_offset;
+      wt->time_start -= time_offset;
+    }
+    else if (abs_time_offset > 0.001) {
+      /* The desync is between 1ms and 20 ms. Try to slowly nudge the timer in the right direction
+       * to remedy the drift.
+       */
+      time_offset *= 0.1;
+      wt->time_last -= time_offset;
+      wt->time_next -= time_offset;
+      wt->time_start -= time_offset;
+    }
   }
   else {
     if (sync) {
@@ -6659,9 +6691,21 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
    * this function. */
   bool do_stop_playback = false;
 
+  float start_frame = scene->playback_start();
+  float end_frame = scene->playback_end();
+
+  /* The preview range takes precedence over the scene strip range. */
+  if (sad->use_seq_scenestrip_range && (scene->r.flag & SCER_PRV_RANGE) == 0) {
+    /* Note: We cannot use #ED_scene_get_effective_playback_range here as it checks whether strip
+     * range playback applies in the current context, which in turn may change during playback,
+     * e.g. mouse hovers over a different editor).  */
+    if (const std::optional<ScenePlaybackRange> range = ed::vse::get_scene_strip_frame_range(*C)) {
+      start_frame = range->start_frame;
+      end_frame = range->end_frame;
+    }
+  }
+
   /* Handle reaching the extreme frames. */
-  const int start_frame = scene->playback_start();
-  const int end_frame = scene->playback_end();
   const bool is_playing_forward = (sad->flag & ANIMPLAY_FLAG_REVERSE) == 0;
   const bool is_extreme_frame = is_playing_forward ? scene->r.cfra > end_frame :
                                                      scene->r.cfra < start_frame;
@@ -6695,6 +6739,9 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
         }
         else {
           sad->flag &= ~ANIMPLAY_FLAG_REVERSE;
+          if (depsgraph != nullptr) {
+            BKE_sound_ensure_playback_audio_animation(bmain, scene, depsgraph);
+          }
           BKE_sound_play_scene(scene_eval);
           scene->r.cfra = start_frame + 1;
         }
@@ -6735,6 +6782,10 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
      * being removed. For example, calling `screen.animation_cancel` inside `frame_change_post`. */
     if (wt->flags & WM_TIMER_TAGGED_FOR_REMOVAL) {
       return OPERATOR_FINISHED;
+    }
+
+    if ((sad->flag & ANIMPLAY_FLAG_REVERSE) == 0) {
+      BKE_sound_ensure_playback_audio_animation(bmain, scene, depsgraph);
     }
   }
 
@@ -6995,6 +7046,7 @@ static wmOperatorStatus start_playback(bContext *C, int sync, int mode)
 
   /* Only play sound when playing forward. Reverse sound playback is not implemented. */
   if (mode == 1) {
+    BKE_sound_ensure_playback_audio_animation(bmain, scene, depsgraph);
     BKE_sound_play_scene(scene_eval);
   }
 
@@ -7042,14 +7094,14 @@ std::optional<PreScrubbingState> ED_screen_scrubbing_enable(bContext &C, bScreen
     return std::nullopt;
   }
 
-  /* Only continue if playback is running in this screen, so scrubbing in
-   * another screen does not interrupt playback. See #164040. */
-  if (play_screen != &screen) {
+  const ScreenAnimData *sad = static_cast<ScreenAnimData *>(play_screen->animtimer->customdata);
+  if (sad == nullptr) {
     return std::nullopt;
   }
 
-  const ScreenAnimData *sad = static_cast<ScreenAnimData *>(play_screen->animtimer->customdata);
-  if (sad == nullptr) {
+  /* Only pause playback of the scrubbed scene, so scrubbing another scene does
+   * not interrupt playback. */
+  if (sad->scene != bke::scene_or_sequencer_scene_from_context(C)) {
     return std::nullopt;
   }
 
@@ -7101,8 +7153,6 @@ static wmOperatorStatus screen_animation_play_exec(bContext *C, wmOperator *op)
 
 static void SCREEN_OT_animation_play(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Play Animation";
   ot->description = "Play animation";
@@ -7114,11 +7164,12 @@ static void SCREEN_OT_animation_play(wmOperatorType *ot)
   ot->poll = operator_screenactive_norender;
   ot->undo_group = "Frame Change";
 
-  prop = RNA_def_boolean(
-      ot->srna, "reverse", false, "Play in Reverse", "Animation is played backwards");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna, "sync", false, "Sync", "Drop frames to maintain framerate");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("reverse")
+      .label("Play in Reverse")
+      .description("Animation is played backwards")
+      .skip_save();
+  srna.add_bool("sync").label("Sync").description("Drop frames to maintain framerate").skip_save();
 }
 
 /** \} */
@@ -7209,11 +7260,11 @@ static void SCREEN_OT_animation_cancel(wmOperatorType *ot)
 
   ot->poll = ED_operator_screenactive;
 
-  RNA_def_boolean(ot->srna,
-                  "restore_frame",
-                  true,
-                  "Restore Frame",
-                  "Restore the frame when animation was initialized");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("restore_frame")
+      .label("Restore Frame")
+      .description("Restore the frame when animation was initialized")
+      .default_value(true);
 }
 
 /** \} */
@@ -7273,7 +7324,12 @@ static void SCREEN_OT_box_select(wmOperatorType *ot)
   ot->poll = ED_operator_areaactive;
 
   /* rna */
-  RNA_def_int(ot->srna, "event_type", 0, INT_MIN, INT_MAX, "Event Type", "", INT_MIN, INT_MAX);
+  rna::StructBuilder(ot->srna)
+      .add_int("event_type")
+      .range(INT_MIN, INT_MAX)
+      .label("Event Type")
+      .description("")
+      .soft_range(INT_MIN, INT_MAX);
   WM_operator_properties_border(ot);
 }
 #endif
@@ -7375,8 +7431,6 @@ static std::string userpref_show_get_description(bContext *C,
 
 static void SCREEN_OT_userpref_show(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Open Preferences...";
   ot->description = "Edit user preferences and system settings";
@@ -7387,13 +7441,12 @@ static void SCREEN_OT_userpref_show(wmOperatorType *ot)
   ot->poll = ED_operator_screenactive_nobackground; /* Not in background as this opens a window. */
   ot->get_description = userpref_show_get_description;
 
-  prop = RNA_def_enum(ot->srna,
-                      "section",
-                      rna_enum_preference_section_items,
-                      0,
-                      "",
-                      "Section to activate in the Preferences");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("section")
+      .label("")
+      .description("Section to activate in the Preferences")
+      .items(rna_enum_preference_section_items)
+      .hidden();
 }
 
 /** \} */
@@ -7422,7 +7475,8 @@ static wmOperatorStatus project_settings_show_exec(bContext *C, wmOperator *op)
       RNA_property_string_get(op->ptr, prop, section_name);
       ARegion *region_props = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
       if (region_props) {
-        ui::panel_category_active_set_default(region_props, section_name);
+        ui::panel_category_active_set(region_props, section_name);
+        ED_area_tag_redraw(area);
       }
     }
 
@@ -7434,8 +7488,6 @@ static wmOperatorStatus project_settings_show_exec(bContext *C, wmOperator *op)
 
 static void SCREEN_OT_project_settings_show(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Open Project Settings...";
   ot->description = "Create and manage projects";
@@ -7445,13 +7497,13 @@ static void SCREEN_OT_project_settings_show(wmOperatorType *ot)
   ot->exec = project_settings_show_exec;
   ot->poll = ED_operator_screenactive_nobackground; /* Not in background as this opens a window. */
 
-  prop = RNA_def_string(ot->srna,
-                        "section",
-                        "General",
-                        MAX_NAME,
-                        "Active Section",
-                        "Section to activate in Project Settings");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("section")
+      .label("Active Section")
+      .description("Section to activate in Project Settings")
+      .maxlength(MAX_NAME)
+      .default_value("General")
+      .hidden();
 }
 
 /** \} */
@@ -7838,10 +7890,10 @@ static wmOperatorStatus space_type_set_or_cycle_exec(bContext *C, wmOperator *op
   else {
     /* Types match, cycle the subtype. */
     const int space_type_ui = RNA_property_enum_get(&ptr, prop_ui_type);
-    const EnumPropertyItem *item;
-    int item_len;
-    bool free;
-    RNA_property_enum_items(C, &ptr, prop_ui_type, &item, &item_len, &free);
+    Vector<EnumPropertyItem> items_buffer;
+    const Span<EnumPropertyItem> item = RNA_property_enum_items(
+        C, &ptr, prop_ui_type, items_buffer);
+    const int item_len = int(item.size());
     int index = RNA_enum_from_value(item, space_type_ui);
     for (int i = 1; i < item_len; i++) {
       const EnumPropertyItem *item_test = &item[(index + i) % item_len];
@@ -7850,9 +7902,6 @@ static wmOperatorStatus space_type_set_or_cycle_exec(bContext *C, wmOperator *op
         RNA_property_update(C, &ptr, prop_ui_type);
         break;
       }
-    }
-    if (free) {
-      MEM_delete(item);
     }
   }
 
@@ -7872,7 +7921,11 @@ static void SCREEN_OT_space_type_set_or_cycle(wmOperatorType *ot)
 
   ot->flag = 0;
 
-  RNA_def_enum(ot->srna, "space_type", rna_enum_space_type_items, SPACE_EMPTY, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("space_type")
+      .label("Type")
+      .items(rna_enum_space_type_items)
+      .default_value(SPACE_EMPTY);
 }
 
 /** \} */
@@ -7884,7 +7937,6 @@ static void SCREEN_OT_space_type_set_or_cycle(wmOperatorType *ot)
 static const EnumPropertyItem space_context_cycle_direction[] = {
     {SPACE_CONTEXT_CYCLE_PREV, "PREV", 0, "Previous", ""},
     {SPACE_CONTEXT_CYCLE_NEXT, "NEXT", 0, "Next", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static bool space_context_cycle_poll(bContext *C)
@@ -7927,7 +7979,7 @@ static wmOperatorStatus space_context_cycle_invoke(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent * /*event*/)
 {
-  const eScreenCycle direction = eScreenCycle(RNA_enum_get(op->ptr, "direction"));
+  const eScreenCycle direction = RNA_enum_get<eScreenCycle>(op->ptr, "direction");
 
   PointerRNA ptr;
   PropertyRNA *prop;
@@ -7954,12 +8006,12 @@ static void SCREEN_OT_space_context_cycle(wmOperatorType *ot)
 
   ot->flag = 0;
 
-  RNA_def_enum(ot->srna,
-               "direction",
-               space_context_cycle_direction,
-               SPACE_CONTEXT_CYCLE_NEXT,
-               "Direction",
-               "Direction to cycle through");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .description("Direction to cycle through")
+      .items(space_context_cycle_direction)
+      .default_value(SPACE_CONTEXT_CYCLE_NEXT);
 }
 
 /** \} */
@@ -7978,7 +8030,7 @@ static wmOperatorStatus space_workspace_cycle_invoke(bContext *C,
   }
 
   Main *bmain = CTX_data_main(C);
-  const eScreenCycle direction = eScreenCycle(RNA_enum_get(op->ptr, "direction"));
+  const eScreenCycle direction = RNA_enum_get<eScreenCycle>(op->ptr, "direction");
   WorkSpace *workspace_src = WM_window_get_active_workspace(win);
 
   Vector<ID *> ordered = BKE_id_ordered_list(&bmain->workspaces.cast<ID>());
@@ -8020,12 +8072,12 @@ static void SCREEN_OT_workspace_cycle(wmOperatorType *ot)
 
   ot->flag = 0;
 
-  RNA_def_enum(ot->srna,
-               "direction",
-               space_context_cycle_direction,
-               SPACE_CONTEXT_CYCLE_NEXT,
-               "Direction",
-               "Direction to cycle through");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .description("Direction to cycle through")
+      .items(space_context_cycle_direction)
+      .default_value(SPACE_CONTEXT_CYCLE_NEXT);
 }
 
 /** \} */
@@ -8103,7 +8155,6 @@ static void keymap_modal_set(wmKeyConfig *keyconf)
       {KM_MODAL_APPLY, "APPLY", 0, "Apply", ""},
       {KM_MODAL_SNAP_ON, "SNAP", 0, "Snap On", ""},
       {KM_MODAL_SNAP_OFF, "SNAP_OFF", 0, "Snap Off", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* Standard Modal keymap ------------------------------------------------ */

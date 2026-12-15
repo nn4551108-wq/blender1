@@ -747,7 +747,7 @@ static void namebutton_fn(bContext *C, TreeStoreElem *tselem, const char *oldnam
    * acceptable solution for now. */
   auto id_rename_helper = [bmain, tselem, oldname]() -> bool {
     std::string new_name = tselem->id->name + 2;
-    BLI_strncpy_utf8(tselem->id->name + 2, oldname, sizeof(tselem->id->name) - 2);
+    STRNCPY_UTF8(MutableCStr(tselem->id->name).drop_front(2), oldname);
     return ED_id_rename(*bmain, *tselem->id, new_name);
   };
 
@@ -1956,7 +1956,7 @@ static void outliner_draw_userbuts(ui::Block *block,
 
     const TreeStoreElem *tselem = TREESTORE(te);
 
-    if (tselem->type != TSE_SOME_ID && tselem->type != TSE_LAYER_COLLECTION) {
+    if (!ELEM(tselem->type, TSE_SOME_ID, TSE_LAYER_COLLECTION)) {
       return;
     }
 
@@ -1972,11 +1972,6 @@ static void outliner_draw_userbuts(ui::Block *block,
     const bool is_object = GS(id->name) == ID_OB;
     char overlay[5];
     BLI_str_format_integer_unit(overlay, id->us);
-
-    UserTooltip_Store *tip_arg = MEM_new_uninitialized<UserTooltip_Store>(__func__);
-    tip_arg->has_fake_user = has_fake_user;
-    tip_arg->is_linked = is_linked;
-    tip_arg->real_users = real_users;
 
     if (is_object) {
       bt = uiDefBut(block,
@@ -2007,7 +2002,11 @@ static void outliner_draw_userbuts(ui::Block *block,
                          0,
                          nullptr);
 
-      button_func_tooltip_set(bt, user_tooltip_func, tip_arg, MEM_delete_void);
+      UserTooltip_Store *tip_arg = MEM_new_uninitialized<UserTooltip_Store>(__func__);
+      tip_arg->has_fake_user = has_fake_user;
+      tip_arg->is_linked = is_linked;
+      tip_arg->real_users = real_users;
+      button_func_tooltip_set(bt, user_tooltip_func, tip_arg);
 
       if (is_linked) {
         blender::ui::button_disable(bt,
@@ -2579,6 +2578,8 @@ static BIFIconID tree_element_get_icon_from_id(const ID *id)
   switch (short(GS(id->name))) {
     case ID_SCE:
       return ICON_SCENE_DATA;
+    case ID_OV:
+      return ICON_DYNAMIC_OVERRIDE_DATA;
     case ID_ME:
       return ICON_OUTLINER_DATA_MESH;
     case ID_CU_LEGACY: {

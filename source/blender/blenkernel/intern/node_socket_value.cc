@@ -75,9 +75,9 @@ using volume_grid::VolumeGrid;
   X(Mask *)
 
 /**
- * The subset of #SOCKET_VALUE_SINGLE_TYPES that also support #Field<T> and #ListPtr<T>.
+ * The subset of #SOCKET_VALUE_SINGLE_TYPES that also support #Field<T>.
  */
-#define SOCKET_VALUE_FIELD_AND_LIST_TYPES \
+#define SOCKET_VALUE_FIELD_TYPES \
   X(float) \
   X(int) \
   X(float2) \
@@ -93,6 +93,15 @@ using volume_grid::VolumeGrid;
   X(float4x4) \
   X(nodes::MenuValue) \
   X(std::string)
+
+#ifdef WITH_OPENVDB
+#  define SOCKET_VALUE_GRID_TYPES \
+    X(GVolumeGrid) \
+    X(VolumeGrid<float>) \
+    X(VolumeGrid<int>) \
+    X(VolumeGrid<float3>) \
+    X(VolumeGrid<bool>)
+#endif
 
 namespace detail {
 
@@ -162,19 +171,73 @@ bool SocketValueVariantTypeInfo::try_convert_fn(const CPPType &dst_type,
         return true;
       }
       const CPPType &src_base_type = src_list->cpp_type();
-      if (src_base_type == *dst_type.base_type) {
+      const CPPType &dst_base_type = *dst_type.base_type;
+      if (src_base_type == dst_base_type) {
         /* Nothing to do. */
         return true;
       }
+      /* Convert socket value lists to a more specific type. */
+      if (src_base_type.is<SocketValueVariant>()) {
+        const int64_t size = src_list->size();
+        if (size == 0) {
+          src_list = GListPtr(GList(dst_base_type));
+          return true;
+        }
+        const GList::DataVariant &src_data = src_list->data();
+        if (const auto *single_data = std::get_if<GList::SingleData>(&src_data)) {
+          SocketValueVariant tmp = *static_cast<const SocketValueVariant *>(single_data->value);
+          void *dst_elem = tmp.ensure_type(dst_base_type);
+          BLI_assert(dst_elem != nullptr);
+          src_list = GList::from_single({dst_base_type, dst_elem}, size);
+          return true;
+        }
+        if (const auto *array_data = std::get_if<GList::ArrayData>(&src_data)) {
+          GArray<> dst_values(dst_base_type, size, NoInitialization{});
+          const bool is_mutable = src_list.is_mutable() &&
+                                  (!array_data->sharing_info ||
+                                   array_data->sharing_info->is_mutable());
+          if (is_mutable) {
+            /* If possible, move source values instead of copying.  */
+            MutableSpan src_span(
+                static_cast<SocketValueVariant *>(const_cast<void *>(array_data->data)), size);
+            for (const int64_t i : src_span.index_range()) {
+              void *dst_elem = src_span[i].ensure_type(dst_base_type);
+              BLI_assert(dst_elem != nullptr);
+              dst_base_type.move_construct(dst_elem, dst_values[i]);
+            }
+            if (array_data->sharing_info) {
+              array_data->sharing_info->tag_ensured_mutable();
+            }
+          }
+          else {
+            Span src_span(static_cast<const SocketValueVariant *>(array_data->data), size);
+            for (const int64_t i : src_span.index_range()) {
+              if (const void *elem = src_span[i].get_if(dst_base_type)) {
+                dst_base_type.copy_construct(elem, dst_values[i]);
+              }
+              else {
+                SocketValueVariant tmp = src_span[i];
+                void *dst_elem = tmp.ensure_type(dst_base_type);
+                BLI_assert(dst_elem != nullptr);
+                dst_base_type.move_construct(dst_elem, dst_values[i]);
+              }
+            }
+          }
+          src_list = GList::from_garray(std::move(dst_values));
+          return true;
+        }
+        BLI_assert_unreachable();
+        return false;
+      }
       const ConversionFunctions *fns = conversions.get_conversion_functions(src_base_type,
-                                                                            *dst_type.base_type);
+                                                                            dst_base_type);
       if (!fns || !fns->multi_function || !fns->convert_single_to_uninitialized) {
         return false;
       }
       const int64_t size = src_list->size();
       const std::variant<GSpan, GPointer> src_values = src_list->values();
       if (const auto *src_span = std::get_if<GSpan>(&src_values)) {
-        GArray<> dst_values(*dst_type.base_type, size, NoInitialization{});
+        GArray<> dst_values(dst_base_type, size, NoInitialization{});
         IndexMask mask{size};
         mf::ParamsBuilder params{*fns->multi_function, &mask};
         params.add_readonly_single_input(*src_span);
@@ -185,10 +248,10 @@ bool SocketValueVariantTypeInfo::try_convert_fn(const CPPType &dst_type,
         return true;
       }
       if (const auto *src_single_value = std::get_if<GPointer>(&src_values)) {
-        BUFFER_FOR_CPP_TYPE_VALUE(*dst_type.base_type, dst_single_value);
+        BUFFER_FOR_CPP_TYPE_VALUE(dst_base_type, dst_single_value);
         fns->convert_single_to_uninitialized(src_single_value->get(), dst_single_value);
-        src_list = GList::from_single({*dst_type.base_type, dst_single_value}, size);
-        dst_type.base_type->destruct(dst_single_value);
+        src_list = GList::from_single({dst_base_type, dst_single_value}, size);
+        dst_base_type.destruct(dst_single_value);
         return true;
       }
     }
@@ -221,6 +284,10 @@ bool SocketValueVariantTypeInfo::try_convert_fn(const CPPType &dst_type,
       using namespace volume_grid::multi_function_eval;
       EvalResult conversion_result = evaluate_multi_function_on_grid(
           *fns->multi_function, {&src_grid_base}, {true});
+      /* Release the tree token because the src_grid is reassigned below and may get destructed,
+       * while the tree_token still tries to access it on exiting the scope. */
+      tree_token.reset();
+
       if (std::holds_alternative<EvalResult::Failure>(conversion_result.result)) {
         return false;
       }
@@ -261,11 +328,9 @@ bool SocketValueVariantTypeInfo::try_convert_fn(const CPPType &dst_type,
     if (!fns || !fns->convert_single_to_uninitialized) {
       return false;
     }
-    BUFFER_FOR_CPP_TYPE_VALUE(dst_type, tmp_buffer);
-    fns->convert_single_to_uninitialized(value.get(), tmp_buffer);
+    CurrentT src = std::move(value.get<CurrentT>());
     void *dst_value = SocketValueVariant::allocate(dst_type, value);
-    dst_type.move_construct(tmp_buffer, dst_value);
-    dst_type.destruct(tmp_buffer);
+    fns->convert_single_to_uninitialized(&src, dst_value);
     return true;
   }
 }
@@ -336,7 +401,9 @@ bool SocketValueVariantTypeInfo::is_interpretable_as_fn(const CPPType &dst_type,
   template bool SocketValueVariantTypeInfo::is_interpretable_as_fn<TYPE>( \
       const CPPType &dst_type, const SocketValueVariantAny &value);
 
-#define X(TYPE) DEFINE_TYPE(TYPE)
+#define X(TYPE) \
+  DEFINE_TYPE(TYPE) \
+  DEFINE_TYPE(ListPtr<TYPE>)
 SOCKET_VALUE_SINGLE_TYPES
 #undef X
 
@@ -346,21 +413,19 @@ SOCKET_VALUE_SINGLE_TYPES
  * templated accessors (#get_if, #try_convert, #ensure_type) still instantiate their function
  * bodies for these compile-time types.
  */
-#define X(TYPE) \
-  DEFINE_TYPE(Field<TYPE>) \
-  DEFINE_TYPE(ListPtr<TYPE>)
-SOCKET_VALUE_FIELD_AND_LIST_TYPES
+#define X(TYPE) DEFINE_TYPE(Field<TYPE>)
+SOCKET_VALUE_FIELD_TYPES
 #undef X
 
 DEFINE_TYPE(GField)
 DEFINE_TYPE(GListPtr)
 
 #ifdef WITH_OPENVDB
-DEFINE_TYPE(volume_grid::GVolumeGrid)
-DEFINE_TYPE(VolumeGrid<float>)
-DEFINE_TYPE(VolumeGrid<int>)
-DEFINE_TYPE(VolumeGrid<float3>)
-DEFINE_TYPE(VolumeGrid<bool>)
+#  define X(TYPE) \
+    DEFINE_TYPE(TYPE) \
+    DEFINE_TYPE(ListPtr<TYPE>)
+SOCKET_VALUE_GRID_TYPES
+#  undef X
 #endif
 
 }  // namespace detail
@@ -402,24 +467,24 @@ inline T &SocketValueVariant::init_default(detail::SocketValueVariantAny &value)
 #define DEFINE_INIT_DEFAULT(TYPE) \
   template TYPE &SocketValueVariant::init_default<TYPE>(detail::SocketValueVariantAny & value);
 
-#define X(TYPE) DEFINE_INIT_DEFAULT(TYPE)
+#define X(TYPE) \
+  DEFINE_INIT_DEFAULT(TYPE) \
+  DEFINE_INIT_DEFAULT(ListPtr<TYPE>)
 SOCKET_VALUE_SINGLE_TYPES
 #undef X
 
-#define X(TYPE) \
-  DEFINE_INIT_DEFAULT(Field<TYPE>) \
-  DEFINE_INIT_DEFAULT(ListPtr<TYPE>)
-SOCKET_VALUE_FIELD_AND_LIST_TYPES
+#define X(TYPE) DEFINE_INIT_DEFAULT(Field<TYPE>)
+SOCKET_VALUE_FIELD_TYPES
 #undef X
 
 DEFINE_INIT_DEFAULT(GField)
 DEFINE_INIT_DEFAULT(GListPtr)
 #ifdef WITH_OPENVDB
-DEFINE_INIT_DEFAULT(GVolumeGrid)
-DEFINE_INIT_DEFAULT(VolumeGrid<float>)
-DEFINE_INIT_DEFAULT(VolumeGrid<int>)
-DEFINE_INIT_DEFAULT(VolumeGrid<float3>)
-DEFINE_INIT_DEFAULT(VolumeGrid<bool>)
+#  define X(TYPE) \
+    DEFINE_INIT_DEFAULT(TYPE) \
+    DEFINE_INIT_DEFAULT(ListPtr<TYPE>)
+SOCKET_VALUE_GRID_TYPES
+#  undef X
 #endif
 
 #undef DEFINE_INIT_DEFAULT
@@ -429,6 +494,9 @@ void *SocketValueVariant::init_default(const CPPType &type, detail::SocketValueV
 #define X(TYPE) \
   if (type.is<TYPE>()) { \
     return &SocketValueVariant::init_default<TYPE>(value); \
+  } \
+  if (type.is<ListPtr<TYPE>>()) { \
+    return &SocketValueVariant::init_default<ListPtr<TYPE>>(value); \
   }
   SOCKET_VALUE_SINGLE_TYPES
 #undef X
@@ -436,11 +504,8 @@ void *SocketValueVariant::init_default(const CPPType &type, detail::SocketValueV
 #define X(TYPE) \
   if (type.is<Field<TYPE>>()) { \
     return &SocketValueVariant::init_default<Field<TYPE>>(value); \
-  } \
-  if (type.is<ListPtr<TYPE>>()) { \
-    return &SocketValueVariant::init_default<ListPtr<TYPE>>(value); \
   }
-  SOCKET_VALUE_FIELD_AND_LIST_TYPES
+  SOCKET_VALUE_FIELD_TYPES
 #undef X
 
   if (type.is<GField>()) {
@@ -450,85 +515,64 @@ void *SocketValueVariant::init_default(const CPPType &type, detail::SocketValueV
     return &SocketValueVariant::init_default<GListPtr>(value);
   }
 #ifdef WITH_OPENVDB
-  if (type.is<GVolumeGrid>()) {
-    return &SocketValueVariant::init_default<GVolumeGrid>(value);
-  }
-  if (type.is<VolumeGrid<float>>()) {
-    return &SocketValueVariant::init_default<VolumeGrid<float>>(value);
-  }
-  if (type.is<VolumeGrid<int>>()) {
-    return &SocketValueVariant::init_default<VolumeGrid<int>>(value);
-  }
-  if (type.is<VolumeGrid<float3>>()) {
-    return &SocketValueVariant::init_default<VolumeGrid<float3>>(value);
-  }
-  if (type.is<VolumeGrid<bool>>()) {
-    return &SocketValueVariant::init_default<VolumeGrid<bool>>(value);
-  }
+#  define X(TYPE) \
+    if (type.is<TYPE>()) { \
+      return &SocketValueVariant::init_default<TYPE>(value); \
+    } \
+    if (type.is<ListPtr<TYPE>>()) { \
+      return &SocketValueVariant::init_default<ListPtr<TYPE>>(value); \
+    }
+  SOCKET_VALUE_GRID_TYPES
+#  undef X
 #endif
   return nullptr;
 }
 
+template<typename T> static void *allocate_typed(detail::SocketValueVariantAny &value)
+{
+  return value.allocate<T>();
+}
+
 void *SocketValueVariant::allocate(const CPPType &type, detail::SocketValueVariantAny &value)
 {
-#define X(TYPE) \
-  if (type.is<TYPE>()) { \
-    return value.allocate<TYPE>(); \
-  }
-  SOCKET_VALUE_SINGLE_TYPES
-#undef X
+  using AllocateFn = void *(*)(detail::SocketValueVariantAny &);
+  /* Use an array indexed by #CPPType::type_index instead of a #Map for faster lookup. */
+  static const Vector<AllocateFn, 0> allocate_fns = []() {
+    Vector<AllocateFn, 0> vec;
+    auto add_allocate_fn = [&]<typename T>() {
+      const int type_index = CPPType::get<T>().type_index;
+      if (type_index >= vec.size()) {
+        vec.resize(type_index + 1, nullptr);
+      }
+      vec[type_index] = allocate_typed<T>;
+    };
 
-  if (type.is<GField>()) {
-    return value.allocate<GField>();
-  }
-  if (type.is<GListPtr>()) {
-    return value.allocate<GListPtr>();
-  }
+#define X(TYPE) add_allocate_fn.template operator()<TYPE>();
+    SOCKET_VALUE_SINGLE_TYPES
+#undef X
+    add_allocate_fn.template operator()<GField>();
+    add_allocate_fn.template operator()<GListPtr>();
 #ifdef WITH_OPENVDB
-  if (type.is<GVolumeGrid>()) {
-    return value.allocate<GVolumeGrid>();
-  }
+    add_allocate_fn.template operator()<GVolumeGrid>();
 #endif
-  BLI_assert_unreachable();
-  return nullptr;
+    return vec;
+  }();
+
+  if (type.type_index >= allocate_fns.size()) {
+    BLI_assert_unreachable();
+    return nullptr;
+  }
+  const AllocateFn fn = allocate_fns[type.type_index];
+  if (!fn) {
+    BLI_assert_unreachable();
+    return nullptr;
+  }
+  return fn(value);
 }
 
 void *SocketValueVariant::allocate_single(const CPPType &type)
 {
   return SocketValueVariant::allocate(type, value_);
-}
-
-bool SocketValueVariant::is_single() const
-{
-  const CPPType *type = this->get().type();
-  if (!type) {
-    return false;
-  }
-#define X(TYPE) \
-  if (type->is<TYPE>()) { \
-    return true; \
-  }
-  SOCKET_VALUE_SINGLE_TYPES
-#undef X
-  return false;
-}
-
-bool SocketValueVariant::is_field() const
-{
-  return this->get().type()->is<fn::GField>();
-}
-
-bool SocketValueVariant::is_list() const
-{
-  return this->get().type()->is<nodes::GListPtr>();
-}
-bool SocketValueVariant::is_volume_grid() const
-{
-#ifdef WITH_OPENVDB
-  return this->get().type()->is<bke::GVolumeGrid>();
-#else
-  return false;
-#endif
 }
 
 bool SocketValueVariant::is_context_dependent_field() const
@@ -538,6 +582,95 @@ bool SocketValueVariant::is_context_dependent_field() const
     return false;
   }
   return field->depends_on_input();
+}
+
+static void ensure_list_owns_direct_data(GList &list)
+{
+  if (list.cpp_type().is<BundlePtr>()) {
+    list.typed<BundlePtr>().foreach_for_write([](BundlePtr &bundle_ptr) {
+      if (!bundle_ptr) {
+        return;
+      }
+      bundle_ptr.ensure_mutable_inplace();
+      const_cast<nodes::Bundle &>(*bundle_ptr).ensure_owns_direct_data();
+    });
+  }
+  else if (list.cpp_type().is<SocketValueVariant>()) {
+    list.typed<SocketValueVariant>().foreach_for_write(
+        [](SocketValueVariant &value) { value.ensure_owns_direct_data(); });
+  }
+  else if (list.cpp_type().is<GeometrySet>()) {
+    list.typed<GeometrySet>().foreach_for_write(
+        [](GeometrySet &geometry) { geometry.ensure_owns_direct_data(); });
+  }
+}
+
+static bool list_owns_direct_data(const GList &list)
+{
+  const std::variant<GSpan, GPointer> &values = list.values();
+  if (list.cpp_type().is<BundlePtr>()) {
+    /* Null bundles don't reference any data, so they are trivially owned. */
+    return std::visit(
+        []<typename T>(const T &value) {
+          if constexpr (std::is_same_v<T, GSpan>) {
+            const Span span = value.template typed<BundlePtr>();
+            return std::all_of(span.begin(), span.end(), [](const BundlePtr &bundle_ptr) {
+              if (!bundle_ptr) {
+                return true;
+              }
+              return bundle_ptr->owns_direct_data();
+            });
+          }
+          else if constexpr (std::is_same_v<T, GPointer>) {
+            const BundlePtr *value_ptr = value.template get<BundlePtr>();
+            if (!value_ptr || !*value_ptr) {
+              return true;
+            }
+            return (*value_ptr)->owns_direct_data();
+          }
+          else {
+            BLI_assert_unreachable_static_t(T);
+          }
+        },
+        values);
+  }
+  if (list.cpp_type().is<SocketValueVariant>()) {
+    return std::visit(
+        []<typename T>(const T &value) {
+          if constexpr (std::is_same_v<T, GSpan>) {
+            const Span span = value.template typed<SocketValueVariant>();
+            return std::all_of(span.begin(), span.end(), [](const SocketValueVariant &value) {
+              return value.owns_direct_data();
+            });
+          }
+          else if constexpr (std::is_same_v<T, GPointer>) {
+            return value.template get<SocketValueVariant>()->owns_direct_data();
+          }
+          else {
+            BLI_assert_unreachable_static_t(T);
+          }
+        },
+        values);
+  }
+  if (list.cpp_type().is<GeometrySet>()) {
+    return std::visit(
+        []<typename T>(const T &value) {
+          if constexpr (std::is_same_v<T, GSpan>) {
+            const Span span = value.template typed<GeometrySet>();
+            return std::all_of(span.begin(), span.end(), [](const GeometrySet &value) {
+              return value.owns_direct_data();
+            });
+          }
+          else if constexpr (std::is_same_v<T, GPointer>) {
+            return value.template get<GeometrySet>()->owns_direct_data();
+          }
+          else {
+            BLI_assert_unreachable_static_t(T);
+          }
+        },
+        values);
+  }
+  return true;
 }
 
 void SocketValueVariant::ensure_owns_direct_data()
@@ -555,7 +688,7 @@ void SocketValueVariant::ensure_owns_direct_data()
   if (this->is_list()) {
     if (nodes::GListPtr &list_ptr = value_.get<nodes::GListPtr>()) {
       auto &list = list_ptr.get_for_write();
-      list.ensure_owns_direct_data();
+      ensure_list_owns_direct_data(list);
     }
   }
   if (this->get().is_type<GeometrySet>()) {
@@ -574,7 +707,7 @@ bool SocketValueVariant::owns_direct_data() const
   }
   if (this->is_list()) {
     if (const nodes::GListPtr &list_ptr = value_.get<nodes::GListPtr>()) {
-      return list_ptr->owns_direct_data();
+      return list_owns_direct_data(*list_ptr);
     }
   }
   if (this->get().is_type<GeometrySet>()) {

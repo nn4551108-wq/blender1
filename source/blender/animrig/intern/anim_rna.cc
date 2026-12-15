@@ -85,7 +85,7 @@ constexpr const char *pose_bone_path_prefix = "pose.bones[\"";
 std::string get_pose_bone_rna_path(const bPoseChannel &pose_bone)
 {
   char name_esc[sizeof(pose_bone.name) * 2];
-  BLI_str_escape(name_esc, pose_bone.name, sizeof(name_esc));
+  BLI_str_escape(name_esc, pose_bone.name);
   return fmt::format("{}{}\"]", pose_bone_path_prefix, name_esc);
 }
 
@@ -104,6 +104,22 @@ std::optional<std::string> pose_bone_name_from_rna_path(const ParsedRNAPathRef r
     return std::nullopt;
   }
   return bone_name->key.string();
+}
+
+std::optional<UString> shape_key_name_from_rna_path(const ParsedRNAPathRef rna_path)
+{
+  /* The path should have at least two elements, "key_blocks", and a shape key name. */
+  if (rna_path.size() < 2) {
+    return std::nullopt;
+  }
+  const rna_path::Member *key_blocks = std::get_if<rna_path::Member>(&rna_path.first());
+  const rna_path::LookupKey *shape_key_name = std::get_if<rna_path::LookupKey>(&rna_path[1]);
+  if (!key_blocks || key_blocks->identifier != "key_blocks"_ustr || !shape_key_name ||
+      shape_key_name->key.size() >= MAX_NAME)
+  {
+    return std::nullopt;
+  }
+  return shape_key_name->key;
 }
 
 StringRefNull get_rotation_mode_path(const eRotationModes rotation_mode)
@@ -236,7 +252,7 @@ Vector<RNAPath> get_keyable_id_property_paths(const PointerRNA &ptr)
      * catches that case. */
     if (!is_resolved || !RNA_property_is_runtime(resolved_prop)) {
       char name_escaped[MAX_IDPROP_NAME * 2];
-      BLI_str_escape(name_escaped, id_prop.name, sizeof(name_escaped));
+      BLI_str_escape(name_escaped, id_prop.name);
       path = fmt::format("[\"{}\"]", name_escaped);
       is_resolved = RNA_path_resolve_property(&ptr, path.c_str(), &resolved_ptr, &resolved_prop);
     }

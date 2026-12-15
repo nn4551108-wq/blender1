@@ -182,6 +182,7 @@ DEF_ENUM(rna_enum_navigation_mode_items)
 
 DEF_ENUM(rna_enum_node_socket_in_out_items)
 DEF_ENUM(rna_enum_node_socket_type_items)
+DEF_ENUM(rna_enum_socket_closure_type_items)
 
 DEF_ENUM(rna_enum_node_tree_interface_item_type_items)
 DEF_ENUM(rna_enum_node_socket_structure_type_items)
@@ -274,6 +275,9 @@ DEF_ENUM(rna_enum_geometry_nodes_linear_gizmo_draw_style_items)
 DEF_ENUM(rna_enum_asset_import_method_items)
 
 DEF_ENUM(rna_enum_pointcloud_type_items)
+
+DEF_ENUM(rna_enum_project_variable_type_items)
+DEF_ENUM(rna_enum_project_variable_string_subtype_items)
 
 /* Not available to RNA pre-processing (`makesrna`).
  * Defined in editors for example. */

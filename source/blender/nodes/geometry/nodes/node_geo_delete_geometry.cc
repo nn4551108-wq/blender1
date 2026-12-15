@@ -92,7 +92,6 @@ static void node_rna(StructRNA *srna)
       {GEO_NODE_DELETE_GEOMETRY_MODE_ALL, "ALL", 0, "All", ""},
       {GEO_NODE_DELETE_GEOMETRY_MODE_EDGE_FACE, "EDGE_FACE", 0, "Only Edges & Faces", ""},
       {GEO_NODE_DELETE_GEOMETRY_MODE_ONLY_FACE, "ONLY_FACE", 0, "Only Faces", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   RNA_def_node_enum(srna,
@@ -121,8 +120,10 @@ static void node_register()
   ntype.ui_description = "Remove selected elements of a geometry";
   ntype.enum_name_legacy = "DELETE_GEOMETRY";
   ntype.nclass = NODE_CLASS_GEOMETRY;
-  bke::node_type_storage(
-      ntype, "NodeGeometryDeleteGeometry", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryDeleteGeometry",
+                         node_free_standard_storage<NodeGeometryDeleteGeometry>,
+                         node_copy_standard_storage<NodeGeometryDeleteGeometry>);
 
   ntype.initfunc = node_init;
   ntype.declare = node_declare;

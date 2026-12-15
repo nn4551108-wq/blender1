@@ -214,7 +214,7 @@ def brush_asset_shelf_filter_draw(panel, context):
 def show_experimental_texture_paint(brush):
     if not bpy.context.preferences.experimental.use_3d_texture_paint or not brush:
         return False
-    return brush.image_brush_type in {'DRAW', 'MASK'}
+    return brush.image_brush_type in {'DRAW', 'MASK', 'SMEAR'}
 
 
 class UnifiedPaintPanel:
@@ -346,6 +346,7 @@ class UnifiedPaintPanel:
             pressure_name,
             curve_visibility_name,
             custom_curve_name,
+            prop_owner=None,
     ):
         paint = UnifiedPaintPanel.paint_settings_from_active_tool(context)
 
@@ -360,7 +361,10 @@ class UnifiedPaintPanel:
         if is_active:
             subcol = layout.column()
             subcol.active = getattr(brush, pressure_name)
-            subcol.template_curve_mapping(brush, custom_curve_name, brush=True, show_presets=True)
+            if prop_owner is None:
+                subcol.template_curve_mapping(brush, custom_curve_name, brush=True, show_presets=True)
+            else:
+                subcol.template_curve_mapping(prop_owner, custom_curve_name, brush=True, show_presets=True)
 
     @staticmethod
     def prop_unified_color(parent, context, brush, prop_name, *, text=None):
@@ -785,6 +789,8 @@ class ShapePanel(BrushPanel):
                 )
             layout.separator()
 
+        brush_tip_orientation_settings(layout, mode, brush)
+
         layout.use_property_split = False
         col = layout.column(align=True)
         if context.region.type == 'TOOL_HEADER':
@@ -968,7 +974,7 @@ def brush_settings(layout, context, brush, popover=False):
         # plane_offset, use_offset_pressure, use_plane_trim, plane_trim
         if capabilities.has_plane_offset:
             layout.separator()
-            UnifiedPaintPanel.prop_unified(
+            unified_row = UnifiedPaintPanel.prop_unified(
                 layout,
                 context,
                 brush,
@@ -976,6 +982,17 @@ def brush_settings(layout, context, brush, popover=False):
                 pressure_name="use_offset_pressure",
                 slider=True,
             )
+
+            if not popover:
+                UnifiedPaintPanel.prop_custom_pressure(
+                    layout,
+                    context,
+                    unified_row,
+                    brush,
+                    pressure_name="use_offset_pressure",
+                    curve_visibility_name="show_plane_offset_curve",
+                    custom_curve_name="curve_plane_offset",
+                )
 
             if sculpt_brush_type != 'PLANE':
                 row = layout.row(heading="Plane Trim")
@@ -1073,6 +1090,16 @@ def brush_settings(layout, context, brush, popover=False):
             row = layout.row(align=True)
             row.prop(brush, "area_radius_factor")
             row.prop(brush, "use_pressure_area_radius", text="")
+            if not popover:
+                UnifiedPaintPanel.prop_custom_pressure(
+                    layout,
+                    context,
+                    row,
+                    brush,
+                    pressure_name="use_pressure_area_radius",
+                    curve_visibility_name="show_area_radius_curve",
+                    custom_curve_name="curve_area_radius",
+                )
             layout.separator()
             layout.prop(brush, "plane_inversion_mode")
             layout.separator()
@@ -1092,26 +1119,62 @@ def brush_settings(layout, context, brush, popover=False):
         elif sculpt_brush_type == 'PAINT':
             row = layout.row(align=True)
             row.prop(brush, "flow")
-            row.prop(brush, "invert_flow_pressure", text="")
             row.prop(brush, "use_flow_pressure", text="")
+            if not popover:
+                UnifiedPaintPanel.prop_custom_pressure(
+                    layout,
+                    context,
+                    row,
+                    brush,
+                    pressure_name="use_flow_pressure",
+                    curve_visibility_name="show_flow_curve",
+                    custom_curve_name="curve_flow",
+                )
 
             row = layout.row(align=True)
             row.prop(brush, "wet_mix")
-            row.prop(brush, "invert_wet_mix_pressure", text="")
             row.prop(brush, "use_wet_mix_pressure", text="")
+            if not popover:
+                UnifiedPaintPanel.prop_custom_pressure(
+                    layout,
+                    context,
+                    row,
+                    brush,
+                    pressure_name="use_wet_mix_pressure",
+                    curve_visibility_name="show_wet_mix_curve",
+                    custom_curve_name="curve_wet_mix",
+                )
 
             row = layout.row(align=True)
             row.prop(brush, "wet_persistence")
-            row.prop(brush, "invert_wet_persistence_pressure", text="")
             row.prop(brush, "use_wet_persistence_pressure", text="")
+            if not popover:
+                UnifiedPaintPanel.prop_custom_pressure(
+                    layout,
+                    context,
+                    row,
+                    brush,
+                    pressure_name="use_wet_persistence_pressure",
+                    curve_visibility_name="show_wet_persistence_curve",
+                    custom_curve_name="curve_wet_persistence",
+                )
 
             row = layout.row(align=True)
             row.prop(brush, "wet_paint_radius_factor")
 
             row = layout.row(align=True)
             row.prop(brush, "density")
-            row.prop(brush, "invert_density_pressure", text="")
             row.prop(brush, "use_density_pressure", text="")
+            if not popover:
+                UnifiedPaintPanel.prop_custom_pressure(
+                    layout,
+                    context,
+                    row,
+                    brush,
+                    pressure_name="use_density_pressure",
+                    curve_visibility_name="show_density_curve",
+                    custom_curve_name="curve_density",
+                )
 
         elif sculpt_brush_type == 'SMEAR':
             col = layout.column()
@@ -1482,6 +1545,9 @@ def brush_settings_advanced(layout, context, settings, brush, popover=False):
                 container.prop(settings, "clone_image", text="Image")
                 container.prop(settings, "clone_alpha", text="Alpha")
 
+        if mode == 'PAINT_TEXTURE' and show_experimental_texture_paint(brush):
+            draw_texture_paint_automasking_settings(container, brush.mesh_automasking_settings)
+
         if popover:
             draw_color_jitter_panel(container, context, brush)
 
@@ -1613,6 +1679,43 @@ def draw_mesh_automasking_settings(layout, settings, *, topbar=False, use_face_s
         col.prop(settings, "start_normal_falloff", text="Falloff")
 
 
+def draw_texture_paint_automasking_settings(layout, settings):
+    header, panel = layout.panel("auto_masking_panel", default_closed=True)
+    header.label(text="Auto-Masking")
+
+    if panel is None:
+        return
+
+    parent = panel
+
+    col = parent.column(align=True)
+    col.prop(settings, "use_automasking_cavity", text="Cavity")
+    col.prop(settings, "use_automasking_cavity_inverted", text="Cavity (inverted)")
+
+    if settings.use_automasking_cavity or settings.use_automasking_cavity_inverted:
+        col = parent.column(align=True)
+        col.prop(settings, "cavity_factor", text="Factor")
+        col.prop(settings, "cavity_blur_steps", text="Blur")
+
+        col = parent.column()
+        col.prop(settings, "use_automasking_custom_cavity_curve", text="Custom Curve")
+
+        if settings.use_automasking_custom_cavity_curve:
+            col.template_curve_mapping(settings, "cavity_curve", brush=True)
+
+    col.separator()
+
+    col = parent.column(align=True)
+    col.prop(settings, "use_automasking_view_normal", text="View Normal")
+
+    if settings.use_automasking_view_normal:
+        col.prop(settings, "use_automasking_view_occlusion", text="Occlusion")
+        subcol = col.column(align=True)
+        subcol.active = not settings.use_automasking_view_occlusion
+        subcol.prop(settings, "view_normal_limit", text="Limit")
+        subcol.prop(settings, "view_normal_falloff", text="Falloff")
+
+
 def draw_color_settings(context, layout, brush, color_type=False):
     """Draw color wheel and gradient settings."""
     ups = UnifiedPaintPanel.paint_settings_from_active_tool(context).unified_paint_settings
@@ -1675,24 +1778,7 @@ def brush_texture_settings(layout, brush, sculpt):
         if brush.texture and brush.texture.type == 'IMAGE':
             layout.operator("brush.stencil_fit_image_aspect").mask = False
         layout.operator("brush.stencil_reset_transform").mask = False
-
-    # angle and texture_angle_source
-    if tex_slot.has_texture_angle:
-        col = layout.column()
-        col.prop(tex_slot, "angle", text="Angle")
-        if tex_slot.has_texture_angle_source:
-            col.prop(tex_slot, "use_rake", text="Rake")
-
-            if brush.brush_capabilities.has_random_texture_angle and tex_slot.has_random_texture_angle:
-                if sculpt:
-                    if brush.sculpt_capabilities.has_random_texture_angle:
-                        col.prop(tex_slot, "use_random", text="Random")
-                        if tex_slot.use_random:
-                            col.prop(tex_slot, "random_angle", text="Random Angle")
-                else:
-                    col.prop(tex_slot, "use_random", text="Random")
-                    if tex_slot.use_random:
-                        col.prop(tex_slot, "random_angle", text="Random Angle")
+        layout.prop(tex_slot, "stencil_angle", text="Rotation")
 
     # scale and offset
     layout.prop(tex_slot, "offset")
@@ -1721,20 +1807,10 @@ def brush_mask_texture_settings(layout, brush):
         if brush.mask_texture and brush.mask_texture.type == 'IMAGE':
             layout.operator("brush.stencil_fit_image_aspect").mask = True
         layout.operator("brush.stencil_reset_transform").mask = True
+        layout.prop(mask_tex_slot, "stencil_angle", text="Rotation")
 
     col = layout.column()
     col.prop(brush, "use_pressure_masking", text="Pressure Masking")
-    # angle and texture_angle_source
-    if mask_tex_slot.has_texture_angle:
-        col = layout.column()
-        col.prop(mask_tex_slot, "angle", text="Angle")
-        if mask_tex_slot.has_texture_angle_source:
-            col.prop(mask_tex_slot, "use_rake", text="Rake")
-
-            if brush.brush_capabilities.has_random_texture_angle and mask_tex_slot.has_random_texture_angle:
-                col.prop(mask_tex_slot, "use_random", text="Random")
-                if mask_tex_slot.use_random:
-                    col.prop(mask_tex_slot, "random_angle", text="Random Angle")
 
     # scale and offset
     col.prop(mask_tex_slot, "offset")
@@ -1874,7 +1950,8 @@ def brush_basic_grease_pencil_paint_settings(layout, context, brush, props, *, c
                 brush,
                 pressure_name="use_pressure_size",
                 curve_visibility_name="show_size_curve",
-                custom_curve_name="curve_size",
+                custom_curve_name="curve_sensitivity",
+                prop_owner=gp_settings,
             )
 
         unified_row = UnifiedPaintPanel.prop_unified(
@@ -1896,6 +1973,7 @@ def brush_basic_grease_pencil_paint_settings(layout, context, brush, props, *, c
                 pressure_name="use_pressure_strength",
                 curve_visibility_name="show_strength_curve",
                 custom_curve_name="curve_strength",
+                prop_owner=gp_settings,
             )
 
     if props:
@@ -1997,6 +2075,7 @@ def brush_basic_grease_pencil_paint_settings(layout, context, brush, props, *, c
 
 
 def brush_basic_grease_pencil_sculpt_settings(layout, context, brush, *, compact=False):
+    gp_settings = brush.gpencil_settings
     unified_row = UnifiedPaintPanel.prop_unified(
         layout,
         context,
@@ -2016,7 +2095,8 @@ def brush_basic_grease_pencil_sculpt_settings(layout, context, brush, *, compact
             brush,
             pressure_name="use_pressure_size",
             curve_visibility_name="show_size_curve",
-            custom_curve_name="curve_size",
+            custom_curve_name="curve_sensitivity",
+            prop_owner=gp_settings,
         )
 
     unified_row = UnifiedPaintPanel.prop_unified(
@@ -2038,6 +2118,7 @@ def brush_basic_grease_pencil_sculpt_settings(layout, context, brush, *, compact
             pressure_name="use_pressure_strength",
             curve_visibility_name="show_strength_curve",
             custom_curve_name="curve_strength",
+            prop_owner=gp_settings,
         )
 
 
@@ -2100,6 +2181,7 @@ def brush_basic_grease_pencil_weight_settings(layout, context, brush, *, compact
 
 
 def brush_basic_grease_pencil_vertex_settings(layout, context, brush, *, compact=False):
+    gp_settings = brush.gpencil_settings
     if brush.gpencil_vertex_brush_type == 'DRAW':
         layout.prop(brush, "blend", text="Blend")
         layout.separator()
@@ -2123,7 +2205,8 @@ def brush_basic_grease_pencil_vertex_settings(layout, context, brush, *, compact
             brush,
             pressure_name="use_pressure_size",
             curve_visibility_name="show_size_curve",
-            custom_curve_name="curve_size",
+            custom_curve_name="curve_sensitivity",
+            prop_owner=gp_settings,
         )
 
     if brush.gpencil_vertex_brush_type in {'DRAW', 'BLUR', 'SMEAR'}:
@@ -2146,9 +2229,9 @@ def brush_basic_grease_pencil_vertex_settings(layout, context, brush, *, compact
                 pressure_name="use_pressure_strength",
                 curve_visibility_name="show_strength_curve",
                 custom_curve_name="curve_strength",
+                prop_owner=gp_settings,
             )
 
-    gp_settings = brush.gpencil_settings
     if brush.gpencil_vertex_brush_type in {'DRAW', 'REPLACE'}:
         if context.region.type == 'TOOL_HEADER':
             row = layout.row(align=True)
@@ -2159,8 +2242,35 @@ def brush_basic_grease_pencil_vertex_settings(layout, context, brush, *, compact
             layout.prop(gp_settings, "vertex_mode", text="Stroke Mode")
 
 
+def supports_rake_controls(mode, brush):
+    return (mode in {'PAINT_VERTEX', 'PAINT_TEXTURE', 'PAINT_2D'} or
+            (mode == 'SCULPT' and brush.sculpt_capabilities.has_rake))
+
+
+def brush_tip_orientation_settings(layout, mode, brush):
+    """Used by ShapePanel to draw tip orientation settings."""
+    tip_settings = brush.tip_settings
+    has_rake = supports_rake_controls(mode, brush)
+
+    if has_rake:
+        layout.prop(tip_settings, "use_rake", text="Rake")
+
+    # Weight Paint has no tip roundness and no brush texture, so the tip
+    # angle has no effect.
+    if mode != 'PAINT_WEIGHT':
+        layout.prop(tip_settings, "angle", text="Angle")
+
+    if has_rake:
+        row = layout.row(heading="Random Angle")
+        row.prop(tip_settings, "use_random", text="")
+        sub = row.row()
+        sub.active = tip_settings.use_random
+        sub.prop(tip_settings, "random_angle", text="", slider=True)
+        layout.separator()
+
+
 def supports_shape_panel(mode):
-    return mode in {'SCULPT', 'PAINT_VERTEX', 'PAINT_WEIGHT', 'PAINT_TEXTURE'}
+    return mode in {'SCULPT', 'PAINT_VERTEX', 'PAINT_WEIGHT', 'PAINT_TEXTURE', 'PAINT_2D'}
 
 
 classes = (

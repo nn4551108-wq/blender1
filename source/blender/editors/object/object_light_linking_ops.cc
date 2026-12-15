@@ -23,6 +23,7 @@
 #include "DNA_collection_types.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -137,8 +138,8 @@ static wmOperatorStatus light_linking_link_exec(bContext *C, wmOperator *op)
   Scene *scene = CTX_data_scene(C);
   Object *emitter = context_active_object(C);
 
-  const eCollectionLightLinkingState link_state = eCollectionLightLinkingState(
-      RNA_enum_get(op->ptr, "link_state"));
+  const eCollectionLightLinkingState link_state = RNA_enum_get<eCollectionLightLinkingState>(
+      op->ptr, "link_state");
 
   Collection *collection = BKE_light_linking_collection_get(emitter, link_type);
   if (Scene *collection_scene = BKE_scene_find_from_collection(bmain, collection);
@@ -182,7 +183,6 @@ void OBJECT_OT_light_linking_receivers_link(wmOperatorType *ot)
        ICON_NONE,
        "Exclude",
        "Exclude selected receivers from receiving light from the active emitter"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -197,12 +197,12 @@ void OBJECT_OT_light_linking_receivers_link(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "link_state",
-                          link_state_items,
-                          COLLECTION_LIGHT_LINKING_STATE_INCLUDE,
-                          "Link State",
-                          "State of the light linking");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("link_state")
+                 .label("Link State")
+                 .description("State of the light linking")
+                 .items(link_state_items)
+                 .default_value(COLLECTION_LIGHT_LINKING_STATE_INCLUDE);
 }
 
 void OBJECT_OT_light_linking_blockers_link(wmOperatorType *ot)
@@ -218,7 +218,6 @@ void OBJECT_OT_light_linking_blockers_link(wmOperatorType *ot)
        ICON_NONE,
        "Exclude",
        "Exclude selected blockers from casting shadows from the active emitter"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -233,12 +232,12 @@ void OBJECT_OT_light_linking_blockers_link(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "link_state",
-                          link_state_items,
-                          COLLECTION_LIGHT_LINKING_STATE_INCLUDE,
-                          "Link State",
-                          "State of the shadow linking");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("link_state")
+                 .label("Link State")
+                 .description("State of the shadow linking")
+                 .items(link_state_items)
+                 .default_value(COLLECTION_LIGHT_LINKING_STATE_INCLUDE);
 }
 
 /** \} */

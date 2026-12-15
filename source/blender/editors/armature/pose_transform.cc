@@ -42,6 +42,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -74,9 +75,9 @@ namespace blender {
 /** \name Local Utilities
  * \{ */
 
-static void pose_copybuffer_filepath_get(char filepath[FILE_MAX], size_t filepath_maxncpy)
+static void pose_copybuffer_filepath_get(MutableCStr filepath)
 {
-  BLI_path_join(filepath, filepath_maxncpy, BKE_tempdir_base(), "copybuffer_pose.blend");
+  BLI_path_join(filepath, BKE_tempdir_base(), "copybuffer_pose.blend");
 }
 
 /** \} */
@@ -507,11 +508,10 @@ void POSE_OT_armature_apply(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "selected",
-                  false,
-                  "Selected Only",
-                  "Only apply the selected bones (with propagation to children)");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("selected")
+      .label("Selected Only")
+      .description("Only apply the selected bones (with propagation to children)");
 }
 
 /** \} */
@@ -615,18 +615,26 @@ void POSE_OT_visual_transform_apply(wmOperatorType *ot)
  */
 static void blend_bbone_values(const bPoseChannel &copy_bone,
                                bPoseChannel &paste_bone,
-                               const float factor)
+                               const float factor,
+                               const bool do_flip)
 {
-  /* B-Bone posing options should also be included... */
-  paste_bone.curve_in_x = interpf(copy_bone.curve_in_x, paste_bone.curve_in_x, factor);
-  paste_bone.curve_in_z = interpf(copy_bone.curve_in_z, paste_bone.curve_in_z, factor);
-  paste_bone.curve_out_x = interpf(copy_bone.curve_out_x, paste_bone.curve_out_x, factor);
-  paste_bone.curve_out_z = interpf(copy_bone.curve_out_z, paste_bone.curve_out_z, factor);
+  const float flip_factor = do_flip ? -1 : 1;
+  const float curve_in_x = copy_bone.curve_in_x * flip_factor;
+  const float curve_out_x = copy_bone.curve_out_x * flip_factor;
+  const float roll1 = copy_bone.roll1 * flip_factor;
+  const float roll2 = copy_bone.roll2 * flip_factor;
 
-  paste_bone.roll1 = interpf(copy_bone.roll1, paste_bone.roll1, factor);
-  paste_bone.roll2 = interpf(copy_bone.roll2, paste_bone.roll2, factor);
-  paste_bone.ease1 = interpf(copy_bone.ease1, paste_bone.ease1, factor);
-  paste_bone.ease2 = interpf(copy_bone.ease2, paste_bone.ease2, factor);
+  /* B-Bone posing options should also be included... */
+  paste_bone.curve_in_x = math::interpolate(paste_bone.curve_in_x, curve_in_x, factor);
+  paste_bone.curve_in_z = math::interpolate(paste_bone.curve_in_z, copy_bone.curve_in_z, factor);
+  paste_bone.curve_out_x = math::interpolate(paste_bone.curve_out_x, curve_out_x, factor);
+  paste_bone.curve_out_z = math::interpolate(
+      paste_bone.curve_out_z, copy_bone.curve_out_z, factor);
+
+  paste_bone.roll1 = math::interpolate(paste_bone.roll1, roll1, factor);
+  paste_bone.roll2 = math::interpolate(paste_bone.roll2, roll2, factor);
+  paste_bone.ease1 = math::interpolate(paste_bone.ease1, copy_bone.ease1, factor);
+  paste_bone.ease2 = math::interpolate(paste_bone.ease2, copy_bone.ease2, factor);
 
   interp_v3_v3v3(paste_bone.scale_in, paste_bone.scale_in, copy_bone.scale_in, factor);
   interp_v3_v3v3(paste_bone.scale_out, paste_bone.scale_out, copy_bone.scale_out, factor);
@@ -646,19 +654,20 @@ static void blend_id_property(IDProperty &prop, const IDProperty &target, const 
     case IDP_INT: {
       const int prop_val = IDP_int_get(&prop);
       const int target_val = IDP_int_get(&target);
-      IDP_int_set(&prop, round_fl_to_int(interpf(target_val, prop_val, factor)));
+      IDP_int_set(&prop,
+                  round_fl_to_int(math::interpolate(float(prop_val), float(target_val), factor)));
       return;
     }
     case IDP_FLOAT: {
       const float prop_val = IDP_float_get(&prop);
       const float target_val = IDP_float_get(&target);
-      IDP_float_set(&prop, interpf(target_val, prop_val, factor));
+      IDP_float_set(&prop, math::interpolate(prop_val, target_val, factor));
       return;
     }
     case IDP_DOUBLE: {
       const double prop_val = IDP_double_get(&prop);
       const double target_val = IDP_double_get(&target);
-      IDP_double_set(&prop, interpd(target_val, prop_val, factor));
+      IDP_double_set(&prop, math::interpolate(prop_val, target_val, factor));
       return;
     }
     case IDP_ARRAY: {
@@ -671,7 +680,8 @@ static void blend_id_property(IDProperty &prop, const IDProperty &target, const 
           int *prop_val = IDP_array_int_get(&prop);
           const int *target_val = IDP_array_int_get(&target);
           for (int i = 0; i < prop.len; i++) {
-            prop_val[i] = round_fl_to_int(interpf(target_val[i], prop_val[i], factor));
+            prop_val[i] = round_fl_to_int(
+                math::interpolate(float(prop_val[i]), float(target_val[i]), factor));
           }
           return;
         }
@@ -679,7 +689,7 @@ static void blend_id_property(IDProperty &prop, const IDProperty &target, const 
           float *prop_val = IDP_array_float_get(&prop);
           const float *target_val = IDP_array_float_get(&target);
           for (int i = 0; i < prop.len; i++) {
-            prop_val[i] = interpf(target_val[i], prop_val[i], factor);
+            prop_val[i] = math::interpolate(prop_val[i], target_val[i], factor);
           }
           return;
         }
@@ -687,7 +697,7 @@ static void blend_id_property(IDProperty &prop, const IDProperty &target, const 
           double *prop_val = IDP_array_double_get(&prop);
           const double *target_val = IDP_array_double_get(&target);
           for (int i = 0; i < prop.len; i++) {
-            prop_val[i] = interpd(target_val[i], prop_val[i], factor);
+            prop_val[i] = math::interpolate(prop_val[i], target_val[i], factor);
           }
           return;
         }
@@ -711,7 +721,7 @@ static void blend_id_property(IDProperty &prop, const IDProperty &target, const 
  */
 static void blend_properties(IDProperty *copy_props, IDProperty *paste_props, const float factor)
 {
-  IDP_foreach_property(copy_props, 0, [&](IDProperty *copy_prop) {
+  IDP_foreach_property(copy_props, {}, [&](IDProperty *copy_prop) {
     IDProperty *paste_prop = IDP_GetPropertyFromGroup(paste_props, copy_prop->name);
     if (!paste_prop || copy_prop->type != paste_prop->type ||
         copy_prop->subtype != paste_prop->subtype)
@@ -745,7 +755,7 @@ static bPoseChannel *pose_bone_blend_to(Object &paste_ob,
 
   /* Get the name of the bone to paste to - if flipping, we must flip this first. */
   if (flip) {
-    BLI_string_flip_side_name(name, copy_transformable.name().c_str(), false, sizeof(name));
+    BLI_string_flip_side_name(name, copy_transformable.name().c_str(), false);
   }
   else {
     STRNCPY_UTF8(name, copy_transformable.name().c_str());
@@ -765,13 +775,17 @@ static bPoseChannel *pose_bone_blend_to(Object &paste_ob,
   }
 
   ed::AnimTransformable paste_transformable(paste_ob, *paste_bone);
+  ed::TransformFloats location = copy_transformable.get_property(
+      ed::AnimTransformable::PropertyType::LOCATION);
+  ed::Rotation rotation = copy_transformable.get_rotation();
+  if (flip) {
+    /* Flips on the y-z plane. Has to be done here to correctly blend to the flipped pose. */
+    location[0] *= -1;
+    rotation.mirror();
+  }
   paste_transformable.blend_property_to(
-      ed::AnimTransformable::PropertyType::LOCATION,
-      copy_transformable.get_property(ed::AnimTransformable::PropertyType::LOCATION),
-      factor,
-      ed::AXIS_MUTABLE_ALL);
-  paste_transformable.blend_rotation_to(
-      copy_transformable.get_rotation(), factor, ed::AXIS_MUTABLE_ALL);
+      ed::AnimTransformable::PropertyType::LOCATION, location, factor, ed::AXIS_MUTABLE_ALL);
+  paste_transformable.blend_rotation_to(rotation, factor, ed::AXIS_MUTABLE_ALL);
   paste_transformable.blend_property_to(
       ed::AnimTransformable::PropertyType::SCALE,
       copy_transformable.get_property(ed::AnimTransformable::PropertyType::SCALE),
@@ -780,39 +794,7 @@ static bPoseChannel *pose_bone_blend_to(Object &paste_ob,
 
   bPoseChannel *copy_bone = copy_transformable.data<bPoseChannel *>();
   /* B-Bone posing options should also be included... */
-  blend_bbone_values(*copy_bone, *paste_bone, factor);
-
-  /* Flips pose directly by modifying transform parameters. */
-  if (flip) {
-    paste_bone->loc[0] *= -1;
-
-    paste_bone->curve_in_x *= -1;
-    paste_bone->curve_out_x *= -1;
-    paste_bone->roll1 *= -1; /* XXX? */
-    paste_bone->roll2 *= -1; /* XXX? */
-
-    if (paste_bone->rotmode > 0) {
-      paste_bone->eul[1] *= -1;
-      paste_bone->eul[2] *= -1;
-    }
-    else if (paste_bone->rotmode == ROT_MODE_AXISANGLE) {
-      float eul[3];
-
-      axis_angle_to_eulO(eul, EULER_ORDER_DEFAULT, paste_bone->rotAxis, paste_bone->rotAngle);
-      eul[1] *= -1;
-      eul[2] *= -1;
-      eulO_to_axis_angle(paste_bone->rotAxis, &paste_bone->rotAngle, eul, EULER_ORDER_DEFAULT);
-    }
-    else {
-      /* Has to be done as eulers. */
-      float eul[3];
-      normalize_qt(paste_bone->quat);
-      quat_to_eul(eul, paste_bone->quat);
-      eul[1] *= -1;
-      eul[2] *= -1;
-      eul_to_quat(paste_bone->quat, eul);
-    }
-  }
+  blend_bbone_values(*copy_bone, *paste_bone, factor, flip);
 
   /* ID properties. */
   if (copy_bone->prop) {
@@ -858,6 +840,7 @@ static wmOperatorStatus pose_copy_exec(bContext *C, wmOperator *op)
   if (ID_IS_PACKED(&ob->id)) {
     /* Direct link/append of packed IDs is not supported currently, so neither is their
      * copy/pasting. */
+    /* TODO: Think that this is not necessary in fact, since we 'make local' the copied object? */
     BKE_report(op->reports, RPT_ERROR, "Cannot copy/paste packed data");
     return OPERATOR_CANCELLED;
   }
@@ -890,7 +873,7 @@ static wmOperatorStatus pose_copy_exec(bContext *C, wmOperator *op)
       });
 
   char filepath[FILE_MAX];
-  pose_copybuffer_filepath_get(filepath, sizeof(filepath));
+  pose_copybuffer_filepath_get(filepath);
   copybuffer.write_as_copypaste_buffer(filepath, *op->reports);
 
   /* We are all done! */
@@ -936,7 +919,7 @@ static wmOperatorStatus pose_paste_exec(bContext *C, wmOperator *op)
 
   /* Read copy buffer .blend file. */
   char filepath[FILE_MAX];
-  pose_copybuffer_filepath_get(filepath, sizeof(filepath));
+  pose_copybuffer_filepath_get(filepath);
 
   Main *bmain = CTX_data_main(C);
   Main *temp_bmain = BKE_copybuffer_read(*bmain, filepath, op->reports, FILTER_ID_OB);
@@ -1075,8 +1058,6 @@ static wmOperatorStatus pose_paste_exec(bContext *C, wmOperator *op)
 
 void POSE_OT_paste(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Paste Pose";
   ot->idname = "POSE_OT_paste";
@@ -1090,30 +1071,25 @@ void POSE_OT_paste(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_boolean(ot->srna,
-                         "flipped",
-                         false,
-                         "Flipped on X-Axis",
-                         "Paste the stored pose flipped on to current pose");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("flipped")
+      .label("Flipped on X-Axis")
+      .description("Paste the stored pose flipped on to current pose")
+      .skip_save();
 
-  RNA_def_boolean(ot->srna,
-                  "selected_mask",
-                  false,
-                  "On Selected Only",
-                  "Only paste the stored pose on to selected bones in the current pose");
+  srna.add_bool("selected_mask")
+      .label("On Selected Only")
+      .description("Only paste the stored pose on to selected bones in the current pose");
 
-  RNA_def_float_factor(
-      ot->srna,
-      "factor",
-      1.0f,
-      -FLT_MAX,
-      FLT_MAX,
-      "Factor",
-      "Blends the current pose to the pose to paste. At 1, the pasted pose completely "
-      "overwrites the current pose",
-      0.0f,
-      1.0f);
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Factor")
+      .description(
+          "Blends the current pose to the pose to paste. At 1, the pasted pose completely "
+          "overwrites the current pose")
+      .default_value(1.0f)
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(0.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */
@@ -1338,7 +1314,6 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
                                                                              bPoseChannel *),
                                                           const char default_ksName[])
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   bool changed_multi = false;
@@ -1356,8 +1331,6 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
   View3D *v3d = CTX_wm_view3d(C);
   FOREACH_OBJECT_IN_MODE_BEGIN (bmain, scene, view_layer, v3d, OB_ARMATURE, OB_MODE_POSE, ob_iter)
   {
-    /* XXX: UGLY HACK (for auto-key + clear transforms). */
-    Object *ob_eval = DEG_get_evaluated(depsgraph, ob_iter);
     Vector<PointerRNA> sources;
     bool changed = false;
 
@@ -1370,11 +1343,6 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
       if (animrig::autokeyframe_cfra_can_key(scene, &ob_iter->id)) {
         /* tag for autokeying later */
         animrig::relative_keyingset_add_source(sources, &ob_iter->id, RNA_PoseBone, pchan);
-
-#if 1 /* XXX: Ugly Hack - Run clearing function on evaluated copy of pchan */
-        bPoseChannel *pchan_eval = BKE_pose_channel_find_name(ob_eval->pose, pchan->name);
-        clear_func(ob_iter->pose, pchan_eval);
-#endif
       }
     }
     FOREACH_PCHAN_SELECTED_IN_OBJECT_END;
@@ -1382,8 +1350,14 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
     if (changed) {
       changed_multi = true;
 
-      /* perform autokeying on the bones if needed */
+      /* Tag _before_ autokeying (see below). */
+      DEG_id_tag_update(&ob_iter->id, ID_RECALC_GEOMETRY);
+
+      /* Perform autokeying on the bones if needed */
       if (!sources.is_empty()) {
+        /* Needed to ensure #bPoseChannel.pose_mat are up to date. */
+        CTX_data_ensure_evaluated_depsgraph(C);
+
         /* get KeyingSet to use */
         KeyingSet *ks = animrig::get_keyingset_for_autokeying(scene, default_ksName);
 
@@ -1396,8 +1370,6 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
           ED_pose_recalculate_paths(C, scene, ob_iter);
         }
       }
-
-      DEG_id_tag_update(&ob_iter->id, ID_RECALC_GEOMETRY);
 
       /* NOTE: notifier might evolve. */
       WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, ob_iter);
@@ -1542,7 +1514,7 @@ static void pose_bone_copy_transform_values(Object &paste_ob,
   copy_v4_v4(paste_bone->quat, copy_bone.quat);
   copy_v3_v3(paste_bone->scale, copy_bone.scale);
 
-  blend_bbone_values(copy_bone, *paste_bone, 1.0);
+  blend_bbone_values(copy_bone, *paste_bone, 1.0, /*flip=*/false);
 
   /* ID properties */
   if (copy_bone.prop && paste_bone->prop) {
@@ -1634,7 +1606,11 @@ void POSE_OT_user_transforms_clear(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "only_selected", true, "Only Selected", "Only visible/selected bones");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("only_selected")
+      .label("Only Selected")
+      .description("Only visible/selected bones")
+      .default_value(true);
 }
 
 /** \} */
