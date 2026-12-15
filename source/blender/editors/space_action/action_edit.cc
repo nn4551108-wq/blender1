@@ -28,6 +28,7 @@
 #include "DNA_scene_types.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -392,7 +393,8 @@ void ACTION_OT_previewrange_set(wmOperatorType *ot)
  * \{ */
 
 /**
- * Find the extents of the active channel
+ * Legacy animfilter system. Find the vertical extents of the first selected channel, prioritizing
+ * "real" channels in the hierarchy in what's considered "first".
  *
  * \param r_min: Bottom y-extent of channel.
  * \param r_max: Top y-extent of channel.
@@ -445,63 +447,85 @@ static bool actkeys_channels_get_selected_extents(bAnimContext *ac, float *r_min
 
 static wmOperatorStatus actkeys_viewall(bContext *C, const bool only_sel)
 {
-  bAnimContext ac;
-  View2D *v2d;
-  float min, max;
-  bool found;
-
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
-  }
-  v2d = &ac.region->v2d;
-
-  /* set the horizontal range, with an extra offset so that the extreme keys will be in view */
-  found = get_keyframe_extents(&ac, &min, &max, only_sel);
-
-  if (only_sel && (found == false)) {
+  ARegion *region = CTX_wm_region(C);
+  if (region == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
-  if (fabsf(max - min) < 1.0f) {
+  View2D &v2d = region->v2d;
+  float xmin, xmax;
+  float sel_ymin = v2d.cur.ymin;
+  float sel_ymax = v2d.cur.ymax;
+  bool found_x = false;
+  bool found_sel_y = false;
+
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
+
+    found_x = get_keyframe_extents(*arena, &xmin, &xmax, only_sel);
+    if (!found_x) {
+      return OPERATOR_CANCELLED;
+    }
+
+    /* We intentionally don't reproduce the legacy system's vertical framing,
+     * because it was based on selected channels rather than selected keys, which
+     * was not only not useful but usually a *hindrance*. */
+  }
+  else {
+    bAnimContext ac;
+
+    /* get editor data */
+    if (ANIM_animdata_get_context(C, &ac) == 0) {
+      return OPERATOR_CANCELLED;
+    }
+
+    /* set the horizontal range, with an extra offset so that the extreme keys will be in view */
+    found_x = get_keyframe_extents(&ac, &xmin, &xmax, only_sel);
+
+    if (only_sel) {
+      found_sel_y = actkeys_channels_get_selected_extents(&ac, &sel_ymin, &sel_ymax);
+    }
+  }
+
+  if (only_sel && (found_x == false)) {
+    return OPERATOR_CANCELLED;
+  }
+
+  if (fabsf(xmax - xmin) < 1.0f) {
     /* Exception - center the single keyframe. */
-    float xwidth = BLI_rctf_size_x(&v2d->cur);
+    float xwidth = BLI_rctf_size_x(&v2d.cur);
 
-    v2d->cur.xmin = min - xwidth / 2.0f;
-    v2d->cur.xmax = max + xwidth / 2.0f;
+    v2d.cur.xmin = xmin - xwidth / 2.0f;
+    v2d.cur.xmax = xmax + xwidth / 2.0f;
   }
   else {
     /* Normal case - stretch the two keyframes out to fill the space, with extra spacing */
-    v2d->cur.xmin = min;
-    v2d->cur.xmax = max;
+    v2d.cur.xmin = xmin;
+    v2d.cur.xmax = xmax;
 
-    v2d->cur = ANIM_frame_range_view2d_add_xmargin(*v2d, v2d->cur);
+    v2d.cur = ANIM_frame_range_view2d_add_xmargin(v2d, v2d.cur);
   }
 
   /* set vertical range */
   if (only_sel == false) {
     /* view all -> the summary channel is usually the shows everything,
      * and resides right at the top... */
-    v2d->cur.ymax = 0.0f;
-    v2d->cur.ymin = float(-BLI_rcti_size_y(&v2d->mask));
+    v2d.cur.ymax = 0.0f;
+    v2d.cur.ymin = float(-BLI_rcti_size_y(&v2d.mask));
   }
-  else {
-    /* locate first selected channel (or the active one), and frame those */
-    float ymin = v2d->cur.ymin;
-    float ymax = v2d->cur.ymax;
+  else if (found_sel_y) {
+    /* recenter the view so that this range is in the middle */
+    float ymid = (sel_ymax - sel_ymin) / 2.0f + sel_ymin;
+    float x_center;
 
-    if (actkeys_channels_get_selected_extents(&ac, &ymin, &ymax)) {
-      /* recenter the view so that this range is in the middle */
-      float ymid = (ymax - ymin) / 2.0f + ymin;
-      float x_center;
-
-      ui::view2d_center_get(v2d, &x_center, nullptr);
-      ui::view2d_center_set(v2d, x_center, ymid);
-    }
+    ui::view2d_center_get(&v2d, &x_center, nullptr);
+    ui::view2d_center_set(&v2d, x_center, ymid);
   }
 
   /* do View2D syncing */
-  ui::view2d_sync(CTX_wm_screen(C), CTX_wm_area(C), v2d, V2D_LOCK_COPY);
+  ui::view2d_sync(CTX_wm_screen(C), CTX_wm_area(C), &v2d, V2D_LOCK_COPY);
 
   /* just redraw this view */
   ED_area_tag_redraw(CTX_wm_area(C));
@@ -818,7 +842,6 @@ static std::string actkeys_paste_get_description(bContext * /*C*/,
 
 void ACTION_OT_paste(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
   /* identifiers */
   ot->name = "Paste Keyframes";
   ot->idname = "ACTION_OT_paste";
@@ -837,21 +860,21 @@ void ACTION_OT_paste(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_enum(ot->srna,
-               "offset",
-               rna_enum_keyframe_paste_offset_items,
-               KEYFRAME_PASTE_OFFSET_CFRA_START,
-               "Offset",
-               "Paste time offset of keys");
-  RNA_def_enum(ot->srna,
-               "merge",
-               rna_enum_keyframe_paste_merge_items,
-               KEYFRAME_PASTE_MERGE_MIX,
-               "Type",
-               "Method of merging pasted keys and existing");
-  prop = RNA_def_boolean(
-      ot->srna, "flipped", false, "Flipped", "Paste keyframes from mirrored bones if they exist");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("offset")
+      .label("Offset")
+      .description("Paste time offset of keys")
+      .items(rna_enum_keyframe_paste_offset_items)
+      .default_value(KEYFRAME_PASTE_OFFSET_CFRA_START);
+  srna.add_enum("merge")
+      .label("Type")
+      .description("Method of merging pasted keys and existing")
+      .items(rna_enum_keyframe_paste_merge_items)
+      .default_value(KEYFRAME_PASTE_MERGE_MIX);
+  srna.add_bool("flipped")
+      .label("Flipped")
+      .description("Paste keyframes from mirrored bones if they exist")
+      .skip_save();
 }
 
 /** \} */
@@ -866,7 +889,6 @@ static const EnumPropertyItem prop_actkeys_insertkey_types[] = {
     {2, "SEL", 0, "Only Selected Channels", ""},
     /* XXX not in all cases. */
     {3, "GROUP", 0, "In Active Group", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void insert_gpencil_key(bAnimContext *ac,
@@ -1126,7 +1148,8 @@ void ACTION_OT_keyframe_insert(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_actkeys_insertkey_types, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(prop_actkeys_insertkey_types);
 }
 
 /** \} */
@@ -1228,6 +1251,9 @@ static bool delete_selected_keys(ed::animfilter::DataChannel &data_channel)
     case DataChannelType::FCURVE: {
       FCurve *fcurve = data_channel.get_source<FCurve>();
       changed = BKE_fcurve_delete_keys_selected(*fcurve);
+      if (changed) {
+        BKE_fcurve_handles_recalc(*fcurve);
+      }
       break;
     }
     case DataChannelType::GREASE_PENCIL: {
@@ -1268,10 +1294,12 @@ static bool delete_action_keys(bContext &C)
     foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
       BLI_assert(channel.type() == AnimationChannelType::DATA);
       DataChannel &data_channel = static_cast<DataChannel &>(channel);
-      if (delete_selected_keys(data_channel)) {
-        modified_channels.append(&data_channel);
-        changed_final = true;
+      if (!delete_selected_keys(data_channel)) {
+        return;
       }
+      modified_channels.append(&data_channel);
+      changed_final = true;
+      tag_id_for_update(channel);
     });
 
     /* Cleanup stage for empty FCurves. */
@@ -1498,9 +1526,14 @@ void ACTION_OT_clean(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_float(
-      ot->srna, "threshold", 0.001f, 0.0f, FLT_MAX, "Threshold", "", 0.0f, 1000.0f);
-  RNA_def_boolean(ot->srna, "channels", false, "Channels", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_float("threshold")
+                 .label("Threshold")
+                 .default_value(0.001f)
+                 .range(0.0f, FLT_MAX)
+                 .soft_range(0.0f, 1000.0f)
+                 .step(1);
+  srna.add_bool("channels").label("Channels");
 }
 
 /** \} */
@@ -1604,7 +1637,6 @@ static const EnumPropertyItem prop_actkeys_expo_types[] = {
      0,
      "Clear Cyclic (F-Modifier)",
      "Remove Cycles F-Modifier if not needed anymore"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* this function is responsible for setting extrapolation mode for keyframes */
@@ -1703,7 +1735,8 @@ void ACTION_OT_extrapolation_type(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_actkeys_expo_types, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(prop_actkeys_expo_types);
 }
 
 /** \} */
@@ -1760,9 +1793,11 @@ void ACTION_OT_interpolation_type(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_beztriple_interpolation_mode_items, 0, "Type", "");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_ACTION);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(rna_enum_beztriple_interpolation_mode_items)
+                 .translation_context(BLT_I18NCONTEXT_ID_ACTION);
 }
 
 /** \} */
@@ -1814,8 +1849,9 @@ void ACTION_OT_easing_type(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_beztriple_interpolation_easing_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(
+      rna_enum_beztriple_interpolation_easing_items);
 }
 
 /** \} */
@@ -1903,7 +1939,8 @@ void ACTION_OT_handle_type(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(ot->srna, "type", rna_enum_keyframe_handle_type_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(rna_enum_keyframe_handle_type_items);
 }
 
 /** \} */
@@ -1998,7 +2035,8 @@ void ACTION_OT_keyframe_type(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(ot->srna, "type", rna_enum_beztriple_keyframe_type_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(rna_enum_beztriple_keyframe_type_items);
 }
 
 /** \} */
@@ -2139,7 +2177,6 @@ static const EnumPropertyItem prop_actkeys_snap_types[] = {
      0,
      "Selection to Nearest Marker",
      "Snap selected keyframes to the nearest marker"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* this function is responsible for snapping keyframes to frame-times */
@@ -2245,7 +2282,8 @@ void ACTION_OT_snap(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_actkeys_snap_types, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(prop_actkeys_snap_types);
 }
 
 /** \} */
@@ -2272,7 +2310,6 @@ static const EnumPropertyItem prop_actkeys_mirror_types[] = {
      0,
      "By Values Over Zero Value",
      "Flip values of selected keyframes (i.e. negative values become positive, and vice versa)"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* this function is responsible for mirroring keyframes */
@@ -2380,7 +2417,8 @@ void ACTION_OT_mirror(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_actkeys_mirror_types, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(prop_actkeys_mirror_types);
 }
 
 /** \} */

@@ -356,6 +356,7 @@ class NODE_MT_gn_input_constant_base(node_add_menu.NodeMenu):
         self.node_operator(layout, "FunctionNodeInputMenu")
         self.node_operator(layout, "GeometryNodeInputObject")
         self.node_operator(layout, "FunctionNodeInputRotation")
+        self.node_operator(layout, "GeometryNodeInputSound")
         self.node_operator(layout, "FunctionNodeInputString")
         self.node_operator(layout, "ShaderNodeValue")
         self.node_operator(layout, "FunctionNodeInputVector")
@@ -872,10 +873,9 @@ class NODE_MT_category_utilities_closure_base(node_add_menu.NodeMenu):
     menu_path = "Utilities/Closure"
 
     def draw(self, context):
-        del context
         layout = self.layout
         self.closure_zone(layout, label="Closure")
-        self.node_operator(layout, "NodeEvaluateClosure")
+        self.evaluate_closure_node(context, layout)
 
         self.draw_assets_for_catalog(layout, self.menu_path)
 
