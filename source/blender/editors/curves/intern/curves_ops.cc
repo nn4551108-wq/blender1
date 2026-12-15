@@ -1559,6 +1559,7 @@ static void CURVES_OT_subdivide(wmOperatorType *ot)
 
 /** Add new curves primitive to an existing curves object in edit mode. */
 static void append_primitive_curve(bContext *C,
+                                   Object &object,
                                    Curves &curves_id,
                                    CurvesGeometry new_curves,
                                    wmOperator &op)
@@ -1577,8 +1578,8 @@ static void append_primitive_curve(bContext *C,
   float3 rotation;
   float3 scale;
   object::add_generic_get_opts(C, &op, 'Z', location, rotation, scale, nullptr, nullptr, nullptr);
-  const float4x4 transform = math::from_loc_rot_scale<float4x4>(
-      location, math::EulerXYZ(rotation), scale);
+  float4x4 transform;
+  object::new_primitive_matrix(C, &object, location, rotation, scale, transform.ptr());
   blender::geometry::transform_geometry(new_geometry, transform);
 
   bke::GeometrySet joined_geometry = blender::geometry::join_geometries(
@@ -1637,7 +1638,7 @@ static wmOperatorStatus exec(bContext *C, wmOperator *op)
   Curves *active_curves_id = id_cast<Curves *>(object->data);
 
   const float radius = RNA_float_get(op->ptr, "radius");
-  append_primitive_curve(C, *active_curves_id, generate_circle_primitive(radius), *op);
+  append_primitive_curve(C, *object, *active_curves_id, generate_circle_primitive(radius), *op);
 
   DEG_id_tag_update(&active_curves_id->id, ID_RECALC_GEOMETRY);
   WM_event_add_notifier(C, NC_GEOM | ND_DATA, active_curves_id);
@@ -1697,7 +1698,7 @@ static wmOperatorStatus exec(bContext *C, wmOperator *op)
   Curves *active_curves_id = id_cast<Curves *>(object->data);
 
   const float radius = RNA_float_get(op->ptr, "radius");
-  append_primitive_curve(C, *active_curves_id, generate_bezier_primitive(radius), *op);
+  append_primitive_curve(C, *object, *active_curves_id, generate_bezier_primitive(radius), *op);
 
   DEG_id_tag_update(&active_curves_id->id, ID_RECALC_GEOMETRY);
   WM_event_add_notifier(C, NC_GEOM | ND_DATA, active_curves_id);
