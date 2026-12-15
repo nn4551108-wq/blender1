@@ -4423,14 +4423,14 @@ void LayoutItemBx::widen_rows(Layout &layout)
       continue;
     }
 
-    /* Also under the scroll-bar of the view, which is drawn on top. */
-    const float offset_x = but->rect.xmin - box->rect.xmin;
-    but->rect.xmin = box->rect.xmin;
-    but->rect.xmax = box->rect.xmax;
-
     if (but->type == ButtonType::ViewItem) {
+      const float offset_x = but->rect.xmin - box->rect.xmin;
       static_cast<ButtonViewItem *>(but)->content_offset_x = int(offset_x);
     }
+
+    /* Also under the scroll-bar of the view, which is drawn on top. */
+    but->rect.xmin = box->rect.xmin;
+    but->rect.xmax = box->rect.xmax;
   }
 }
 

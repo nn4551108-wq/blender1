@@ -807,9 +807,7 @@ static void template_uilist_layout_draw(const bContext *C,
           }
 
           but->drawflag |= BUT_LIST_ROW;
-          if (i % 2 == 1) {
-            but->drawflag |= BUT_LIST_ROW_ALTERNATE;
-          }
+          SET_FLAG_FROM_TEST(but->drawflag, i % 2 == 1, BUT_LIST_ROW_ALTERNATE);
 
           Layout &item_row = overlap->row(true);
 
@@ -851,9 +849,7 @@ static void template_uilist_layout_draw(const bContext *C,
         /* Same width as list rows, so the layout is the same with and without items. */
         but = uiDefBut(
             block, ButtonType::Label, "", 0, 0, UI_UNIT_X * 10, UI_UNIT_Y, nullptr, 0.0, 0.0, "");
-        if (i % 2 == 1) {
-          but->drawflag |= BUT_LIST_ROW_ALTERNATE;
-        }
+        SET_FLAG_FROM_TEST(but->drawflag, i % 2 == 1, BUT_LIST_ROW_ALTERNATE);
       }
 
       /* Add scroll-bar. */

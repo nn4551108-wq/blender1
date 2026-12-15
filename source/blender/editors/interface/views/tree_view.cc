@@ -672,9 +672,7 @@ void AbstractTreeViewItem::add_treerow_button(Block &block, const bool is_altern
 
   view_item_but_->view_item = this;
   view_item_but_->drawflag |= BUT_LIST_ROW;
-  if (is_alternate) {
-    view_item_but_->drawflag |= BUT_LIST_ROW_ALTERNATE;
-  }
+  SET_FLAG_FROM_TEST(view_item_but_->drawflag, is_alternate, BUT_LIST_ROW_ALTERNATE);
 }
 
 int AbstractTreeViewItem::indent_width() const
