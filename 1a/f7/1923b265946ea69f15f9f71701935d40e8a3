@@ -1,2 +1,3 @@
 Referenced by pull request #168202, Fix #86005: BMesh extrusion and spin produce inconsistent element order
 Referenced by commit 6ed39b49eaceaa51111fdf28de9a63b2e691ae47, Fix: Crash on/after startup due to missing texture bind
+Referenced by commit 0a9762447791295c4a197f289c14c41165cbbb4b, Fix: Workbench SMAA misses edges of dark objects
