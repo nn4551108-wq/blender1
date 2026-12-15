@@ -1129,6 +1129,7 @@ static void paint_cursor_draw_3D_view_brush_cursor(PaintCursorOverlayContext &pc
   BLI_assert(pcontext.ss);
 
   mesh_cursor_update_and_init(pcontext);
+  mesh_cursor_clone_source_draw(pcontext);
 
   if (pcontext.is_stroke_active) {
     mesh_cursor_active_draw(pcontext);
@@ -1238,46 +1239,6 @@ static void paint_cursor_restore_drawing_state()
   GPU_line_smooth(false);
 }
 
-static void paint_cursor_draw_clone_source(PaintCursorOverlayContext &pcontext,
-                                           const float2 &source_position)
-{
-  const rcti &winrct = pcontext.region->winrct;
-  const float2 center = source_position + float2(winrct.xmin, winrct.ymin);
-  const float radius = pcontext.final_radius;
-  const float cross_size = 5.0f * UI_SCALE_FAC;
-  const float4 color(pcontext.brush->sub_col);
-
-  paint_cursor_setup_2D_drawing(pcontext);
-
-  immUniformColor4fv(color);
-  immBegin(GPU_PRIM_LINES, 4);
-  immVertex2f(pcontext.pos, center.x - cross_size, center.y);
-  immVertex2f(pcontext.pos, center.x + cross_size, center.y);
-  immVertex2f(pcontext.pos, center.x, center.y - cross_size);
-  immVertex2f(pcontext.pos, center.x, center.y + cross_size);
-  immEnd();
-
-  immUnbindProgram();
-
-  immBindBuiltinProgram(GPU_SHADER_3D_LINE_DASHED_UNIFORM_COLOR);
-
-  float viewport_size[4];
-  GPU_viewport_size_get_f(viewport_size);
-  immUniform2f("viewport_size", viewport_size[2], viewport_size[3]);
-
-  immUniformColor4fv(color);
-  immUniform1i("colors_len", 0); /* "simple" mode */
-  immUniform1f("dash_width", 12.0f);
-  immUniform1f("udash_factor", 0.5f);
-
-  /* XXX Dashed shader gives bad results with sets of small segments
-   * currently, temp hack around the issue. :( */
-  const int nsegments = max_ii(8, radius / 2);
-  imm_draw_circle_wire_2d(pcontext.pos, center.x, center.y, radius, nsegments);
-
-  paint_cursor_restore_drawing_state();
-}
-
 static void paint_draw_cursor(bContext *C, const int2 &xy, const float2 &tilt, void * /*unused*/)
 {
   PRF_scope(ProfileCategory::Default);
@@ -1301,12 +1262,6 @@ static void paint_draw_cursor(bContext *C, const int2 &xy, const float2 &tilt, v
     paint_cursor_check_and_draw_alpha_overlays(pcontext);
     return;
   }
-
-  const bool is_3d_clone_brush = pcontext.mode == PaintMode::Texture3D &&
-                                 USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint) &&
-                                 pcontext.brush->image_brush_type ==
-                                     IMAGE_PAINT_BRUSH_TYPE_CLONE &&
-                                 pcontext.ss;
 
   switch (pcontext.cursor_type) {
     case PaintCursorDrawingType::Curve:
@@ -1336,26 +1291,6 @@ static void paint_draw_cursor(bContext *C, const int2 &xy, const float2 &tilt, v
       break;
     default:
       BLI_assert_unreachable();
-  }
-
-  if (is_3d_clone_brush) {
-    const rcti &winrct = pcontext.region->winrct;
-    const float2 mouse(pcontext.mval - int2(winrct.xmin, winrct.ymin));
-    const SculptSession &ss = *pcontext.ss;
-    if (ss.texture_paint.paint_clone_source_offset) {
-      paint_cursor_draw_clone_source(pcontext,
-                                     mouse + *ss.texture_paint.paint_clone_source_offset);
-    }
-    else if (ss.texture_paint.paint_clone_source_location) {
-      const float3 location = math::transform_point(pcontext.vc.obact->object_to_world(),
-                                                    *ss.texture_paint.paint_clone_source_location);
-      float2 source;
-      if (ED_view3d_project_float_global(
-              pcontext.region, location, source, V3D_PROJ_TEST_CLIP_NEAR) == V3D_PROJ_RET_OK)
-      {
-        paint_cursor_draw_clone_source(pcontext, source);
-      }
-    }
   }
 }
 
