@@ -214,12 +214,12 @@ struct ExtendPixel {
 
 /**
  * Each pass fills every unassigned pixel that has an assigned 4-neighbour with the weighted
- * average of its assigned 8-neighbours, using the state from before the pass.
+ * average of its assigned 8-neighbours.
  *
- * Assigned pixels never change, so after the first pass a pixel can only get a different value
- * if one of its 8-neighbours became assigned in the previous pass. Only those pixels are visited,
- * instead of scanning and copying the whole image for every pass. The arithmetic per pixel is
- * unchanged, so the result is identical to scanning everything.
+ * The first pass scans the whole image for such pixels. Each later pass only visits the
+ * unassigned 8-neighbours of the pixels filled in the pass before, as no other pixel can change.
+ * All values of a pass are computed before any of them is written, so each one only depends on
+ * the pixels from the previous pass.
  */
 void IMB_filter_extend(ImBuf *ibuf, char *mask, int filter)
 {
@@ -347,6 +347,7 @@ void IMB_filter_extend(ImBuf *ibuf, char *mask, int filter)
         }
       }
     }
+    /* Only reset the queued pixels: clearing the whole array would cost a full image pass. */
     for (const int index : next) {
       queued[index] = false;
     }
