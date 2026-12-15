@@ -620,6 +620,7 @@ static void paint_blend_pixels(const PaintBlendSettings &settings,
 #endif
       paint_pixels[i] = paint_blend_pixel(
           colors[i], brush_alpha, is_mix, blend_mode, lock_alpha, factors[i], scene);
+      premul_to_straight_v4(paint_pixels[i]);
     }
 
     /* SIMD optimized write. */
@@ -1439,12 +1440,16 @@ static void scene_linear_to_buffer(const TileColorspaceProcessor &processors,
 
   if constexpr (!is_float) {
     if (processors.is_srgb_byte) {
+      Array<float4> straight_alpha(scene_linear_pixels.size());
+      for (const int i : scene_linear_pixels.index_range()) {
+        premul_to_straight_v4_v4(straight_alpha[i], scene_linear_pixels[i]);
+      }
       const float (*matrix)[3] = blender::colorspace::scene_linear_is_rec709 ?
                                      nullptr :
                                      reinterpret_cast<const float (*)[3]>(
                                          blender::colorspace::scene_linear_to_rec709.ptr());
       linearrgb_to_srgb_uchar4_n(reinterpret_cast<uchar(*)[4]>(image_pixels.data()),
-                                 reinterpret_cast<const float (*)[4]>(scene_linear_pixels.data()),
+                                 reinterpret_cast<const float (*)[4]>(straight_alpha.data()),
                                  size,
                                  matrix);
       return;
