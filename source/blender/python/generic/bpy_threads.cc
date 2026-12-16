@@ -16,6 +16,8 @@
 
 #include "../BPY_extern.hh"
 
+#include "py_capi_utils.hh"
+
 namespace blender {
 
 BPy_ThreadStatePtr BPY_thread_save()
@@ -50,9 +52,13 @@ void BPY_thread_backtrace_print()
     while (frame) {
       PyCodeObject *frame_co = PyFrame_GetCode(frame);
       int line = PyFrame_GetLineNumber(frame);
-      const char *filename = PyUnicode_AsUTF8(frame_co->co_filename);
-      const char *funcname = PyUnicode_AsUTF8(frame_co->co_name);
-      printf("    %s:%d %s\n", filename, line, funcname);
+      /* NOTE: avoid converting names (which allocates & may raise exceptions),
+       * as this is expected to be called from anywhere (from a debugger for e.g.). */
+      printf("    ");
+      PyC_UnicodeWrite_NoAlloc(stdout, frame_co->co_filename);
+      printf(":%d ", line);
+      PyC_UnicodeWrite_NoAlloc(stdout, frame_co->co_name);
+      printf("\n");
       Py_DECREF(frame_co);
       PyFrameObject *frame_back = PyFrame_GetBack(frame);
       Py_DECREF(frame);

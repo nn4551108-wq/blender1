@@ -178,6 +178,14 @@ void PyC_List_Fill(PyObject *list, PyObject *value);
 [[nodiscard]] const char *PyC_UnicodeAsBytesAndSize(PyObject *py_str,
                                                     Py_ssize_t *r_size,
                                                     PyObject **r_coerce);
+/**
+ * Write a Python string without allocating memory or raising exceptions,
+ * for situations where doing so isn't safe (when crashing for e.g.).
+ *
+ * Surrogates (from file paths which aren't UTF8 for e.g.) are written as escapes,
+ * as Python's `backslashreplace` does, matching Python's tracebacks.
+ */
+void PyC_UnicodeWrite_NoAlloc(FILE *fp, PyObject *py_str);
 
 /**
  * Notes on using this structure:

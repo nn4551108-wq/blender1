@@ -783,9 +783,13 @@ void BPY_python_backtrace(FILE *fp)
   do {
     PyCodeObject *code = PyFrame_GetCode(frame);
     const int line = PyFrame_GetLineNumber(frame);
-    const char *filepath = PyUnicode_AsUTF8(code->co_filename);
-    const char *funcname = PyUnicode_AsUTF8(code->co_name);
-    fprintf(fp, "  File \"%s\", line %d in %s\n", filepath, line, funcname);
+    /* NOTE: avoid converting names (which allocates & may raise exceptions),
+     * as this is called when crashing. */
+    fputs("  File \"", fp);
+    PyC_UnicodeWrite_NoAlloc(fp, code->co_filename);
+    fprintf(fp, "\", line %d in ", line);
+    PyC_UnicodeWrite_NoAlloc(fp, code->co_name);
+    fputs("\n", fp);
     Py_DECREF(code);
     PyFrameObject *frame_next = PyFrame_GetBack(frame);
     Py_DECREF(frame);

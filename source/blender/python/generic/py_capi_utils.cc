@@ -744,10 +744,6 @@ void PyC_ObSpitStr(MutableCStr result, PyObject *var)
 
 void PyC_LineSpit()
 {
-
-  const char *filename;
-  int lineno;
-
   /* NOTE: allow calling from outside python (RNA). */
   if (!PyC_IsInterpreterActive()) {
     fprintf(stderr, "Python line lookup failed, interpreter inactive\n");
@@ -755,9 +751,17 @@ void PyC_LineSpit()
   }
 
   PyErr_Clear();
-  PyC_FileAndNum(&filename, &lineno);
 
-  fprintf(stderr, "%s:%d\n", filename, lineno);
+  PyFrameObject *frame = PyEval_GetFrame();
+  if (frame == nullptr) {
+    fprintf(stderr, "<unknown>:-1\n");
+    return;
+  }
+  PyCodeObject *code = PyFrame_GetCode(frame);
+  /* The file name may not be UTF8 (from a non UTF8 path for e.g.). */
+  PyC_UnicodeWrite_NoAlloc(stderr, code->co_filename);
+  fprintf(stderr, ":%d\n", PyFrame_GetLineNumber(frame));
+  Py_DECREF(code);
 }
 
 void PyC_StackSpit()
@@ -1157,6 +1161,24 @@ const char *PyC_UnicodeAsBytes(PyObject *py_str, PyObject **r_coerce)
 {
   Py_ssize_t size;
   return PyC_UnicodeAsBytesAndSize(py_str, &size, r_coerce);
+}
+
+void PyC_UnicodeWrite_NoAlloc(FILE *fp, PyObject *py_str)
+{
+  const int kind = PyUnicode_KIND(py_str);
+  const void *data = PyUnicode_DATA(py_str);
+  const Py_ssize_t len = PyUnicode_GET_LENGTH(py_str);
+  for (Py_ssize_t i = 0; i < len; i++) {
+    const Py_UCS4 c = PyUnicode_READ(kind, data, i);
+    if (Py_UNICODE_IS_SURROGATE(c)) {
+      fprintf(fp, "\\u%04x", uint(c));
+    }
+    else {
+      char utf8[BLI_UTF8_MAX];
+      const size_t utf8_len = BLI_str_utf8_from_unicode(c, utf8);
+      fwrite(utf8, 1, utf8_len, fp);
+    }
+  }
 }
 
 PyObject *PyC_UnicodeFromBytesAndSize(const char *str, Py_ssize_t size)
