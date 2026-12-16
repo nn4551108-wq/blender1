@@ -453,7 +453,8 @@ static void do_versions_sequencer_speed_effect_recursive(Scene *scene,
           v->speed_control_type = SEQ_SPEED_MULTIPLY;
           v->speed_fader = globalSpeed_legacy *
                            (float(strip.input1->len) /
-                            max_ff(float(strip.input1->right_handle(scene) - strip.input1->start),
+                            max_ff(float(versioning_strip_right_handle_get(scene, strip.input1) -
+                                         strip.input1->start),
                                    1.0f));
         }
       }
@@ -642,7 +643,7 @@ static bool version_fix_seq_meta_range(Strip *strip, void *user_data)
 {
   Scene *scene = static_cast<Scene *>(user_data);
   if (strip->type == STRIP_TYPE_META) {
-    seq::time_update_meta_strip_range(scene, strip);
+    versioning_strip_time_update_meta_strip_range(scene, strip);
   }
   return true;
 }

@@ -8,11 +8,13 @@
 /* allow readfile to use deprecated functionality */
 #define DNA_DEPRECATED_ALLOW
 
+#include <algorithm>
 #include <cstring>
 
 #include "DNA_layer_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_node_types.h"
+#include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
 #include "DNA_sequence_types.h"
 
@@ -21,6 +23,7 @@
 #include "BLI_function_ref.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
+#include "BLI_math_base_c.hh"
 #include "BLI_string.hh"
 #include "BLI_string_ref.hh"
 #include "BLI_string_utf8.hh"
@@ -48,7 +51,9 @@
 
 #include "BLT_translation.hh"
 
+#include "SEQ_effects.hh"
 #include "SEQ_sequencer.hh"
+#include "SEQ_transform.hh"
 
 #include "MEM_guardedalloc.h"
 
@@ -57,6 +62,180 @@
 #include "versioning_common.hh"
 
 namespace blender {
+
+static float versioning_strip_end_offset_get(const Strip *strip)
+{
+  if (strip->type == STRIP_TYPE_SCENE) {
+    return strip->source_duration() - (strip->len - strip->endofs);
+  }
+  return strip->endofs;
+}
+
+static void versioning_strip_end_offset_set(Strip *strip, float new_end_offset)
+{
+  if (strip->type == STRIP_TYPE_SCENE) {
+    strip->len = strip->source_duration();
+  }
+  strip->endofs = new_end_offset;
+}
+
+int versioning_strip_left_handle_get(const Strip *strip)
+{
+  if (strip->input1 != nullptr || strip->input2 != nullptr) {
+    return strip->startdisp;
+  }
+  return int(strip->start + strip->startofs);
+}
+
+int versioning_strip_right_handle_get(const Scene *scene, const Strip *strip)
+{
+  if (strip->input1 != nullptr || strip->input2 != nullptr) {
+    return strip->enddisp;
+  }
+  return int(strip->content_end(scene) - versioning_strip_end_offset_get(strip));
+}
+
+static bool versioning_transition_inputs_have_wrong_order(const Scene *scene,
+                                                          const Strip *input1,
+                                                          const Strip *input2)
+{
+  const int first_start = versioning_strip_left_handle_get(input1);
+  const int second_start = versioning_strip_left_handle_get(input2);
+  return (first_start > second_start) ||
+         (first_start == second_start &&
+          versioning_strip_right_handle_get(scene, input1) >
+              versioning_strip_right_handle_get(scene, input2));
+}
+
+static void versioning_strip_effect_range_set(const Scene *scene, Strip *strip)
+{
+  if (strip->input1 == nullptr && strip->input2 == nullptr) {
+    return;
+  }
+
+  int startdisp;
+  int enddisp;
+  if (strip->input1 && strip->input2) {
+    startdisp = max_ii(versioning_strip_left_handle_get(strip->input1),
+                       versioning_strip_left_handle_get(strip->input2));
+    enddisp = min_ii(versioning_strip_right_handle_get(scene, strip->input1),
+                     versioning_strip_right_handle_get(scene, strip->input2));
+
+    if (seq::effect_is_transition(strip->type) &&
+        versioning_transition_inputs_have_wrong_order(scene, strip->input1, strip->input2))
+    {
+      std::swap(strip->input1, strip->input2);
+    }
+  }
+  else if (strip->input1) {
+    startdisp = versioning_strip_right_handle_get(scene, strip->input1);
+    enddisp = versioning_strip_left_handle_get(strip->input1);
+  }
+  else {
+    startdisp = versioning_strip_right_handle_get(scene, strip->input2);
+    enddisp = versioning_strip_left_handle_get(strip->input2);
+  }
+
+  if (startdisp > enddisp) {
+    std::swap(startdisp, enddisp);
+  }
+
+  /* Values unusable for effects, these should be always 0. */
+  strip->startofs = strip->anim_startofs = strip->anim_endofs = 0;
+  versioning_strip_end_offset_set(strip, 0);
+  strip->start = startdisp;
+  strip->len = enddisp - startdisp;
+  strip->startdisp = startdisp;
+  strip->enddisp = enddisp;
+}
+
+static void versioning_strip_update_effects_strip_range(const Scene *scene,
+                                                        const Span<Strip *> effects)
+{
+  for (Strip *strip : effects) {
+    versioning_strip_effect_range_set(scene, strip);
+  }
+  for (Strip *strip : effects) {
+    versioning_strip_update_effects_strip_range(
+        scene, seq::lookup_effects_by_strip(scene->ed, strip));
+  }
+}
+
+void versioning_strip_left_handle_set(const Scene *scene, Strip *strip, int timeline_frame)
+{
+  const int right_handle_orig_frame = versioning_strip_right_handle_get(scene, strip);
+  if (timeline_frame >= right_handle_orig_frame) {
+    timeline_frame = right_handle_orig_frame - 1;
+  }
+
+  const float offset = timeline_frame - strip->content_start();
+  if (seq::transform_single_image_check(strip)) {
+    strip->start = timeline_frame;
+    versioning_strip_end_offset_set(
+        strip, versioning_strip_end_offset_get(strip) + offset);
+  }
+  else {
+    strip->startofs = offset;
+  }
+  strip->startdisp = timeline_frame;
+
+  if (scene->ed != nullptr) {
+    versioning_strip_update_effects_strip_range(
+        scene, seq::lookup_effects_by_strip(scene->ed, strip));
+    versioning_strip_time_update_meta_strip_range(
+        scene, seq::lookup_meta_by_strip(scene->ed, strip));
+  }
+}
+
+void versioning_strip_right_handle_set(const Scene *scene, Strip *strip, int timeline_frame)
+{
+  const int left_handle_orig_frame = versioning_strip_left_handle_get(strip);
+  if (timeline_frame <= left_handle_orig_frame) {
+    timeline_frame = left_handle_orig_frame + 1;
+  }
+
+  versioning_strip_end_offset_set(strip, strip->content_end(scene) - timeline_frame);
+  strip->enddisp = timeline_frame;
+
+  if (scene->ed != nullptr) {
+    versioning_strip_update_effects_strip_range(
+        scene, seq::lookup_effects_by_strip(scene->ed, strip));
+    versioning_strip_time_update_meta_strip_range(
+        scene, seq::lookup_meta_by_strip(scene->ed, strip));
+  }
+}
+
+void versioning_strip_time_update_meta_strip_range(const Scene *scene, Strip *strip_meta)
+{
+  if (strip_meta == nullptr || strip_meta->seqbase.is_empty()) {
+    return;
+  }
+
+  const int strip_start = versioning_strip_left_handle_get(strip_meta);
+  const int strip_end = versioning_strip_right_handle_get(scene, strip_meta);
+
+  int min = MAXFRAME * 2;
+  int max = -MAXFRAME * 2;
+  for (Strip &strip : strip_meta->seqbase) {
+    min = min_ii(versioning_strip_left_handle_get(&strip), min);
+    max = max_ii(versioning_strip_right_handle_get(scene, &strip), max);
+  }
+
+  strip_meta->start = min + strip_meta->anim_startofs;
+  strip_meta->len = max - strip_meta->anim_endofs - strip_meta->start;
+  strip_meta->startofs = strip_start - strip_meta->start;
+  strip_meta->startdisp = strip_start;
+  versioning_strip_end_offset_set(
+      strip_meta, strip_meta->start + strip_meta->content_duration(scene) - strip_end);
+  strip_meta->enddisp = strip_end;
+
+  if (scene->ed != nullptr) {
+    versioning_strip_update_effects_strip_range(
+        scene, seq::lookup_effects_by_strip(scene->ed, strip_meta));
+    versioning_strip_time_update_meta_strip_range(
+        scene, seq::lookup_meta_by_strip(scene->ed, strip_meta));
+  }
+}
 
 short do_versions_new_to_old_idcode_get(const short id_code_new)
 {

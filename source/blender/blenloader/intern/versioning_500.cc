@@ -3043,6 +3043,10 @@ static void sequencer_remove_listbase_pointers(Scene &scene)
   }
   ed->current_meta_strip = last_meta_stack->parent_strip;
   seq::meta_stack_set(&scene, last_meta_stack->parent_strip);
+  for (MetaStack &ms : ed->metastack) {
+    ms.disp_range[0] = versioning_strip_left_handle_get(ms.parent_strip);
+    ms.disp_range[1] = versioning_strip_right_handle_get(&scene, ms.parent_strip);
+  }
 }
 
 static void do_version_adaptive_subdivision(Main *bmain)

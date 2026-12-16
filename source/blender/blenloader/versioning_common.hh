@@ -29,6 +29,8 @@ struct bNodeTree;
 struct ID;
 struct IDProperty;
 struct Main;
+struct Scene;
+struct Strip;
 struct ViewLayer;
 struct SceneRenderLayer;
 
@@ -47,6 +49,17 @@ struct SceneRenderLayer;
  * `ID_LINK_PLACEHOLDER`.
  */
 short do_versions_new_to_old_idcode_get(short id_code_new);
+
+/**
+ * Relative strip handles were replaced by absolte handles #left_handle_frame and
+ * #right_handle_frame in 5.4. Helper functions use the deprecated offset (startdisp/enddisp and
+ * startofs/endofs) to avoid using runtime functions whose storage has changed.
+ */
+int versioning_strip_left_handle_get(const Strip *strip);
+int versioning_strip_right_handle_get(const Scene *scene, const Strip *strip);
+void versioning_strip_left_handle_set(const Scene *scene, Strip *strip, int timeline_frame);
+void versioning_strip_right_handle_set(const Scene *scene, Strip *strip, int timeline_frame);
+void versioning_strip_time_update_meta_strip_range(const Scene *scene, Strip *strip_meta);
 
 /**
  * Check if a region of type \a region_type exists in \a regionbase. Otherwise add it after the

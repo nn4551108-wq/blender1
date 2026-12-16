@@ -12,7 +12,9 @@
 #include "DNA_brush_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
+#include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
+#include "DNA_sequence_types.h"
 #include "DNA_workspace_types.h"
 
 #include "BLI_listbase.hh"
@@ -26,6 +28,9 @@
 #include "BKE_paint.hh"
 #include "BKE_screen.hh"
 
+#include "SEQ_iterator.hh"
+#include "SEQ_sequencer.hh"
+
 #include "readfile.hh"
 
 #include "versioning_common.hh"
@@ -36,8 +41,43 @@ namespace blender {
 
 // static CLG_LogRef LOG = {"blend.doversion"};
 
-void do_versions_after_linking_504(FileData * /*fd*/, Main * /*bmain*/)
+static void strip_init_handles(Main *bmain)
 {
+  if (MAIN_VERSION_FILE_ATLEAST(bmain, 504, 16)) {
+    return;
+  }
+
+  for (Scene &scene : bmain->scenes) {
+    Editing *ed = seq::editing_get(&scene);
+    if (ed == nullptr) {
+      continue;
+    }
+    seq::foreach_strip(&ed->seqbase, [&](Strip *strip) {
+      int right_handle;
+      if (strip->input1 != nullptr || strip->input2 != nullptr) {
+        strip->left_handle_frame = strip->startdisp;
+        right_handle = strip->enddisp;
+      }
+      else {
+        strip->left_handle_frame = int(strip->start + strip->startofs);
+        float end_offset = strip->endofs;
+        if (strip->type == STRIP_TYPE_SCENE) {
+          end_offset = strip->source_duration() - (strip->len - strip->endofs);
+        }
+        right_handle = int(strip->content_start() + strip->content_duration(&scene) - end_offset);
+      }
+      strip->right_handle_frame = right_handle;
+      return true;
+    });
+  }
+}
+
+void do_versions_after_linking_504(FileData * /*fd*/, Main *bmain)
+{
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 16)) {
+    strip_init_handles(bmain);
+  }
+
   /**
    * Always bump subversion in BKE_blender_version.h when adding versioning
    * code here, and wrap it inside a MAIN_VERSION_FILE_ATLEAST check.

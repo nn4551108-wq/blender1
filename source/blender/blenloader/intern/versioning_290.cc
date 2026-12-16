@@ -376,13 +376,13 @@ static void seq_update_meta_disp_range(Scene *scene)
   for (MetaStack &ms : ed->metastack.items_reversed()) {
     /* Update ms->disp_range from meta. */
     if (ms.disp_range[0] == ms.disp_range[1]) {
-      ms.disp_range[0] = ms.parent_strip->left_handle();
-      ms.disp_range[1] = ms.parent_strip->right_handle(scene);
+      ms.disp_range[0] = versioning_strip_left_handle_get(ms.parent_strip);
+      ms.disp_range[1] = versioning_strip_right_handle_get(scene, ms.parent_strip);
     }
 
     /* Update meta strip endpoints. */
-    ms.parent_strip->left_handle_set(scene, ms.disp_range[0]);
-    ms.parent_strip->right_handle_set(scene, ms.disp_range[1]);
+    versioning_strip_left_handle_set(scene, ms.parent_strip, ms.disp_range[0]);
+    versioning_strip_right_handle_set(scene, ms.parent_strip, ms.disp_range[1]);
 
     /* Recalculate effects using meta strip. */
     ListBaseT<Strip> *old_seqbasep = ms.old_strip ? &ms.old_strip->seqbase : &ed->seqbase;
