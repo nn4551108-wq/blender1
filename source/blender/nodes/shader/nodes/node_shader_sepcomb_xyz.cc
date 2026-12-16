@@ -61,16 +61,20 @@ class MF_SeparateXYZ : public mf::MultiFunction {
     MutableSpan<float> ys = params.uninitialized_single_output_if_required<float>(2, "Y");
     MutableSpan<float> zs = params.uninitialized_single_output_if_required<float>(3, "Z");
 
-    if (const std::optional<IndexRange> range = mask.to_range()) {
-      const CommonVArrayInfo vectors_info = vectors.common_info();
-      if (vectors_info.type == CommonVArrayInfo::Type::Span) {
-        const Span vectors_span(static_cast<const float3 *>(vectors_info.data), vectors.size());
-        aos_to_soa(range->size(),
-                   vectors_span.slice(*range).data(),
-                   xs.slice(*range).data(),
-                   ys.slice(*range).data(),
-                   zs.slice(*range).data());
-        return;
+    /* Unused outputs are empty spans, so the conversion can only be used when all are required. */
+    const bool all_outputs_used = !xs.is_empty() && !ys.is_empty() && !zs.is_empty();
+    if (all_outputs_used) {
+      if (const std::optional<IndexRange> range = mask.to_range()) {
+        const CommonVArrayInfo vectors_info = vectors.common_info();
+        if (vectors_info.type == CommonVArrayInfo::Type::Span) {
+          const Span vectors_span(static_cast<const float3 *>(vectors_info.data), vectors.size());
+          aos_to_soa(range->size(),
+                     vectors_span.slice(*range).data(),
+                     xs.slice(*range).data(),
+                     ys.slice(*range).data(),
+                     zs.slice(*range).data());
+          return;
+        }
       }
     }
 
