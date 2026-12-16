@@ -557,11 +557,11 @@ float Strip::content_start() const
 
 void Strip::content_start_set(const Scene *scene, int timeline_frame)
 {
-  const int delta = timeline_frame - int(this->start);
+  const float delta = float(timeline_frame) - this->start;
   this->start = timeline_frame;
   if (!this->is_effect_with_inputs()) {
-    this->left_handle_frame += delta;
-    this->right_handle_frame += delta;
+    this->left_handle_frame = round_fl_to_int(float(this->left_handle_frame) + delta);
+    this->right_handle_frame = round_fl_to_int(float(this->right_handle_frame) + delta);
   }
   Span<Strip *> effects = seq::lookup_effects_by_strip(scene->ed, this);
   seq::strip_time_update_effects_strip_range(scene, effects);
