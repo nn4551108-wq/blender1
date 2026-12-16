@@ -12,10 +12,12 @@
 
 #include "BKE_compute_contexts.hh"
 #include "BKE_node_runtime.hh"
+#include "BKE_scene.hh"
 
 #include "PRF_profile.hh"
 
 #include "COM_algorithm_parallel_reduction.hh"
+#include "COM_closure.hh"
 #include "COM_ocio_color_space_conversion_shader.hh"
 #include "COM_realize_on_domain_operation.hh"
 #include "COM_scheduler.hh"
@@ -59,7 +61,7 @@ static void set_single_input_from_rna_value(PointerRNA *input_props_ptr,
   using namespace nodes;
 
   /* Only consider inputs explicitly set to Value type. */
-  if (CompositorNodesInputType(RNA_enum_get(input_props_ptr, "type")) !=
+  if (RNA_enum_get<CompositorNodesInputType>(input_props_ptr, "type") !=
       CompositorNodesInputType::Value)
   {
     return;
@@ -161,6 +163,7 @@ static void set_single_input_from_rna_value(PointerRNA *input_props_ptr,
     case SOCK_BUNDLE:
     case SOCK_CLOSURE:
     case SOCK_SHADER:
+    case SOCK_DYNAMIC:
     case SOCK_CUSTOM:
       break;
   }
@@ -181,12 +184,24 @@ static std::optional<int> get_socket_dimension(const bNodeTreeInterfaceSocket *s
 void set_input_result_from_rna(PointerRNA &inputs_ptr,
                                const bNodeTreeInterfaceSocket &socket,
                                const eNodeSocketDatatype socket_type,
+                               const ComputeContext &compute_context,
                                compositor::Result &result)
 {
   PointerRNA input_props_ptr = RNA_pointer_get(&inputs_ptr, socket.identifier);
   result.allocate_single_value();
+  if (socket_type == SOCK_CLOSURE) {
+    result.set_single_value(compositor::Closure::create_builtin_from_properties(
+        input_props_ptr, socket, compute_context));
+    return;
+  }
   set_single_input_from_rna_value(
       &input_props_ptr, socket_type, result, get_socket_dimension(&socket, socket_type));
+}
+
+StringRef CompositorContext::get_view_name() const
+{
+  return BKE_scene_multiview_render_view_name_get(&this->render_data_.scene->r,
+                                                  this->render_data_.view_id);
 }
 
 compositor::ResultPrecision CompositorContext::get_precision() const
@@ -212,7 +227,7 @@ void CompositorContext::create_result_from_input(compositor::Result &result, ImB
     /* CPU path: ensure input is linear float. */
     ensure_ibuf_is_linear_space(&input, true);
     BLI_assert(input.float_data());
-    result.share_data(input.float_data(), size);
+    result.share_data(input.float_buffer.data, size, input.float_buffer.sharing_info);
     return;
   }
 
@@ -346,18 +361,13 @@ void CompositorContext::write_output(const compositor::Result &result, ImBuf &im
     IMB_alloc_float_pixels(&image, 4, false);
     GPU_texture_read(result.gpu_texture(), GPU_DATA_FLOAT, 0, image.float_data_for_write());
   }
-  else if (result.sharing_info()) {
+  else {
     image.channels = 4;
     image.float_buffer = ImBufFloatBuffer{
         .data = static_cast<const float *>(result.cpu_data().data()),
         .sharing_info = result.sharing_info(),
-        .colorspace = nullptr};
-  }
-  else if (result.cpu_data().data() != image.float_data()) {
-    IMB_alloc_float_pixels(&image, 4, false);
-    std::memcpy(image.float_data_for_write(),
-                result.cpu_data().data(),
-                IMB_get_pixel_count(&image) * sizeof(float) * 4);
+        .colorspace = nullptr,
+    };
   }
   const char *to_colorspace = IMB_colormanagement_role_colorspace_name_get(
       COLOR_ROLE_SCENE_LINEAR);
@@ -370,7 +380,7 @@ void CompositorContext::write_outputs(const bNodeTree &node_group,
 {
   using namespace compositor;
   for (const bNodeTreeInterfaceSocket *output_socket : node_group.interface_outputs()) {
-    Result &output_result = node_group_operation.get_result(output_socket->identifier);
+    Result &output_result = node_group_operation.get_result(UString(output_socket->identifier));
     if (!output_result.should_compute()) {
       continue;
     }
@@ -399,7 +409,7 @@ void CompositorContext::set_output_refcount(const bNodeTree &node_group,
   node_group.ensure_interface_cache();
   for (const bNodeTreeInterfaceSocket *output_socket : node_group.interface_outputs()) {
     const bool is_first_output = output_socket == node_group.interface_outputs().first();
-    Result &output_result = node_group_operation.get_result(output_socket->identifier);
+    Result &output_result = node_group_operation.get_result(UString(output_socket->identifier));
     const bool is_color = output_result.type() == ResultType::Color;
     const bool is_needed = is_group_output_needed && is_first_output && is_color;
     output_result.set_reference_count(is_needed ? 1 : 0);

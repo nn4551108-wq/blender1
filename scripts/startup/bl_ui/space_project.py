@@ -219,7 +219,7 @@ class PROJECT_PT_color_management(Panel, CenterAlignMixIn):
             row.prop(project, "ocio_config_path", text="Path")
 
         if overridden:
-            row = layout.split(factor=0.4)
+            row = layout.split(factor=layout.property_split_factor)
             row.label()
             row.label(
                 text=rpt_("Overridden by the {} environment variable").format(config_source),
@@ -272,6 +272,19 @@ class PROJECT_PT_main_unset(Panel, CenterAlignMixIn):
         row.operator("project.new", text="New Project...", icon='ADD')
         row.operator("project.open", icon='FILE_FOLDER')
 
+
+class PROJECT_PT_asset_libraries(Panel):
+    bl_label = "Asset Libraries"
+    bl_space_type = 'PROJECT'
+    bl_region_type = 'WINDOW'
+    bl_category = "Asset Libraries"
+    bl_translation_context = i18n_contexts.default
+    bl_context = "assets"
+
+    def draw(self, context):
+        self.layout.template_project_asset_libraries_tree()
+
+
 # -------------------------------------------------------------
 # Register
 
@@ -288,6 +301,5 @@ classes = (
     PROJECT_PT_main,
     PROJECT_PT_splash_screen,
     PROJECT_PT_color_management,
-    # PROJECT_PT_variables,
-    # PROJECT_UL_variables,
+    PROJECT_PT_asset_libraries,
 )

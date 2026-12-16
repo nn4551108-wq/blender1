@@ -421,7 +421,8 @@ static float3x3 calc_strip_transform_matrix(const Scene *scene,
                                             const int2 in_size,
                                             const int2 out_size,
                                             const float image_scale_factor,
-                                            const float preview_scale_factor)
+                                            const float preview_scale_factor,
+                                            float3x3 *r_centered_transform = nullptr)
 {
   /* Step 1: Convert image coordinates from (0,0) bottom-left to (0,0) image center. */
   const float3x3 center_image = math::from_location<float3x3>(-float2(in_size) / 2.0f);
@@ -440,6 +441,11 @@ static float3x3 calc_strip_transform_matrix(const Scene *scene,
 
   const float3x3 user_transforms = math::from_origin_transform(
       math::from_loc_rot_scale<float3x3>(translation, rotation, scale), origin_mapped);
+  const float3x3 centered_transform = user_transforms * resize;
+  if (r_centered_transform) {
+    /* Compositor results use centered coordinates. */
+    *r_centered_transform = centered_transform;
+  }
 
   /* Step 4: Map input image center to output canvas center, where (0,0) is canvas bottom-left. */
   /* TODO(@john): Existing tests expect no interpolation of untransformed images that cannot
@@ -452,7 +458,7 @@ static float3x3 calc_strip_transform_matrix(const Scene *scene,
       float2(in_size) / 2.0f + float2((out_size - in_size) / 2));
 
   /* Apply all the steps from right to left as matrix multiplication. */
-  return center_in_canvas * user_transforms * resize * center_image;
+  return center_in_canvas * centered_transform * center_image;
 }
 
 static void sequencer_image_crop_init(const Strip *strip,
@@ -702,18 +708,23 @@ static SeqResult input_preprocess(const RenderData *context,
 
   if (strip->modifiers.first_) {
     result.image = IMB_makeSingleUser(result.image);
-    float3x3 matrix = calc_strip_transform_matrix(scene,
-                                                  strip,
-                                                  int2(result.image->x, result.image->y),
-                                                  int2(context->rectx, context->recty),
-                                                  image_scale_factor,
-                                                  preview_scale_factor);
-    float3x3 matrix_comp = calc_strip_transform_matrix(
-        scene, strip, int2(0), int2(0), image_scale_factor, preview_scale_factor);
-    matrix_comp = math::invert(matrix_comp);
-    ModifierApplyContext mod_context(
-        *context, *state, *strip, matrix, matrix_comp, timeline_frame, result);
-    modifier_apply_stack(mod_context);
+    float3x3 centered_transform;
+    const float3x3 matrix = calc_strip_transform_matrix(scene,
+                                                        strip,
+                                                        int2(result.image->x, result.image->y),
+                                                        int2(context->rectx, context->recty),
+                                                        image_scale_factor,
+                                                        preview_scale_factor,
+                                                        &centered_transform);
+    bool is_invertible;
+    const float3x3 centered_transform_inverse = math::invert(centered_transform, is_invertible);
+    /* A non-invertible transform (e.g. zero scale) makes the strip invisible, so there is nothing
+     * for the modifiers to affect. */
+    if (is_invertible) {
+      ModifierApplyContext mod_context(
+          *context, *state, *strip, matrix, centered_transform_inverse, timeline_frame, result);
+      modifier_apply_stack(mod_context);
+    }
   }
 
   const bool do_transform = sequencer_use_crop(strip) || sequencer_use_transform(strip) ||
@@ -748,13 +759,17 @@ static SeqResult input_preprocess(const RenderData *context,
     const int x = context->rectx;
     const int y = context->recty;
     ImBuf *transformed_ibuf = IMB_allocImBuf(
-        x, y, result.image->float_data() ? ImBufFlags::FloatData : ImBufFlags::ByteData);
+        x,
+        y,
+        (result.image->float_data() ? ImBufFlags::FloatData : ImBufFlags::ByteData) |
+            ImBufFlags::PoolPixels);
 
+    const float3x3 inverse_matrix = math::invert(matrix);
     sequencer_preprocess_transform_crop(result.image,
                                         transformed_ibuf,
                                         context,
                                         strip,
-                                        math::invert(matrix),
+                                        inverse_matrix,
                                         !do_scale_to_render_size,
                                         preview_scale_factor);
     if (!result.is_opaque_before_transform) {
@@ -829,7 +844,8 @@ static SeqResult seq_render_effect_strip_impl(const RenderData *context,
 
   if (!sh.execute) {
     /* effect not supported in this version... */
-    out.image = IMB_allocImBuf(context->rectx, context->recty, ImBufFlags::ByteData);
+    out.image = IMB_allocImBuf(
+        context->rectx, context->recty, ImBufFlags::ByteData | ImBufFlags::PoolPixels);
     return out;
   }
 
@@ -890,7 +906,8 @@ static SeqResult seq_render_effect_strip_impl(const RenderData *context,
   }
 
   if (!out.is_valid()) {
-    out.image = IMB_allocImBuf(context->rectx, context->recty, ImBufFlags::ByteData);
+    out.image = IMB_allocImBuf(
+        context->rectx, context->recty, ImBufFlags::ByteData | ImBufFlags::PoolPixels);
   }
 
   return out;
@@ -911,11 +928,11 @@ void ensure_ibuf_is_rgba(ImBuf *ibuf)
   /* Combined layer might be non-4 channels, however the rest
    * of sequencer assumes RGBA everywhere. Convert to 4 channel if needed. */
   if (ibuf->float_data() != nullptr && ibuf->channels != 4) {
-    float *dst = MEM_new_array_uninitialized<float>(4 * size_t(ibuf->x) * size_t(ibuf->y),
-                                                    __func__);
-    IMB_buffer_float_rgba_from_float(dst, ibuf->float_data(), ibuf->channels, ibuf->x, ibuf->y);
-    ibuf->assign_float_data(dst);
-    ibuf->channels = 4;
+    const ImBufFloatBuffer source = ibuf->float_buffer;
+    const int channels = ibuf->channels;
+    IMB_alloc_float_pixels(ibuf, 4, false);
+    IMB_buffer_float_rgba_from_float(
+        ibuf->float_data_for_write(), source.data, channels, ibuf->x, ibuf->y);
   }
 }
 
@@ -927,7 +944,7 @@ static ImBuf *seq_render_image_strip_view(
 {
   ImBuf *ibuf = nullptr;
 
-  ImBufFlags flag = ImBufFlags::ByteData | ImBufFlags::Metadata;
+  ImBufFlags flag = ImBufFlags::ByteData | ImBufFlags::Metadata | ImBufFlags::PoolPixels;
   if (strip->alpha_mode == SEQ_ALPHA_PREMUL) {
     flag |= ImBufFlags::AlphaPremul;
   }
@@ -994,7 +1011,8 @@ static ImBuf *create_missing_media_image(const RenderData *context, int width, i
     return nullptr;
   }
 
-  ImBuf *ibuf = IMB_allocImBuf(max_ii(width, 1), max_ii(height, 1), ImBufFlags::ByteData);
+  ImBuf *ibuf = IMB_allocImBuf(
+      max_ii(width, 1), max_ii(height, 1), ImBufFlags::ByteData | ImBufFlags::PoolPixels);
   float col[4] = {0.85f, 0.0f, 0.75f, 1.0f};
   IMB_rectfill(ibuf, col);
   return ibuf;
@@ -1085,7 +1103,7 @@ static ImBuf *seq_render_movie_strip_custom_file_proxy(const RenderData *context
       /* Sequencer takes care of colorspace conversion of the result. The input is the best to be
        * kept unchanged for the performance reasons. */
       proxy->anim = openanim(
-          filepath, ImBufFlags::Zero, 0, true, &strip->data->colorspace_settings);
+          filepath, ImBufFlags::PoolPixels, 0, true, &strip->data->colorspace_settings);
     }
     if (proxy->anim == nullptr) {
       return nullptr;
@@ -1362,7 +1380,7 @@ ImBuf *seq_render_mask(Depsgraph *depsgraph,
   ImBuf *ibuf = IMB_allocImBuf(width,
                                height,
                                (make_float ? ImBufFlags::FloatData : ImBufFlags::ByteData) |
-                                   ImBufFlags::UninitializedPixels);
+                                   ImBufFlags::UninitializedPixels | ImBufFlags::PoolPixels);
   const float x_inv = 1.0f / float(width);
   const float y_inv = 1.0f / float(height);
   const float x_px_ofs = x_inv * 0.5f;
@@ -1371,8 +1389,8 @@ ImBuf *seq_render_mask(Depsgraph *depsgraph,
   uchar *dst_byte = ibuf->byte_data_for_write();
   threading::parallel_for(IndexRange(height), 16, [&](const IndexRange y_range) {
     const int64_t pixel_offset = y_range.first() * width * 4;
-    float *ptr_float = dst_float + pixel_offset;
-    uchar *ptr_byte = dst_byte + pixel_offset;
+    float *ptr_float = dst_float ? dst_float + pixel_offset : nullptr;
+    uchar *ptr_byte = dst_byte ? dst_byte + pixel_offset : nullptr;
     for (int64_t y : y_range) {
       float2 coord;
       coord.y = y * y_inv + y_px_ofs;
@@ -1382,13 +1400,13 @@ ImBuf *seq_render_mask(Depsgraph *depsgraph,
         if (make_float) {
           ptr_float[0] = ptr_float[1] = ptr_float[2] = value;
           ptr_float[3] = 1.0f;
+          ptr_float += 4;
         }
         else {
           ptr_byte[0] = ptr_byte[1] = ptr_byte[2] = uchar(value * 255.0f);
           ptr_byte[3] = 255;
+          ptr_byte += 4;
         }
-        ptr_float += 4;
-        ptr_byte += 4;
       }
     }
   });
@@ -1658,15 +1676,16 @@ static ImBuf *seq_render_scene_strip_ex(const RenderData *context,
       RE_AcquireResultImage(re, &rres, view_id);
 
       if (rres.ibuf && rres.ibuf->float_data()) {
-        ibufs_arr[view_id].image = IMB_allocImBuf(rres.rectx, rres.recty, ImBufFlags::Zero);
+        ibufs_arr[view_id].image = IMB_allocImBuf(rres.rectx, rres.recty, ImBufFlags::PoolPixels);
         ibufs_arr[view_id].image->float_buffer = rres.ibuf->float_buffer;
       }
       else if (rres.ibuf && rres.ibuf->byte_data()) {
-        ibufs_arr[view_id].image = IMB_allocImBuf(rres.rectx, rres.recty, ImBufFlags::Zero);
+        ibufs_arr[view_id].image = IMB_allocImBuf(rres.rectx, rres.recty, ImBufFlags::PoolPixels);
         ibufs_arr[view_id].image->byte_buffer = rres.ibuf->byte_buffer;
       }
       else {
-        ibufs_arr[view_id].image = IMB_allocImBuf(rres.rectx, rres.recty, ImBufFlags::ByteData);
+        ibufs_arr[view_id].image = IMB_allocImBuf(
+            rres.rectx, rres.recty, ImBufFlags::ByteData | ImBufFlags::PoolPixels);
       }
 
       if (view_id != context->view_id) {
@@ -1852,6 +1871,7 @@ static SeqResult do_render_strip_uncached(const RenderData *context,
           local_context.skip_cache = true;
 
           out = do_render_strip_seqbase(&local_context, state, strip, frame_index);
+          out.is_opaque_before_transform = out.image && !out.image->can_contain_alpha();
         }
       }
       else {
@@ -1931,7 +1951,8 @@ SeqResult seq_render_strip(const RenderData *context,
   }
 
   if (!res.is_valid()) {
-    res.image = IMB_allocImBuf(context->rectx, context->recty, ImBufFlags::ByteData);
+    res.image = IMB_allocImBuf(
+        context->rectx, context->recty, ImBufFlags::ByteData | ImBufFlags::PoolPixels);
   }
 
   return res;
@@ -2077,7 +2098,8 @@ static SeqResult seq_render_strip_stack(const RenderData *context,
         break;
       case StripEarlyOut::UseInput1:
         if (i == 0) {
-          out.image = IMB_allocImBuf(context->rectx, context->recty, ImBufFlags::ByteData);
+          out.image = IMB_allocImBuf(
+              context->rectx, context->recty, ImBufFlags::ByteData | ImBufFlags::PoolPixels);
         }
         break;
       case StripEarlyOut::DoEffect:
@@ -2090,7 +2112,8 @@ static SeqResult seq_render_strip_stack(const RenderData *context,
           SeqResult ibuf1;
           ibuf1.image = IMB_allocImBuf(context->rectx,
                                        context->recty,
-                                       use_float ? ImBufFlags::FloatData : ImBufFlags::ByteData);
+                                       (use_float ? ImBufFlags::FloatData : ImBufFlags::ByteData) |
+                                           ImBufFlags::PoolPixels);
           seq_imbuf_assign_sequencer_space(context->scene, ibuf1.image);
 
           out = seq_render_strip_stack_apply_effect(

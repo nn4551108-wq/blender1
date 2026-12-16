@@ -12,8 +12,6 @@
 #include "BKE_object.hh"
 
 #include "BLI_array_utils.hh"
-#include "BLI_listbase.hh"
-#include "BLI_math_vector_c.hh"
 
 #include "DNA_curve_types.h"
 
@@ -23,11 +21,17 @@
 #include "obj_import_nurbs.hh"
 #include "obj_import_objects.hh"
 
+#include "CLG_log.h"
+
 namespace blender::io::obj {
+
+static CLG_LogRef LOG = {"io.obj"};
 
 Curves *io::obj::CurveFromGeometry::create_curve(const OBJImportParams &import_params)
 {
-  BLI_assert(!curve_geometry_.nurbs_element_.curv_indices.is_empty());
+  if (!this->is_valid()) {
+    return nullptr;
+  }
 
   Curves *curves_id = bke::curves_new_nomain(0, 0);
   bke::CurvesGeometry &curves = curves_id->geometry.wrap();
@@ -37,7 +41,7 @@ Curves *io::obj::CurveFromGeometry::create_curve(const OBJImportParams &import_p
 
 Object *CurveFromGeometry::create_curve_object(Main *bmain, const OBJImportParams &import_params)
 {
-  if (curve_geometry_.nurbs_element_.curv_indices.is_empty()) {
+  if (!this->is_valid()) {
     return nullptr;
   }
   std::string ob_name = get_geometry_name(curve_geometry_.geometry_name_,
@@ -49,19 +53,11 @@ Object *CurveFromGeometry::create_curve_object(Main *bmain, const OBJImportParam
     ob_name = "Untitled";
   }
 
-  Curve *curve = BKE_curve_add(bmain, ob_name.c_str(), OB_CURVES_LEGACY);
-  Object *obj = BKE_object_add_only_object(bmain, OB_CURVES_LEGACY, ob_name.c_str());
+  Curves *curves_id = BKE_curves_add(bmain, ob_name.c_str());
+  Object *obj = BKE_object_add_only_object(bmain, OB_CURVES, ob_name.c_str());
+  this->create_nurbs(curves_id->geometry.wrap(), import_params);
 
-  curve->flag = CU_3D;
-  curve->resolu = curve->resolv = 12;
-  /* Only one NURBS spline will be created in the curve object. */
-  curve->actnu = 0;
-
-  Nurb *nurb = MEM_new<Nurb>(__func__);
-  BLI_addtail(BKE_curve_nurbs_get(curve), nurb);
-  this->create_nurbs(curve, import_params);
-
-  obj->data = id_cast<ID *>(curve);
+  obj->data = id_cast<ID *>(curves_id);
   transform_object(obj, import_params);
 
   return obj;
@@ -73,6 +69,22 @@ static int8_t get_valid_nurbs_degree(const NurbsElement &element)
   const int degree = std::max(1, std::min<int>(element.degree, element.curv_indices.size() - 1));
   return degree + 1 > std::numeric_limits<int8_t>::max() ? std::numeric_limits<int8_t>::max() - 1 :
                                                            int8_t(degree);
+}
+
+bool CurveFromGeometry::is_valid() const
+{
+  const NurbsElement &nurbs_geometry = curve_geometry_.nurbs_element_;
+  if (nurbs_geometry.curv_indices.is_empty()) {
+    return false;
+  }
+
+  /* Invalid vertex indices are replaced with 0, which needs at least one vertex. */
+  if (global_vertices_.vertices.is_empty()) {
+    CLOG_ERROR(&LOG, "OBJ curve has no vertices");
+    return false;
+  }
+
+  return true;
 }
 
 /**
@@ -88,54 +100,6 @@ static int repeating_cyclic_point_num(const int8_t order, const Span<float> knot
 
   BLI_assert(order > multiplicity.first());
   return order - multiplicity.first();
-}
-
-void CurveFromGeometry::create_nurbs(Curve *curve, const OBJImportParams &import_params)
-{
-  const NurbsElement &nurbs_geometry = curve_geometry_.nurbs_element_;
-  const int8_t degree = get_valid_nurbs_degree(nurbs_geometry);
-  Nurb *nurb = curve->nurb.first();
-
-  nurb->type = CU_NURBS;
-  nurb->flag = CU_SMOOTH;
-  nurb->next = nurb->prev = nullptr;
-  /* BKE_nurb_points_add later on will update pntsu. If this were set to total curve points,
-   * we get double the total points in viewport. */
-  nurb->pntsu = 0;
-  /* Total points = pntsu * pntsv. */
-  nurb->pntsv = 1;
-  nurb->orderu = nurb->orderv = degree + 1;
-  nurb->resolu = nurb->resolv = curve->resolu;
-
-  const Vector<int> multiplicity = bke::curves::nurbs::calculate_multiplicity_sequence(
-      nurbs_geometry.parm);
-  nurb->flagu = this->detect_knot_mode(
-      import_params, degree, nurbs_geometry.curv_indices, nurbs_geometry.parm, multiplicity);
-
-  const int repeated_points = nurb->flagu & CU_NURB_CYCLIC ?
-                                  repeating_cyclic_point_num(nurb->orderu, nurbs_geometry.parm) :
-                                  0;
-  const Span<int> indices = nurbs_geometry.curv_indices.as_span().slice(
-      nurbs_geometry.curv_indices.index_range().drop_back(repeated_points));
-
-  BKE_nurb_points_add(nurb, indices.size());
-  for (const int i : indices.index_range()) {
-    BPoint &bpoint = nurb->bp[i];
-    copy_v3_v3(bpoint.vec, global_vertices_.vertices[indices[i]]);
-    bpoint.vec[3] = (global_vertices_.vertex_weights.size() > indices[i]) ?
-                        global_vertices_.vertex_weights[indices[i]] :
-                        1.0f;
-    bpoint.weight = 1.0f;
-  }
-
-  if (nurb->flagu & CU_NURB_CUSTOM) {
-    BKE_nurb_knot_alloc_u(nurb);
-    MutableSpan<float> knots_dst_u{nurb->knotsu, KNOTSU(nurb)};
-    array_utils::copy<float>(nurbs_geometry.parm, knots_dst_u);
-  }
-  else {
-    BKE_nurb_knot_calc_u(nurb);
-  }
 }
 
 void CurveFromGeometry::create_nurbs(bke::CurvesGeometry &curves,
@@ -365,6 +329,12 @@ eNurbKnotFlag CurveFromGeometry::detect_knot_mode(const OBJImportParams &import_
 {
   eNurbKnotFlag knot_mode = {};
 
+  /* Detection needs at least order knots, use uniform knots otherwise. */
+  const int8_t order = degree + 1;
+  if (knots.size() < order) {
+    return knot_mode;
+  }
+
   const bool is_clamped = detect_clamped_endpoint(degree, multiplicity);
 
   const bool is_bezier = detect_knot_mode_bezier_clamped(degree, indices.size(), multiplicity);
@@ -374,8 +344,10 @@ eNurbKnotFlag CurveFromGeometry::detect_knot_mode(const OBJImportParams &import_
   }
   else {
     const bool is_uniform = detect_knot_mode_uniform(degree, knots, multiplicity, is_clamped);
+    /* Custom knots are copied, so require the exact count. Otherwise use uniform knots. */
+    const bool is_custom = !is_uniform && knots.size() == indices.size() + order;
     SET_FLAG_FROM_TEST(knot_mode, is_clamped, CU_NURB_ENDPOINT);
-    SET_FLAG_FROM_TEST(knot_mode, !is_uniform, CU_NURB_CUSTOM);
+    SET_FLAG_FROM_TEST(knot_mode, is_custom, CU_NURB_CUSTOM);
   }
 
   const bool check_cyclic = import_params.close_spline_loops && indices.size() > degree;

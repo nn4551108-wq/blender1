@@ -2,6 +2,8 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+#pragma once
+
 #include "draw_model.bsl.hh"
 #include "draw_view.bsl.hh"
 #include "gpu_shader_math_matrix_construct.bsl.hh"
@@ -84,7 +86,7 @@ void vert([[resource_table]] const Resources &srt,
           [[position]] float4 &out_pos)
 {
   if (sel.consts.selectable) [[static_branch]] {
-    sel_out.select_id = sel.in_select_buf[inst_index];
+    sel_out.select_id = uint(srt.in_select_id);
   }
 
   int cell = vert_id / 8;
@@ -153,16 +155,16 @@ void vert([[resource_table]] const Resources &srt,
 
   uint id = resources.get(inst_index).resource_id<1>();
   ObjectMatrices model = models.get(id);
-  float3 world_pos = model.point_object_to_world(pos);
+  float3 P = model.point_object_to_world(pos);
 
   ViewMatrices view = views.get(0);
-  out_pos = view.point_world_to_homogenous(world_pos);
+  out_pos = view.point_world_to_homogenous(P);
 
   v_out.edge_start = v_out.edge_pos = ((out_pos.xy / out_pos.w) * 0.5f + 0.5f) *
                                       uni.uniform_buf.size_viewport;
 
   if (clip.constants.use_clipping) [[static_branch]] {
-    clip.set_clipping_distances(world_pos,
+    clip.set_clipping_distances(P,
                                 clip_distances[0],
                                 clip_distances[1],
                                 clip_distances[2],
@@ -396,7 +398,7 @@ void vert([[resource_table]] const Resources &srt,
           [[position]] float4 &out_pos)
 {
   if (sel.consts.selectable) [[static_branch]] {
-    sel_out.select_id = sel.in_select_buf[inst_index];
+    sel_out.select_id = uint(srt.in_select_id);
   }
 
   int cell = vert_id / 2; /* Line */
@@ -504,16 +506,16 @@ void vert([[resource_table]] const Resources &srt,
 
   uint id = resources.get(inst_index).resource_id<1>();
   ObjectMatrices model = models.get(id);
-  float3 world_pos = model.point_object_to_world(pos);
+  float3 P = model.point_object_to_world(pos);
 
   ViewMatrices view = views.get(0);
-  out_pos = view.point_world_to_homogenous(world_pos);
+  out_pos = view.point_world_to_homogenous(P);
 
   v_out.edge_start = v_out.edge_pos = ((out_pos.xy / out_pos.w) * 0.5f + 0.5f) *
                                       uni.uniform_buf.size_viewport;
 
   if (clip.constants.use_clipping) [[static_branch]] {
-    clip.set_clipping_distances(world_pos,
+    clip.set_clipping_distances(P,
                                 clip_distances[0],
                                 clip_distances[1],
                                 clip_distances[2],

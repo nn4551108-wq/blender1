@@ -122,6 +122,15 @@ static bool image_gizmo_is_set_visible(const SpaceImage &sima)
   return true;
 }
 
+/* Viewer image in the image editor, or the scene viewer image shown as node editor backdrop. */
+static Image *gizmo_viewer_image_get(const bContext &C)
+{
+  if (const SpaceImage *sima = CTX_wm_space_image(&C)) {
+    return ED_space_image(sima);
+  }
+  return BKE_image_scene_viewer_get(CTX_data_scene(&C));
+}
+
 static bool gizmo_is_interacting(const wmGizmo &gz)
 {
   return gz.interaction_data != nullptr;
@@ -409,13 +418,12 @@ static void gizmo_node_box_mask_foreach_rna_prop(
 
 void box_mask_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 {
-  Main *bmain = CTX_data_main(C);
   NodeBBoxWidgetGroup *mask_group = static_cast<NodeBBoxWidgetGroup *>(gzgroup->customdata);
   wmGizmo *gz = mask_group->border;
 
   void *lock;
-  Image *ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Render Result");
-  ImBuf *ibuf = BKE_image_acquire_ibuf(ima, nullptr, &lock);
+  Image *ima = gizmo_viewer_image_get(*C);
+  ImBuf *ibuf = BKE_image_acquire_ibuf_gpu(ima, nullptr, &lock);
 
   if (ibuf == nullptr) [[unlikely]] {
     WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, true);
@@ -564,7 +572,7 @@ static void gizmo_node_crop_prop_matrix_set(const wmGizmo *gz,
   rctf rct_isect{};
   rct_isect.xmin = offset.x / dims.x;
   rct_isect.xmax = offset.x / dims.x + 1;
-  rct_isect.ymin = offset.y;
+  rct_isect.ymin = offset.y / dims.y;
   rct_isect.ymax = offset.y / dims.y + 1;
   BLI_rctf_isect(&rct_isect, &rct, &rct);
   node_input_from_rect(node, &rct, dims, offset, pixel_size);
@@ -658,7 +666,6 @@ static void gizmo_node_crop_foreach_rna_prop(
 
 void crop_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 {
-  Main *bmain = CTX_data_main(C);
   const SpaceNode *snode = bke::compositor::get_active_compositor_node_editor(*C);
   BLI_assert(snode != nullptr);
 
@@ -666,8 +673,8 @@ void crop_refresh(const bContext *C, wmGizmoGroup *gzgroup)
   wmGizmo *gz = crop_group->border;
 
   void *lock;
-  Image *ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
-  ImBuf *ibuf = BKE_image_acquire_ibuf(ima, nullptr, &lock);
+  Image *ima = gizmo_viewer_image_get(*C);
+  ImBuf *ibuf = BKE_image_acquire_ibuf_gpu(ima, nullptr, &lock);
 
   if (ibuf == nullptr) [[unlikely]] {
     WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, true);
@@ -853,13 +860,12 @@ void glare_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
 
 void glare_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 {
-  Main *bmain = CTX_data_main(C);
   NodeGlareWidgetGroup *glare_group = static_cast<NodeGlareWidgetGroup *>(gzgroup->customdata);
   wmGizmo *gz = glare_group->gizmo;
 
   void *lock;
-  Image *ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
-  ImBuf *ibuf = BKE_image_acquire_ibuf(ima, nullptr, &lock);
+  Image *ima = gizmo_viewer_image_get(*C);
+  ImBuf *ibuf = BKE_image_acquire_ibuf_gpu(ima, nullptr, &lock);
 
   if (ibuf == nullptr) [[unlikely]] {
     WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, true);
@@ -1004,13 +1010,12 @@ void corner_pin_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
 
 void corner_pin_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 {
-  Main *bmain = CTX_data_main(C);
   NodeCornerPinWidgetGroup *cpin_group = static_cast<NodeCornerPinWidgetGroup *>(
       gzgroup->customdata);
 
   void *lock;
-  Image *ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
-  ImBuf *ibuf = BKE_image_acquire_ibuf(ima, nullptr, &lock);
+  Image *ima = gizmo_viewer_image_get(*C);
+  ImBuf *ibuf = BKE_image_acquire_ibuf_gpu(ima, nullptr, &lock);
 
   if (ibuf == nullptr) [[unlikely]] {
     for (int i = 0; i < 4; i++) {
@@ -1212,13 +1217,12 @@ static bool show_split(const SpaceNode &snode)
 
 void split_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 {
-  Main *bmain = CTX_data_main(C);
   NodeBBoxWidgetGroup *split_group = reinterpret_cast<NodeBBoxWidgetGroup *>(gzgroup->customdata);
   wmGizmo *gz = split_group->border;
 
   void *lock;
-  Image *ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Render Result");
-  ImBuf *ibuf = BKE_image_acquire_ibuf(ima, nullptr, &lock);
+  Image *ima = gizmo_viewer_image_get(*C);
+  ImBuf *ibuf = BKE_image_acquire_ibuf_gpu(ima, nullptr, &lock);
 
   if (ibuf == nullptr) [[unlikely]] {
     WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, true);
@@ -1389,7 +1393,6 @@ void viewer_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
 
 void viewer_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 {
-  Main *bmain = CTX_data_main(C);
   NodeTransformWidgetGroup *transform_group = static_cast<NodeTransformWidgetGroup *>(
       gzgroup->customdata);
   wmGizmo *cage = transform_group->gizmo;
@@ -1398,8 +1401,8 @@ void viewer_refresh(const bContext *C, wmGizmoGroup *gzgroup)
   const float origin[3] = {float(region->winx / 2), float(region->winy / 2), 0.0f};
 
   void *lock;
-  Image *ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
-  ImBuf *ibuf = BKE_image_acquire_ibuf(ima, nullptr, &lock);
+  Image *ima = gizmo_viewer_image_get(*C);
+  ImBuf *ibuf = BKE_image_acquire_ibuf_gpu(ima, nullptr, &lock);
 
   if (ibuf == nullptr) [[unlikely]] {
     WM_gizmo_set_flag(cage, WM_GIZMO_HIDDEN, true);
@@ -1523,13 +1526,12 @@ static void gizmo_node_translate_foreach_rna_prop(
 
 void translate_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 {
-  Main *bmain = CTX_data_main(C);
   NodeBBoxWidgetGroup *translate_group = static_cast<NodeBBoxWidgetGroup *>(gzgroup->customdata);
   wmGizmo *gz = translate_group->border;
 
   void *lock;
-  Image *ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
-  ImBuf *ibuf = BKE_image_acquire_ibuf(ima, nullptr, &lock);
+  Image *ima = gizmo_viewer_image_get(*C);
+  ImBuf *ibuf = BKE_image_acquire_ibuf_gpu(ima, nullptr, &lock);
 
   if (ibuf == nullptr) [[unlikely]] {
     WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, true);
@@ -1836,13 +1838,12 @@ static void gizmo_node_transform_foreach_rna_prop(
 
 void transform_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 {
-  Main *bmain = CTX_data_main(C);
   NodeBBoxWidgetGroup *transform_group = static_cast<NodeBBoxWidgetGroup *>(gzgroup->customdata);
   wmGizmo *gz = transform_group->border;
 
   void *lock;
-  Image *ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Render Result");
-  ImBuf *ibuf = BKE_image_acquire_ibuf(ima, nullptr, &lock);
+  Image *ima = gizmo_viewer_image_get(*C);
+  ImBuf *ibuf = BKE_image_acquire_ibuf_gpu(ima, nullptr, &lock);
 
   if (ibuf == nullptr) [[unlikely]] {
     WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, true);
@@ -1893,22 +1894,27 @@ static bool node_scale_is_absolute(const bNode &node)
   return type_input->default_value_typed<bNodeSocketValueMenu>()->value == CMP_NODE_SCALE_ABSOLUTE;
 }
 
-static float2 node_scale_gizmo_scale_get(const bNode &node, const float2 &dims)
+static float2 node_scale_gizmo_scale_get(const bNode &node,
+                                         const float2 &dims,
+                                         const float2 &pixel_size)
 {
   const bNodeSocket *x_input = bke::node_find_socket(node, SOCK_IN, "X"_ustr);
   const bNodeSocket *y_input = bke::node_find_socket(node, SOCK_IN, "Y"_ustr);
   const float2 value = float2(x_input->default_value_typed<bNodeSocketValueFloat>()->value,
                               y_input->default_value_typed<bNodeSocketValueFloat>()->value);
 
-  return node_scale_is_absolute(node) ? value / dims : value;
+  return node_scale_is_absolute(node) ? (value * pixel_size) / dims : value;
 }
 
-static void node_scale_gizmo_scale_set(bNode &node, const float2 &dims, const float2 &scale)
+static void node_scale_gizmo_scale_set(bNode &node,
+                                       const float2 &dims,
+                                       const float2 &scale,
+                                       const float2 &pixel_size)
 {
   bNodeSocket *x_input = bke::node_find_socket(node, SOCK_IN, "X"_ustr);
   bNodeSocket *y_input = bke::node_find_socket(node, SOCK_IN, "Y"_ustr);
 
-  const float2 value = node_scale_is_absolute(node) ? scale * dims : scale;
+  const float2 value = node_scale_is_absolute(node) ? (scale * dims) / pixel_size : scale;
 
   x_input->default_value_typed<bNodeSocketValueFloat>()->value = value.x;
   y_input->default_value_typed<bNodeSocketValueFloat>()->value = value.y;
@@ -1926,7 +1932,7 @@ static void gizmo_node_scale_prop_matrix_get(const wmGizmo *gz,
   const float2 offset = scale_group->state.offset;
   const bNode *node = static_cast<const bNode *>(gz_prop->custom_func.user_data);
 
-  const float2 scale = node_scale_gizmo_scale_get(*node, dims);
+  const float2 scale = node_scale_gizmo_scale_get(*node, dims, scale_group->state.pixel_size);
 
   float rot[3][3];
   unit_m3(rot);
@@ -1950,7 +1956,7 @@ static void gizmo_node_scale_prop_matrix_set(const wmGizmo *gz,
   float loc[3], rot[3][3], size[3];
   mat4_to_loc_rot_size(loc, rot, size, matrix);
 
-  node_scale_gizmo_scale_set(*node, dims, float2(size[0], size[1]));
+  node_scale_gizmo_scale_set(*node, dims, float2(size[0], size[1]), scale_group->state.pixel_size);
 
   gizmo_node_bbox_update(scale_group);
 }
@@ -1967,13 +1973,12 @@ static void gizmo_node_scale_foreach_rna_prop(
 
 void scale_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 {
-  Main *bmain = CTX_data_main(C);
   NodeBBoxWidgetGroup *scale_group = static_cast<NodeBBoxWidgetGroup *>(gzgroup->customdata);
   wmGizmo *gz = scale_group->border;
 
   void *lock;
-  Image *ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Render Result");
-  ImBuf *ibuf = BKE_image_acquire_ibuf(ima, nullptr, &lock);
+  Image *ima = gizmo_viewer_image_get(*C);
+  ImBuf *ibuf = BKE_image_acquire_ibuf_gpu(ima, nullptr, &lock);
 
   if (ibuf == nullptr) [[unlikely]] {
     WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, true);
@@ -1992,6 +1997,8 @@ void scale_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     scale_group->state.offset = translate_gizmo_input_offset(*C, *node);
     const float2 fallback = node_gizmo_safe_calc_dims(ibuf, GIZMO_NODE_DEFAULT_DIMS);
     scale_group->state.dims = gizmo_input_dims_from_log(*C, *node, fallback);
+    const eval_log::ImageInfoLog *image_log = gizmo_input_image_log(*C, *node);
+    scale_group->state.pixel_size = image_log ? image_log->pixel_size : float2(1.0f);
   }
   RNA_float_set_array(gz->ptr, "dimensions", scale_group->state.dims);
 
@@ -2019,6 +2026,7 @@ void scale_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
 
   scale_group->state.dims = GIZMO_NODE_DEFAULT_DIMS;
   scale_group->state.offset = float2(0.0f);
+  scale_group->state.pixel_size = float2(1.0f);
 
   scale_group->border = WM_gizmo_new("GIZMO_GT_cage_2d", gzgroup, nullptr);
 

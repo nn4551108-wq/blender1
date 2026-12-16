@@ -327,7 +327,7 @@ static FileSelectParams *fileselect_ensure_updated_file_params(SpaceFile *sfile)
     }
 
     if ((prop = RNA_struct_find_property(op->ptr, "display_type"))) {
-      params->display = eFileDisplayType(RNA_property_enum_get(op->ptr, prop));
+      params->display = RNA_property_enum_get<eFileDisplayType>(op->ptr, prop);
     }
 
     if (params->display == FILE_DEFAULTDISPLAY) {
@@ -335,7 +335,7 @@ static FileSelectParams *fileselect_ensure_updated_file_params(SpaceFile *sfile)
     }
 
     if ((prop = RNA_struct_find_property(op->ptr, "sort_method"))) {
-      params->sort = eFileSortType(RNA_property_enum_get(op->ptr, prop));
+      params->sort = RNA_property_enum_get<eFileSortType>(op->ptr, prop);
     }
 
     if (params->sort == FILE_SORT_DEFAULT) {
@@ -984,8 +984,7 @@ FileAttributeColumnType file_attribute_column_type_find_isect(const View2D *v2d,
 float file_string_width(const char *str)
 {
   const uiStyle *style = ui::style_get();
-  ui::fontstyle_set(&style->widget);
-  return BLF_width(style->widget.uifont_id, str, BLF_DRAW_STR_DUMMY_MAX);
+  return BLF_width(ui::fontstyle_blf(&style->widget), str);
 }
 
 float file_font_pointsize()
@@ -1276,7 +1275,7 @@ int autocomplete_directory(bContext *C, char *str, void * /*arg_v*/)
     dir = opendir(dirname);
 
     if (dir) {
-      ui::AutoComplete *autocpl = ui::autocomplete_begin(str, FILE_MAX);
+      ui::AutoComplete *autocpl = ui::autocomplete_begin(str, FILE_MAX, false);
 
       while ((de = readdir(dir)) != nullptr) {
         if (FILENAME_IS_CURRPAR(de->d_name)) {
@@ -1314,7 +1313,7 @@ int autocomplete_file(bContext *C, char *str, void * /*arg_v*/)
 
   /* search if str matches the beginning of name */
   if (str[0] && sfile->files) {
-    ui::AutoComplete *autocpl = ui::autocomplete_begin(str, FILE_MAX);
+    ui::AutoComplete *autocpl = ui::autocomplete_begin(str, FILE_MAX, false);
     int nentries = filelist_files_ensure(sfile->files);
 
     for (int i = 0; i < nentries; i++) {

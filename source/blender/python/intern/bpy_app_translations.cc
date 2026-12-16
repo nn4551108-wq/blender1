@@ -516,25 +516,21 @@ PyDoc_STRVAR(
 static PyObject *app_translations_locales_get(PyObject * /*self*/, void * /*userdata*/)
 {
   PyObject *ret;
-  const EnumPropertyItem *it, *items = BLT_lang_RNA_enum_properties();
+  const Span<EnumPropertyItem> items = BLT_lang_RNA_enum_properties();
   int num_locales = 0, pos = 0;
 
-  if (items) {
-    /* This is not elegant, but simple! */
-    for (it = items; it->identifier; it++) {
-      if (it->value) {
-        num_locales++;
-      }
+  /* This is not elegant, but simple! */
+  for (const EnumPropertyItem &item : items) {
+    if (item.value) {
+      num_locales++;
     }
   }
 
   ret = PyTuple_New(num_locales);
 
-  if (items) {
-    for (it = items; it->identifier; it++) {
-      if (it->value) {
-        PyTuple_SET_ITEM(ret, pos++, PyUnicode_FromString(it->identifier));
-      }
+  for (const EnumPropertyItem &item : items) {
+    if (item.value) {
+      PyTuple_SET_ITEM(ret, pos++, PyUnicode_FromString(item.identifier));
     }
   }
 
@@ -556,9 +552,23 @@ static PyGetSetDef app_translations_getseters[] = {
     {nullptr},
 };
 
+/* Argument format for #_py_pgettext. */
+#ifdef WITH_INTERNATIONAL
+#  define PY_PGETTEXT_FORMAT \
+    "s" /* `msgid` */ \
+    "|" /* Optional arguments. */ \
+    "z" /* `msgctxt` */
+#else
+#  define PY_PGETTEXT_FORMAT \
+    "O" /* `msgid` */ \
+    "|" /* Optional arguments. */ \
+    "O" /* `msgctxt` */
+#endif
+
 /* pgettext helper. */
 static PyObject *_py_pgettext(PyObject *args,
                               PyObject *kw,
+                              const char *format,
                               const char *(*_pgettext)(const char *, const char *))
 {
   static const char *kwlist[] = {"msgid", "msgctxt", nullptr};
@@ -566,16 +576,7 @@ static PyObject *_py_pgettext(PyObject *args,
 #ifdef WITH_INTERNATIONAL
   char *msgid, *msgctxt = nullptr;
 
-  if (!PyArg_ParseTupleAndKeywords(args,
-                                   kw,
-                                   "s" /* `msgid` */
-                                   "|" /* Optional arguments. */
-                                   "z" /* `msgctxt` */
-                                   ":bpy.app.translations.pgettext",
-                                   (char **)kwlist,
-                                   &msgid,
-                                   &msgctxt))
-  {
+  if (!PyArg_ParseTupleAndKeywords(args, kw, format, (char **)kwlist, &msgid, &msgctxt)) {
     return nullptr;
   }
 
@@ -584,15 +585,8 @@ static PyObject *_py_pgettext(PyObject *args,
   PyObject *msgid, *msgctxt;
   (void)_pgettext;
 
-  if (!PyArg_ParseTupleAndKeywords(args,
-                                   kw,
-                                   "O" /* `msgid` */
-                                   "|" /* Optional arguments. */
-                                   "O" /* `msgctxt` */
-                                   ":bpy.app.translations.pgettext",
-                                   const_cast<char **>(kwlist),
-                                   &msgid,
-                                   &msgctxt))
+  if (!PyArg_ParseTupleAndKeywords(
+          args, kw, format, const_cast<char **>(kwlist), &msgid, &msgctxt))
   {
     return nullptr;
   }
@@ -636,7 +630,7 @@ static PyObject *app_translations_pgettext(BlenderAppTranslations * /*self*/,
                                            PyObject *args,
                                            PyObject *kw)
 {
-  return _py_pgettext(args, kw, BLT_pgettext);
+  return _py_pgettext(args, kw, PY_PGETTEXT_FORMAT ":bpy.app.translations.pgettext", BLT_pgettext);
 }
 
 PyDoc_STRVAR(
@@ -670,7 +664,7 @@ static PyObject *app_translations_pgettext_n(BlenderAppTranslations * /*self*/,
                                    "O" /* `msgid` */
                                    "|" /* Optional arguments. */
                                    "O" /* `msgctxt` */
-                                   ":bpy.app.translations.pgettext",
+                                   ":bpy.app.translations.pgettext_n",
                                    const_cast<char **>(kwlist),
                                    &msgid,
                                    &msgctxt))
@@ -703,7 +697,8 @@ static PyObject *app_translations_pgettext_iface(BlenderAppTranslations * /*self
                                                  PyObject *args,
                                                  PyObject *kw)
 {
-  return _py_pgettext(args, kw, BLT_translate_do_iface);
+  return _py_pgettext(
+      args, kw, PY_PGETTEXT_FORMAT ":bpy.app.translations.pgettext_iface", BLT_translate_do_iface);
 }
 
 PyDoc_STRVAR(
@@ -728,7 +723,8 @@ static PyObject *app_translations_pgettext_tip(BlenderAppTranslations * /*self*/
                                                PyObject *args,
                                                PyObject *kw)
 {
-  return _py_pgettext(args, kw, BLT_translate_do_tooltip);
+  return _py_pgettext(
+      args, kw, PY_PGETTEXT_FORMAT ":bpy.app.translations.pgettext_tip", BLT_translate_do_tooltip);
 }
 
 PyDoc_STRVAR(
@@ -753,7 +749,8 @@ static PyObject *app_translations_pgettext_rpt(BlenderAppTranslations * /*self*/
                                                PyObject *args,
                                                PyObject *kw)
 {
-  return _py_pgettext(args, kw, BLT_translate_do_report);
+  return _py_pgettext(
+      args, kw, PY_PGETTEXT_FORMAT ":bpy.app.translations.pgettext_rpt", BLT_translate_do_report);
 }
 
 PyDoc_STRVAR(
@@ -778,7 +775,10 @@ static PyObject *app_translations_pgettext_data(BlenderAppTranslations * /*self*
                                                 PyObject *args,
                                                 PyObject *kw)
 {
-  return _py_pgettext(args, kw, BLT_translate_do_new_dataname);
+  return _py_pgettext(args,
+                      kw,
+                      PY_PGETTEXT_FORMAT ":bpy.app.translations.pgettext_data",
+                      BLT_translate_do_new_dataname);
 }
 
 PyDoc_STRVAR(

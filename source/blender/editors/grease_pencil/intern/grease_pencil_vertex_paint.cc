@@ -19,6 +19,7 @@
 #include "DEG_depsgraph.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "ED_curves.hh"
@@ -38,7 +39,6 @@ static const EnumPropertyItem prop_grease_pencil_vertex_mode[] = {
     {int(VertexColorMode::Stroke), "STROKE", 0, "Stroke", ""},
     {int(VertexColorMode::Fill), "FILL", 0, "Fill", ""},
     {int(VertexColorMode::Both), "BOTH", 0, "Stroke & Fill", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 template<typename Fn>
@@ -102,7 +102,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_brightness_contrast_exec(bCon
   const Scene &scene = *CTX_data_scene(C);
   Object &object = *CTX_data_active_object(C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
-  const VertexColorMode mode = VertexColorMode(RNA_enum_get(op->ptr, "mode"));
+  const VertexColorMode mode = RNA_enum_get<VertexColorMode>(op->ptr, "mode");
   const float brightness = RNA_float_get(op->ptr, "brightness");
   const float contrast = RNA_float_get(op->ptr, "contrast");
   float delta = contrast / 2.0f;
@@ -166,11 +166,14 @@ static void GREASE_PENCIL_OT_vertex_color_brightness_contrast(wmOperatorType *ot
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* params */
-  ot->prop = RNA_def_enum(
-      ot->srna, "mode", prop_grease_pencil_vertex_mode, int(VertexColorMode::Both), "Mode", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Mode")
+                 .items(prop_grease_pencil_vertex_mode)
+                 .default_value(int(VertexColorMode::Both));
 
-  RNA_def_float(ot->srna, "brightness", 0.0f, -1.0f, 1.0f, "Brightness", "", -1.0f, 1.0f);
-  RNA_def_float(ot->srna, "contrast", 0.0f, -1.0f, 1.0f, "Contrast", "", -1.0f, 1.0f);
+  srna.add_float("brightness").label("Brightness").range(-1.0f, 1.0f).step(1);
+  srna.add_float("contrast").label("Contrast").range(-1.0f, 1.0f).step(1);
 }
 
 static wmOperatorStatus grease_pencil_vertex_paint_hsv_exec(bContext *C, wmOperator *op)
@@ -178,7 +181,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_hsv_exec(bContext *C, wmOpera
   const Scene &scene = *CTX_data_scene(C);
   Object &object = *CTX_data_active_object(C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
-  const VertexColorMode mode = VertexColorMode(RNA_enum_get(op->ptr, "mode"));
+  const VertexColorMode mode = RNA_enum_get<VertexColorMode>(op->ptr, "mode");
   const float hue = RNA_float_get(op->ptr, "h");
   const float sat = RNA_float_get(op->ptr, "s");
   const float val = RNA_float_get(op->ptr, "v");
@@ -239,18 +242,28 @@ static void GREASE_PENCIL_OT_vertex_color_hsv(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* params */
-  ot->prop = RNA_def_enum(
-      ot->srna, "mode", prop_grease_pencil_vertex_mode, int(VertexColorMode::Both), "Mode", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Mode")
+                 .items(prop_grease_pencil_vertex_mode)
+                 .default_value(int(VertexColorMode::Both));
 
-  PropertyRNA *prop = RNA_def_float(ot->srna, "h", 0.5f, 0.0f, 1.0f, "Hue", "", 0.0f, 1.0f);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_float("h").label("Hue").default_value(0.5f).range(0.0f, 1.0f).step(1).skip_save();
 
-  prop = RNA_def_float(ot->srna, "s", 1.0f, 0.0f, 2.0f, "Saturation", "", 0.0f, 2.0f);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_float("s")
+      .label("Saturation")
+      .default_value(1.0f)
+      .range(0.0f, 2.0f)
+      .step(1)
+      .skip_save();
 
-  prop = RNA_def_float(ot->srna, "v", 1.0f, 0.0f, 2.0f, "Value", "", 0.0f, 2.0f);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_COLOR);
+  srna.add_float("v")
+      .label("Value")
+      .default_value(1.0f)
+      .range(0.0f, 2.0f)
+      .step(1)
+      .skip_save()
+      .translation_context(BLT_I18NCONTEXT_COLOR);
 }
 
 static wmOperatorStatus grease_pencil_vertex_paint_invert_exec(bContext *C, wmOperator *op)
@@ -258,7 +271,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_invert_exec(bContext *C, wmOp
   const Scene &scene = *CTX_data_scene(C);
   Object &object = *CTX_data_active_object(C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
-  const VertexColorMode mode = VertexColorMode(RNA_enum_get(op->ptr, "mode"));
+  const VertexColorMode mode = RNA_enum_get<VertexColorMode>(op->ptr, "mode");
   const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(scene.toolsettings);
 
   std::atomic<bool> any_changed;
@@ -302,8 +315,11 @@ static void GREASE_PENCIL_OT_vertex_color_invert(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* params */
-  ot->prop = RNA_def_enum(
-      ot->srna, "mode", prop_grease_pencil_vertex_mode, int(VertexColorMode::Both), "Mode", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Mode")
+                 .items(prop_grease_pencil_vertex_mode)
+                 .default_value(int(VertexColorMode::Both));
 }
 
 static wmOperatorStatus grease_pencil_vertex_paint_levels_exec(bContext *C, wmOperator *op)
@@ -311,7 +327,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_levels_exec(bContext *C, wmOp
   const Scene &scene = *CTX_data_scene(C);
   Object &object = *CTX_data_active_object(C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
-  const VertexColorMode mode = VertexColorMode(RNA_enum_get(op->ptr, "mode"));
+  const VertexColorMode mode = RNA_enum_get<VertexColorMode>(op->ptr, "mode");
   const float gain = RNA_float_get(op->ptr, "gain");
   const float offset = RNA_float_get(op->ptr, "offset");
   const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(scene.toolsettings);
@@ -357,13 +373,24 @@ static void GREASE_PENCIL_OT_vertex_color_levels(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* params */
-  ot->prop = RNA_def_enum(
-      ot->srna, "mode", prop_grease_pencil_vertex_mode, int(VertexColorMode::Both), "Mode", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Mode")
+                 .items(prop_grease_pencil_vertex_mode)
+                 .default_value(int(VertexColorMode::Both));
 
-  RNA_def_float(
-      ot->srna, "offset", 0.0f, -1.0f, 1.0f, "Offset", "Value to add to colors", -1.0f, 1.0f);
-  RNA_def_float(
-      ot->srna, "gain", 1.0f, 0.0f, FLT_MAX, "Gain", "Value to multiply colors by", 0.0f, 10.0f);
+  srna.add_float("offset")
+      .label("Offset")
+      .description("Value to add to colors")
+      .range(-1.0f, 1.0f)
+      .step(1);
+  srna.add_float("gain")
+      .label("Gain")
+      .description("Value to multiply colors by")
+      .default_value(1.0f)
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.0f, 10.0f)
+      .step(1);
 }
 
 static wmOperatorStatus grease_pencil_vertex_paint_set_exec(bContext *C, wmOperator *op)
@@ -373,7 +400,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_set_exec(bContext *C, wmOpera
   Paint &paint = *BKE_paint_get_active_from_context(C);
   const Brush &brush = *BKE_paint_brush(&paint);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
-  const VertexColorMode mode = VertexColorMode(RNA_enum_get(op->ptr, "mode"));
+  const VertexColorMode mode = RNA_enum_get<VertexColorMode>(op->ptr, "mode");
   const float factor = RNA_float_get(op->ptr, "factor");
   const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(scene.toolsettings);
 
@@ -430,9 +457,17 @@ static void GREASE_PENCIL_OT_vertex_color_set(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* params */
-  ot->prop = RNA_def_enum(
-      ot->srna, "mode", prop_grease_pencil_vertex_mode, int(VertexColorMode::Both), "Mode", "");
-  RNA_def_float(ot->srna, "factor", 1.0f, 0.0f, 1.0f, "Factor", "Mix Factor", 0.0f, 1.0f);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Mode")
+                 .items(prop_grease_pencil_vertex_mode)
+                 .default_value(int(VertexColorMode::Both));
+  srna.add_float("factor")
+      .label("Factor")
+      .description("Mix Factor")
+      .default_value(1.0f)
+      .range(0.0f, 1.0f)
+      .step(1);
 }
 
 static wmOperatorStatus grease_pencil_vertex_paint_reset_exec(bContext *C, wmOperator *op)
@@ -440,7 +475,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_reset_exec(bContext *C, wmOpe
   const Scene &scene = *CTX_data_scene(C);
   Object &object = *CTX_data_active_object(C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
-  const VertexColorMode mode = VertexColorMode(RNA_enum_get(op->ptr, "mode"));
+  const VertexColorMode mode = RNA_enum_get<VertexColorMode>(op->ptr, "mode");
   const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(scene.toolsettings);
 
   std::atomic<bool> any_changed;
@@ -497,8 +532,11 @@ static void GREASE_PENCIL_OT_stroke_reset_vertex_color(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(
-      ot->srna, "mode", prop_grease_pencil_vertex_mode, int(VertexColorMode::Both), "Mode", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Mode")
+                 .items(prop_grease_pencil_vertex_mode)
+                 .default_value(int(VertexColorMode::Both));
 }
 
 }  // namespace ed::greasepencil

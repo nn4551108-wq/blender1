@@ -102,6 +102,10 @@ struct DupliContext {
    * Top level geometry set that is previewed.
    */
   const GeometrySet *preview_base_geometry;
+  /**
+   * The previewed geometry should only be drawn by overlays, not by the regular render path.
+   */
+  bool preview_overlay_only;
 
   /**
    * A stack that contains all the "parent" objects of a particular instance when recursive
@@ -178,6 +182,7 @@ static void init_context(DupliContext *r_ctx,
 
   r_ctx->preview_instance_index = -1;
   r_ctx->preview_base_geometry = nullptr;
+  r_ctx->preview_overlay_only = false;
 
   r_ctx->include_objects = include_objects;
 }
@@ -274,6 +279,7 @@ static DupliObject *make_dupli(const DupliContext *ctx,
   dob->type = ctx->gen == nullptr ? 0 : ctx->dupli_gen_type_stack->last();
   dob->preview_base_geometry = ctx->preview_base_geometry;
   dob->preview_instance_index = ctx->preview_instance_index;
+  dob->preview_overlay_only = ctx->preview_overlay_only;
   dob->level = ctx->level;
 
   /* Set persistent id, which is an array with a persistent index for each level
@@ -475,7 +481,6 @@ static const Mesh *mesh_data_from_duplicator_object(Object *ob,
                                                     Span<float3> *r_vert_normals)
 {
   /* Gather mesh info. */
-  BMEditMesh *em = BKE_editmesh_from_object(ob);
   const Mesh *mesh_eval;
 
   *r_bm = nullptr;
@@ -488,15 +493,16 @@ static const Mesh *mesh_data_from_duplicator_object(Object *ob,
   /* NOTE: Do direct access to the evaluated mesh: this function is used
    * during meta balls evaluation. But even without those all the objects
    * which are needed for correct instancing are already evaluated. */
-  if (em != nullptr) {
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(DEG_get_original(ob))) {
     /* Note that this will only show deformation if #eModifierMode_OnCage is enabled.
      * We could change this but it matches 2.7x behavior. */
     mesh_eval = BKE_object_get_editmesh_eval_cage(ob);
     if ((mesh_eval == nullptr) || (mesh_eval->runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH)) {
-      bke::EditMeshData *emd = mesh_eval ? mesh_eval->runtime->edit_data.get() : nullptr;
+      bke::MeshWrapperCacheData *emd = mesh_eval ? mesh_eval->runtime->bmesh_wrapper_data.get() :
+                                                   nullptr;
 
       /* Only assign the bmesh in the case we can't use `mesh_eval`. */
-      *r_bm = BKE_editmesh_bmesh_get_for_write(ob);
+      *r_bm = const_cast<BMesh *>(bm);
       mesh_eval = nullptr;
 
       if ((emd != nullptr) && !emd->vert_positions.is_empty()) {
@@ -1828,7 +1834,7 @@ void object_duplilist(Depsgraph *depsgraph,
   }
 }
 
-void object_duplilist_preview(Depsgraph *depsgraph,
+bool object_duplilist_preview(Depsgraph *depsgraph,
                               Object *ob_eval,
                               const ViewerPath *viewer_path,
                               DupliList &r_duplilist)
@@ -1861,14 +1867,23 @@ void object_duplilist_preview(Depsgraph *depsgraph,
     {
       if (const bke::GeometrySet *viewer_geometry = viewer_log->main_geometry()) {
         ctx.preview_base_geometry = &*viewer_geometry;
+        ctx.preview_overlay_only = false;
         make_duplis_geometry_set_impl(&ctx,
                                       *viewer_geometry,
                                       ob_eval->object_to_world().ptr(),
                                       true,
                                       ob_eval->type == OB_CURVES);
       }
+      if (const bke::GeometrySet *overlay_geometry = viewer_log->overlay_geometry()) {
+        ctx.preview_base_geometry = &*overlay_geometry;
+        ctx.preview_overlay_only = true;
+        make_duplis_geometry_set_impl(
+            &ctx, *overlay_geometry, ob_eval->object_to_world().ptr(), true, false);
+      }
     }
   }
+  /* The object's regular evaluated geometry is currently always replaced. */
+  return true;
 }
 
 bke::Instances object_duplilist_legacy_instances(Depsgraph &depsgraph, Object &ob)

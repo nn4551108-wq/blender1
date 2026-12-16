@@ -175,7 +175,7 @@ class ObjectInfoOperation : public NodeOperation {
 
   void execute() override
   {
-    const Object *object = this->get_input("Object").get_single_value<Object *>();
+    const Object *object = this->get_input("Object"_ustr).get_single_value<Object *>();
     if (!object) {
       this->allocate_default_remaining_outputs();
       return;
@@ -187,25 +187,25 @@ class ObjectInfoOperation : public NodeOperation {
     math::Quaternion rotation;
     math::to_loc_rot_scale_safe<true>(transform, location, rotation, scale);
 
-    Result &transform_result = this->get_result("Transform");
+    Result &transform_result = this->get_result("Transform"_ustr);
     if (transform_result.should_compute()) {
       transform_result.allocate_single_value();
       transform_result.set_single_value(transform);
     }
 
-    Result &location_result = this->get_result("Location");
+    Result &location_result = this->get_result("Location"_ustr);
     if (location_result.should_compute()) {
       location_result.allocate_single_value();
       location_result.set_single_value(location);
     }
 
-    Result &rotation_result = this->get_result("Rotation");
+    Result &rotation_result = this->get_result("Rotation"_ustr);
     if (rotation_result.should_compute()) {
       rotation_result.allocate_single_value();
       rotation_result.set_single_value(rotation);
     }
 
-    Result &scale_result = this->get_result("Scale");
+    Result &scale_result = this->get_result("Scale"_ustr);
     if (scale_result.should_compute()) {
       scale_result.allocate_single_value();
       scale_result.set_single_value(scale);
@@ -246,17 +246,16 @@ static void node_rna(StructRNA *srna)
        "Relative",
        "Bring the input object geometry, location, rotation and scale into the modified object, "
        "maintaining the relative position between the two objects in the scene"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  PropertyRNA *prop = RNA_def_node_enum(srna,
-                                        "transform_space",
-                                        "Transform Space",
-                                        "The transformation of the vector and geometry outputs",
-                                        rna_node_geometry_object_info_transform_space_items,
-                                        NOD_storage_enum_accessors(transform_space),
-                                        GEO_NODE_TRANSFORM_SPACE_ORIGINAL);
-  RNA_def_property_update_runtime(prop, rna_Node_update_relations);
+  RNA_def_node_enum(srna,
+                    "transform_space",
+                    "Transform Space",
+                    "The transformation of the vector and geometry outputs",
+                    rna_node_geometry_object_info_transform_space_items,
+                    NOD_storage_enum_accessors(transform_space),
+                    GEO_NODE_TRANSFORM_SPACE_ORIGINAL)
+      .update(rna_Node_update_relations);
 }
 
 static void node_gather_link_searches(nodes::GatherLinkSearchOpParams &params)
@@ -280,8 +279,10 @@ static void node_register()
   ntype.enum_name_legacy = "OBJECT_INFO";
   ntype.nclass = NODE_CLASS_INPUT;
   ntype.initfunc = node_node_init;
-  bke::node_type_storage(
-      ntype, "NodeGeometryObjectInfo", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryObjectInfo",
+                         node_free_standard_storage<NodeGeometryObjectInfo>,
+                         node_copy_standard_storage<NodeGeometryObjectInfo>);
   ntype.geometry_node_execute = node_geo_exec;
   ntype.draw_buttons = node_layout;
   ntype.declare = node_declare;

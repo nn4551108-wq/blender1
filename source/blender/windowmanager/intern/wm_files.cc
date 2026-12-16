@@ -101,6 +101,7 @@
 #include "BLO_writefile.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "IMB_colormanagement.hh"
@@ -546,6 +547,7 @@ static void wm_init_userdef(Main *bmain)
   const int64_t cache_limit = int64_t(U.memcachelimit) * 1024 * 1024;
   MEM_CacheLimiter_set_maximum(cache_limit);
   memory_cache::set_approximate_size_limit(cache_limit);
+  IMB_pixel_pool_set_limit(size_t(cache_limit / 6));
 
   BKE_sound_init(bmain);
 
@@ -707,6 +709,10 @@ static void wm_file_read_post(bContext *C,
   bool addons_loaded = false;
 
   if (use_data) {
+    /* At this point old file and any ImBufs from that is already cleared;
+     * we can clear the ImBuf pixel pool storage. */
+    IMB_pixel_pool_clear();
+
     if (!G.background) {
       /* Remove windows which failed to be added via #WM_check. */
       wm_window_ghostwindows_remove_invalid(C, wm);
@@ -1077,9 +1083,6 @@ bool WM_file_read(bContext *C,
     if (bfd != nullptr) {
       wm_file_read_pre(use_data, use_userdef);
 
-      /* Close any user-loaded fonts. */
-      BLF_reset_fonts();
-
       /* Put WM into a stable state for post-readfile processes (kill jobs, removes event handlers,
        * message bus, and so on). */
       BlendFileReadWMSetupData *wm_setup_data = wm_file_read_setup_wm_init(C, bmain, false);
@@ -1210,7 +1213,7 @@ static struct {
 void WM_init_state_app_template_set(const char *app_template)
 {
   if (app_template) {
-    STRNCPY(wm_init_state_app_template.app_template, app_template);
+    STRNCPY_UTF8(wm_init_state_app_template.app_template, app_template);
     wm_init_state_app_template.override = true;
   }
   else {
@@ -1543,7 +1546,7 @@ void wm_homefile_read_ex(bContext *C,
   }
 
   if (app_template_override) {
-    STRNCPY(U.app_template, app_template_override);
+    STRNCPY_UTF8(U.app_template, app_template_override);
   }
 
   if (use_userdef) {
@@ -1988,7 +1991,7 @@ static ImBuf *blend_file_thumb_from_screenshot(bContext *C, BlendThumbnail **r_t
   if (ibuf) {
     /* Save metadata for quick access. */
     char version_str[10];
-    SNPRINTF(version_str, "%d.%01d", BLENDER_VERSION / 100, BLENDER_VERSION % 100);
+    SNPRINTF_UTF8(version_str, "%d.%01d", BLENDER_VERSION / 100, BLENDER_VERSION % 100);
     IMB_metadata_set_field(ibuf->metadata_for_write(), "Thumb::Blender::Version", version_str);
   }
 
@@ -2094,7 +2097,7 @@ static ImBuf *blend_file_thumb_from_camera(const bContext *C,
 
     /* Save metadata for quick access. */
     char version_str[10];
-    SNPRINTF(version_str, "%d.%01d", BLENDER_VERSION / 100, BLENDER_VERSION % 100);
+    SNPRINTF_UTF8(version_str, "%d.%01d", BLENDER_VERSION / 100, BLENDER_VERSION % 100);
     IMB_metadata_set_field(ibuf->metadata_for_write(), "Thumb::Blender::Version", version_str);
 
     /* BLEN_THUMB_SIZE is size of thumbnail inside blend file: 128x128. */
@@ -2537,15 +2540,12 @@ void WM_OT_save_auto_save(wmOperatorType *ot)
 /** Use for loading factory startup & preferences. */
 static void read_factory_reset_props(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* So it's possible to reset app-template settings without resetting other defaults. */
-  prop = RNA_def_boolean(ot->srna,
-                         "use_factory_startup_app_template_only",
-                         false,
-                         "Factory Startup App-Template Only",
-                         "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_factory_startup_app_template_only")
+      .label("Factory Startup App-Template Only")
+      .hidden()
+      .skip_save();
 }
 
 /** \} */
@@ -3032,9 +3032,6 @@ static wmOperatorStatus wm_homefile_read_exec(bContext *C, wmOperator *op)
     }
   }
 
-  /* Close any user-loaded fonts. */
-  BLF_reset_fonts();
-
   char app_template_buf[sizeof(U.app_template)];
   const char *app_template;
   PropertyRNA *prop_app_template = RNA_struct_find_property(op->ptr, "app_template");
@@ -3127,25 +3124,27 @@ static wmOperatorStatus wm_homefile_read_invoke(bContext *C,
 
 static void read_homefile_props(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("app_template")
+      .label("")
+      .maxlength(sizeof(U.app_template))
+      .default_value("Template")
+      .hidden()
+      .skip_save();
 
-  prop = RNA_def_string(ot->srna, "app_template", "Template", sizeof(U.app_template), "", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-
-  prop = RNA_def_boolean(
-      ot->srna,
-      "use_empty",
-      false,
-      "Empty",
-      "After loading, remove everything except scenes, windows, and workspaces. This makes it "
-      "possible to load the startup file with its scene configuration and window layout intact, "
-      "but no objects, materials, animations, ...");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("use_empty")
+      .label("Empty")
+      .description(
+          "After loading, remove everything except scenes, windows, and workspaces. This makes it "
+          "possible to load the startup file with its scene configuration and window layout "
+          "intact, "
+          "but no objects, materials, animations, ...")
+      .hidden()
+      .skip_save();
 }
 
 void WM_OT_read_homefile(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
   ot->name = "Reload Start-Up File";
   ot->idname = "WM_OT_read_homefile";
   ot->description = "Open the default file";
@@ -3153,33 +3152,34 @@ void WM_OT_read_homefile(wmOperatorType *ot)
   ot->invoke = wm_homefile_read_invoke;
   ot->exec = wm_homefile_read_exec;
 
-  prop = RNA_def_string_file_path(ot->srna,
-                                  "filepath",
-                                  nullptr,
-                                  FILE_MAX,
-                                  "File Path",
-                                  "Path to an alternative start-up file");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("filepath", PROP_FILEPATH)
+      .label("File Path")
+      .description("Path to an alternative start-up file")
+      .maxlength(FILE_MAX)
+      .hidden();
 
   /* So scripts can use an alternative start-up file without the UI. */
-  prop = RNA_def_boolean(
-      ot->srna, "load_ui", true, "Load UI", "Load user interface setup from the .blend file");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("load_ui")
+      .label("Load UI")
+      .description("Load user interface setup from the .blend file")
+      .default_value(true)
+      .hidden()
+      .skip_save();
 
   /* So the splash can be kept open after loading a file (for templates). */
-  prop = RNA_def_boolean(ot->srna, "use_splash", false, "Splash", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("use_splash").label("Splash").hidden().skip_save();
 
   /* So scripts can load factory-startup without resetting preferences
    * (which has other implications such as reloading all add-ons).
    * Match naming for `--factory-startup` command line argument. */
-  prop = RNA_def_boolean(ot->srna,
-                         "use_factory_startup",
-                         false,
-                         "Factory Startup",
-                         "Load the default ('factory startup') blend file. "
-                         "This is independent of the normal start-up file that the user can save");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("use_factory_startup")
+      .label("Factory Startup")
+      .description(
+          "Load the default ('factory startup') blend file. "
+          "This is independent of the normal start-up file that the user can save")
+      .hidden()
+      .skip_save();
   read_factory_reset_props(ot);
 
   read_homefile_props(ot);
@@ -3263,10 +3263,13 @@ static bool wm_file_read_opwrap(bContext *C,
 
 static void create_operator_state(wmOperatorType *ot, int first_state)
 {
-  PropertyRNA *prop = RNA_def_int(
-      ot->srna, "state", first_state, INT32_MIN, INT32_MAX, "State", "", INT32_MIN, INT32_MAX);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("state")
+      .label("State")
+      .default_value(first_state)
+      .range(INT32_MIN, INT32_MAX)
+      .skip_save()
+      .hidden();
 }
 
 static int get_operator_state(wmOperator *op)
@@ -3516,12 +3519,12 @@ static void wm_open_mainfile_ui(bContext * /*C*/, wmOperator *op)
 
 static void wm_open_mainfile_def_property_use_scripts(wmOperatorType *ot)
 {
-  RNA_def_boolean(ot->srna,
-                  "use_scripts",
-                  false,
-                  "Trusted Source",
-                  "Allow .blend file to execute scripts automatically, default available from "
-                  "system preferences");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_scripts")
+      .label("Trusted Source")
+      .description(
+          "Allow .blend file to execute scripts automatically, default available from "
+          "system preferences");
 }
 
 void WM_OT_open_mainfile(wmOperatorType *ot)
@@ -3545,14 +3548,18 @@ void WM_OT_open_mainfile(wmOperatorType *ot)
                                  FILE_DEFAULTDISPLAY,
                                  FILE_SORT_DEFAULT);
 
-  RNA_def_boolean(
-      ot->srna, "load_ui", true, "Load UI", "Load user interface setup in the .blend file");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("load_ui")
+      .label("Load UI")
+      .description("Load user interface setup in the .blend file")
+      .default_value(true);
 
   wm_open_mainfile_def_property_use_scripts(ot);
 
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "display_file_selector", true, "Display File Selector", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("display_file_selector")
+      .label("Display File Selector")
+      .default_value(true)
+      .skip_save();
 
   create_operator_state(ot, OPEN_MAINFILE_STATE_DISCARD_CHANGES);
 }
@@ -4271,8 +4278,6 @@ static std::string wm_save_as_mainfile_get_description(bContext * /*C*/,
 
 void WM_OT_save_as_mainfile(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Save As";
   ot->idname = "WM_OT_save_as_mainfile";
   ot->description = "Save the current file in the desired location";
@@ -4291,27 +4296,22 @@ void WM_OT_save_as_mainfile(wmOperatorType *ot)
                                  WM_FILESEL_FILEPATH,
                                  FILE_DEFAULTDISPLAY,
                                  FILE_SORT_DEFAULT);
-  RNA_def_boolean(ot->srna, "compress", false, "Compress", "Write compressed .blend file");
-  RNA_def_boolean(ot->srna,
-                  "relative_remap",
-                  true,
-                  "Remap Relative",
-                  "Remap relative paths when saving to a different directory");
-  prop = RNA_def_boolean(
-      ot->srna,
-      "copy",
-      false,
-      "Save Copy",
-      "Save a copy of the actual working state but does not make saved file active");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("compress").label("Compress").description("Write compressed .blend file");
+  srna.add_bool("relative_remap")
+      .label("Remap Relative")
+      .description("Remap relative paths when saving to a different directory")
+      .default_value(true);
+  srna.add_bool("copy")
+      .label("Save Copy")
+      .description("Save a copy of the actual working state but does not make saved file active")
+      .skip_save();
 
-  prop = RNA_def_boolean(
-      ot->srna,
-      "show_save_modified_images_dialog",
-      false,
-      "Show Save Modified Images Dialog",
-      "Show a popup dialog to save modified images before saving the blend file");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("show_save_modified_images_dialog")
+      .label("Show Save Modified Images Dialog")
+      .description("Show a popup dialog to save modified images before saving the blend file")
+      .hidden()
+      .skip_save();
 }
 
 static wmOperatorStatus wm_save_mainfile_invoke(bContext *C,
@@ -4392,7 +4392,6 @@ void WM_OT_save_mainfile(wmOperatorType *ot)
   ot->get_description = wm_save_mainfile_get_description;
   /* Omit window poll so this can work in background mode. */
 
-  PropertyRNA *prop;
   WM_operator_properties_filesel(ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_BLENDER,
                                  FILE_BLENDER,
@@ -4400,31 +4399,31 @@ void WM_OT_save_mainfile(wmOperatorType *ot)
                                  WM_FILESEL_FILEPATH,
                                  FILE_DEFAULTDISPLAY,
                                  FILE_SORT_DEFAULT);
-  RNA_def_boolean(ot->srna, "compress", false, "Compress", "Write compressed .blend file");
-  RNA_def_boolean(ot->srna,
-                  "relative_remap",
-                  false,
-                  "Remap Relative",
-                  "Remap relative paths when saving to a different directory");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("compress").label("Compress").description("Write compressed .blend file");
+  srna.add_bool("relative_remap")
+      .label("Remap Relative")
+      .description("Remap relative paths when saving to a different directory");
 
-  prop = RNA_def_boolean(ot->srna, "exit", false, "Exit", "Exit Blender after saving");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("exit")
+      .label("Exit")
+      .description("Exit Blender after saving")
+      .hidden()
+      .skip_save();
 
-  prop = RNA_def_boolean(ot->srna,
-                         "incremental",
-                         false,
-                         "Incremental",
-                         "Save the current Blender file with a numerically incremented name that "
-                         "does not overwrite any existing files");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("incremental")
+      .label("Incremental")
+      .description(
+          "Save the current Blender file with a numerically incremented name that "
+          "does not overwrite any existing files")
+      .hidden()
+      .skip_save();
 
-  prop = RNA_def_boolean(
-      ot->srna,
-      "show_save_modified_images_dialog",
-      false,
-      "Show Save Modified Images Dialog",
-      "Show a popup dialog to save modified images before saving the blend file");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("show_save_modified_images_dialog")
+      .label("Show Save Modified Images Dialog")
+      .description("Show a popup dialog to save modified images before saving the blend file")
+      .hidden()
+      .skip_save();
 }
 
 /** \} */
@@ -4438,7 +4437,6 @@ enum ClearRecentInclude { CLEAR_RECENT_ALL, CLEAR_RECENT_MISSING };
 static const EnumPropertyItem prop_clear_recent_types[] = {
     {CLEAR_RECENT_ALL, "ALL", 0, "All Items", ""},
     {CLEAR_RECENT_MISSING, "MISSING", 0, "Items Not Found", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus wm_clear_recent_files_invoke(bContext *C,
@@ -4451,7 +4449,7 @@ static wmOperatorStatus wm_clear_recent_files_invoke(bContext *C,
 
 static wmOperatorStatus wm_clear_recent_files_exec(bContext * /*C*/, wmOperator *op)
 {
-  ClearRecentInclude include = static_cast<ClearRecentInclude>(RNA_enum_get(op->ptr, "remove"));
+  ClearRecentInclude include = RNA_enum_get<ClearRecentInclude>(op->ptr, "remove");
 
   if (include == CLEAR_RECENT_ALL) {
     wm_history_files_free();
@@ -4494,8 +4492,11 @@ void WM_OT_clear_recent_files(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER;
 
   /* props */
-  ot->prop = RNA_def_enum(
-      ot->srna, "remove", prop_clear_recent_types, CLEAR_RECENT_ALL, "Remove", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("remove")
+                 .label("Remove")
+                 .items(prop_clear_recent_types)
+                 .default_value(CLEAR_RECENT_ALL);
 }
 
 static wmOperatorStatus wm_clear_recent_projects_invoke(bContext *C,
@@ -4508,7 +4509,7 @@ static wmOperatorStatus wm_clear_recent_projects_invoke(bContext *C,
 
 static wmOperatorStatus wm_clear_recent_projects_exec(bContext * /*C*/, wmOperator *op)
 {
-  const ClearRecentInclude include = ClearRecentInclude(RNA_enum_get(op->ptr, "remove"));
+  const ClearRecentInclude include = RNA_enum_get<ClearRecentInclude>(op->ptr, "remove");
   BKE_blender_project_recent_clear(include == CLEAR_RECENT_MISSING);
   return OPERATOR_FINISHED;
 }
@@ -4527,8 +4528,11 @@ void WM_OT_clear_recent_projects(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER;
 
   /* props */
-  ot->prop = RNA_def_enum(
-      ot->srna, "remove", prop_clear_recent_types, CLEAR_RECENT_ALL, "Remove", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("remove")
+                 .label("Remove")
+                 .items(prop_clear_recent_types)
+                 .default_value(CLEAR_RECENT_ALL);
 }
 
 /** \} */
@@ -4589,10 +4593,9 @@ static ui::Block *block_create_autorun_warning(bContext *C, ARegion *region, voi
 
   /* Measure strings to find the longest. */
   const uiStyle *style = ui::style_get_dpi();
-  ui::fontstyle_set(&style->widget);
-  int text_width = int(BLF_width(style->widget.uifont_id, title, BLF_DRAW_STR_DUMMY_MAX));
-  text_width = std::max(text_width,
-                        int(BLF_width(style->widget.uifont_id, message, BLF_DRAW_STR_DUMMY_MAX)));
+  const BLFStyle font_style = ui::fontstyle_blf(&style->widget);
+  int text_width = int(BLF_width(font_style, title));
+  text_width = std::max(text_width, int(BLF_width(font_style, message)));
 
   const int dialog_width = std::max(int(500.0f * UI_SCALE_FAC),
                                     text_width + int(style->columnspace * 2.5));
@@ -4804,12 +4807,12 @@ static void file_overwrite_detailed_info_show(ui::Layout &parent_layout, Main *b
 
     char message_line1[256];
     char message_line2[256];
-    SNPRINTF(message_line1,
-             RPT_("This file was saved by a newer version of Blender (%s)."),
-             writer_ver_str);
-    SNPRINTF(message_line2,
-             RPT_("Saving it with this Blender (%s) may cause loss of data."),
-             current_ver_str);
+    SNPRINTF_UTF8(message_line1,
+                  RPT_("This file was saved by a newer version of Blender (%s)."),
+                  writer_ver_str);
+    SNPRINTF_UTF8(message_line2,
+                  RPT_("Saving it with this Blender (%s) may cause loss of data."),
+                  current_ver_str);
     layout.label(message_line1, ICON_NONE);
     layout.label(message_line2, ICON_NONE);
   }

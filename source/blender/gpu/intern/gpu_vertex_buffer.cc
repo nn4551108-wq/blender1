@@ -17,6 +17,7 @@
 
 #include "gpu_context_private.hh" /* TODO: remove. */
 
+#include <algorithm>
 #include <cstring>
 
 namespace blender {
@@ -85,16 +86,25 @@ void VertBuf::resize(uint vert_len)
 {
   /* Catch any unnecessary usage. */
   BLI_assert(vertex_alloc != vert_len);
+  const size_t old_size = this->size_alloc_get();
   vertex_len = vertex_alloc = vert_len;
 
-  this->resize_data();
+  if (usage_ != GPU_USAGE_DEVICE_ONLY) {
+    const size_t new_size = this->size_alloc_get();
+    uchar *new_data = MEM_new_array_uninitialized<uchar>(new_size, __func__);
+    if (data_) {
+      std::copy_n(data_, std::min(old_size, new_size), new_data);
+      MEM_delete(data_);
+    }
+    data_ = new_data;
+  }
 
   flag |= GPU_VERTBUF_DATA_DIRTY;
 }
 
-void VertBuf::upload()
+bool VertBuf::upload()
 {
-  this->upload_data();
+  return this->upload_data();
 }
 
 }  // namespace gpu
@@ -141,9 +151,9 @@ VertBuf *GPU_vertbuf_create_on_device(const GPUVertFormat &format, uint v_len)
   return verts;
 }
 
-void GPU_vertbuf_read(const VertBuf *verts, void *data)
+bool GPU_vertbuf_read(const VertBuf *verts, void *data)
 {
-  verts->read(data);
+  return verts->read(data);
 }
 
 void GPU_vertbuf_clear(VertBuf *verts)
@@ -292,9 +302,9 @@ uint GPU_vertbuf_get_memory_usage()
   return VertBuf::memory_usage;
 }
 
-void GPU_vertbuf_use(VertBuf *verts)
+bool GPU_vertbuf_use(VertBuf *verts)
 {
-  verts->upload();
+  return verts->upload();
 }
 
 void GPU_vertbuf_wrap_handle(VertBuf *verts, uint64_t handle)
@@ -312,9 +322,9 @@ void GPU_vertbuf_bind_as_texture(VertBuf *verts, int binding)
   verts->bind_as_texture(binding);
 }
 
-void GPU_vertbuf_update_sub(VertBuf *verts, uint start, uint len, const void *data)
+bool GPU_vertbuf_update_sub(VertBuf *verts, uint start, uint len, const void *data)
 {
-  verts->update_sub(start, len, data);
+  return verts->update_sub(start, len, data);
 }
 
 /** \} */

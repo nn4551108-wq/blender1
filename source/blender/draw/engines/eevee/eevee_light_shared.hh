@@ -25,7 +25,7 @@ namespace blender::eevee {
  * Index inside the world sun buffer.
  * In the case the world uses the light path node, multiple suns can be extracted from the world.
  */
-enum [[host_shared]] WorldSunIndex : uint32_t {
+enum WorldSunIndex : uint32_t {
   /** When the world node-tree doesn't use the light path node, there is only 1 extracted. */
   WORLD_SUN_COMBINED = 0u,
 
@@ -36,7 +36,7 @@ enum [[host_shared]] WorldSunIndex : uint32_t {
   WORLD_SUN_MAX = 2u,
 };
 
-enum [[host_shared]] eLightType : uint32_t {
+enum eLightType : uint32_t {
   LIGHT_SUN = 0u,
   LIGHT_SUN_ORTHO = 1u,
   /* Point light. */
@@ -50,7 +50,7 @@ enum [[host_shared]] eLightType : uint32_t {
   LIGHT_ELLIPSE = 21u
 };
 
-enum [[host_shared]] LightFlag : uint32_t {
+enum LightFlag : uint32_t {
   /* True if the light shape should be invisible to camera rays. */
   LIGHT_CAMERA_HIDDEN = 1u << 0u,
   /* True if the light uses jittered soft shadows. */
@@ -92,7 +92,7 @@ static inline bool is_local_light(eLightType type)
   return type >= LIGHT_OMNI_SPHERE;
 }
 
-struct [[host_shared]] LightLocalCommon {
+struct LightLocalCommon {
   /** Shift to apply to the light origin to get the shadow projection origin. In light space. */
   packed_float3 shadow_position;
   /** Radius of the light for shadow ray casting. Simple scaling factor for rectangle lights. */
@@ -108,8 +108,8 @@ struct [[host_shared]] LightLocalCommon {
 
 /* Untyped local light data. Gets reinterpreted to LightSpotData and LightAreaData.
  * Allow access to local light common data without casting. */
-struct [[host_shared]] LightLocalData {
-  struct LightLocalCommon local;
+struct LightLocalData {
+  LightLocalCommon local;
 
   /** Number of allocated tilemap for this local light. */
   int tilemaps_count; /* Leaked from LightLocalCommon because of alignment. */
@@ -123,8 +123,8 @@ struct [[host_shared]] LightLocalData {
 };
 
 /* Despite the name, is also used for omni light. */
-struct [[host_shared]] LightSpotData {
-  struct LightLocalCommon local;
+struct LightSpotData {
+  LightLocalCommon local;
 
   /** Number of allocated tilemap for this local light. */
   int tilemaps_count; /* Leaked from LightLocalCommon because of alignment. */
@@ -140,8 +140,8 @@ struct [[host_shared]] LightSpotData {
   float spot_bias;
 };
 
-struct [[host_shared]] LightAreaData {
-  struct LightLocalCommon local;
+struct LightAreaData {
+  LightLocalCommon local;
 
   /** Number of allocated tilemap for this local light. */
   int tilemaps_count; /* Leaked from LightLocalCommon because of alignment. */
@@ -156,7 +156,7 @@ struct [[host_shared]] LightAreaData {
   float _pad6;
 };
 
-struct [[host_shared]] LightSunData {
+struct LightSunData {
   /* Sun direction for shading. Use object_to_world for getting into shadow space. */
   packed_float3 direction;
   /* Radius of the sun disk, one unit away from a shading point. */
@@ -180,13 +180,13 @@ struct [[host_shared]] LightSunData {
   int clipmap_lod_max;
 };
 
-struct [[host_shared]] LightData {
+struct LightData {
   /**
    * Normalized object to world matrix. Stored transposed for compactness.
    * Used for shading and shadowing local lights, or shadowing sun lights.
    * IMPORTANT: Not used for shading sun lights as this matrix is jittered.
    */
-  struct Transform object_to_world;
+  Transform object_to_world;
 
   /** Power depending on shader type. Referenced by LightingType. */
   float4 power_factor;
@@ -195,12 +195,12 @@ struct [[host_shared]] LightData {
 
   uint resource_id;
 
-  enum LightFlag flags;
+  LightFlag flags;
 
   /** Light Color. */
   packed_float3 color;
   /** Light Type. */
-  enum eLightType type;
+  eLightType type;
 
   /** --- Shadow Data --- */
   /** Near clip distances. Float stored as orderedIntBitsToFloat for atomic operations. */
@@ -254,7 +254,7 @@ struct [[host_shared]] LightData {
   int local_tilemap_count() const
   {
     if (is_spot_light(this->type)) {
-      return (this->spot.spot_tan > tanf(EEVEE_PI / 4.0)) ? 5 : 1;
+      return (this->spot.spot_tan > tanf(EEVEE_PI / 4.0f)) ? 5 : 1;
     }
     if (is_area_light(this->type)) {
       return 5;
@@ -274,7 +274,7 @@ static constexpr int CULLING_ZBIN_COUNT = 4096;
 /* Max tile map resolution per axes. */
 static constexpr int CULLING_TILE_RES = 16;
 
-struct [[host_shared]] LightCullingData {
+struct LightCullingData {
   /** Scale applied to tile pixel coordinates to get target UV coordinate. */
   float2 tile_to_uv_fac;
   /** Scale and bias applied to linear Z to get zbin. */

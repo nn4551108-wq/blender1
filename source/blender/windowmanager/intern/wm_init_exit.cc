@@ -54,6 +54,7 @@
 #include "BKE_scene.hh"
 #include "BKE_screen.hh"
 #include "BKE_sound.hh"
+#include "BKE_toml_byte_string.hh"
 #include "BKE_vfont.hh"
 
 #include "BKE_addon.h"
@@ -92,6 +93,7 @@
 
 #include "ED_anim_api.hh"
 #include "ED_asset.hh"
+#include "ED_geometry.hh"
 #include "ED_gpencil_legacy.hh"
 #include "ED_grease_pencil.hh"
 #include "ED_image.hh"
@@ -426,7 +428,7 @@ bool wm_init_last_project_on_startup(Main *bmain)
     return false;
   }
 
-  const std::string root_path = recents::Section("project").get<std::string>("last");
+  const std::string root_path = recents::Section("project").get<bke::TomlByteString>("last");
   if (root_path.empty() || !BLI_is_dir(root_path.c_str())) {
     return false;
   }
@@ -442,7 +444,7 @@ static void wm_exit_project_data_store(Main *bmain)
       bmain, [](const bke::BlenderProject *project) {
         return project ? std::string(project->get_root_path()) : std::string();
       });
-  recents::Section("project").set("last", root_path);
+  recents::Section("project").set<bke::TomlByteString>("last", root_path);
 }
 
 void WM_init_splash(bContext *C)
@@ -650,6 +652,8 @@ void WM_exit_ex(bContext *C, const bool do_python_exit, const bool do_user_exit_
   BKE_mask_clipboard_free();
   BKE_vfont_clipboard_free();
   ed::greasepencil::clipboard_free();
+  ed::greasepencil::keyframe_clipboard_free();
+  ed::geometry::node_group_operator_static_eval_log_free();
   UV_clipboard_free();
   wm_clipboard_free();
 
@@ -731,6 +735,8 @@ void WM_exit_ex(bContext *C, const bool do_python_exit, const bool do_user_exit_
   BKE_blender_userdef_data_free(&U, false);
 
   RNA_exit(); /* Should be after #BPY_python_end so struct python slots are cleared. */
+
+  IDP_struct_type_exit();
 
   wm_ghost_exit();
 

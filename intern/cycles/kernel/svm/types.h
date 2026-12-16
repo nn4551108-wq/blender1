@@ -288,6 +288,9 @@ enum NodeVectorMathType : uint {
   NODE_VECTOR_MATH_POWER,
   NODE_VECTOR_MATH_SIGN,
   NODE_VECTOR_MATH_ROUND,
+  /* Coefficients for interior volume, internal use only. */
+  NODE_VECTOR_MATH_INTERIOR_VOLUME_SCATTER,
+  NODE_VECTOR_MATH_INTERIOR_VOLUME_ABSORPTION,
 };
 
 enum NodeClampType : uint {
@@ -560,6 +563,7 @@ enum ClosureType : uint {
   CLOSURE_VOLUME_DRAINE_ID,
 
   CLOSURE_BSDF_PRINCIPLED_ID,
+  CLOSURE_BSDF_OPEN_PBR_ID,
 
   NBUILTIN_CLOSURES
 };
