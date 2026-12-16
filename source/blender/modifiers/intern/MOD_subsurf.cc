@@ -352,13 +352,12 @@ static void panel_draw(const bContext *C, Panel *panel)
 
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
   SubsurfModifierData *smd = static_cast<SubsurfModifierData *>(ptr->data);
-  auto check_sharp_edges = [&](Object *ob) -> bool {
-    return ob->type == OB_MESH && BKE_subsurf_modifier_force_disable_gpu_evaluation_for_mesh(
-                                      smd, id_cast<const Mesh *>(ob->data));
-  };
   Object *ob = static_cast<Object *>(ob_ptr.data);
   Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
-  if (check_sharp_edges(ob_eval ? ob_eval : ob)) {
+  ob = ob_eval ? ob_eval : ob;
+  if (ob->type == OB_MESH && BKE_subsurf_modifier_force_disable_gpu_evaluation_for_mesh(
+                                 smd, id_cast<const Mesh *>(ob->data)))
+  {
     layout.label(RPT_("Sharp edges or custom normals detected, disabling GPU subdivision"),
                  ICON_STATUS_INFO);
   }
