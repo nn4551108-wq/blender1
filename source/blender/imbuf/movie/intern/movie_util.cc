@@ -59,7 +59,7 @@ static size_t ffmpeg_log_to_buffer(MutableCStr buffer, const char *format, va_li
   size_t n;
 
   va_copy(args_cpy, arg);
-  n = VSNPRINTF(buffer, format, args_cpy);
+  n = VSNPRINTF_RLEN(buffer, format, args_cpy);
   va_end(args_cpy);
 
   return n;
@@ -103,8 +103,12 @@ static void ffmpeg_log_callback(void * /*ptr*/, int level, const char *format, v
 
   if (ELEM(level, AV_LOG_PANIC, AV_LOG_FATAL, AV_LOG_ERROR)) {
     const size_t n = ffmpeg_log_to_buffer(ffmpeg_last_error_buffer, format, arg);
-    /* Strip trailing \n. */
-    ffmpeg_last_error_buffer[n - 1] = '\0';
+    /* Strip trailing \n.
+     * Check for it as FFmpeg may log a line in parts (see below),
+     * an empty message should practically never happen. */
+    if (n > 0 && ffmpeg_last_error_buffer[n - 1] == '\n') {
+      ffmpeg_last_error_buffer[n - 1] = '\0';
+    }
   }
 
   if (CLOG_CHECK(&LOG, clg_level)) {
@@ -117,7 +121,11 @@ static void ffmpeg_log_callback(void * /*ptr*/, int level, const char *format, v
     buffer_used += ffmpeg_log_to_buffer(
         MutableCStr(buffer + buffer_used, sizeof(buffer) - buffer_used), format, arg);
 
-    if (buffer_used >= sizeof(buffer) || (buffer_used > 0 && buffer[buffer_used - 1] == '\n')) {
+    /* Log once the line ends or the buffer is full (truncating the line),
+     * otherwise a full buffer is never logged or cleared.
+     * Lines this long & empty messages should practically never happen. */
+    if (buffer_used >= sizeof(buffer) - 1 || (buffer_used > 0 && buffer[buffer_used - 1] == '\n'))
+    {
       if (buffer[buffer_used - 1] == '\n') {
         buffer[buffer_used - 1] = '\0';
       }
