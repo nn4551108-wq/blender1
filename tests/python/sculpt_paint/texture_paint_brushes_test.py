@@ -31,7 +31,7 @@ class DataType(enum.Enum):
 
 
 def get_image_data(image_name):
-    return list(bpy.data.images[image_name].pixels)
+    image = bpy.data.images[image_name]
 
 
 class ExperimentalBrushTests(unittest.TestCase):
@@ -112,6 +112,70 @@ class ExperimentalBrushTests(unittest.TestCase):
                 bpy.context.scene.tool_settings.image_paint.stencil_image = mask_image
                 self._activate_brush("Mask")
                 self._check_paint_stroke(image_name="Mask")
+
+class ExperimentalFormatTests(unittest.TestCase):
+    def _initialize(self, data_type: DataType):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.context.preferences.experimental.use_3d_texture_paint = True
+        bpy.ops.ed.undo_push()
+        generate_monkey(BackendType.MESH)
+        bpy.ops.paint.texture_paint_toggle()
+
+        bpy.ops.paint.add_texture_paint_slot(
+            type='BASE_COLOR',
+            slot_type='IMAGE',
+            name="Base_Color",
+            color=(
+                0.0,
+                0.0,
+                0.0,
+                0.0),
+            width=512,
+            height=512,
+            alpha=True,
+            generated_type='BLANK',
+            float=data_type == DataType.FLOAT)
+
+        result = bpy.ops.brush.asset_activate(
+            asset_library_type='ESSENTIALS',
+            relative_asset_identifier='brushes/essentials_brushes-mesh_texture.blend/Brush/Paint Hard')
+        self.assertEqual({'FINISHED'}, result)
+
+        paint_settings = bpy.context.tool_settings.image_paint
+        brush = paint_settings.brush
+        brush.use_unified_color = False
+        brush.color = (1.0, 1.0, 1.0)
+        paint_settings.unified_paint_settings.color = (1.0, 1.0, 1.0)
+
+    @unittest.skipIf(bpy.app.version_cycle != 'alpha', "Experimental features are only testable in alpha")
+    def test_byte_data_is_stored_as_straight_alpha(self):
+        import numpy as np
+        self._initialize(DataType.BYTE)
+
+        context_override = bpy.context.copy()
+        set_view3d_context_override(context_override)
+        with bpy.context.temp_override(**context_override):
+            bpy.ops.paint.image_paint(stroke=generate_stroke(context_override), override_location=True)
+
+        new_data = get_image_data(image_name="Base_Color")
+        colors = [tuple(new_data[i:i + 3]) for i in range(0, len(new_data), 4)]
+        all_black_or_white = all([color == (0.0, 0.0, 0.0) or color == (1.0, 1.0, 1.0) for color in colors])
+        self.assertTrue(all_black_or_white, "All pixels should be either fully black or fully white")
+
+    @unittest.skipIf(bpy.app.version_cycle != 'alpha', "Experimental features are only testable in alpha")
+    def test_float_data_is_stored_as_premultiplied_alpha(self):
+        import numpy as np
+        self._initialize(DataType.FLOAT)
+
+        context_override = bpy.context.copy()
+        set_view3d_context_override(context_override)
+        with bpy.context.temp_override(**context_override):
+            bpy.ops.paint.image_paint(stroke=generate_stroke(context_override), override_location=True)
+
+        new_data = get_image_data(image_name="Base_Color")
+        rgba_colors = [tuple(x) for x in np.array_split(new_data, 4)]
+        all_color_values_match_alpha_values = all([rgba[0] == rgba[3] and rgba[1] == rgba[3] and rgba[2] == rgba[3] for rgba in rgba_colors])
+        self.assertTrue(all_color_values_match_alpha_values, "All pixels should have alpha values that match their color values")
 
 
 # TODO: Rename this once the 3d texture paint project goes out of experimental.
