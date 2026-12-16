@@ -60,15 +60,14 @@ static void ensure_dependency_data(MeshRenderData &mr,
     mesh_render_data_update_corner_normals(mr);
   }
 
-  const bool calc_loose_geom = ibo_requests.contains(IBOType::Lines) ||
-                               ibo_requests.contains(IBOType::LinesLoose) ||
-                               ibo_requests.contains(IBOType::Points) ||
-                               vbo_requests.contains(VBOType::Position) ||
-                               vbo_requests.contains(VBOType::EditData) ||
-                               vbo_requests.contains(VBOType::VertexNormal) ||
-                               vbo_requests.contains(VBOType::IndexVert) ||
-                               vbo_requests.contains(VBOType::IndexEdge) ||
-                               vbo_requests.contains(VBOType::EdgeFactor);
+  const bool calc_loose_geom =
+      ibo_requests.contains(IBOType::Lines) || ibo_requests.contains(IBOType::LinesLoose) ||
+      ibo_requests.contains(IBOType::LinesPaintMask) || ibo_requests.contains(IBOType::Points) ||
+      vbo_requests.contains(VBOType::Position) || vbo_requests.contains(VBOType::CornerNormal) ||
+      vbo_requests.contains(VBOType::PaintOverlayFlag) ||
+      vbo_requests.contains(VBOType::EditData) || vbo_requests.contains(VBOType::VertexNormal) ||
+      vbo_requests.contains(VBOType::IndexVert) || vbo_requests.contains(VBOType::IndexEdge) ||
+      vbo_requests.contains(VBOType::EdgeFactor) || vbo_requests.contains(VBOType::ViewerColor);
 
   if (calc_loose_geom) {
     mesh_render_data_update_loose_geom(mr, cache);
@@ -156,7 +155,7 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
   mr.use_subsurf_fdots = mr.mesh && !mr.mesh->runtime->subsurf_face_dot_tags.is_empty();
   mr.use_simplify_normals = use_normals_simplify(scene, mr);
 
-  ensure_dependency_data(mr, ibo_requests, vbo_requests, mbc);
+  ensure_dependency_data(mr, ibos_to_create, vbos_to_create, mbc);
 
   Array<gpu::IndexBufPtr, 16> created_ibos(ibos_to_create.size());
 
@@ -259,6 +258,9 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
       const int8_t attr_index = int8_t(type) - int8_t(VBOType::Attr0);
       created_vbos[i] = extract_attribute(mr, mbc, cache.attr_used[attr_index]);
     }
+    else if (type == VBOType::ViewerColor) {
+      created_vbos[i] = extract_viewer_color(mr, mbc);
+    }
   }
 
   threading::parallel_for_each(vbos_to_create.index_range(), [&](const int i) {
@@ -284,6 +286,7 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
       case VBOType::Attr13:
       case VBOType::Attr14:
       case VBOType::Attr15:
+      case VBOType::ViewerColor:
         break;
       case VBOType::EdgeFactor:
         created_vbos[i] = extract_edge_factor(mr);
@@ -373,7 +376,7 @@ void mesh_buffer_cache_create_requested_subdiv(MeshBatchCache &cache,
   }
   MeshBufferList &buffers = mbc.buff;
 
-  /* Allow printf. */
+  /* Allow `printf`. */
   GPU_render_begin();
 
   mesh_render_data_update_corner_normals(mr);
@@ -426,7 +429,10 @@ void mesh_buffer_cache_create_requested_subdiv(MeshBatchCache &cache,
             mr, subdiv_cache, *buffers.vbos.lookup(VBOType::Position), do_hq_normals));
   }
   if (vbos_to_create.contains(VBOType::VertexNormal)) {
-    buffers.vbos.add_new(VBOType::VertexNormal, extract_vert_normals_subdiv(mr, subdiv_cache));
+    /* The vertex normals calculation uses positions stored in the `pos` VBO. */
+    buffers.vbos.add_new(
+        VBOType::VertexNormal,
+        extract_vert_normals_subdiv(mr, subdiv_cache, *buffers.vbos.lookup(VBOType::Position)));
   }
   if (vbos_to_create.contains(VBOType::EdgeFactor)) {
     buffers.vbos.add_new(

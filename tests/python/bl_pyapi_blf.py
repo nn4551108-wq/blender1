@@ -483,8 +483,10 @@ class CaseVFont(NamedTuple):
     space_word: float = 1.0
     space_line: float = 1.0
     space_character: float = 1.0
+    small_caps_scale: float = 0.75
     geometry_offset: float = 0.0
     geometry_extrude: float = 0.0
+    shear: float = 0.0
     materials: list[tuple[float, float, float]] | None = None
     # Optional context-manager factory invoked after the text Object has been created
     # and before the depsgraph evaluates it. Receives the Object as its only argument
@@ -803,8 +805,10 @@ def vfont_create_text_object_from_case(
     curve.space_word = case.space_word
     curve.space_line = case.space_line
     curve.space_character = case.space_character
+    curve.small_caps_scale = case.small_caps_scale
     curve.offset = case.geometry_offset
     curve.extrude = case.geometry_extrude
+    curve.shear = case.shear
 
     materials_rgb = case.materials if case.materials is not None else (
         [default_material] if default_material is not None else []
@@ -2738,6 +2742,19 @@ class TestWrapCombiningEdge(TestImageComparison_MixIn, unittest.TestCase):
             position_offset=(10, -1),
         ),
     ]
+    cases_vfont = [
+        # Words ending with a combining mark wrapped onto their own lines,
+        # all lines must match (alignment & mark placement).
+        CaseVFont(
+            name="combining_align_right",
+            text=unicodedata.normalize("NFD", "Caf\u00E9 Caf\u00E9 Caf\u00E9"),
+            size=(119, 204),
+            expected_dimensions=(1.366071, 2.550223),
+            position_offset=(-33.1, 154.5),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 0.0)],
+            align_x='RIGHT',
+        ),
+    ]
 
 
 class TestStressEdgeParams(TestImageComparison_MixIn, unittest.TestCase):
@@ -2854,6 +2871,28 @@ class TestTextOnCurve(TestImageComparison_MixIn, unittest.TestCase):
             bpy.data.objects.remove(path_obj)
             bpy.data.curves.remove(path_curve)
 
+    @staticmethod
+    @contextlib.contextmanager
+    def _line(obj: bpy.types.Object) -> Iterator[None]:
+        """
+        Create a straight path (8.0 long on the X axis) and assign it as the text object's ``follow_curve``.
+        """
+        path_curve = bpy.data.curves.new(name="_test_path", type='CURVE')
+        path_curve.dimensions = '3D'
+        spline = path_curve.splines.new('POLY')
+        spline.points.add(1)  # 2 points total.
+        spline.points[0].co = (0.0, 0.0, 0.0, 1.0)
+        spline.points[1].co = (8.0, 0.0, 0.0, 1.0)
+
+        path_obj = bpy.data.objects.new(name="_test_path_obj", object_data=path_curve)
+        bpy.context.collection.objects.link(path_obj)
+        obj.data.follow_curve = path_obj
+        try:
+            yield
+        finally:
+            bpy.data.objects.remove(path_obj)
+            bpy.data.curves.remove(path_curve)
+
     cases_vfont = [
         CaseVFont(
             name="circle",
@@ -2863,6 +2902,51 @@ class TestTextOnCurve(TestImageComparison_MixIn, unittest.TestCase):
             expected_dimensions=(6.060367, 6.036401),
             position_offset=(230.5, 228.8),
             with_context_fn=_circle,
+        ),
+        # Alignment with character spacing, the text must end at the end of the path, see: #168031.
+        CaseVFont(
+            name="line_character_tight_align_right",
+            text="Hotel Mike",
+            size=(208, 59),
+            expected_dimensions=(2.597528, 0.528846),
+            position_offset=(-376.5, 10.5),
+            with_context_fn=_line,
+            align_x='RIGHT',
+            space_character=0.75,
+        ),
+        CaseVFont(
+            name="line_character_wide_align_right",
+            text="Hotel Mike",
+            size=(425, 59),
+            expected_dimensions=(5.618132, 0.528846),
+            position_offset=(-159.0, 10.5),
+            with_context_fn=_line,
+            align_x='RIGHT',
+            space_character=1.5,
+        ),
+        # The longest line must be centered on the path including the hyphen it wraps at.
+        CaseVFont(
+            name="line_wrap_hyphen_align_center",
+            text="Whiskey-Kilo",
+            size=(226, 131),
+            expected_dimensions=(2.859203, 1.528846),
+            position_offset=(-174.4, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 2.5, 0.0)],
+            with_context_fn=_line,
+            align_x='CENTER',
+        ),
+        # The longest line must be centered on the path without its (hanging) trailing blank-space.
+        # Use 2 trailing spaces, a single space starts where the visible text ends,
+        # so including it wouldn't change the length of the line.
+        CaseVFont(
+            name="line_wrap_trailing_spaces_align_center",
+            text="Whiskey   Kilo",
+            size=(212, 131),
+            expected_dimensions=(2.665522, 1.528846),
+            position_offset=(-182.3, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 2.5, 0.0)],
+            with_context_fn=_line,
+            align_x='CENTER',
         ),
     ]
 
@@ -2934,6 +3018,22 @@ class TestMaterials(TestImageComparison_MixIn, unittest.TestCase):
                 (0.4, 0.4, 0.4),  # K - Key (dark gray)
             ],
         ),
+        # Combining marks using different materials from their base.
+        CaseVFont(
+            name="combining_mark",
+            text=(
+                TextFormatCompose()
+                .style(material=0).text("x")
+                .style(material=1).text("\u0301")
+                .style(material=0).text(" q")
+                .style(material=1).text("\u0301")
+                .style(material=2).text("\u0323")
+            ),
+            materials=[(1.0, 0.2, 0.2), (0.2, 1.0, 0.2), (0.2, 0.4, 1.0)],
+            size=(85, 81),
+            expected_dimensions=(0.893544, 0.843578),
+            position_offset=(9.1, 31.6),
+        ),
     ]
 
 
@@ -2989,6 +3089,179 @@ class TestTextBoxes(TestImageComparison_MixIn, unittest.TestCase):
             expected_dimensions=(2.079670, 1.667668),
             position_offset=(10.0, 82.5),
             text_boxes=[TextBox(0.0, 0.0, 1.0, 0.0)],
+        ),
+        # Justified text wrapping at a space that overflows the box,
+        # the words before it must fill the box width.
+        CaseVFont(
+            name="justify_wrap_overflowing_space",
+            text="Hotel Mike India",
+            size=(272, 131),
+            expected_dimensions=(3.497500, 1.528846),
+            position_offset=(8.0, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 3.56, 0.0)],
+            align_x='JUSTIFY',
+        ),
+        # Words too wide for the box after blank-space or a hyphen (leading or wrapped)
+        # must not add lines with nothing visible.
+        CaseVFont(
+            name="narrow_wrap_blank",
+            text="  Hotel\n Hotel\n-Hotel\nLima  Hotel",
+            size=(165, 347),
+            expected_dimensions=(2.008242, 4.528846),
+            position_offset=(8.0, 298.5),
+            text_boxes=[TextBox(0.0, 0.0, 1.5, 0.0)],
+        ),
+        # A single word after leading blank-space scales to fit.
+        CaseVFont(
+            name="scale_to_fit_leading_spaces",
+            text="  Supercalifragilistic",
+            size=(155, 36),
+            expected_dimensions=(1.867558, 0.220371),
+            position_offset=(1.0, 13.8),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 1.0)],
+            overflow='SCALE',
+        ),
+        # Lines wrapped at a hyphen must align the hyphen with the edge of the box.
+        CaseVFont(
+            name="wrap_hyphen_align_right",
+            text="Hotel Kilo-Lima Mike",
+            size=(254, 131),
+            expected_dimensions=(3.237637, 1.528846),
+            position_offset=(-6.9, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 3.5, 0.0)],
+            align_x='RIGHT',
+        ),
+        CaseVFont(
+            name="wrap_hyphen_align_justify",
+            text="Hotel Kilo-Lima Mike",
+            size=(266, 131),
+            expected_dimensions=(3.405907, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 3.5, 0.0)],
+            align_x='JUSTIFY',
+        ),
+        CaseVFont(
+            name="wrap_hyphen_align_flush",
+            text="Hotel Kilo-Lima Mike",
+            size=(266, 131),
+            expected_dimensions=(3.405907, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 3.5, 0.0)],
+            align_x='FLUSH',
+        ),
+        # Wrap before a word when its hyphen doesn't fit, as the hyphen ends the line it wraps.
+        CaseVFont(
+            name="wrap_hyphen_overflowing",
+            text="Hotel X-Ray",
+            size=(149, 142),
+            expected_dimensions=(1.783654, 1.686813),
+            position_offset=(9.8, 93.9),
+            text_boxes=[TextBox(0.0, 0.0, 2.4, 0.0)],
+        ),
+        # Trailing blank-space on a wrapped line hangs past the end of the line,
+        # aligning the visible text with the edge of the box.
+        CaseVFont(
+            name="wrap_trailing_spaces_align_right",
+            text="Hotel Kilo  Mike",
+            size=(237, 131),
+            expected_dimensions=(3.008929, 1.528846),
+            position_offset=(-58.8, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 4.0, 0.0)],
+            align_x='RIGHT',
+        ),
+        CaseVFont(
+            name="wrap_trailing_spaces_align_justify",
+            text="Hotel Kilo  Mike",
+            size=(301, 131),
+            expected_dimensions=(3.896291, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 4.0, 0.0)],
+            align_x='JUSTIFY',
+        ),
+        CaseVFont(
+            name="wrap_trailing_spaces_align_flush",
+            text="Hotel Kilo  Mike",
+            size=(301, 131),
+            expected_dimensions=(3.898352, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 4.0, 0.0)],
+            align_x='FLUSH',
+        ),
+        CaseVFont(
+            name="wrap_trailing_tab_align_right",
+            text="Hotel\t Mike",
+            size=(138, 131),
+            expected_dimensions=(1.635302, 1.528846),
+            position_offset=(-85.7, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 3.0, 0.0)],
+            align_x='RIGHT',
+        ),
+        # Blank-space past the edge of the box hangs instead of wrapping,
+        # so the next line doesn't start with the rest of a run of spaces.
+        CaseVFont(
+            name="wrap_spaces_overflowing",
+            text="Hotel.  Mike",
+            size=(150, 131),
+            expected_dimensions=(1.804945, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 1.95, 0.0)],
+        ),
+        # Lines also aren't added for blank-space before a new-line or at the end of the text.
+        CaseVFont(
+            name="trailing_spaces_overflowing",
+            text="Hotel      \nMike      ",
+            size=(137, 131),
+            expected_dimensions=(1.611950, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 1.95, 0.0)],
+        ),
+        # Before a new-line, blank-space is aligned when it fits, otherwise all of it hangs.
+        CaseVFont(
+            name="trailing_spaces_overflowing_align_right",
+            text="Hotel \nHotel      \nMike",
+            size=(151, 203),
+            expected_dimensions=(1.813874, 2.528846),
+            position_offset=(2.7, 154.5),
+            text_boxes=[TextBox(0.0, 0.0, 1.95, 0.0)],
+            align_x='RIGHT',
+        ),
+        # Trailing blank-space that hangs past the end of a line isn't underlined,
+        # blank-space before a new-line that fits is.
+        CaseVFont(
+            name="underline_trailing_spaces",
+            text=TextFormatCompose().style(underline=True).text("Hotel   Mike\nHotel \nHotel      "),
+            size=(158, 281),
+            expected_dimensions=(1.915522, 3.621978),
+            position_offset=(10.0, 233.2),
+            text_boxes=[TextBox(0.0, 0.0, 1.95, 0.0)],
+        ),
+        CaseVFont(
+            name="underline_trailing_spaces_align_right",
+            text=TextFormatCompose().style(underline=True).text("Hotel   Mike\nHotel \nHotel      "),
+            size=(158, 281),
+            expected_dimensions=(1.915522, 3.621978),
+            position_offset=(7.5, 233.2),
+            text_boxes=[TextBox(0.0, 0.0, 1.95, 0.0)],
+            align_x='RIGHT',
+        ),
+        # A single word scales to fit when followed by blank-space or ending with a hyphen.
+        CaseVFont(
+            name="scale_to_fit_trailing_spaces",
+            text="Supercalifragilistic   ",
+            size=(163, 37),
+            expected_dimensions=(1.980467, 0.233694),
+            position_offset=(9.1, 14.0),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 1.0)],
+            overflow='SCALE',
+        ),
+        CaseVFont(
+            name="scale_to_fit_trailing_hyphen",
+            text="Supercalifragilistic-",
+            size=(163, 37),
+            expected_dimensions=(1.979603, 0.225261),
+            position_offset=(9.2, 13.9),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 1.0)],
+            overflow='SCALE',
         ),
     ]
 
@@ -3075,6 +3348,99 @@ class TestStyles(TestImageComparison_MixIn, unittest.TestCase):
             expected_dimensions=(1.875172, 0.528846),
             position_offset=(5.2, 10.5),
         ),
+        # Kerning on a base character with combining marks.
+        CaseVFont(
+            name="kern_combining",
+            text=(
+                TextFormatCompose()
+                .style(kerning=10.0).text("x")
+                .style(kerning=0.0).text("\u0301o x")
+                .style(kerning=10.0).text("\u0301")
+                .style(kerning=0.0).text("o ")
+                .style(kerning=10.0).text("x\u0301")
+                .style(kerning=0.0).text("o")
+            ),
+            size=(224, 60),
+            expected_dimensions=(2.825893, 0.543355),
+            position_offset=(9.1, 10.5),
+        ),
+        # Bold changes between a base character and its combining mark:
+        # NOTE: marks currently use their own style, not the style of their base.
+        CaseVFont(
+            name="bold_split_cluster",
+            text=(
+                TextFormatCompose()
+                .style(bold=True).text("x")
+                .style(bold=False).text("\u0301 x")
+                .style(bold=True).text("\u0301")
+            ),
+            size=(87, 60),
+            expected_dimensions=(0.922537, 0.542841),
+            position_offset=(9.8, 10.0),
+        ),
+        # Italic changes between a base character and its combining mark:
+        # NOTE: marks currently use their own style, not the style of their base.
+        CaseVFont(
+            name="italic_split_cluster",
+            text=(
+                TextFormatCompose()
+                .style(italic=True).text("x")
+                .style(italic=False).text("\u0301 x")
+                .style(italic=True).text("\u0301")
+            ),
+            size=(84, 59),
+            expected_dimensions=(0.882554, 0.535219),
+            position_offset=(11.8, 10.0),
+        ),
+    ]
+
+
+class TestSmallCaps(TestImageComparison_MixIn, unittest.TestCase):
+    """Test small caps: scale and styles which split shaping runs."""
+
+    name_prefix = "small_caps."
+
+    cases_vfont = [
+        # Half scale: small caps must be shorter than lowercase letters.
+        CaseVFont(
+            name="scale_half",
+            text=(
+                TextFormatCompose()
+                .text("Juliet ")
+                .style(smallcaps=True).text("Kilo")
+                .style(smallcaps=False).text(" Lima")
+            ),
+            small_caps_scale=0.5,
+            size=(345, 67),
+            expected_dimensions=(4.510989, 0.652473),
+            position_offset=(13.9, 19.4),
+        ),
+        # Full scale: small caps must match regular capitals.
+        CaseVFont(
+            name="scale_one",
+            text=(
+                TextFormatCompose()
+                .text("KILO ")
+                .style(smallcaps=True).text("Kilo")
+            ),
+            small_caps_scale=1.0,
+            size=(249, 57),
+            expected_dimensions=(3.178571, 0.504808),
+            position_offset=(5.2, 10.5),
+        ),
+        # Toggle small caps within a word.
+        CaseVFont(
+            name="split_word",
+            text=(
+                TextFormatCompose()
+                .text("No")
+                .style(smallcaps=True).text("vem")
+                .style(smallcaps=False).text("ber")
+            ),
+            size=(238, 59),
+            expected_dimensions=(3.016655, 0.528846),
+            position_offset=(5.2, 10.5),
+        ),
     ]
 
 
@@ -3155,6 +3521,156 @@ class TestSpacing(TestImageComparison_MixIn, unittest.TestCase):
             position_offset=(10.0, 21.9),
             space_character=1.5,
         ),
+        # Character spacing with combining marks.
+        # NOTE: marks are currently centered over the widened advance, away from their base.
+        CaseVFont(
+            name="character_wide_combining",
+            text="x\u0301q\u0323x\u0303",
+            space_character=2.0,
+            size=(188, 81),
+            expected_dimensions=(2.331044, 0.836710),
+            position_offset=(9.1, 31.6),
+        ),
+        # Alignment with contracted character spacing, see: #168031.
+        # Use words ending with different width characters as the error depends on the last character.
+        CaseVFont(
+            name="character_tight_align_center",
+            text="\n".join(generate_phonetic_alphabet(letters=("h", "k"))),
+            size=(114, 275),
+            expected_dimensions=(1.301683, 3.528846),
+            position_offset=(59.3, 226.5),
+            align_x='CENTER',
+            space_character=0.75,
+        ),
+        CaseVFont(
+            name="character_tight_align_right",
+            text="\n".join(generate_phonetic_alphabet(letters=("h", "k"))),
+            size=(114, 275),
+            expected_dimensions=(1.301683, 3.528846),
+            position_offset=(104.8, 226.5),
+            align_x='RIGHT',
+            space_character=0.75,
+        ),
+        # The same for word wrapping, where lines must not extend past the text box.
+        CaseVFont(
+            name="character_tight_wrap_right",
+            text=" ".join(generate_phonetic_alphabet(letters=("h", "k"))),
+            size=(190, 211),
+            expected_dimensions=(2.351820, 2.652473),
+            position_offset=(2.0, 163.4),
+            text_boxes=[TextBox(0.0, 0.0, 2.5, 0.0)],
+            align_x='RIGHT',
+            space_character=0.75,
+        ),
+        CaseVFont(
+            name="character_tight_wrap_flush",
+            text=" ".join(generate_phonetic_alphabet(letters=("h", "k"))),
+            size=(202, 211),
+            expected_dimensions=(2.516484, 2.652473),
+            position_offset=(13.9, 163.4),
+            text_boxes=[TextBox(0.0, 0.0, 2.5, 0.0)],
+            align_x='FLUSH',
+            space_character=0.75,
+        ),
+        # End a line with a zero-width character that isn't a combining mark (U+2E3C in the italic font),
+        # both lines must have the same alignment.
+        CaseVFont(
+            name="character_tight_zero_width_align_right",
+            text=TextFormatCompose().style(italic=True).text("Hotel\u2e3c\nHotel"),
+            size=(108, 130),
+            expected_dimensions=(1.215546, 1.522743),
+            position_offset=(96.6, 82.5),
+            align_x='RIGHT',
+            space_character=0.75,
+        ),
+        # The same for word wrapping, the box fits the first character of "Mike" (not the whole word),
+        # wrapping "Mike" onto the next line must not change the alignment of "Hotel".
+        CaseVFont(
+            name="character_tight_zero_width_wrap_right",
+            text=TextFormatCompose().style(italic=True).text("Hotel\u2e3c Mike"),
+            size=(108, 130),
+            expected_dimensions=(1.215546, 1.522743),
+            position_offset=(-40.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 1.9, 0.0)],
+            align_x='RIGHT',
+            space_character=0.75,
+        ),
+        # Alignment with expanded character spacing,
+        # where lines don't end with a character that has spacing added after it.
+        CaseVFont(
+            name="character_wide_tab_align_right",
+            text="Hotel\t\nHotel",
+            size=(299, 131),
+            expected_dimensions=(3.875000, 1.528846),
+            position_offset=(293.2, 82.5),
+            align_x='RIGHT',
+            space_character=1.5,
+        ),
+        # A zero-width character after a tab still has spacing after it (U+2E3C in the italic font),
+        # both lines must have the same alignment.
+        CaseVFont(
+            name="character_wide_zero_width_tab_align_right",
+            text=TextFormatCompose().style(italic=True).text("Hotel\t\u2e3c\nHotel\t"),
+            size=(307, 130),
+            expected_dimensions=(3.982349, 1.522743),
+            position_offset=(295.9, 82.5),
+            align_x='RIGHT',
+            space_character=1.5,
+        ),
+        # Use combining marks without a base character as blank lines aren't visible.
+        CaseVFont(
+            name="character_wide_blank_align_right",
+            text="\u0302\nHotel\n\u0302",
+            size=(221, 172),
+            expected_dimensions=(2.786401, 2.109890),
+            position_offset=(202.3, 124.0),
+            align_x='RIGHT',
+            space_character=1.5,
+        ),
+        # The last line must wrap the same as other lines,
+        # the spacing after its last character doesn't need to fit in the text box.
+        CaseVFont(
+            name="character_wide_wrap_last_line",
+            text="Hotel Mike\nHotel Mike",
+            size=(425, 131),
+            expected_dimensions=(5.618132, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 5.85, 0.0)],
+            space_character=1.5,
+        ),
+        # Scale to fit (wrapping more than once before scaling),
+        # the text must fill the width of the text box.
+        CaseVFont(
+            name="character_tight_scale_to_fit",
+            text="Hotel Mike India",
+            size=(160, 39),
+            expected_dimensions=(1.939839, 0.260245),
+            position_offset=(7.6, 10.2),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 0.0)],
+            overflow='SCALE',
+            space_character=0.75,
+        ),
+        CaseVFont(
+            name="character_wide_scale_to_fit",
+            text="Hotel Mike India",
+            size=(163, 29),
+            expected_dimensions=(1.972954, 0.116995),
+            position_offset=(8.9, 10.1),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 0.0)],
+            overflow='SCALE',
+            space_character=1.5,
+        ),
+        # Scale to fit with word spacing, the text must not overflow the text box.
+        CaseVFont(
+            name="word_wide_scale_to_fit",
+            text="Hotel Mike India",
+            size=(161, 34),
+            expected_dimensions=(1.956707, 0.187280),
+            position_offset=(8.3, 10.2),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 0.0)],
+            overflow='SCALE',
+            space_word=2.0,
+        ),
     ]
 
 
@@ -3180,6 +3696,40 @@ class TestGeometry(TestImageComparison_MixIn, unittest.TestCase):
             expected_dimensions=(7.793791, 0.646813),
             position_offset=(8.0, 15.5),
             geometry_offset=-0.02,
+        ),
+    ]
+
+
+class TestShear(TestImageComparison_MixIn, unittest.TestCase):
+    """Test shear (the italic angle applied to all characters)."""
+
+    name_prefix = "shear."
+    cases_vfont = [
+        CaseVFont(
+            name="positive",
+            text="Juliet Kilo",
+            shear=0.5,
+            size=(249, 67),
+            expected_dimensions=(3.172921, 0.652473),
+            position_offset=(18.2, 19.4),
+        ),
+        CaseVFont(
+            name="negative",
+            text="Juliet Kilo",
+            shear=-0.5,
+            size=(241, 67),
+            expected_dimensions=(3.056523, 0.652473),
+            position_offset=(23.1, 19.4),
+        ),
+        # Combining marks above & below sheared base characters.
+        # NOTE: shear currently doesn't account for the vertical offset of marks.
+        CaseVFont(
+            name="combining",
+            text="X\u0301q\u0323 E\u0301c\u0327",
+            shear=0.5,
+            size=(155, 90),
+            expected_dimensions=(1.867102, 0.958963),
+            position_offset=(9.8, 31.6),
         ),
     ]
 

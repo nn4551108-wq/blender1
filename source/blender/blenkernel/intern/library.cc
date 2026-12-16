@@ -19,7 +19,6 @@
 
 #include "BLI_utildefines.hh"
 
-#include "BLI_ghash.hh"
 #include "BLI_listbase.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_set.hh"
@@ -229,6 +228,7 @@ IDTypeInfo IDType_ID_LI = {
     .init_data = library_init_data,
     .copy_data = library_copy_data,
     .free_data = library_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = library_foreach_id,
     .foreach_cache = nullptr,
@@ -236,6 +236,7 @@ IDTypeInfo IDType_ID_LI = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = library_blend_write_data,
     .blend_read_data = library_blend_read_data,

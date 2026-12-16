@@ -181,6 +181,14 @@ gpu::Shader *GPU_shader_get_bound();
 
 const char *GPU_shader_get_name(gpu::Shader *shader);
 
+/**
+ * Return true if the shader writes `gl_PointSize`.
+ *
+ * This is the same check for every backend. OpenGL can still draw points without it because it
+ * has a global point size, while Vulkan and Metal require the vertex stage to write it.
+ */
+bool GPU_shader_is_point_shader(const gpu::Shader *shader);
+
 /** \} */
 
 /* -------------------------------------------------------------------- */
@@ -195,7 +203,7 @@ int GPU_shader_get_ubo_binding(gpu::Shader *shader, const char *name);
 int GPU_shader_get_ssbo_binding(gpu::Shader *shader, const char *name);
 int GPU_shader_get_sampler_binding(gpu::Shader *shader, const char *name);
 int GPU_shader_get_tlas_binding(gpu::Shader *shader, const char *name);
-int GPU_shader_get_buffer_descriptor_array_binding(gpu::Shader *shader, const char *name);
+int GPU_shader_get_buffer_binding_array_binding(gpu::Shader *shader, const char *name);
 
 /**
  * Returns uniform location.

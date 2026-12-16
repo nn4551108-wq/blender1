@@ -22,6 +22,7 @@
 #  include "ED_outliner.hh"
 
 #  include "RNA_access.hh"
+#  include "RNA_builder.hh"
 #  include "RNA_define.hh"
 
 #  include "BLT_translation.hh"
@@ -46,7 +47,6 @@ const EnumPropertyItem rna_enum_fbx_mtl_name_collision_mode_items[] = {
      0,
      "Reference Existing",
      "If a material with the same name already exists, reference that instead of importing"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem fbx_vertex_colors_mode[] = {
@@ -60,13 +60,16 @@ static const EnumPropertyItem fbx_vertex_colors_mode[] = {
      "LINEAR",
      0,
      "Linear",
-     "Vertex colors in the file are in linear color space"},
-    {0, nullptr, 0, nullptr, nullptr}};
+     "Vertex colors in the file are in linear color space"}};
 
 static wmOperatorStatus wm_fbx_import_exec(bContext *C, wmOperator *op)
 {
   FBXImportParams params;
   params.global_scale = RNA_float_get(op->ptr, "global_scale");
+  params.bake_space_transform = RNA_boolean_get(op->ptr, "bake_space_transform");
+  params.use_manual_orientation = RNA_boolean_get(op->ptr, "use_manual_orientation");
+  params.forward_axis = RNA_enum_get<eIOAxis>(op->ptr, "forward_axis");
+  params.up_axis = RNA_enum_get<eIOAxis>(op->ptr, "up_axis");
   params.use_custom_normals = RNA_boolean_get(op->ptr, "use_custom_normals");
   params.use_custom_props = RNA_boolean_get(op->ptr, "use_custom_props");
   params.props_enum_as_string = RNA_boolean_get(op->ptr, "use_custom_props_enum_as_string");
@@ -76,9 +79,9 @@ static wmOperatorStatus wm_fbx_import_exec(bContext *C, wmOperator *op)
   params.validate_meshes = RNA_boolean_get(op->ptr, "validate_meshes");
   params.use_anim = RNA_boolean_get(op->ptr, "use_anim");
   params.anim_offset = RNA_float_get(op->ptr, "anim_offset");
-  params.vertex_colors = eFBXVertexColorMode(RNA_enum_get(op->ptr, "import_colors"));
-  params.mtl_name_collision_mode = eFBXMtlNameCollisionMode(
-      RNA_enum_get(op->ptr, "mtl_name_collision_mode"));
+  params.vertex_colors = RNA_enum_get<eFBXVertexColorMode>(op->ptr, "import_colors");
+  params.mtl_name_collision_mode = RNA_enum_get<eFBXMtlNameCollisionMode>(
+      op->ptr, "mtl_name_collision_mode");
 
   params.reports = op->reports;
 
@@ -115,10 +118,24 @@ static void ui_fbx_import_settings(const bContext *C, ui::Layout &layout, Pointe
   if (ui::Layout *panel = layout.panel(C, "FBX_import_general", false, IFACE_("General"))) {
     ui::Layout &col = panel->column(false);
     col.prop(ptr, "global_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "bake_space_transform", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "use_custom_props", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     ui::Layout &subcol = col.column(false);
     subcol.active_set(RNA_boolean_get(ptr, "use_custom_props"));
     subcol.prop(ptr, "use_custom_props_enum_as_string", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+
+  {
+    ui::PanelLayout panel = layout.panel(C, "FBX_import_manual_orientation", true);
+    panel.header->use_property_split_set(false);
+    panel.header->prop(ptr, "use_manual_orientation", UI_ITEM_NONE, "", ICON_NONE);
+    panel.header->label(IFACE_("Manual Orientation"), ICON_NONE);
+    if (panel.body) {
+      ui::Layout &col = panel.body->column(false);
+      col.active_set(RNA_boolean_get(ptr, "use_manual_orientation"));
+      col.prop(ptr, "forward_axis", UI_ITEM_NONE, IFACE_("Forward Axis"), ICON_NONE);
+      col.prop(ptr, "up_axis", UI_ITEM_NONE, IFACE_("Up Axis"), ICON_NONE);
+    }
   }
 
   if (ui::Layout *panel = layout.panel(C, "FBX_import_geometry", false, IFACE_("Geometry"))) {
@@ -159,8 +176,6 @@ static void wm_fbx_import_draw(bContext *C, wmOperator *op)
 
 void WM_OT_fbx_import(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Import FBX";
   ot->description = "Import FBX file into current scene";
   ot->idname = "WM_OT_fbx_import";
@@ -181,76 +196,91 @@ void WM_OT_fbx_import(wmOperatorType *ot)
                                  FILE_DEFAULTDISPLAY,
                                  FILE_SORT_DEFAULT);
 
-  RNA_def_float(ot->srna, "global_scale", 1.0f, 1e-6f, 1e6f, "Scale", "", 0.001f, 1000.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("global_scale")
+      .label("Scale")
+      .default_value(1.0f)
+      .range(1e-6f, 1e6f)
+      .soft_range(0.001f, 1000.0f)
+      .step(1);
+  srna.add_bool("bake_space_transform")
+      .label("Bake Space Transform")
+      .description(
+          "Apply unit, scale and axis conversion to geometry and bones, instead of root "
+          "transforms");
 
-  RNA_def_enum(
-      ot->srna,
-      "mtl_name_collision_mode",
-      rna_enum_fbx_mtl_name_collision_mode_items,
-      int(eFBXMtlNameCollisionMode::MakeUnique),
-      "Material Name Collision",
-      "Behavior when the name of an imported material conflicts with an existing material");
-  RNA_def_enum(ot->srna,
-               "import_colors",
-               fbx_vertex_colors_mode,
-               int(eFBXVertexColorMode::sRGB),
-               "Vertex Colors",
-               "Import vertex color attributes");
+  srna.add_bool("use_manual_orientation")
+      .label("Manual Orientation")
+      .description("Specify FBX file orientation, instead of using the one stored in the file");
+  srna.add_enum("forward_axis")
+      .label("Forward Axis")
+      .items(io_transform_axis)
+      .default_value(IO_AXIS_NEGATIVE_Z)
+      .update(io_ui_forward_axis_update);
+  srna.add_enum("up_axis")
+      .label("Up Axis")
+      .items(io_transform_axis)
+      .default_value(IO_AXIS_Y)
+      .update(io_ui_up_axis_update);
 
-  RNA_def_boolean(ot->srna,
-                  "use_custom_normals",
-                  true,
-                  "Custom Normals",
-                  "Import custom normals, if available (otherwise Blender will compute them)");
-  RNA_def_boolean(ot->srna,
-                  "use_custom_props",
-                  true,
-                  "Custom Properties",
-                  "Import user properties as custom properties");
-  RNA_def_boolean(ot->srna,
-                  "use_custom_props_enum_as_string",
-                  true,
-                  "Enums As Strings",
-                  "Store custom property enumeration values as strings");
-  RNA_def_boolean(ot->srna,
-                  "import_subdivision",
-                  false,
-                  "Subdivision Data",
-                  "Import FBX subdivision information as subdivision surface modifiers");
-  RNA_def_boolean(ot->srna,
-                  "ignore_leaf_bones",
-                  false,
-                  "Ignore Leaf Bones",
-                  "Ignore the last bone at the end of each chain (used to mark the length of the "
-                  "previous bone)");
-  RNA_def_boolean(ot->srna,
-                  "auto_bone_orientation",
-                  false,
-                  "Auto Bone Orientation",
-                  "Align major bone axis with the bone children");
-  RNA_def_boolean(
-      ot->srna,
-      "validate_meshes",
-      true,
-      "Validate Meshes",
-      "Ensure the data is valid "
-      "(when disabled, data may be imported which causes crashes displaying or editing)");
+  srna.add_enum("mtl_name_collision_mode")
+      .label("Material Name Collision")
+      .description(
+          "Behavior when the name of an imported material conflicts with an existing material")
+      .items(rna_enum_fbx_mtl_name_collision_mode_items)
+      .default_value(int(eFBXMtlNameCollisionMode::MakeUnique));
+  srna.add_enum("import_colors")
+      .label("Vertex Colors")
+      .description("Import vertex color attributes")
+      .items(fbx_vertex_colors_mode)
+      .default_value(int(eFBXVertexColorMode::sRGB));
 
-  RNA_def_boolean(ot->srna, "use_anim", true, "Import Animation", "Import FBX animation");
-  prop = RNA_def_float(ot->srna,
-                       "anim_offset",
-                       1.0f,
-                       -1e6f,
-                       1e6f,
-                       "Offset",
-                       "Offset to apply to animation timestamps, in frames",
-                       -1e4f,
-                       1e4f);
-  RNA_def_property_ui_range(prop, -1e4f, 1e4f, 100, 1);
+  srna.add_bool("use_custom_normals")
+      .label("Custom Normals")
+      .description("Import custom normals, if available (otherwise Blender will compute them)")
+      .default_value(true);
+  srna.add_bool("use_custom_props")
+      .label("Custom Properties")
+      .description("Import user properties as custom properties")
+      .default_value(true);
+  srna.add_bool("use_custom_props_enum_as_string")
+      .label("Enums As Strings")
+      .description("Store custom property enumeration values as strings")
+      .default_value(true);
+  srna.add_bool("import_subdivision")
+      .label("Subdivision Data")
+      .description("Import FBX subdivision information as subdivision surface modifiers");
+  srna.add_bool("ignore_leaf_bones")
+      .label("Ignore Leaf Bones")
+      .description(
+          "Ignore the last bone at the end of each chain (used to mark the length of the "
+          "previous bone)");
+  srna.add_bool("auto_bone_orientation")
+      .label("Auto Bone Orientation")
+      .description("Rotate bones to point along the skeleton")
+      .default_value(true);
+  srna.add_bool("validate_meshes")
+      .label("Validate Meshes")
+      .description(
+          "Ensure the data is valid "
+          "(when disabled, data may be imported which causes crashes displaying or editing)")
+      .default_value(true);
+
+  srna.add_bool("use_anim")
+      .label("Import Animation")
+      .description("Import FBX animation")
+      .default_value(true);
+  srna.add_float("anim_offset")
+      .label("Offset")
+      .description("Offset to apply to animation timestamps, in frames")
+      .default_value(1.0f)
+      .range(-1e6f, 1e6f)
+      .soft_range(-1e4f, 1e4f)
+      .step(100)
+      .precision(1);
 
   /* Only show `.fbx` files by default. */
-  prop = RNA_def_string(ot->srna, "filter_glob", "*.fbx", 0, "Extension Filter", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_string("filter_glob").label("Extension Filter").default_value("*.fbx").hidden();
 }
 
 namespace ed::io {

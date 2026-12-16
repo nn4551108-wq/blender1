@@ -17,7 +17,6 @@
 #include "eevee_light_lib.bsl.hh"
 #include "eevee_lightprobe_volume.bsl.hh"
 #include "eevee_reverse_z_lib.bsl.hh"
-#include "eevee_sampling_lib.bsl.hh"
 #include "eevee_shadow.bsl.hh"
 #include "eevee_shadow_shared.hh"
 #include "eevee_shadow_tilemap_lib.bsl.hh"
@@ -25,6 +24,7 @@
 #include "gpu_shader_fullscreen.bsl.hh"
 #include "gpu_shader_math_matrix_construct.bsl.hh"
 #include "gpu_shader_math_vector_compare.bsl.hh"
+#include "gpu_shader_sampling.bsl.hh"
 
 namespace eevee {
 
@@ -39,7 +39,7 @@ struct DebugVertOut {
   fullscreen_vertex(vert_id, out_position, v_out.screen_uv);
 }
 
-#define default_depth -1.0f
+static constexpr float default_depth = -1.0f;
 
 struct SearchDebugLightCtx {
   int debug_tilemap_index;

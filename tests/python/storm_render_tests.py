@@ -42,6 +42,8 @@ BLOCKLIST = [
     "image_mipmap_.*.blend",
     # EEVEE raster ray-cast variants, duplicates from the Storm perspective.
     "raycast_.*_raster.blend",
+    # TODO(OpenPBR): Not supported yet
+    "openpbr_.*.blend",
 ]
 
 # Unsupported or broken scenarios for the Storm render engine

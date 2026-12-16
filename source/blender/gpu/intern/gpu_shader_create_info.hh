@@ -166,10 +166,10 @@ namespace blender {
 #  define STORAGE_BUF_FREQ(slot, qualifiers, type_name, name, freq) \
     .storage_buf(slot, Qualifier::qualifiers, STRINGIFY(type_name), #name, Frequency::freq)
 
-#  define BUFFER_DESCRIPTOR_ARRAY(slot, qualifiers, type_name, name) \
-    .buffer_descriptor_array(slot, Qualifier::qualifiers, STRINGIFY(type_name), #name)
-#  define BUFFER_DESCRIPTOR_ARRAY_FREQ(slot, qualifiers, type_name, name, freq) \
-    .buffer_descriptor_array( \
+#  define BUFFER_BINDING_ARRAY(slot, qualifiers, type_name, name) \
+    .buffer_binding_array(slot, Qualifier::qualifiers, STRINGIFY(type_name), #name)
+#  define BUFFER_BINDING_ARRAY_FREQ(slot, qualifiers, type_name, name, freq) \
+    .buffer_binding_array( \
         slot, Qualifier::qualifiers, STRINGIFY(type_name), #name, Frequency::freq)
 
 #  define ACCELERATION_STRUCTURE(slot, name) .acceleration_structure(slot, #name)
@@ -283,13 +283,13 @@ namespace blender {
 #  define STORAGE_BUF_FREQ(slot, qualifiers, type_name, name, freq) \
     extern _##qualifiers type_name name;
 
-#  define BUFFER_DESCRIPTOR_ARRAY(slot, qualifiers, type_name, name) \
+#  define BUFFER_BINDING_ARRAY(slot, qualifiers, type_name, name) \
     struct name##_ref_t { \
-      _##qualifiers type_name *at; \
+      _##qualifiers type_name *_ptr; \
     }; \
     extern const name##_ref_t name[];
-#  define BUFFER_DESCRIPTOR_ARRAY_FREQ(slot, qualifiers, type_name, name, freq) \
-    BUFFER_DESCRIPTOR_ARRAY(slot, qualifiers, type_name, name)
+#  define BUFFER_BINDING_ARRAY_FREQ(slot, qualifiers, type_name, name, freq) \
+    BUFFER_BINDING_ARRAY(slot, qualifiers, type_name, name)
 
 #  define ACCELERATION_STRUCTURE(slot, name) accelerationStructure name;
 #  define ACCELERATION_STRUCTURE_FREQ(slot, name, freq) accelerationStructure name;
@@ -528,9 +528,6 @@ enum class BuiltinBits {
   /* Selective enablement of ray queries. */
   RAY_QUERY = (1 << 21),
 
-  /* Selective enablement of descriptor arrays. */
-  DESCRIPTOR_ARRAY = (1 << 22),
-
   /* Disable our own GPU shader preprocessor optimizer in case we can't ensure the
    * input is within spec. */
   NO_PREPROCESSOR = (1 << 23),
@@ -660,10 +657,13 @@ enum class Qualifier {
   no_restrict = (1 << 0),
   read = (1 << 1),
   write = (1 << 2),
+  coherent = (1 << 3),
+  /** Coherent is paired with read_write for simplification.  */
+  read_write_coherent = coherent | read | write,
   /** Shorthand version of combined flags. */
   read_write = read | write,
   read_no_restrict = read | no_restrict,
-  QUALIFIER_MAX = (write << 1) - 1,
+  QUALIFIER_MAX = (coherent << 1) - 1,
 };
 ENUM_OPERATORS(Qualifier);
 
@@ -1031,7 +1031,7 @@ struct ShaderCreateInfo {
   };
 
   /** Array of storage buffers, each one containing an unsized array of `type_name`. */
-  struct BufferDescriptorArray {
+  struct BufferBindingArray {
     Qualifier qualifiers;
     StringRefNull type_name;
     StringRefNull name;
@@ -1048,7 +1048,7 @@ struct ShaderCreateInfo {
       SAMPLER,
       IMAGE,
       ACCELERATION_STRUCTURE,
-      BUFFER_DESCRIPTOR_ARRAY,
+      BUFFER_BINDING_ARRAY,
     };
 
     /* Name of the create info that declared this resource. */
@@ -1062,7 +1062,7 @@ struct ShaderCreateInfo {
       UniformBuf uniformbuf;
       StorageBuf storagebuf;
       AccelerationStructure acceleration_structure;
-      BufferDescriptorArray buffer_descriptor_array;
+      BufferBindingArray buffer_binding_array;
     };
 
     Resource(const ShaderCreateInfo &info, BindType type, int _slot, ConditionFn cond)
@@ -1098,10 +1098,10 @@ struct ShaderCreateInfo {
         case ACCELERATION_STRUCTURE:
           TEST_EQUAL(*this, b, acceleration_structure.name);
           break;
-        case BUFFER_DESCRIPTOR_ARRAY:
-          TEST_EQUAL(*this, b, buffer_descriptor_array.qualifiers);
-          TEST_EQUAL(*this, b, buffer_descriptor_array.type_name);
-          TEST_EQUAL(*this, b, buffer_descriptor_array.name);
+        case BUFFER_BINDING_ARRAY:
+          TEST_EQUAL(*this, b, buffer_binding_array.qualifiers);
+          TEST_EQUAL(*this, b, buffer_binding_array.type_name);
+          TEST_EQUAL(*this, b, buffer_binding_array.name);
           break;
       }
       return true;
@@ -1469,20 +1469,19 @@ struct ShaderCreateInfo {
     return *static_cast<Self *>(this);
   }
 
-  Self &buffer_descriptor_array(int slot,
-                                Qualifier qualifiers,
-                                StringRefNull type_name,
-                                StringRefNull name,
-                                Frequency freq = Frequency::PASS,
-                                ConditionFn cond = nullptr)
+  Self &buffer_binding_array(int slot,
+                             Qualifier qualifiers,
+                             StringRefNull type_name,
+                             StringRefNull name,
+                             Frequency freq = Frequency::PASS,
+                             ConditionFn cond = nullptr)
   {
-    Resource res(*this, Resource::BindType::BUFFER_DESCRIPTOR_ARRAY, slot, cond);
-    res.buffer_descriptor_array.qualifiers = qualifiers;
-    res.buffer_descriptor_array.type_name = type_name;
-    res.buffer_descriptor_array.name = name;
+    Resource res(*this, Resource::BindType::BUFFER_BINDING_ARRAY, slot, cond);
+    res.buffer_binding_array.qualifiers = qualifiers;
+    res.buffer_binding_array.type_name = type_name;
+    res.buffer_binding_array.name = name;
     resources_get_(freq).append(res);
     interface_names_size_ += name.size() + 1;
-    builtins(BuiltinBits::DESCRIPTOR_ARRAY);
     return *static_cast<Self *>(this);
   }
 
@@ -1756,7 +1755,7 @@ struct ShaderCreateInfo {
                          int &ubos,
                          int &ssbos,
                          int &acceleration_structures,
-                         int &buffer_descriptor_arrays) const;
+                         int &buffer_binding_arrays) const;
   std::string check_error() const;
   bool is_vulkan_compatible() const;
 
@@ -1826,9 +1825,9 @@ struct ShaderCreateInfo {
           stream << "ACCELERATION_STRUCTURE(" << res.slot << ", "
                  << res.acceleration_structure.name << ")" << std::endl;
           break;
-        case Resource::BindType::BUFFER_DESCRIPTOR_ARRAY:
-          stream << "BUFFER_DESCRIPTOR_ARRAY(" << res.slot << ", "
-                 << res.buffer_descriptor_array.name << ")" << std::endl;
+        case Resource::BindType::BUFFER_BINDING_ARRAY:
+          stream << "BUFFER_BINDING_ARRAY(" << res.slot << ", " << res.buffer_binding_array.name
+                 << ")" << std::endl;
           break;
       }
     };

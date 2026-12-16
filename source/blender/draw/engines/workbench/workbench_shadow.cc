@@ -412,7 +412,7 @@ void ShadowPass::object_sync(SceneState &scene_state,
     if (needs_rt_update_) {
       if (blender::gpu::BottomLevelAS *blas = DRW_cache_object_surface_blas_get(ob)) {
         for (int i : IndexRange(ob_ref.instances_count())) {
-          shadow_as_->add_instance(*blas, ob_ref.object_to_world(i), 0);
+          shadow_as_->add_instance(*blas, ob_ref.object_to_world(i));
         }
       }
     }

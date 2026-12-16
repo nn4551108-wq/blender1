@@ -14,7 +14,6 @@
 #include "DNA_scene_types.h"
 
 #include "BLI_fileops.hh"
-#include "BLI_ghash.hh"
 #include "BLI_listbase.hh"
 #include "BLI_mutex.hh"
 #include "BLI_path_utils.hh"
@@ -135,6 +134,7 @@ IDTypeInfo IDType_ID_CF = {
     .init_data = cache_file_init_data,
     .copy_data = cache_file_copy_data,
     .free_data = cache_file_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = nullptr,
     .foreach_cache = nullptr,
@@ -142,6 +142,7 @@ IDTypeInfo IDType_ID_CF = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = cache_file_blend_write,
     .blend_read_data = cache_file_blend_read_data,

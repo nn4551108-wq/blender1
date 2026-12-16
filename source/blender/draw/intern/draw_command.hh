@@ -18,7 +18,7 @@
 #include "BLI_math_base_c.hh"
 #include "DRW_gpu_wrapper.hh"
 
-#include "GPU_descriptor_array.hh"
+#include "GPU_binding_array.hh"
 #include "GPU_index_buffer.hh"
 #include "GPU_ray_tracing.hh"
 #include "draw_command_shared.hh"
@@ -183,7 +183,7 @@ struct ResourceBind {
     VertexAsStorageBuf,
     IndexAsStorageBuf,
     TopLevelAS,
-    BufferDescriptorArray,
+    BufferBindingArray,
   } type;
 
   union {
@@ -203,7 +203,7 @@ struct ResourceBind {
     gpu::IndexBuf *index_buf;
     gpu::IndexBuf **index_buf_ref;
     gpu::TopLevelAS *tlas;
-    gpu::BufferDescriptorArray *buffer_descriptor_array;
+    gpu::BufferBindingArray *buffer_binding_array;
   };
 
   ResourceBind() = default;
@@ -218,11 +218,11 @@ struct ResourceBind {
       : slot(slot_), is_reference(true), type(Type::StorageBuf), storage_buf_ref(res) {};
   ResourceBind(int slot_, gpu::TopLevelAS *res)
       : slot(slot_), is_reference(false), type(Type::TopLevelAS), tlas(res) {};
-  ResourceBind(int slot_, gpu::BufferDescriptorArray *res)
+  ResourceBind(int slot_, gpu::BufferBindingArray *res)
       : slot(slot_),
         is_reference(false),
-        type(Type::BufferDescriptorArray),
-        buffer_descriptor_array(res) {};
+        type(Type::BufferBindingArray),
+        buffer_binding_array(res) {};
   ResourceBind(int slot_, gpu::UniformBuf *res, Type /*type*/)
       : slot(slot_), is_reference(false), type(Type::UniformAsStorageBuf), uniform_buf(res) {};
   ResourceBind(int slot_, gpu::UniformBuf **res, Type /*type*/)

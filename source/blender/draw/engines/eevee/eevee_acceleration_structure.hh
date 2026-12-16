@@ -10,7 +10,7 @@
 
 #include "BLI_map.hh"
 
-#include "GPU_descriptor_array.hh"
+#include "GPU_binding_array.hh"
 #include "GPU_ray_tracing.hh"
 
 #include "DRW_gpu_wrapper.hh"
@@ -36,8 +36,8 @@ class AccelerationStructureModule {
 
   gpu::TopLevelASPtr tlas_;
   Map<struct Mesh *, uint32_t> mesh_to_custom_index_;
-  gpu::BufferDescriptorArrayPtr normals_;
-  gpu::BufferDescriptorArrayPtr indices_;
+  gpu::BufferBindingArrayPtr normals_;
+  gpu::BufferBindingArrayPtr indices_;
   draw::StorageArrayBuffer<RayQueryMeshInfo> mesh_infos_ = {"EEVEE.ASMeshInfos"};
   draw::StorageArrayBuffer<uint> instance_id_to_resource_id_ = {"EEVEE.ASInstanceResourceIDs"};
 
@@ -68,8 +68,8 @@ class AccelerationStructureModule {
   {
     if (enabled_) {
       pass.bind_tlas(SCENE_TLAS_SLOT, tlas_.get());
-      pass.bind_descriptor_array(NORMALS_BUFFERS_SLOT, normals_.get());
-      pass.bind_descriptor_array(INDEX_BUFFERS_SLOT, indices_.get());
+      pass.bind_buffer_binding_array(NORMALS_BUFFERS_SLOT, normals_.get());
+      pass.bind_buffer_binding_array(INDEX_BUFFERS_SLOT, indices_.get());
       pass.bind_ssbo(AS_MESH_INFO_BUF_SLOT, &mesh_infos_);
       pass.bind_ssbo(AS_INSTANCE_ID_MAP_BUF_SLOT, &instance_id_to_resource_id_);
       pass.bind_ssbo(AS_OBJECT_BOUNDS_BUF_SLOT, bounds_get());

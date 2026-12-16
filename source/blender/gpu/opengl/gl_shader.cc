@@ -488,6 +488,9 @@ static std::ostream &print_qualifier(std::ostream &os, const Qualifier &qualifie
   if (!flag_is_set(qualifiers, Qualifier::write)) {
     os << "readonly ";
   }
+  if (flag_is_set(qualifiers, Qualifier::coherent)) {
+    os << "coherent ";
+  }
   return os;
 }
 
@@ -532,7 +535,7 @@ static void print_resource(std::ostream &os,
       os << res.storagebuf.type_name << " " << res.storagebuf.name << "; };";
       break;
     case ShaderCreateInfo::Resource::BindType::ACCELERATION_STRUCTURE:
-    case ShaderCreateInfo::Resource::BindType::BUFFER_DESCRIPTOR_ARRAY:
+    case ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY:
       BLI_assert_unreachable();
       break;
   }

@@ -390,7 +390,7 @@ void GPUCodegen::node_serialize(Set<StringRefNull> &used_libraries,
         /* Defined as inputs to the node-tree eval function. */
         break;
       case GPU_SOURCE_STRUCT:
-        eval_ss << input.type << " " << &input << " = CLOSURE_DEFAULT;\n";
+        eval_ss << input.type << " " << &input << " = closure_default();\n";
         break;
       case GPU_SOURCE_CONSTANT:
         if (!input.is_duplicate) {
@@ -424,7 +424,13 @@ void GPUCodegen::node_serialize(Set<StringRefNull> &used_libraries,
         /* Defined as inputs to the node-tree eval function. */
         break;
       default:
-        eval_ss << output.type << " " << &output << ";\n";
+        /* Initialize result to avoid uninitialized variable error on MSL. */
+        if (output.type == GPU_CLOSURE) {
+          eval_ss << output.type << " " << &output << " = closure_default();\n";
+        }
+        else {
+          eval_ss << output.type << " " << &output << " = " << output.type << "(0);\n";
+        }
         break;
     }
   }
@@ -659,8 +665,8 @@ void GPUCodegen::generate_graphs()
   set_unique_ids();
 
   output.surface = graph_serialize(
-      GPU_NODE_TAG_SURFACE | GPU_NODE_TAG_AOV, graph.outlink_surface, "CLOSURE_DEFAULT");
-  output.volume = graph_serialize(GPU_NODE_TAG_VOLUME, graph.outlink_volume, "CLOSURE_DEFAULT");
+      GPU_NODE_TAG_SURFACE | GPU_NODE_TAG_AOV, graph.outlink_surface, "closure_default()");
+  output.volume = graph_serialize(GPU_NODE_TAG_VOLUME, graph.outlink_volume, "closure_default()");
   output.displacement = graph_serialize(
       GPU_NODE_TAG_DISPLACEMENT, graph.outlink_displacement, nullptr);
   output.thickness = graph_serialize(GPU_NODE_TAG_THICKNESS, graph.outlink_thickness, nullptr);

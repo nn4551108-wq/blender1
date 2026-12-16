@@ -46,8 +46,8 @@ void AccelerationStructureModule::begin_sync()
     needs_update_ = true;
     tlas_.reset(GPU_ray_tracing_tlas_alloc("EEVEE.SceneTLAS"));
     if (!normals_) {
-      normals_.reset(GPU_buffer_descriptor_array_create("EEVEE.NormalsDescriptorArray", 1024));
-      indices_.reset(GPU_buffer_descriptor_array_create("EEVEE.IndicesDescriptorArray", 1024));
+      normals_.reset(GPU_buffer_binding_array_create("EEVEE.NormalsBindingArray", 1024));
+      indices_.reset(GPU_buffer_binding_array_create("EEVEE.IndicesBindingArray", 1024));
     }
     else {
       normals_->clear();

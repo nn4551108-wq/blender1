@@ -247,8 +247,6 @@ class VKDevice : public NonCopyable {
  public:
   render_graph::VKResourceStateTracker resources;
   VKDiscardPool orphaned_data;
-  /** Discard pool for resources that could still be used during rendering. */
-  VKDiscardPool orphaned_data_render;
   VKDescriptorPools descriptor_pools;
   VKPipelinePool pipelines;
   VKVertexInputDescriptionPool vertex_input_descriptions;
@@ -379,13 +377,11 @@ class VKDevice : public NonCopyable {
     return extensions_;
   }
 
-  std::string glsl_vertex_patch_get(bool use_ray_query, bool use_buffer_reference) const;
+  std::string glsl_vertex_patch_get(bool use_ray_query) const;
   std::string glsl_geometry_patch_get() const;
-  std::string glsl_fragment_patch_get(bool use_ray_query, bool use_buffer_reference) const;
-  std::string glsl_compute_patch_get(bool use_ray_query, bool use_buffer_reference) const;
-  shader::GeneratedSource extensions_define(StringRefNull stage_define,
-                                            bool use_ray_query,
-                                            bool use_buffer_reference) const;
+  std::string glsl_fragment_patch_get(bool use_ray_query) const;
+  std::string glsl_compute_patch_get(bool use_ray_query) const;
+  shader::GeneratedSource extensions_define(StringRefNull stage_define, bool use_ray_query) const;
   uint32_t glsl_patch_version_get(bool use_ray_query) const;
 
   /* -------------------------------------------------------------------- */
@@ -403,7 +399,7 @@ class VKDevice : public NonCopyable {
                                     VkSemaphore wait_semaphore,
                                     VkSemaphore signal_semaphore,
                                     VkFence signal_fence);
-  void wait_for_timeline(TimelineValue timeline);
+  bool wait_for_timeline(TimelineValue timeline);
   void wait_queue_idle();
 
   /**

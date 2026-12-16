@@ -143,7 +143,7 @@ void VKStateManager::storage_buffer_unbind(void *resource)
 void VKStateManager::storage_buffer_unbind_all()
 {
   storage_buffers_.unbind_all();
-  buffer_descriptor_arrays_.unbind_all();
+  buffer_binding_arrays_.unbind_all();
   is_dirty = true;
 }
 
@@ -159,16 +159,16 @@ void VKStateManager::toplevelas_unbind(void *resource)
   is_dirty = true;
 }
 
-void VKStateManager::buffer_descriptor_array_bind(VKBufferDescriptorArray &buffer_descriptor_array,
-                                                  int slot)
+void VKStateManager::buffer_binding_array_bind(VKBufferBindingArray &buffer_binding_array,
+                                               int slot)
 {
-  buffer_descriptor_arrays_.bind(&buffer_descriptor_array, slot);
+  buffer_binding_arrays_.bind(&buffer_binding_array, slot);
   is_dirty = true;
 }
 
-void VKStateManager::buffer_descriptor_array_unbind(void *resource)
+void VKStateManager::buffer_binding_array_unbind(void *resource)
 {
-  buffer_descriptor_arrays_.unbind(resource);
+  buffer_binding_arrays_.unbind(resource);
   is_dirty = true;
 }
 

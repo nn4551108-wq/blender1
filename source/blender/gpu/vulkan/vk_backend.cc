@@ -14,16 +14,19 @@
 #include "BLI_string.hh"
 #include "BLI_threads.hh"
 
+#include "BKE_global.hh"
+
 #include "CLG_log.h"
 
 #include "GPU_capabilities.hh"
 #include "GPU_framebuffer.hh"
 #include "gpu_capabilities_private.hh"
 #include "gpu_platform_private.hh"
+#include "gpu_validation.hh"
 
 #include "vk_batch.hh"
+#include "vk_binding_array.hh"
 #include "vk_context.hh"
-#include "vk_descriptor_array.hh"
 #include "vk_fence.hh"
 #include "vk_framebuffer.hh"
 #include "vk_ghost_api.hh"
@@ -609,7 +612,11 @@ void VKBackend::detect_workarounds(VKDevice &device)
    */
   if (GPU_type_matches(GPU_DEVICE_ATI, GPU_OS_ANY, GPU_DRIVER_OFFICIAL)) {
     extensions.graphics_pipeline_library = false;
-    extensions.vertex_input_dynamic_state = false;
+    /* Keep vertex input dynamic state outside GPU debugging, it is needed for EEVEE pipeline
+     * precompilation. */
+    if (G.debug & G_DEBUG_GPU) {
+      extensions.vertex_input_dynamic_state = false;
+    }
   }
 
   /* AMD official driver always reads layer 0 for all layers in subpassLoad. The Vulkan spec
@@ -650,7 +657,7 @@ void VKBackend::detect_workarounds(VKDevice &device)
       /* Intel Gen11 and older iGPUs (Intel 7th to 10th Gen Processor Graphics driver) show a black
        * screen at application startup when using VK_EXT_vertex_input_dynamic_state.
        *
-       * Driver reports support, but returns nullpointer for the needed functions.
+       * Driver reports support, but returns a null pointer for the needed functions.
        *
        * See #147721
        */
@@ -715,6 +722,16 @@ void VKBackend::reset_pipeline_compilation_tracking()
 void VKBackend::compute_dispatch(int groups_x_len, int groups_y_len, int groups_z_len)
 {
   VKContext &context = *VKContext::get();
+  if (G.debug & G_DEBUG_GPU) {
+    VKStateManager &state_manager = context.state_manager_get();
+    gpu_validate_resources(context.shader,
+                           state_manager.bound_ssbo_mask_get(),
+                           state_manager.bound_texture_mask_get(),
+                           state_manager.bound_image_mask_get(),
+                           state_manager.bound_ubo_mask_get(),
+                           state_manager.bound_tlas_mask_get(),
+                           "Compute");
+  }
   render_graph::VKResourceAccessInfo &resources = context.reset_and_get_access_info();
   render_graph::VKDispatchNode::CreateInfo dispatch_info(resources);
   context.update_pipeline_data(dispatch_info.dispatch_node.pipeline_data);
@@ -728,6 +745,16 @@ void VKBackend::compute_dispatch_indirect(StorageBuf *indirect_buf)
 {
   BLI_assert(indirect_buf);
   VKContext &context = *VKContext::get();
+  if (G.debug & G_DEBUG_GPU) {
+    VKStateManager &state_manager = context.state_manager_get();
+    gpu_validate_resources(context.shader,
+                           state_manager.bound_ssbo_mask_get(),
+                           state_manager.bound_texture_mask_get(),
+                           state_manager.bound_image_mask_get(),
+                           state_manager.bound_ubo_mask_get(),
+                           state_manager.bound_tlas_mask_get(),
+                           "Compute");
+  }
   VKStorageBuffer &indirect_buffer = *unwrap(indirect_buf);
   render_graph::VKResourceAccessInfo &resources = context.reset_and_get_access_info();
   render_graph::VKDispatchIndirectNode::CreateInfo dispatch_indirect_info(resources);
@@ -822,9 +849,9 @@ StorageBuf *VKBackend::storagebuf_alloc(size_t size, GPUUsageType usage, const c
   return new VKStorageBuffer(size, usage, name);
 }
 
-BufferDescriptorArray *VKBackend::buffer_descriptor_array_alloc(size_t size, const char *name)
+BufferBindingArray *VKBackend::buffer_binding_array_alloc(size_t size, const char *name)
 {
-  return new VKBufferDescriptorArray(size, name);
+  return new VKBufferBindingArray(size, name);
 }
 
 VertBuf *VKBackend::vertbuf_alloc()
@@ -846,7 +873,6 @@ BottomLevelAS *VKBackend::blas_alloc(const char *name)
  *
  * GPU_rendering_begin can be called multiple times forming a hierarchy. rendering_depth is
  * increased for every GPU_rendering_begin and decreased when GPU_rendering_end is called.
- * Discarded resources are released when rendering_depth is set to 0.
  */
 static thread_local int32_t rendering_depth = 0;
 
@@ -866,30 +892,11 @@ void VKBackend::render_end()
       if (context != nullptr) {
         context->flush();
       }
-      std::scoped_lock lock(device.orphaned_data.mutex_get());
-      device.orphaned_data.move_data(device.orphaned_data_render,
-                                     device.orphaned_data.timeline_ + 1);
     }
   }
-
-  /* When performing animation render we want to release any discarded resources during rendering
-   * after each frame.
-   */
-  if (G.is_rendering && rendering_depth == 0 && !BLI_thread_is_main()) {
-    std::scoped_lock lock(device.orphaned_data.mutex_get());
-    device.orphaned_data.move_data(device.orphaned_data_render,
-                                   device.orphaned_data.timeline_ + 1);
-  }
 }
 
-void VKBackend::render_step(bool force_resource_release)
-{
-  if (force_resource_release) {
-    std::scoped_lock lock(device.orphaned_data.mutex_get());
-    device.orphaned_data.move_data(device.orphaned_data_render,
-                                   device.orphaned_data.timeline_ + 1);
-  }
-}
+void VKBackend::render_step(bool /*force_resource_release*/) {}
 
 void VKBackend::capabilities_init(VKDevice &device)
 {

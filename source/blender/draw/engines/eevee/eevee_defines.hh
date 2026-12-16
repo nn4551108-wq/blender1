@@ -330,7 +330,7 @@
 /* Acceleration Structures. */
 #define SCENE_TLAS_SLOT 0
 
-/* Storage Descriptor Arrays. */
+/* Buffer Binding Arrays. */
 #define NORMALS_BUFFERS_SLOT 0
 #define INDEX_BUFFERS_SLOT 1
 

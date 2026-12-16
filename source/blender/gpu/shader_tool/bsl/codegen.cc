@@ -217,6 +217,10 @@ struct CodegenContext : NodeErrorHandler {
 
     CodegenResult number_literal(const ast::Node &t)
     {
+      const SymbolClass &cls = ctx.table.get_literal_type(t.str());
+      if (cls.is_builtin() && (cls.builtin_class == builtin::float_t) && !t.str().ends_with('f')) {
+        ctx.error(t, Diag::UnsupportedDoubleLiteral);
+      }
       return {t, ctx.table.get_literal_type(t.str())};
     }
 
@@ -552,6 +556,7 @@ struct CodegenContext : NodeErrorHandler {
       bool preceded_by_dot = id.front().prev() == '.' ||
                              id.parent().prev().type() == NodeType::OpDeref;
       if (!var.is_static && !preceded_by_dot && var.parent->as_class() != nullptr) {
+        ctx.implicit_this_uses++;
         return {ctx.this_identifier + "." + var.identifier + whitespace,
                 var.type,
                 var.array_dimensions,
@@ -602,6 +607,7 @@ struct CodegenContext : NodeErrorHandler {
       FuncParamList list = call.parameters();
       std::string params_str;
       if (sym.fn_type == SymbolFunction::MEMBER && !preceded_by_dot) {
+        ctx.implicit_this_uses++;
         const SymbolFunction *method = sym.as_function();
         const SymbolFunction *scope_fn = scope.parent_function();
         if (scope_fn && scope_fn->fn_type == SymbolFunction::MEMBER) {
@@ -818,7 +824,15 @@ struct CodegenContext : NodeErrorHandler {
     }
 
     int local_scope_id = 0;
+    /* Statements following a return are unreachable. Skip them to avoid emitting dead code. This
+     * is especially important for inlined functions without wrapper loop, where no `break` is
+     * emitted after the return (see 'inline_function'). */
+    bool after_return = false;
     for (Node node : node.children_range()) {
+      if (after_return && !inlining_stack.empty() && node.type() != NodeType::Preprocessor) {
+        skip_node(node);
+        continue;
+      }
       switch (node.type()) {
         case NodeType::Preprocessor:
           jump_to(node.front());
@@ -865,6 +879,7 @@ struct CodegenContext : NodeErrorHandler {
           break;
         case NodeType::ReturnStmt:
           return_statement(node, symbol);
+          after_return = true;
           break;
         case NodeType::StructuredBinding:
           structured_binding(node, symbol);
@@ -1073,7 +1088,8 @@ struct CodegenContext : NodeErrorHandler {
       builder.curr = stmt.expression().back().next();
 
       if (fn->is_inline) {
-        builder.ss << "; break";
+        /* Exit the wrapper loop, see 'inline_function'. */
+        builder.ss << (inlined_wrapper_loop ? "; break" : ";");
       }
       match_if(';');
     }
@@ -1484,7 +1500,7 @@ struct CodegenContext : NodeErrorHandler {
     /* Emit static variables. */
     for (VarDecl decl : body.children_of_type<VarDecl>()) {
       if (decl.type().is_static()) {
-        var_decl(decl, cls, true, true);
+        var_decl(decl, cls);
       }
     }
 
@@ -2260,6 +2276,33 @@ struct CodegenContext : NodeErrorHandler {
   /* Expression for the object of the member function being emitted. Differs from `this_` when
    * inlining the method of a base class. */
   string this_identifier = "this_";
+  /* Number of member accesses and method calls on the implicit object.
+   * Never reset to 0. Save and compare with previous state to check for implicit usage. */
+  int implicit_this_uses = 0;
+  /* True while emitting the body of an inlined function wrapped in a `do {} while(false)` loop.
+   * Return statements emit a `break` to exit the loop when set (see 'inline_function'). */
+  bool inlined_wrapper_loop = false;
+
+  /* A return is conditional if nested in control flow within the function body. Only those need
+   * the wrapper loop as a `break` target. */
+  static bool return_is_conditional(ReturnStmt stmt, LocalScope body)
+  {
+    for (Node node = stmt.parent(); node.is_valid() && node.id != body.id; node = node.parent()) {
+      switch (node.type()) {
+        case NodeType::IfStmt:
+        case NodeType::ElseIfStmt:
+        case NodeType::ElseStmt:
+        case NodeType::SwitchStmt:
+        case NodeType::ForLoop:
+        case NodeType::WhileLoop:
+        case NodeType::DoWhileLoop:
+          return true;
+        default:
+          break;
+      }
+    }
+    return false;
+  }
 
   string inline_function(SymbolFunction *fn, FuncCall call, const SymbolScope &scope)
   {
@@ -2285,17 +2328,24 @@ struct CodegenContext : NodeErrorHandler {
       builder.ss << fn->return_type->identifier << " " << ret_val << ";\n";
     }
 
-    /* IMPORTANT: We only emit the `do {} while(false)` if inlined function has a return statement
-     * otherwise it can increase compile time drastically (see #166511). */
-    bool has_return_stmt = false;
-    for ([[maybe_unused]] auto stmt : fn->decl.descendants_of_type<ReturnStmt>()) {
-      has_return_stmt = true;
-      break;
+    /* IMPORTANT: The `do {} while(false)` wrapper loop is only needed as a `break` target for
+     * conditional return statements. A top level unconditional return is always the last
+     * executed statement, so it only needs to assign the return variable. Emitting the loop for
+     * any return statement can increase compile time drastically (see #166511). */
+    bool has_conditional_return_stmt = false;
+    for (ReturnStmt stmt : fn->decl.descendants_of_type<ReturnStmt>()) {
+      if (return_is_conditional(stmt, fn->decl.body())) {
+        has_conditional_return_stmt = true;
+        break;
+      }
     }
+    /* The return statements check this flag to know whether they need to emit a `break`. */
+    const bool previous_wrapper_loop = inlined_wrapper_loop;
+    inlined_wrapper_loop = has_conditional_return_stmt;
 
     /* Create local scope. */
 
-    if (has_return_stmt) {
+    if (has_conditional_return_stmt) {
       builder.ss << "do ";
     }
     builder.ss << "{\n";
@@ -2356,9 +2406,10 @@ struct CodegenContext : NodeErrorHandler {
     local_scope(fn->decl.body(), *fn);
 
     this_identifier = original_this_identifier;
+    inlined_wrapper_loop = previous_wrapper_loop;
 
     /* Close the local scope. */
-    if (has_return_stmt) {
+    if (has_conditional_return_stmt) {
       builder.ss << "} while (false);\n";
     }
     else {
@@ -3064,7 +3115,19 @@ struct CodegenContext : NodeErrorHandler {
       builder << cls->identifier + trivia(decl.type().identifier());
     }
     else {
-      cls = &id_type(decl.type(), scope);
+      /* Initialization from an inlined function emits an assignment after the declaration, which
+       * cannot write to a 'const' variable. Mutate the variable to a mutable one by dropping the
+       * keyword. Single declarators only, to match the check in 'assignment'. */
+      bool const_to_mutable = false;
+      if (!skip_value && decl.has_single_declarator() && decl.type().is_const() &&
+          !decl.type().is_constexpr())
+      {
+        Declarator d = decl.child_first(NodeType::Declarator);
+        AssignStmt init = d.initial_value();
+        const_to_mutable = init.is_valid() &&
+                           get_inlined_function(init.expr(), scope).first != nullptr;
+      }
+      cls = &id_type(decl.type(), scope, const_to_mutable);
     }
 
     for (Declarator d : decl.children_of_type<Declarator>()) {
@@ -3075,11 +3138,16 @@ struct CodegenContext : NodeErrorHandler {
     return true;
   }
 
-  const SymbolClass &id_type(IdType type, const SymbolScope &scope)
+  const SymbolClass &id_type(IdType type, const SymbolScope &scope, bool const_to_mutable = false)
   {
     match_if(Static);
     match_if(TokenType::Constexpr);
-    match_if(TokenType::Const);
+    if (const_to_mutable) {
+      skip_if(TokenType::Const);
+    }
+    else {
+      match_if(TokenType::Const);
+    }
     skip_if(Struct, Class, Enum);
     if (type.is_decltype()) {
       ast::Expr expr = type.decltype_expr();
@@ -3221,8 +3289,44 @@ struct CodegenContext : NodeErrorHandler {
       error(decl, Diag::PointerNeedsInitialization);
     }
     else if (var->type.is_default_initialized) {
-      builder.ss << "=" + var->type.identifier + "_ctor_()";
+      builder.ss << "=" + default_constructor_call(var->type, array, scope);
     }
+  }
+
+  /* Default constructor call for a declaration of a default initialized type. Arrays are filled
+   * using aggregate initializers. Return an empty string on error. */
+  string default_constructor_call(const SymbolClass &type,
+                                  ArrayDecl array,
+                                  const SymbolScope &scope)
+  {
+    string value = type.identifier + "_ctor_()";
+    if (!array.is_valid()) {
+      return value;
+    }
+
+    vector<int> sizes;
+    for (Subscript sub : array.children_of_type<Subscript>()) {
+      if (sub.is_empty()) {
+        error(sub, Diag::ArraySizeNotConstantForDefaultInitialization, type.identifier);
+        return "";
+      }
+      auto [result, err] = table.expr_type_analysis(scope, sub.expr().child_first());
+      if (err || !result.is_constexpr()) {
+        error(sub, Diag::ArraySizeNotConstantForDefaultInitialization, type.identifier);
+        return "";
+      }
+      sizes.push_back(result.value.comp_as<int>(0));
+    }
+
+    /* Innermost dimension first, e.g. `{{T_ctor_(),T_ctor_()},{T_ctor_(),T_ctor_()}}`. */
+    for (auto it = sizes.rbegin(); it != sizes.rend(); ++it) {
+      string list;
+      for (int i = 0; i < *it; i++) {
+        list += (i > 0 ? "," : "") + value;
+      }
+      value = "{" + list + "}";
+    }
+    return value;
   }
 
   void assignment(AssignStmt stmt, const SymbolScope &scope, const SymbolVariable *var)
@@ -3233,7 +3337,8 @@ struct CodegenContext : NodeErrorHandler {
         /* Could be supported, but keep it simple for now. Continuing will trigger an error. */
       }
       else {
-        /* Need to stop the declaration here. */
+        /* Need to stop the declaration here. Note that 'var_decl' dropped the 'const' keyword of
+         * the declaration so that the assignment below is valid. */
         builder.ss << ";";
         string val = inline_function(fn, call, scope);
         /* Resume. */
@@ -3268,6 +3373,35 @@ struct CodegenContext : NodeErrorHandler {
     }
     assert(0);
     return {"", cls};
+  }
+
+  /* Initializer lists are mapped onto the members in declaration order. This doesn't match the
+   * lowered layout of unions, derived classes and bitfields, and array members aren't supported.
+   * Reports an error and returns false for these. */
+  bool initializer_list_layout_supported(InitializerList list, const SymbolClass &cls)
+  {
+    if (cls.is_union) {
+      error(list, Diag::InitializerListUnion, cls.original);
+      return false;
+    }
+    for (const auto &[_, base] : cls.base_classes) {
+      /* Empty base classes are not stored. */
+      if (base->size > 0) {
+        error(list, Diag::InitializerListBaseClass, cls.original, base->original);
+        return false;
+      }
+    }
+    for (SymbolVariable *var : cls.non_static_variables_in_declaration_order()) {
+      if (var->array_dimensions > 0) {
+        error(list, Diag::InitializerListArray, cls.original, var->original);
+        return false;
+      }
+      if (var->is_bitfield) {
+        error(list, Diag::InitializerListBitfield, cls.original, var->original);
+        return false;
+      }
+    }
+    return true;
   }
 
   CodegenResult initializer_list(InitializerList list,
@@ -3319,6 +3453,9 @@ struct CodegenContext : NodeErrorHandler {
       if (array_dim > 0) {
         error(designated, Diag::ExpectedArrayMemberInitializer);
       }
+      if (!initializer_list_layout_supported(list, cls)) {
+        return {"", cls};
+      }
       /* Iterate over the list of members, zero initializing the omitted members, until we find
        * the given initializer. If member is out of order or not existing, raise an error. */
       for (SymbolVariable *var : cls.non_static_variables_in_declaration_order()) {
@@ -3332,8 +3469,9 @@ struct CodegenContext : NodeErrorHandler {
         }
         else {
           /* Omitted members. */
+          const int this_uses = implicit_this_uses;
           string val = default_value(*var, cls);
-          if (val.find(this_identifier) != string::npos) {
+          if (this_uses != implicit_this_uses) {
             NOTE(list, Diag::NoteInDesignatedInitializerList, "");
             error(var->default_value, Diag::InitializerListNoSelfReference);
           }
@@ -3356,9 +3494,20 @@ struct CodegenContext : NodeErrorHandler {
       }
     }
     else if (array_dim == 0 && !is_empty && !cls.is_builtin()) {
+      /* Positional initializer lists additionally don't match the lowered layout of anonymous
+       * structs. */
+      if (!initializer_list_layout_supported(list, cls)) {
+        return {"", cls};
+      }
+
       Node child(list.child_first());
       /* Iterate over the list of members, default initializing the omitted members. */
       for (SymbolVariable *var : cls.non_static_variables_in_declaration_order()) {
+        if (var->type.is_anonymous) {
+          error(list, Diag::InitializerListAnonymous, cls.original);
+          return {"", cls};
+        }
+
         if (child.is_valid()) {
           content +=
               init_expression_or_initializer_list(child.child_last(), scope, false, var->type).str;
@@ -3367,9 +3516,10 @@ struct CodegenContext : NodeErrorHandler {
         }
         else {
           /* Omitted members. */
+          const int this_uses = implicit_this_uses;
           string val = default_value(*var, cls);
           content += val + ",";
-          if (val.find(this_identifier) != string::npos) {
+          if (this_uses != implicit_this_uses) {
             NOTE(list, Diag::NoteInInitializerList, "");
             error(var->default_value, Diag::InitializerListNoSelfReference);
           }

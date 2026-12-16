@@ -227,19 +227,21 @@ static void node_geo_exec(GeoNodeExecParams params)
 
 static void node_rna(StructRNA *srna)
 {
-  RNA_def_node_enum(
-      srna,
-      "data_type",
-      "Data Type",
-      "Type of data stored in attribute",
-      rna_enum_attribute_type_items,
-      NOD_storage_enum_accessors(data_type),
-      CD_PROP_FLOAT,
-      [](bContext * /*C*/, PointerRNA * /*ptr*/, PropertyRNA * /*prop*/, bool *r_free) {
-        *r_free = true;
-        return enum_items_filter(rna_enum_attribute_type_items,
-                                 enums::generic_attribute_type_supported);
-      });
+  RNA_def_node_enum(srna,
+                    "data_type",
+                    "Data Type",
+                    "Type of data stored in attribute",
+                    rna_enum_attribute_type_items,
+                    NOD_storage_enum_accessors(data_type),
+                    CD_PROP_FLOAT,
+                    [](bContext * /*C*/,
+                       PointerRNA * /*ptr*/,
+                       PropertyRNA * /*prop*/,
+                       Vector<EnumPropertyItem> &r_items) -> Span<EnumPropertyItem> {
+                      return enum_items_filter(rna_enum_attribute_type_items,
+                                               enums::generic_attribute_type_supported,
+                                               r_items);
+                    });
 
   RNA_def_node_enum(srna,
                     "domain",
@@ -263,8 +265,8 @@ static void node_register()
   ntype.nclass = NODE_CLASS_ATTRIBUTE;
   bke::node_type_storage(ntype,
                          "NodeGeometryStoreNamedAttribute",
-                         node_free_standard_storage,
-                         node_copy_standard_storage);
+                         node_free_standard_storage<NodeGeometryStoreNamedAttribute>,
+                         node_copy_standard_storage<NodeGeometryStoreNamedAttribute>);
   ntype.initfunc = node_init;
   ntype.declare = node_declare;
   ntype.gather_link_search_ops = node_gather_link_searches;

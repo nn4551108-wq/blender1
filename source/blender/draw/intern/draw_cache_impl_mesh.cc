@@ -34,6 +34,8 @@
 #include "BKE_paint_bvh.hh"
 #include "BKE_subdiv_modifier.hh"
 
+#include "DEG_depsgraph_query.hh"
+
 #include "GPU_batch.hh"
 #include "GPU_material.hh"
 
@@ -846,6 +848,23 @@ Batch *DRW_mesh_batch_cache_get_surface_viewer_attribute(Mesh &mesh)
   return cache.batch.surface_viewer_attribute;
 }
 
+Batch *DRW_mesh_batch_cache_get_viewer_color_surface(Mesh &mesh)
+{
+  MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
+  cache.batch_requested |= MBC_VIEWER_COLOR_SURFACE;
+  return DRW_batch_request(&cache.batch.viewer_color_surface);
+}
+
+Batch *DRW_mesh_batch_cache_get_viewer_color_loose_edges(Mesh &mesh)
+{
+  MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
+  if (cache.no_loose_wire) {
+    return nullptr;
+  }
+  cache.batch_requested |= MBC_VIEWER_COLOR_LOOSE_EDGES;
+  return DRW_batch_request(&cache.batch.viewer_color_loose_edges);
+}
+
 /** \} */
 
 /* ---------------------------------------------------------------------- */
@@ -1264,8 +1283,11 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
   if (is_editmode) {
     /* Currently we don't extract UV data from the evaluated mesh unless it's the same mesh as the
      * original edit mesh. */
-    do_uvcage = !(mesh.runtime->is_original_bmesh &&
-                  mesh.runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH);
+    const bool is_bmesh_wrapper = mesh.runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH;
+    const bool has_bmesh = orig_edit_mesh && BKE_editmesh_bmesh_get(orig_edit_mesh);
+    /* Without modifiers the evaluated mesh is the pre-modified mesh itself. */
+    const bool is_original = mesh.runtime->is_original_bmesh || &mesh == orig_edit_mesh;
+    do_uvcage = !(is_original && (is_bmesh_wrapper || !has_bmesh));
   }
 
   const DRWBatchFlag batches_to_create = batch_requested & ~cache.batch_ready;
@@ -1313,6 +1335,20 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
                          list,
                          IBOType::Tris,
                          {VBOType::Position, VBOType::AttrViewer}});
+    }
+    if (batches_to_create & MBC_VIEWER_COLOR_SURFACE) {
+      batch_info.append({*cache.batch.viewer_color_surface,
+                         GPU_PRIM_TRIS,
+                         list,
+                         IBOType::Tris,
+                         {VBOType::Position, VBOType::ViewerColor}});
+    }
+    if (batches_to_create & MBC_VIEWER_COLOR_LOOSE_EDGES) {
+      batch_info.append({*cache.batch.viewer_color_loose_edges,
+                         GPU_PRIM_LINES,
+                         list,
+                         IBOType::LinesLoose,
+                         {VBOType::Position, VBOType::ViewerColor}});
     }
     if (batches_to_create & MBC_ALL_VERTS) {
       batch_info.append(
@@ -1396,7 +1432,11 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
       batch_info.append(std::move(batch));
     }
     if (batches_to_create & MBC_UV_FACES) {
-      const bool use_face_selection = (mesh.editflag & ME_EDIT_PAINT_FACE_SEL);
+      /* Match the overlay, which reads the flag from the original mesh. */
+      const Object *ob_orig = DEG_get_original(&ob);
+      const Mesh &mesh_orig = ob_orig->type == OB_MESH ? *id_cast<const Mesh *>(ob_orig->data) :
+                                                         mesh;
+      const bool use_face_selection = (mesh_orig.editflag & ME_EDIT_PAINT_FACE_SEL);
       /* Sculpt mode does not support selection, therefore the generic `is_paint_mode` check cannot
        * be used */
       const bool is_face_selectable =

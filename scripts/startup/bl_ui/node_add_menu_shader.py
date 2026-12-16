@@ -284,6 +284,11 @@ class NODE_MT_shader_node_shader_base(node_add_menu.NodeMenu):
         )
         self.node_operator(
             layout,
+            "ShaderNodeBsdfOpenPBR",
+            poll=object_material_shader_nodes_poll(context),
+        )
+        self.node_operator(
+            layout,
             "ShaderNodeBsdfPrincipled",
             poll=object_material_shader_nodes_poll(context),
         )
@@ -557,11 +562,11 @@ class NODE_MT_category_utilities_closure_base(node_add_menu.NodeMenu):
     bl_label = "Closure"
     menu_path = "Utilities/Closure"
 
-    def draw(self, _context):
+    def draw(self, context):
         layout = self.layout
 
         self.closure_zone(layout, label="Closure")
-        self.node_operator(layout, "NodeEvaluateClosure")
+        self.evaluate_closure_node(context, layout)
 
         self.draw_assets_for_catalog(layout, self.menu_path)
 

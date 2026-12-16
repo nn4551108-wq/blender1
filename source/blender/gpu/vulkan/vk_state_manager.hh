@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "gpu_shader_interface.hh"
 #include "gpu_state_private.hh"
 
 #include "BLI_array.hh"
@@ -23,7 +24,7 @@ class VKIndexBuffer;
 class VKContext;
 class VKDescriptorSetTracker;
 class VKTopLevelAS;
-class VKBufferDescriptorArray;
+class VKBufferBindingArray;
 
 /**
  * Offset when searching for bindings.
@@ -42,7 +43,7 @@ class BindSpaceUniformBuffers {
   void bind(VKUniformBuffer *resource, int binding)
   {
     if (bound_resources.size() <= binding) {
-      bound_resources.resize(binding + 1);
+      bound_resources.resize(binding + 1, nullptr);
     }
     bound_resources[binding] = resource;
   }
@@ -50,6 +51,18 @@ class BindSpaceUniformBuffers {
   VKUniformBuffer *get(int binding) const
   {
     return bound_resources[binding];
+  }
+
+  uint16_t bound_mask_get() const
+  {
+    uint16_t mask = 0;
+    for (int slot : IndexRange(bound_resources.size())) {
+      /* Skip slots that do not fit the UBO binding mask. */
+      if ((slot < GPU_UBO_TRACKING_MAX) && bound_resources[slot] != nullptr) {
+        mask |= 1u << slot;
+      }
+    }
+    return mask;
   }
 
   void unbind(void *resource)
@@ -83,7 +96,7 @@ template<int Offset> class BindSpaceImages {
       binding -= Offset;
     }
     if (bound_resources.size() <= binding) {
-      bound_resources.resize(binding + 1);
+      bound_resources.resize(binding + 1, nullptr);
     }
     bound_resources[binding] = resource;
     state_manager->image_formats[binding] = format;
@@ -95,6 +108,18 @@ template<int Offset> class BindSpaceImages {
       binding -= Offset;
     }
     return bound_resources[binding];
+  }
+
+  uint8_t bound_mask_get() const
+  {
+    uint8_t mask = 0;
+    for (int slot : IndexRange(bound_resources.size())) {
+      /* Skip slots that do not fit the image binding mask. */
+      if ((slot < GPU_IMAGE_SLOT_MAX) && bound_resources[slot] != nullptr) {
+        mask |= 1u << slot;
+      }
+    }
+    return mask;
   }
 
   void unbind(void *resource, StateManager *state_manager)
@@ -134,7 +159,7 @@ class BindSpaceStorageBuffers {
   void bind(Type resource_type, void *resource, int binding, VkDeviceSize offset)
   {
     if (bound_resources.size() <= binding) {
-      bound_resources.resize(binding + 1);
+      bound_resources.resize(binding + 1, Elem{Type::Unused, nullptr, 0});
     }
     bound_resources[binding].resource_type = resource_type;
     bound_resources[binding].resource = resource;
@@ -144,6 +169,18 @@ class BindSpaceStorageBuffers {
   const Elem &get(int binding) const
   {
     return bound_resources[binding];
+  }
+
+  uint16_t bound_mask_get() const
+  {
+    uint16_t mask = 0;
+    for (int slot : IndexRange(bound_resources.size())) {
+      /* Skip slots that do not fit the SSBO binding mask. */
+      if ((slot < GPU_SSBO_TRACKING_MAX) && bound_resources[slot].resource != nullptr) {
+        mask |= 1u << slot;
+      }
+    }
+    return mask;
   }
 
   void unbind(void *resource)
@@ -199,6 +236,18 @@ class BindSpaceTextures {
     return &bound_resources[binding];
   }
 
+  uint64_t bound_mask_get() const
+  {
+    uint64_t mask = 0;
+    for (int slot : IndexRange(bound_resources.size())) {
+      /* Skip slots that do not fit the texture binding mask. */
+      if ((slot < GPU_TEXTURE_TRACKING_MAX) && bound_resources[slot].resource != nullptr) {
+        mask |= 1ull << slot;
+      }
+    }
+    return mask;
+  }
+
   void unbind(void *resource)
   {
     for (int index : IndexRange(bound_resources.size())) {
@@ -223,14 +272,29 @@ class BindSpaceTopLevelAS {
   void bind(VKTopLevelAS *resource, int binding)
   {
     if (bound_resources.size() <= binding) {
-      bound_resources.resize(binding + 1);
+      bound_resources.resize(binding + 1, nullptr);
     }
     bound_resources[binding] = resource;
   }
 
   VKTopLevelAS *get(int binding) const
   {
+    if (binding >= bound_resources.size()) {
+      return nullptr;
+    }
     return bound_resources[binding];
+  }
+
+  uint16_t bound_mask_get() const
+  {
+    uint16_t mask = 0;
+    for (int slot : IndexRange(bound_resources.size())) {
+      /* Skip slots that do not fit the TLAS binding mask. */
+      if ((slot < GPU_TLAS_TRACKING_MAX) && bound_resources[slot] != nullptr) {
+        mask |= 1u << slot;
+      }
+    }
+    return mask;
   }
 
   void unbind(void *resource)
@@ -248,12 +312,12 @@ class BindSpaceTopLevelAS {
   }
 };
 
-/* Bind space for buffer descriptor arrays contents. */
-class BindSpaceBufferDescriptorArrays {
+/* Bind space for buffer binding arrays contents. */
+class BindSpaceBufferBindingArrays {
  public:
-  Vector<VKBufferDescriptorArray *> bound_resources;
+  Vector<VKBufferBindingArray *> bound_resources;
 
-  void bind(VKBufferDescriptorArray *resource, int binding)
+  void bind(VKBufferBindingArray *resource, int binding)
   {
     if (bound_resources.size() <= binding) {
       bound_resources.resize(binding + 1);
@@ -261,7 +325,7 @@ class BindSpaceBufferDescriptorArrays {
     bound_resources[binding] = resource;
   }
 
-  VKBufferDescriptorArray *get(int binding) const
+  VKBufferBindingArray *get(int binding) const
   {
     if (binding >= bound_resources.size()) {
       return nullptr;
@@ -293,10 +357,40 @@ class VKStateManager : public StateManager {
   BindSpaceUniformBuffers uniform_buffers_;
   BindSpaceStorageBuffers storage_buffers_;
   BindSpaceTopLevelAS acceleration_structures_;
-  BindSpaceBufferDescriptorArrays buffer_descriptor_arrays_;
+  BindSpaceBufferBindingArrays buffer_binding_arrays_;
 
  public:
   bool is_dirty = false;
+
+  /** Bitmask of UBO slots with a bound UBO, bit #slot set when the slot is bound. */
+  uint16_t bound_ubo_mask_get() const
+  {
+    return uniform_buffers_.bound_mask_get();
+  }
+
+  /** Bitmask of SSBO slots with a bound SSBO, bit #slot set when the slot is bound. */
+  uint16_t bound_ssbo_mask_get() const
+  {
+    return storage_buffers_.bound_mask_get();
+  }
+
+  /** Bitmask of texture slots with a bound texture, bit #slot set when the slot is bound. */
+  uint64_t bound_texture_mask_get() const
+  {
+    return textures_.bound_mask_get();
+  }
+
+  /** Bitmask of image slots with a bound image, bit #slot set when the slot is bound. */
+  uint8_t bound_image_mask_get() const
+  {
+    return images_.bound_mask_get();
+  }
+
+  /** Bitmask of TLAS slots with a bound TLAS, bit #slot set when the slot is bound. */
+  uint16_t bound_tlas_mask_get() const
+  {
+    return acceleration_structures_.bound_mask_get();
+  }
 
   void apply_state() override;
   void force_state() override;
@@ -334,7 +428,7 @@ class VKStateManager : public StateManager {
   void toplevelas_bind(VKTopLevelAS &tlas, int slot);
   void toplevelas_unbind(void *resource);
 
-  void buffer_descriptor_array_bind(VKBufferDescriptorArray &buffer_descriptor_array, int slot);
-  void buffer_descriptor_array_unbind(void *resource);
+  void buffer_binding_array_bind(VKBufferBindingArray &buffer_binding_array, int slot);
+  void buffer_binding_array_unbind(void *resource);
 };
 }  // namespace blender::gpu

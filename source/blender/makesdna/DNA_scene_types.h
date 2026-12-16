@@ -44,10 +44,12 @@ struct CurveMapping;
 struct CurveProfile;
 struct CustomData_MeshMasks;
 struct Depsgraph;
+struct DynamicOverride;
 struct Editing;
 struct Image;
 struct MovieClip;
 struct Object;
+struct RenderSlot;
 struct Scene;
 struct World;
 struct bGPdata;
@@ -67,6 +69,11 @@ using SceneDepsgraphsMap = Map<struct DepsgraphKey, Depsgraph *, 4>;
 /* -------------------------------------------------------------------- */
 /** \name FFMPEG
  * \{ */
+
+enum eFFMpegEncoder : int {
+  FFM_ENCODER_SOFTWARE = 0,
+  FFM_ENCODER_HARDWARE = 1,
+};
 
 enum eFFMpegPreset : int {
   FFM_PRESET_NONE = 0,
@@ -189,6 +196,7 @@ struct FFMpegCodecData {
   /** Only used if constant_rate_factor flag is set to FFM_CRF_CUSTOM. */
   int custom_constant_rate_factor = 23;
   eFFMpegPreset ffmpeg_preset = FFM_PRESET_NONE;
+  eFFMpegEncoder encoder = FFM_ENCODER_SOFTWARE;
   eFFMpegProresProfile ffmpeg_prores_profile = FFM_PRORES_PROFILE_422_PROXY;
 
   int rc_min_rate = 0;
@@ -196,6 +204,7 @@ struct FFMpegCodecData {
   int rc_buffer_size = 0;
   int mux_packet_size = 0;
   int mux_rate = 0;
+  char _pad[4] = {};
 
 #ifdef __cplusplus
   IMB_Ffmpeg_Codec_ID codec_id_get() const
@@ -239,7 +248,8 @@ struct AudioData {
   float speed_of_sound = 343.3f;
   float doppler_factor = 1.0f;
   int distance_model = 2.0f;
-  short flag = AUDIO_SYNC;
+  /** #eAudio_Flag. */
+  short flag = 0;
   char _pad[2] = {};
   float volume = 1.0f;
   char _pad2[4] = {};
@@ -1869,16 +1879,20 @@ ENUM_OPERATORS(eSequencerSnapFlag)
 
 struct SequencerToolSettings {
   eSeqImageFitMethod fit_method = SEQ_SCALE_TO_FIT;
-  eSequencerSnapMode snap_mode = {};
-  eSequencerSnapFlag snap_flag = {};
-  eSeqOverlapMode overlap_mode = SEQ_OVERLAP_RIPPLE;
+  eSequencerSnapMode snap_mode = SEQ_SNAP_TO_STRIPS | SEQ_SNAP_TO_CURRENT_FRAME |
+                                 SEQ_SNAP_TO_STRIP_HOLD | SEQ_SNAP_TO_MARKERS |
+                                 SEQ_SNAP_TO_RETIMING | SEQ_SNAP_TO_PREVIEW_BORDERS |
+                                 SEQ_SNAP_TO_PREVIEW_CENTER | SEQ_SNAP_TO_STRIPS_PREVIEW |
+                                 SEQ_SNAP_TO_FRAME_RANGE;
+  eSequencerSnapFlag snap_flag = SEQ_SNAP_TO_ALL_CHANNEL_STRIPS;
+  eSeqOverlapMode overlap_mode = SEQ_OVERLAP_SHUFFLE;
   eSeqRippleFlag ripple_flag = SEQ_RIPPLE_ALL_CHANNELS | SEQ_RIPPLE_MARKERS |
                                SEQ_RIPPLE_CLEAR_RANGES;
   /**
    * When there are many snap points,
    * 0-1 range corresponds to resolution from bound-box to all possible snap points.
    */
-  int snap_distance = 0;
+  int snap_distance = 15;
   int pivot_point = V3D_AROUND_CENTER_MEDIAN;
 };
 
@@ -3001,6 +3015,13 @@ struct Scene {
   ListBaseT<ViewLayer> view_layers = {nullptr, nullptr};
   /** Not an actual data-block, but memory owned by scene. */
   struct Collection *master_collection = nullptr;
+  /** Render slots holding render results, created with the render result image. */
+  ListBaseT<RenderSlot> render_slots = {nullptr, nullptr};
+  /** Render slot that is displayed and rendered to. */
+  short render_slot = 0;
+  /** Render slot with the result of the last render, which the renderer holds. */
+  short last_render_slot = 0;
+  char _pad_render_slot[4] = {};
 
   /** Settings to be override by work-spaces. */
   IDProperty *layer_properties = nullptr;
@@ -3017,7 +3038,12 @@ struct Scene {
   struct SceneGpencil grease_pencil_settings;
   struct SceneHydra hydra;
 
+  /** Pointer to the Scene-level active dynamic override ID. */
+  DynamicOverride *dynamic_override = nullptr;
+  void *_pad4 = nullptr;
+
   bke::SceneRuntime *runtime = nullptr;
+
 #ifdef __cplusplus
   /* Return the frame rate of the scene. */
   double frames_per_second() const;
