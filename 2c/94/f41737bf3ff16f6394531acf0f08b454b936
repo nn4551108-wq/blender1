@@ -2,3 +2,4 @@ Referenced by issue #167746, Potential undocumented change where bpy.types.Prope
 Referenced by issue #167752, Get Extensions "Available" panel enabled by default causes severe lag, no option to disable by default
 Referenced by issue #167788, Attempting to open hidden Properties tab opens the wrong tab
 Referenced by issue #117097, Memory leak with `Zoom to border`
+Referenced by issue #119983, Nodes Don't Connect
