@@ -1073,7 +1073,7 @@ void Drawing::set_texture_matrices(Span<float4x2> matrices, const IndexMask &sel
         const float uv_shear = math::dot(texture_matrix[0], texture_matrix[1]) /
                                math::dot(texture_matrix[0], texture_matrix[0]);
 
-        /* Calculate the what the `v` basis would be without the shear. */
+        /* Calculate what the `v` basis would be without the shear. */
         const float2 V_basis_without_shear = texture_matrix[1] - texture_matrix[0] * uv_shear;
 
         /* Solve scale, scaling is the only transformation that changes the length of `u` basis, so
