@@ -82,12 +82,21 @@ static std::ostream &operator<<(std::ostream &stream, const GPUOutput *output)
  * integers and the most common fractions are accepted, as printing other exact values would
  * require `%f` whose decimal point is locale dependent. Return false otherwise, in which case
  * the caller should fall back to the uint bit-pattern representation. */
-static bool gpu_float_format_as_literal(char (&buffer)[32], const float value)
+static bool gpu_float_format_as_literal(char (&buffer)[32],
+                                        const float value,
+                                        const uint bit_value)
 {
   float abs_val = math::abs(value);
-  if (!std::isfinite(value) || abs_val >= float(1 << 24)) {
-    /* NaN and infinities have no float literal representation, and very large values are more
-     * readable in their uint form. */
+  /* Denormals are detected by testing the exponent bits directly, rather than by comparing the
+   * value against the smallest normal float: every float operation below (the trunc equality
+   * tests and the abs/multiplication) flushes a denormal to zero in environments with
+   * flush-to-zero enabled (which at the time of writting, is default in the whole Blender), making
+   * denormals pass through the checks and be printed as "0.". */
+  const bool is_denormal = (bit_value & 0x7F800000u) == 0 && (bit_value & 0x007FFFFFu) != 0;
+  if (!std::isfinite(value) || is_denormal || abs_val >= float(1 << 24)) {
+    /* NaN and infinities have no float literal representation, denormals are rejected so that
+     * their bits are kept in the uint fallback, and very large values are more readable in
+     * their uint form. */
     return false;
   }
 
@@ -155,7 +164,7 @@ static std::ostream &operator<<(std::ostream &stream, const Span<float> &span)
   const Span<uint32_t> uint_span = span.cast<uint32_t>();
   for (const int i : span.index_range()) {
     char formatted_float[32];
-    if (!gpu_float_format_as_literal(formatted_float, span[i])) {
+    if (!gpu_float_format_as_literal(formatted_float, span[i], uint_span[i])) {
       SNPRINTF(formatted_float, "uintBitsToFloat(%uu)", uint_span[i]);
     }
     stream << formatted_float;
