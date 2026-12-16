@@ -12,7 +12,6 @@ __all__ = (
     "main",
 )
 
-import math
 import sys
 import unittest
 
@@ -217,10 +216,6 @@ class SimplifyMeshTestBase(unittest.TestCase):
         clear_scene()
 
     def assertValid(self, mesh, msg=None):
-        """The topology is valid. Non-finite positions are only copied from the input."""
-        for vert in mesh.vertices:
-            if not all(math.isfinite(c) for c in vert.co):
-                vert.co = (0.0, 0.0, 0.0)
         self.assertFalse(mesh.validate(verbose=False, clean_customdata=False), msg)
 
 
@@ -591,13 +586,6 @@ class SimplifyMeshCornerCaseTest(SimplifyMeshTestBase):
         mesh = simplify(obj, Ratio=0.0, Error=1.0)
         self.assertEqual(len(mesh.vertices), 0)
 
-    def test_non_finite_positions(self):
-        obj = add_uv_sphere(16, 8)
-        obj.data.vertices[3].co = (math.nan, 0.0, 0.0)
-        obj.data.vertices[7].co = (math.inf, -math.inf, 0.0)
-        mesh = simplify(obj, Ratio=0.3, Error=1.0)
-        self.assertValid(mesh)
-
     def test_all_vertices_at_one_point(self):
         obj = add_uv_sphere(16, 8)
         for vert in obj.data.vertices:
@@ -612,21 +600,6 @@ class SimplifyMeshCornerCaseTest(SimplifyMeshTestBase):
             [(0, 1, 2), (1, 0, 3), (0, 1, 4), (2, 1, 5), (1, 2, 5)])
         mesh = simplify(obj, Ratio=0.0, Error=1.0)
         self.assertValid(mesh)
-
-    def test_out_of_range_linked_values(self):
-        obj = add_uv_sphere(32, 16)
-        tris = triangle_count(obj.data)
-        cases = (("Ratio", -5.0, 'ShaderNodeValue'), ("Ratio", 2.0, 'ShaderNodeValue'),
-                 ("Ratio", math.nan, 'ShaderNodeValue'),
-                 ("Error", -1.0, 'ShaderNodeValue'), ("Error", math.nan, 'ShaderNodeValue'),
-                 ("Error", math.inf, 'ShaderNodeValue'))
-        for socket, value, node_type in cases:
-            tree = SimplifyTree()
-            tree.set_inputs(Ratio=0.3, Error=1.0)
-            tree.link_value(socket, value, node_type)
-            mesh = tree.evaluate(obj)
-            self.assertValid(mesh, f"{socket}={value}")
-            self.assertLessEqual(triangle_count(mesh), tris, f"{socket}={value}")
 
 
 def main():

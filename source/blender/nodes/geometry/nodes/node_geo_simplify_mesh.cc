@@ -678,14 +678,9 @@ static void node_geo_exec(GeoNodeExecParams params)
 #ifdef WITH_MESHOPTIMIZER
   Field<bool> selection_field = params.extract_input<Field<bool>>("Selection"_ustr);
   const AttributeFilter &attribute_filter = params.get_attribute_filter("Mesh"_ustr);
-  /* Linked and typed values are not limited to the soft range of the sockets. */
-  const float ratio_input = params.extract_input<float>("Ratio"_ustr);
-  const float ratio = std::isnan(ratio_input) ? 1.0f : std::clamp(ratio_input, 0.0f, 1.0f);
-  const float error = params.extract_input<float>("Error"_ustr);
-  const float uv_weight_input = params.extract_input<float>("UV Weight"_ustr);
-  const float uv_weight = std::isfinite(uv_weight_input) ?
-                              std::clamp(uv_weight_input, 0.0f, 100.0f) :
-                              0.0f;
+  const float ratio = std::clamp(params.extract_input<float>("Ratio"_ustr), 0.0f, 1.0f);
+  const float error = std::max(0.0f, params.extract_input<float>("Error"_ustr));
+  const float uv_weight = std::max(0.0f, params.extract_input<float>("UV Weight"_ustr));
   const Field<bool> lock_vertex_field = params.extract_input<Field<bool>>("Lock Vertex"_ustr);
   const Field<bool> protected_edges_field = params.extract_input<Field<bool>>(
       "Protected Edges"_ustr);
