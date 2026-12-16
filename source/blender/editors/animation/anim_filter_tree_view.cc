@@ -283,7 +283,7 @@ static std::optional<ChannelProperty> get_channel_animatable_property(AnimationC
     return {};
   }
 
-  FCurve *fcurve = data_channel.get_source<FCurve>();
+  FCurve *fcurve = data_channel.source().data_as<FCurve>();
   PointerRNA ptr;
   PropertyRNA *prop;
   if (!RNA_path_resolve_property(&animated_id_ptr, fcurve->rna_path_parsed(), &ptr, &prop)) {
@@ -544,7 +544,7 @@ std::optional<const uchar4> ChannelItem::get_row_channel_color()
     return {};
   }
 
-  FCurve *fcurve = data_channel.get_source<FCurve>();
+  FCurve *fcurve = data_channel.source().data_as<FCurve>();
   return get_fcurve_color(*fcurve);
 }
 
