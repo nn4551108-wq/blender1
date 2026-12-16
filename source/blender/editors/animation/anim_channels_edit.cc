@@ -3728,6 +3728,32 @@ static bool animchannels_enable_poll(bContext *C)
 
 static wmOperatorStatus animchannels_enable_exec(bContext *C, wmOperator * /*op*/)
 {
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
+    const ChannelVisitRule visit_rule = ChannelVisitRule::DATACHANNEL;
+    foreach_channel(arena, visit_rule, [](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      if (data_channel.data_type() != DataChannelType::DRIVER) {
+        return;
+      }
+      FCurve *fcurve = data_channel.source().data_as<FCurve>();
+      if (!fcurve->driver) {
+        /* This should not happen for driver channels. */
+        BLI_assert_unreachable();
+        return;
+      }
+      fcurve->driver->flag &= ~DRIVER_FLAG_INVALID;
+      tag_id_for_update(channel);
+    });
+
+    /* send notifier that things have changed */
+    WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
+
+    return OPERATOR_FINISHED;
+  }
+
   bAnimContext ac;
 
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
@@ -3768,7 +3794,7 @@ static wmOperatorStatus animchannels_enable_exec(bContext *C, wmOperator * /*op*
 static void ANIM_OT_channels_fcurves_enable(wmOperatorType *ot)
 {
   /* identifiers */
-  ot->name = "Revive Disabled F-Curves";
+  ot->name = "Revive Disabled Drivers";
   ot->idname = "ANIM_OT_channels_fcurves_enable";
   ot->description = "Clear 'disabled' tag from all F-Curves to get broken F-Curves working again";
 

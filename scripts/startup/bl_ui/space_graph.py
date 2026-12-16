@@ -365,8 +365,9 @@ class GRAPH_MT_channel(Menu):
         layout.separator()
         layout.operator_menu_enum("anim.channels_move", "direction", text="Move Channels")
 
-        layout.separator()
-        layout.operator("anim.channels_fcurves_enable")
+        if context.space_data.mode == 'DRIVERS':
+            layout.separator()
+            layout.operator("anim.channels_fcurves_enable")
 
         layout.separator()
         layout.operator("graph.keys_to_samples")
