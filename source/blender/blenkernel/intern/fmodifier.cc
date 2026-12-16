@@ -22,6 +22,7 @@
 #include "BLT_translation.hh"
 
 #include "BLI_listbase.hh"
+#include "BLI_math_base.hh"
 #include "BLI_math_base_c.hh"
 #include "BLI_noise.hh"
 #include "BLI_noise_c.hh"
@@ -990,7 +991,7 @@ static float fcm_stepped_time(const FCurve * /*fcu*/,
 
 static FModifierTypeInfo FMI_STEPPED = {
     /*type*/ FMODIFIER_TYPE_STEPPED,
-    /*size*/ sizeof(FMod_Limits),
+    /*size*/ sizeof(FMod_Stepped),
     /*acttype*/ FMI_TYPE_GENERATE_CURVE,
     /*requires_flag*/ FMI_REQUIRES_RUNTIME_CHECK, /* XXX... err... */
     /*name*/ CTX_N_(BLT_I18NCONTEXT_ID_ACTION, "Stepped"),
@@ -1091,7 +1092,7 @@ static void fcm_smooth_evaluate(
   prev_value = fcm_smooth_frame(fcu, fcm, prev_frame, prev_value);
   next_value = fcm_smooth_frame(fcu, fcm, next_frame, prev_value);
 
-  *cvalue = interpf(next_value, prev_value, evaltime - prev_frame);
+  *cvalue = math::interpolate(prev_value, next_value, evaltime - prev_frame);
 }
 
 static FModifierTypeInfo FMI_SMOOTH = {
@@ -1230,6 +1231,17 @@ FModifier *add_fmodifier(ListBaseT<FModifier> *modifiers, int type, FCurve *owne
   return fcm;
 }
 
+static void *fmodifier_data_copy(const FModifierTypeInfo *fmi, const void *data)
+{
+  if (!fmi || !data) {
+    BLI_assert(data == nullptr);
+    return nullptr;
+  }
+  void *dst = MEM_new_uninitialized(fmi->size, fmi->struct_name);
+  memcpy(dst, data, fmi->size);
+  return dst;
+}
+
 FModifier *copy_fmodifier(const FModifier *src)
 {
   const FModifierTypeInfo *fmi = fmodifier_get_typeinfo(src);
@@ -1246,7 +1258,7 @@ FModifier *copy_fmodifier(const FModifier *src)
   dst->curve = nullptr;
 
   /* make a new copy of the F-Modifier's data */
-  dst->data = MEM_dupalloc_void(src->data);
+  dst->data = fmodifier_data_copy(fmi, src->data);
 
   /* only do specific constraints if required */
   if (fmi && fmi->copy_data) {
@@ -1274,7 +1286,7 @@ void copy_fmodifiers(ListBaseT<FModifier> *dst, const ListBaseT<FModifier> *src)
     const FModifierTypeInfo *fmi = fmodifier_get_typeinfo(fcm);
 
     /* make a new copy of the F-Modifier's data */
-    fcm->data = MEM_dupalloc_void(fcm->data);
+    fcm->data = fmodifier_data_copy(fmi, srcfcm->data);
     fcm->curve = nullptr;
 
     /* only do specific constraints if required */
@@ -1534,7 +1546,7 @@ float evaluate_time_fmodifiers(FModifiersStackStorage *storage,
           float nval = fmi->evaluate_modifier_time(fcu, fcm, cvalue, evaltime, storage_ptr);
 
           float influence = eval_fmodifier_influence(fcm, evaltime);
-          evaltime = interpf(nval, evaltime, influence);
+          evaltime = math::interpolate(evaltime, nval, influence);
         }
       }
     }
@@ -1584,7 +1596,7 @@ void evaluate_value_fmodifiers(FModifiersStackStorage *storage,
           fmi->evaluate_modifier(fcu, fcm, &nval, evaltime, storage_ptr);
 
           float influence = eval_fmodifier_influence(fcm, evaltime);
-          *cvalue = interpf(nval, *cvalue, influence);
+          *cvalue = math::interpolate(*cvalue, nval, influence);
         }
       }
     }

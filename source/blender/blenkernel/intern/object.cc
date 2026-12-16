@@ -1090,17 +1090,11 @@ static void object_blend_read_after_liblink(BlendLibReader *reader, ID *id)
      * empty placeholder is created for it by readfile code. Only some serious corruption of data
      * should be able to trigger this code nowadays. */
 
-    ob->type = OB_EMPTY;
-
-    if (ob->pose) {
-      /* This code is now executed after _all_ ID pointers have been lib-linked,so it's safe to do
-       * a proper cleanup. Further more, since user count of IDs is not done in read-code anymore,
-       * `BKE_pose_free_ex(ob->pose, false)` can be called (instead of
-       * `BKE_pose_free_ex(ob->pose)`), avoiding any access to other IDs altogether. */
-      BKE_pose_free_ex(ob->pose, false);
-      ob->pose = nullptr;
-      ob->mode &= ~OB_MODE_POSE;
-    }
+    /* This code is now executed after _all_ ID pointers have been lib-linked, so it's safe to do
+     * a proper cleanup. Further more, since user count of IDs is not done in read-code anymore,
+     * `BKE_pose_free_ex(ob->pose, false)` can be called (instead of
+     * `BKE_pose_free_ex(ob->pose)`), avoiding any access to other IDs altogether. */
+    BKE_object_missing_data_as_empty(ob, false);
 
     if (ob->id.lib) {
       BLO_reportf_wrap(reports,
@@ -1279,6 +1273,7 @@ IDTypeInfo IDType_ID_OB = {
     .init_data = object_init_data,
     .copy_data = object_copy_data,
     .free_data = object_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = object_foreach_id,
     .foreach_cache = object_foreach_cache,
@@ -1308,7 +1303,7 @@ void BKE_object_workob_clear(Object *workob)
 
 void BKE_object_free_particlesystems(Object *ob)
 {
-  while (ParticleSystem *psys = static_cast<ParticleSystem *>(BLI_pophead(&ob->particlesystem))) {
+  while (ParticleSystem *psys = BLI_pophead(&ob->particlesystem)) {
     psys_free(ob, psys);
   }
 }
@@ -1334,13 +1329,11 @@ void BKE_object_free_curve_cache(Object *ob)
 
 void BKE_object_free_modifiers(Object *ob, const int flag)
 {
-  while (ModifierData *md = static_cast<ModifierData *>(BLI_pophead(&ob->modifiers))) {
+  while (ModifierData *md = BLI_pophead(&ob->modifiers)) {
     BKE_modifier_free_ex(md, flag);
   }
 
-  while (GpencilModifierData *gp_md = static_cast<GpencilModifierData *>(
-             BLI_pophead(&ob->greasepencil_modifiers)))
-  {
+  while (GpencilModifierData *gp_md = BLI_pophead(&ob->greasepencil_modifiers)) {
     BKE_grease_pencil_modifier_free_ex(gp_md, flag);
   }
   /* Particle modifiers were freed, so free the particle-systems as well. */
@@ -1355,7 +1348,7 @@ void BKE_object_free_modifiers(Object *ob, const int flag)
 
 void BKE_object_free_shaderfx(Object *ob, const int flag)
 {
-  while (ShaderFxData *fx = static_cast<ShaderFxData *>(BLI_pophead(&ob->shader_fx))) {
+  while (ShaderFxData *fx = BLI_pophead(&ob->shader_fx)) {
     BKE_shaderfx_free_ex(fx, flag);
   }
 }
@@ -1953,6 +1946,18 @@ bool BKE_object_data_is_in_editmode(const Object *ob, const ID *id)
     default:
       BLI_assert_unreachable();
       return false;
+  }
+}
+
+void BKE_object_missing_data_as_empty(Object *ob, const bool do_id_user)
+{
+  BLI_assert(ob->type != OB_EMPTY && !ob->data);
+  ob->type = OB_EMPTY;
+  ob->mode = OB_MODE_OBJECT;
+
+  if (ob->pose) {
+    BKE_pose_free_ex(ob->pose, do_id_user);
+    ob->pose = nullptr;
   }
 }
 
@@ -4698,7 +4703,7 @@ static KeyBlock *insert_lattkey(Main *bmain, Object *ob, const char *name, const
     kb = BKE_keyblock_add_ctime(key, name, false);
     if (!newkey) {
       KeyBlock *basekb = key->block.first();
-      kb->data = MEM_dupalloc_void(basekb->data);
+      kb->data = BKE_keyblock_data_copy(*basekb);
       kb->totelem = basekb->totelem;
     }
     else {
@@ -4738,7 +4743,7 @@ static KeyBlock *insert_curvekey(Main *bmain, Object *ob, const char *name, cons
     kb = BKE_keyblock_add_ctime(key, name, false);
     if (!newkey) {
       KeyBlock *basekb = key->block.first();
-      kb->data = MEM_dupalloc_void(basekb->data);
+      kb->data = BKE_keyblock_data_copy(*basekb);
       kb->totelem = basekb->totelem;
     }
     else {
@@ -4868,9 +4873,7 @@ bool BKE_object_shapekey_remove(Main *bmain, Object *ob, KeyBlock *kb)
     }
   }
 
-  if (kb->data) {
-    MEM_delete_void(kb->data);
-  }
+  MEM_delete(static_cast<float3 *>(kb->data));
   MEM_delete(kb);
 
   /* Unset active when all are freed. */

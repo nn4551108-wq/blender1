@@ -707,7 +707,14 @@ class XpbdSolverStep {
     /* Ensure the order is deterministic. */
     std::ranges::sort(paths);
     for (const StringRef path : paths) {
-      GeometrySet &geometry = *world_.lookup_path_for_write_ptr<GeometrySet>(path);
+      GeometrySet *geometry_ptr = world_.lookup_path_for_write_ptr<GeometrySet>(path);
+      if (!geometry_ptr) {
+        this->report(
+            NodeWarningType::Warning,
+            fmt::format(fmt::runtime(RPT_("Expected a single geometry at \"{}\"")), path));
+        continue;
+      }
+      GeometrySet &geometry = *geometry_ptr;
       Set<std::string> tags;
       if (geometry.has_bundle()) {
         const Bundle &bundle_in_geo = *geometry.bundle();
@@ -2270,14 +2277,21 @@ class XpbdSolverStep {
         }
         const PinPositionConstraint &constraint =
             constraints_.pin_position_constraints[constraint_usage.constraint_i];
-        if (bke::SpanAttributeWriter<float> lambda_attr = this->get_output_attribute_writer<float>(
-                data_key_i, constraint.lambda_attr, geo_data.domain))
-        {
-          for (const int pin_i : constraint_usage.points.index_range()) {
-            const int point_i = constraint_usage.points[pin_i];
-            lambda_attr.span[point_i] = constraint_usage.lambdas[pin_i];
+        if (!constraint.lambda_attr.empty()) {
+          if (bke::SpanAttributeWriter<float> lambda_attr =
+                  this->get_output_attribute_writer<float>(
+                      data_key_i, constraint.lambda_attr, geo_data.domain))
+          {
+            for (const int pin_i : constraint_usage.points.index_range()) {
+              const int point_i = constraint_usage.points[pin_i];
+              lambda_attr.span[point_i] = constraint_usage.lambdas[pin_i];
+            }
+            lambda_attr.finish();
           }
-          lambda_attr.finish();
+          else {
+            this->report_attribute_write_error(
+                constraint.lambda_attr, geo_data.domain, bke::AttrType::Float);
+          }
         }
       }
     }
@@ -3384,7 +3398,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   if (!solver_path.empty()) {
     BundlePtr solver_data_ptr = Bundle::create();
     Bundle &solver_data = solver_data_ptr.ensure_mutable_inplace();
-    solver_data.add(Bundle::type_item_name, std::string(XPBDSolverDataBundle::name));
+    solver_data.add(Bundle::type_item_name(), std::string(XPBDSolverDataBundle::name));
     solver_data.add_path("residual_error", step.result().total_residual_error);
     world.add_path_override(solver_path, std::move(solver_data_ptr));
   }

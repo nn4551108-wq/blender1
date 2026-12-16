@@ -7,12 +7,15 @@
  */
 
 #include "BKE_colorband.hh"
+#include "BKE_deform.hh"
 #include "DEG_depsgraph_query.hh"
 
 #include "ED_view3d.hh"
 
 #include "BKE_paint.hh"
 #include "BKE_view3d_runtime.hh"
+
+#include "RE_engine.h"
 
 #include "draw_common_c.hh"
 #include "draw_debug.hh"
@@ -129,7 +132,7 @@ void Instance::init()
     /* During engine initialization phase the `space_image` isn't locked and we are able to
      * retrieve the needed data. During cache_init the image engine locks the `space_image` and
      * makes it impossible to retrieve the data. */
-    state.is_image_valid = bool(space_image->image);
+    state.is_image_valid = bool(ED_space_image(space_image));
     ED_space_image_get_uv_aspect(space_image, &state.image_uv_aspect.x, &state.image_uv_aspect.y);
     ED_space_image_get_size(space_image, &state.image_size.x, &state.image_size.y);
     ED_space_image_get_aspect(space_image, &state.image_aspect.x, &state.image_aspect.y);
@@ -189,23 +192,26 @@ void Instance::ensure_weight_ramp_texture()
     return;
   }
 
+  auto evaluate_default_ramp_to_color = [](const float weight, float result[4]) {
+    /* Use gamma correction to even out the color bands:
+     * increasing widens yellow/cyan vs red/green/blue.
+     * Gamma 1.0 produces the original 2.79 color ramp. */
+    const float gamma = 1.5f;
+    const float hsv[3] = {(2.0f / 3.0f) * (1.0f - weight), 1.0f, pow(0.5f + 0.5f * weight, gamma)};
+
+    hsv_to_rgb_v(hsv, result);
+
+    for (int i = 0; i < 3; i++) {
+      result[i] = pow(result[i], 1.0f / gamma);
+    }
+  };
+
   auto evaluate_weight_to_color = [&](const float weight, float result[4]) {
     if (user_weight_ramp) {
       BKE_colorband_evaluate(&U.coba_weight, weight, result);
     }
     else {
-      /* Use gamma correction to even out the color bands:
-       * increasing widens yellow/cyan vs red/green/blue.
-       * Gamma 1.0 produces the original 2.79 color ramp. */
-      const float gamma = 1.5f;
-      const float hsv[3] = {
-          (2.0f / 3.0f) * (1.0f - weight), 1.0f, pow(0.5f + 0.5f * weight, gamma)};
-
-      hsv_to_rgb_v(hsv, result);
-
-      for (int i = 0; i < 3; i++) {
-        result[i] = pow(result[i], 1.0f / gamma);
-      }
+      evaluate_default_ramp_to_color(weight, result);
     }
   };
 
@@ -225,6 +231,22 @@ void Instance::ensure_weight_ramp_texture()
   resources.weight_ramp_tx.ensure_1d(
       gpu::TextureFormat::SRGBA_8_8_8_8, res, GPU_TEXTURE_USAGE_SHADER_READ);
   GPU_texture_update(resources.weight_ramp_tx, GPU_DATA_UBYTE, pixels_ubyte);
+
+  {
+    /* Default ramp for UV stretch and other part that are not yet controlled by user settings. */
+    float pixels[res][4] = {{0}};
+    for (int i = 0; i < res; i++) {
+      BKE_defvert_weight_to_rgb(pixels[i], i / 255.0f);
+      pixels[i][3] = 1.0f;
+    }
+    uchar4 pixels_ubyte[res];
+    for (int i = 0; i < res; i++) {
+      unit_float_to_uchar_clamp_v4(pixels_ubyte[i], pixels[i]);
+    }
+    resources.default_ramp_tx.ensure_1d(
+        gpu::TextureFormat::UNORM_8_8_8_8, res, GPU_TEXTURE_USAGE_SHADER_READ);
+    GPU_texture_update(resources.default_ramp_tx, GPU_DATA_UBYTE, pixels_ubyte);
+  }
 }
 
 void Resources::update_clip_planes(const State &state)
@@ -439,15 +461,19 @@ void Resources::update_theme_settings(const DRWContext *ctx, const State &state)
   gb.size_viewport_inv = 1.0f / gb.size_viewport;
 
   if (state.v3d) {
+    eRenderEngineUseBackfaceCulling use_backface_culling = get_use_backface_culling(
+        state.v3d, state.rv3d, ctx->scene);
+
+    gb.backface_culling = use_backface_culling == RE_USE_BACKFACE_CULLING_ALL;
     const View3DShading &shading = state.v3d->shading;
-    gb.backface_culling = (shading.type == OB_SOLID) &&
-                          (shading.flag & V3D_SHADING_BACKFACE_CULLING);
 
     if (is_selection() || state.is_depth_only_drawing) {
       /* This is bad as this makes a solid mode setting affect material preview / render mode
        * selection and auto-depth. But users are relying on this to work in scene using backface
        * culling in shading (see #136335 and #136418). */
-      gb.backface_culling = (shading.flag & V3D_SHADING_BACKFACE_CULLING);
+      if (shading.flag & V3D_SHADING_BACKFACE_CULLING) {
+        gb.backface_culling = true;
+      }
     }
   }
   else {

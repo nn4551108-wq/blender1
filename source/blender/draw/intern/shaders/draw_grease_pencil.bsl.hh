@@ -26,6 +26,7 @@ struct GreasePencil {
   [[sampler(0)]] samplerBuffer gp_pos_tx;
   [[sampler(1)]] samplerBuffer gp_col_tx;
 
+ public:
   struct PointData {
     bool cyclical;
     int mat, stroke_id, point_id, packed_data;
@@ -45,7 +46,39 @@ struct GreasePencil {
     }
   };
 
- public:
+  /**
+   * Unpack the material index and indexes of the current vertex's point.
+   *
+   * To use alongside #process_vertex, which fetches the same data internally.
+   */
+  PointData stroke_point_data(int vertex_id) const
+  {
+    const int point_id = stroke_point_id(vertex_id);
+    return PointData::decode(floatBitsToInt(texelFetch(gp_pos_tx, point_id * 3 + 1)));
+  }
+
+  /**
+   * The fill UV coordinates of the current vertex's point.
+   *
+   * To use alongside #process_vertex, which fetches the same data internally.
+   */
+  float4 stroke_point_uv(int vertex_id) const
+  {
+    const int point_id = stroke_point_id(vertex_id);
+    return texelFetch(gp_pos_tx, point_id * 3 + 2);
+  }
+
+  /**
+   * The encoded fill color of the current vertex's point.
+   *
+   * To use alongside #process_vertex, which fetches the same data internally.
+   */
+  float4 stroke_point_fill_color(int vertex_id) const
+  {
+    const int point_id = stroke_point_id(vertex_id);
+    return texelFetch(gp_col_tx, point_id * 2 + 1);
+  }
+
   /**
    * Returns value of gl_Position.
    *
@@ -353,7 +386,7 @@ struct GreasePencil {
         /* Prevent the limit from becoming to small. */
         miter_limit = max(miter_limit, 0.5f);
 
-        /* Mitter tangent vector. */
+        /* Miter tangent vector. */
         float2 miter_tan = safe_normalize(line_adj + line);
         float miter_dot = dot(miter_tan, line_adj);
         float cos_angle_adj = (use_curr) ? cos_angle1 : cos_angle2;
@@ -537,7 +570,6 @@ struct GreasePencil {
     return ray_ori + ray_dir * lambda;
   }
 
- private:
   static float stroke_hardess_mask(float dist, float hardfac)
   {
     dist = clamp(1.0f - dist, 0.0f, 1.0f);
@@ -589,6 +621,7 @@ struct GreasePencil {
     return ss.w * ss.z;
   }
 
+ private:
   static float2 decode_aspect(int packed_data)
   {
     float asp = float(uint(packed_data) & 0x1FFu) * (1.0f / 255.0f);

@@ -136,14 +136,15 @@ class CompositorEffectContext : public CompositorContext {
       }
       else if (valid_socket_type && inputs_ptr) {
         /* Remaining inputs read their value from the exposed RNA property. */
-        set_input_result_from_rna(inputs_ptr, *input_socket, socket_type, *input_result);
+        set_input_result_from_rna(
+            inputs_ptr, *input_socket, socket_type, compute_context, *input_result);
       }
       else {
         /* Unsupported sockets. */
         input_result->allocate_invalid();
       }
 
-      node_group_operation.map_input_to_result(input_socket->identifier, input_result);
+      node_group_operation.map_input_to_result(UString(input_socket->identifier), input_result);
       inputs.append(std::unique_ptr<Result>(input_result));
     }
 

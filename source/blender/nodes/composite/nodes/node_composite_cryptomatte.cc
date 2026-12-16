@@ -45,6 +45,7 @@
 
 #include "NOD_node_extra_info.hh"
 
+#include "COM_meta_data.hh"
 #include "COM_node_operation.hh"
 #include "COM_realize_on_domain_operation.hh"
 #include "COM_result.hh"
@@ -89,10 +90,8 @@ static bke::cryptomatte::CryptomatteSessionPtr cryptomatte_init_from_node_image(
   }
 
   ImBuf *ibuf = BKE_image_acquire_ibuf(image, &image_user, nullptr);
-  RenderResult *render_result = image->rr;
-  if (render_result) {
-    session = bke::cryptomatte::CryptomatteSessionPtr(
-        BKE_cryptomatte_init_from_render_result(render_result));
+  if (ibuf && image->rr) {
+    session = bke::cryptomatte::CryptomatteSessionPtr(BKE_cryptomatte_init_from_imbuf(ibuf));
   }
   BKE_image_release_ibuf(image, ibuf, nullptr);
   return session;
@@ -279,13 +278,13 @@ class BaseCryptoMatteOperation : public NodeOperation {
       }
     });
 
-    Result &output_pick = get_result("Pick");
+    Result &output_pick = get_result("Pick"_ustr);
     if (output_pick.should_compute()) {
       compute_pick(layers);
     }
 
-    Result &matte_output = get_result("Matte");
-    Result &image_output = get_result("Image");
+    Result &matte_output = get_result("Matte"_ustr);
+    Result &image_output = get_result("Image"_ustr);
     if (!matte_output.should_compute() && !image_output.should_compute()) {
       return;
     }
@@ -307,12 +306,12 @@ class BaseCryptoMatteOperation : public NodeOperation {
    * entities from using the Cryptomatte picker operator. See the shader for more information. */
   void compute_pick(const Vector<Result> &layers)
   {
-    Result &output_pick = get_result("Pick");
+    Result &output_pick = get_result("Pick"_ustr);
     /* Promote to full precision since it stores the identifiers of the first Cryptomatte rank,
      * which is a 32-bit float. See the shader for more information. */
     output_pick.set_precision(ResultPrecision::Full);
     /* Inform viewers that the pick result should not be color managed. */
-    output_pick.meta_data.is_non_color_data = true;
+    output_pick.meta_data_for_write().is_non_color_data = true;
 
     if (this->context().use_gpu()) {
       this->compute_pick_gpu(layers);
@@ -333,7 +332,7 @@ class BaseCryptoMatteOperation : public NodeOperation {
     first_layer.bind_as_texture(shader, "first_layer_tx");
 
     const Domain domain = compute_domain();
-    Result &output_pick = get_result("Pick");
+    Result &output_pick = get_result("Pick"_ustr);
     output_pick.allocate_texture(domain);
     output_pick.bind_as_image(shader, "output_img");
 
@@ -349,7 +348,7 @@ class BaseCryptoMatteOperation : public NodeOperation {
     const Result &first_layer = layers[0];
 
     const Domain domain = this->compute_domain();
-    Result &output = this->get_result("Pick");
+    Result &output = this->get_result("Pick"_ustr);
     output.allocate_texture(domain);
 
     /* Blender provides a Cryptomatte picker operator (UI_OT_eyedropper_color) that can pick a
@@ -536,7 +535,7 @@ class BaseCryptoMatteOperation : public NodeOperation {
     matte.bind_as_texture(shader, "matte_tx");
 
     const Domain domain = compute_domain();
-    Result &image_output = get_result("Image");
+    Result &image_output = get_result("Image"_ustr);
     image_output.allocate_texture(domain);
     image_output.bind_as_image(shader, "output_img");
 
@@ -553,7 +552,7 @@ class BaseCryptoMatteOperation : public NodeOperation {
     Result &input = get_input_image();
 
     const Domain domain = compute_domain();
-    Result &output = get_result("Image");
+    Result &output = get_result("Image"_ustr);
     output.allocate_texture(domain);
 
     parallel_for(domain.data_size, [&](const int2 texel) {
@@ -657,7 +656,7 @@ class CryptoMatteOperation : public BaseCryptoMatteOperation {
 
   Result &get_input_image() override
   {
-    return get_input("Image");
+    return get_input("Image"_ustr);
   }
 
   /* Returns all the relevant Cryptomatte layers from the selected source. The caller should
@@ -751,7 +750,7 @@ class CryptoMatteOperation : public BaseCryptoMatteOperation {
       return layers;
     }
 
-    RenderResult *render_result = BKE_image_acquire_renderresult(nullptr, image);
+    RenderResult *render_result = BKE_image_acquire_renderresult(image);
 
     /* Gather all pass names first before retrieving the images because render layers might get
      * freed when retrieving the images. */
@@ -790,7 +789,7 @@ class CryptoMatteOperation : public BaseCryptoMatteOperation {
       layer_index++;
     }
 
-    BKE_image_release_renderresult(nullptr, image, render_result);
+    BKE_image_release_renderresult(image, render_result);
 
     image_user_for_layer.layer = layer_index;
     for (const std::string &pass_name : pass_names) {
@@ -815,10 +814,10 @@ class CryptoMatteOperation : public BaseCryptoMatteOperation {
 
   Result realize_layer_transformation(Result &layer)
   {
-    const InputDescriptor input_descriptor = {layer.type(), InputRealizationMode::Transforms};
+    const InputDescriptor input_descriptor = {layer.type(), InputRealizationMode::OperationDomain};
     std::unique_ptr<SimpleOperation> realization_operation(
         RealizeOnDomainOperation::construct_if_needed(
-            this->context(), layer, input_descriptor, layer.domain()));
+            this->context(), layer, input_descriptor, this->compute_domain()));
 
     if (!realization_operation) {
       return layer;
@@ -871,8 +870,8 @@ class CryptoMatteOperation : public BaseCryptoMatteOperation {
     return Domain::identity();
   }
 
-  /* In case of an image source, the domain should be centered with the same size as the source
-   * image. In case of an invalid image, fall back to the domain inferred from the input. */
+  /* In case of an image source, the domain should match that of the one returned by CacheImage. In
+   * case of an invalid image, fall back to the domain inferred from the input. */
   Domain compute_image_domain()
   {
     BLI_assert(get_source() == CMP_NODE_CRYPTOMATTE_SOURCE_IMAGE);
@@ -888,11 +887,16 @@ class CryptoMatteOperation : public BaseCryptoMatteOperation {
       return NodeOperation::compute_domain();
     }
 
-    const int2 image_size = int2(image_buffer->x, image_buffer->y);
+    Domain domain = Domain(int2(image_buffer->x, image_buffer->y));
+    if (flag_is_set(image_buffer->flags, ImBufFlags::HasDisplayWindow)) {
+      domain.display_size = int2(image_buffer->display_size);
+      domain.data_offset = int2(image_buffer->data_offset);
+      domain.transform(math::from_location<float3x3>(float2(int2(image_buffer->display_offset))));
+    }
     BKE_image_release_ibuf(image, image_buffer, nullptr);
 
     const float2 pixel_size = this->context().get_compositing_domain().pixel_size;
-    Domain domain = Domain(image_size, math::from_scale<float3x3>(pixel_size));
+    domain.transform(math::from_scale<float3x3>(pixel_size));
     domain.pixel_size = pixel_size;
     return domain.realize_transformation();
   }
@@ -1020,7 +1024,7 @@ class LegacyCryptoMatteOperation : public BaseCryptoMatteOperation {
 
   Result &get_input_image() override
   {
-    return this->get_input("Image");
+    return this->get_input("Image"_ustr);
   }
 
   Vector<Result> get_layers() override
@@ -1032,7 +1036,7 @@ class LegacyCryptoMatteOperation : public BaseCryptoMatteOperation {
         continue;
       }
 
-      const Result &input = get_input(input_socket->identifier);
+      const Result &input = get_input(input_socket->identifier_ustr());
       if (input.is_single_value()) {
         /* If this Cryptomatte layer is not valid, because it is not an image, then all later
          * Cryptomatte layers can't be used even if they were valid. */

@@ -419,6 +419,10 @@ static bool init_structDNA(SDNA *sdna, const char **r_error_message)
     {
       return false;
     }
+    if (*int_data > SHRT_MAX) {
+      *r_error_message = "Invalid member name count in SDNA file";
+      return false;
+    }
     sdna->members_num = *int_data;
     sdna->members.resize(sdna->members_num, nullptr);
   }
@@ -529,6 +533,8 @@ static bool init_structDNA(SDNA *sdna, const char **r_error_message)
   /* Safety check, to ensure that there is no multiple usages of a same struct index. */
   Set<const short> struct_type_indices;
   struct_type_indices.reserve(sdna->structs.size());
+  /* Alias data gives every struct member its own name, indexed by a short. */
+  int64_t struct_members_total = 0;
   short_buf = reinterpret_cast<const short *>(int_buf);
   for (const int64_t struct_index : sdna->structs.index_range()) {
     /* First read the always-valid part of SDNA_struct (its first two short members). */
@@ -549,6 +555,12 @@ static bool init_structDNA(SDNA *sdna, const char **r_error_message)
       return false;
     }
     sdna->structs[struct_index] = const_cast<SDNA_Struct *>(struct_info);
+
+    struct_members_total += struct_info->members_num;
+    if (struct_members_total > SHRT_MAX) {
+      *r_error_message = "Invalid total struct member count in SDNA file";
+      return false;
+    }
 
     if (struct_info->type_index < 0 || struct_info->type_index >= sdna->types_num) {
       *r_error_message = "Invalid struct type index in SDNA file";
@@ -2056,8 +2068,11 @@ static bool DNA_sdna_patch_struct_member(SDNA *sdna,
    * Ensure they are never used or we get out of sync arrays. */
   BLI_assert(sdna->alias.members.is_empty());
   BLI_assert(!new_member_name.is_empty());
+  if (sdna->members_num > SHRT_MAX) {
+    return false;
+  }
   SDNA_Struct *struct_info = sdna->structs[struct_index];
-  for (int struct_member_index = struct_info->members_num; struct_member_index > 0;
+  for (int struct_member_index = struct_info->members_num - 1; struct_member_index >= 0;
        struct_member_index--)
   {
     SDNA_StructMember *member_info = &struct_info->members[struct_member_index];

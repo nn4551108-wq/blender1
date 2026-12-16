@@ -221,6 +221,7 @@ ShaderGraph::ShaderGraph()
 {
   finalized = false;
   simplified = false;
+  interior_medium_connected = false;
   num_node_ids = 0;
   create_node<OutputNode>();
 }
@@ -314,14 +315,19 @@ void ShaderGraph::disconnect(ShaderInput *to)
   to->disconnect();
 }
 
-void ShaderGraph::relink(ShaderInput *from, ShaderInput *to)
+void ShaderGraph::relink(ShaderInput *from, ShaderInput *to, const bool copy)
 {
   ShaderOutput *out = from->link;
   if (out) {
     disconnect(from);
     connect(out, to);
   }
-  to->parent->copy_value(to->socket_type, *(from->parent), from->socket_type);
+  if (copy) {
+    to->parent->copy_value(to->socket_type, *(from->parent), from->socket_type);
+  }
+  else {
+    to->parent->set_value(to->socket_type, *(from->parent), from->socket_type);
+  }
 }
 
 void ShaderGraph::relink(ShaderOutput *from, ShaderOutput *to)
@@ -1190,7 +1196,18 @@ void ShaderGraph::transform_multi_closure(ShaderNode *node, ShaderOutput *weight
 
 bool ShaderGraph::has_volume_connected()
 {
-  return output()->input("Volume")->link;
+  const bool has_volume = output()->input("Volume")->link;
+
+  if (!finalized && !has_volume) {
+    /* Check if nodes might expand and create a connected volume. */
+    for (ShaderNode *node : nodes) {
+      if (node->has_implicit_volume()) {
+        return true;
+      }
+    }
+  }
+
+  return has_volume;
 }
 
 int ShaderGraph::get_num_closures()
@@ -1210,7 +1227,18 @@ int ShaderGraph::get_num_closures()
     else if (CLOSURE_IS_BSDF_MULTISCATTER(closure_type)) {
       num_closures += 2;
     }
-    else if (CLOSURE_IS_PRINCIPLED(closure_type)) {
+    else if (closure_type == CLOSURE_BSDF_PRINCIPLED_ID) {
+      num_closures += 12;
+    }
+    else if (closure_type == CLOSURE_BSDF_OPEN_PBR_ID) {
+      /* Transparent: 1 (for Opacity)
+       * Fuzz: 1
+       * Coat: 1
+       * Metal: 2
+       * Transmission: 2
+       * Specular: 2
+       * Subsurface: 2
+       * Diffuse: 1. */
       num_closures += 12;
     }
     else if (CLOSURE_IS_VOLUME(closure_type)) {

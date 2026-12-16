@@ -203,7 +203,7 @@ static void draw_property_for_socket(
     case SOCK_MENU: {
       if (socket.flag & NODE_INTERFACE_SOCKET_MENU_EXPANDED) {
         /* Use a single space when the name is empty to work around a bug with expanded enums. Also
-         * see #ui_item_enum_expand_exec. */
+         * see #item_enum_expand_exec. */
         row.prop(&input_ptr,
                  "value",
                  ui::ITEM_R_EXPAND,
@@ -226,6 +226,20 @@ static void draw_property_for_socket(
                   ui::TEMPLATE_ID_FILTER_ALL,
                   false,
                   name);
+      break;
+    }
+    case SOCK_CLOSURE: {
+      const auto &socket_value = *static_cast<const bNodeSocketValueClosure *>(socket.socket_data);
+      ui::Layout &col = layout.column(false);
+      col.active_set(input_usages[node_group.interface_input_index(socket)].is_used);
+      nodes::draw_builtin_closure_value_panel(C,
+                                              col,
+                                              input_ptr,
+                                              "show_expanded",
+                                              ClosureSocketValueType(socket_value.type),
+                                              name,
+                                              socket.flag & NODE_INTERFACE_SOCKET_ALWAYS_EXPANDED,
+                                              socket.flag & NODE_INTERFACE_SOCKET_OPTIONAL_LABEL);
       break;
     }
     default: {

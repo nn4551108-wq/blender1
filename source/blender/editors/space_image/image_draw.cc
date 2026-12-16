@@ -41,7 +41,6 @@
 #include "ED_gpencil_legacy.hh"
 #include "ED_image.hh"
 #include "ED_mask.hh"
-#include "ED_render.hh"
 #include "ED_screen.hh"
 #include "ED_util.hh"
 
@@ -56,23 +55,18 @@
 
 namespace blender {
 
-static void draw_render_info(
-    const bContext *C, Scene *scene, Image *ima, ARegion *region, float zoomx, float zoomy)
+static void draw_render_info(Scene *scene, Image *ima, ARegion *region, float zoomx, float zoomy)
 {
   Render *re = RE_GetSceneRender(scene);
-  Scene *stats_scene = ED_render_job_get_scene(C);
-  if (stats_scene == nullptr) {
-    stats_scene = scene;
-  }
 
-  RenderResult *rr = BKE_image_acquire_renderresult(stats_scene, ima);
+  RenderResult *rr = BKE_image_acquire_renderresult(ima);
 
   if (rr && rr->text) {
     float fill_color[4] = {0.0f, 0.0f, 0.0f, 0.25f};
     ED_region_info_draw(region, rr->text, fill_color, true);
   }
 
-  BKE_image_release_renderresult(stats_scene, ima, rr);
+  BKE_image_release_renderresult(ima, rr);
 
   if (re) {
     int total_tiles;
@@ -152,13 +146,15 @@ void ED_image_draw_info(Scene *scene,
 
   GPU_blend(GPU_BLEND_NONE);
 
-  BLF_size(blf_mono_font, 11.0f * UI_SCALE_FAC);
+  BLFStyle font_style = BLF_default_mono_style();
+  font_style.size = 11.0f * UI_SCALE_FAC;
 
-  BLF_color3ub(blf_mono_font, 255, 255, 255);
+  BLFDrawParams params;
+  params.color = float4(1.0f);
   SNPRINTF_UTF8(str, "X:%-4d  Y:%-4d |", x, y);
-  BLF_position(blf_mono_font, dx, dy, 0);
-  BLF_draw(blf_mono_font, str, sizeof(str));
-  dx += BLF_width(blf_mono_font, str, sizeof(str));
+  params.position = float3(dx, dy, 0);
+  BLF_draw(font_style, params, str);
+  dx += BLF_width(font_style, str);
 
   if (channels == 1 && (cp != nullptr || fp != nullptr)) {
     if (fp != nullptr) {
@@ -167,14 +163,14 @@ void ED_image_draw_info(Scene *scene,
     else if (cp != nullptr) {
       SNPRINTF_UTF8(str, " Val:%-.3f |", cp[0] / 255.0f);
     }
-    BLF_color3ub(blf_mono_font, 255, 255, 255);
-    BLF_position(blf_mono_font, dx, dy, 0);
-    BLF_draw(blf_mono_font, str, sizeof(str));
-    dx += BLF_width(blf_mono_font, str, sizeof(str));
+    params.color = float4(1.0f);
+    params.position = float3(dx, dy, 0);
+    BLF_draw(font_style, params, str);
+    dx += BLF_width(font_style, str);
   }
 
   if (channels >= 3) {
-    BLF_color3ubv(blf_mono_font, red);
+    rgb_uchar_to_float(params.color, red);
     if (fp) {
       SNPRINTF_UTF8(str, "  R:%-.5f", fp[0]);
     }
@@ -184,11 +180,11 @@ void ED_image_draw_info(Scene *scene,
     else {
       STRNCPY_UTF8(str, "  R:-");
     }
-    BLF_position(blf_mono_font, dx, dy, 0);
-    BLF_draw(blf_mono_font, str, sizeof(str));
-    dx += BLF_width(blf_mono_font, str, sizeof(str));
+    params.position = float3(dx, dy, 0);
+    BLF_draw(font_style, params, str);
+    dx += BLF_width(font_style, str);
 
-    BLF_color3ubv(blf_mono_font, green);
+    rgb_uchar_to_float(params.color, green);
     if (fp) {
       SNPRINTF_UTF8(str, "  G:%-.5f", fp[1]);
     }
@@ -198,11 +194,11 @@ void ED_image_draw_info(Scene *scene,
     else {
       STRNCPY_UTF8(str, "  G:-");
     }
-    BLF_position(blf_mono_font, dx, dy, 0);
-    BLF_draw(blf_mono_font, str, sizeof(str));
-    dx += BLF_width(blf_mono_font, str, sizeof(str));
+    params.position = float3(dx, dy, 0);
+    BLF_draw(font_style, params, str);
+    dx += BLF_width(font_style, str);
 
-    BLF_color3ubv(blf_mono_font, blue);
+    rgb_uchar_to_float(params.color, blue);
     if (fp) {
       SNPRINTF_UTF8(str, "  B:%-.5f", fp[2]);
     }
@@ -212,12 +208,12 @@ void ED_image_draw_info(Scene *scene,
     else {
       STRNCPY_UTF8(str, "  B:-");
     }
-    BLF_position(blf_mono_font, dx, dy, 0);
-    BLF_draw(blf_mono_font, str, sizeof(str));
-    dx += BLF_width(blf_mono_font, str, sizeof(str));
+    params.position = float3(dx, dy, 0);
+    BLF_draw(font_style, params, str);
+    dx += BLF_width(font_style, str);
 
     if (channels == 4) {
-      BLF_color3ub(blf_mono_font, 255, 255, 255);
+      params.color = float4(1.0f);
       if (fp) {
         SNPRINTF_UTF8(str, "  A:%-.4f", fp[3]);
       }
@@ -227,9 +223,9 @@ void ED_image_draw_info(Scene *scene,
       else {
         STRNCPY_UTF8(str, "- ");
       }
-      BLF_position(blf_mono_font, dx, dy, 0);
-      BLF_draw(blf_mono_font, str, sizeof(str));
-      dx += BLF_width(blf_mono_font, str, sizeof(str));
+      params.position = float3(dx, dy, 0);
+      BLF_draw(font_style, params, str);
+      dx += BLF_width(font_style, str);
     }
 
     if (color_manage) {
@@ -251,9 +247,9 @@ void ED_image_draw_info(Scene *scene,
                                                     DISPLAY_SPACE_COLOR_INSPECTION);
 
       SNPRINTF_UTF8(str, "  |  Display  R:%-.4f  G:%-.4f  B:%-.4f", rgba[0], rgba[1], rgba[2]);
-      BLF_position(blf_mono_font, dx, dy, 0);
-      BLF_draw(blf_mono_font, str, sizeof(str));
-      dx += BLF_width(blf_mono_font, str, sizeof(str));
+      params.position = float3(dx, dy, 0);
+      BLF_draw(font_style, params, str);
+      dx += BLF_width(font_style, str);
     }
   }
 
@@ -354,7 +350,7 @@ void ED_image_draw_info(Scene *scene,
 
   dx += 1.75f * UI_UNIT_X;
 
-  BLF_color3ub(blf_mono_font, 255, 255, 255);
+  params.color = float4(1.0f);
   if (channels == 1) {
     if (fp) {
       rgb_to_hsv(fp[0], fp[0], fp[0], &hue, &sat, &val);
@@ -373,36 +369,36 @@ void ED_image_draw_info(Scene *scene,
     }
 
     SNPRINTF_UTF8(str, "V:%-.4f", val);
-    BLF_position(blf_mono_font, dx, dy, 0);
-    BLF_draw(blf_mono_font, str, sizeof(str));
-    dx += BLF_width(blf_mono_font, str, sizeof(str));
+    params.position = float3(dx, dy, 0);
+    BLF_draw(font_style, params, str);
+    dx += BLF_width(font_style, str);
 
     SNPRINTF_UTF8(str, "   L:%-.4f", lum);
-    BLF_position(blf_mono_font, dx, dy, 0);
-    BLF_draw(blf_mono_font, str, sizeof(str));
+    params.position = float3(dx, dy, 0);
+    BLF_draw(font_style, params, str);
   }
   else if (channels >= 3) {
     rgb_to_hsv(finalcol[0], finalcol[1], finalcol[2], &hue, &sat, &val);
     rgb_to_yuv(finalcol[0], finalcol[1], finalcol[2], &lum, &u, &v, BLI_YUV_ITU_BT709);
 
     SNPRINTF_UTF8(str, "H:%-.4f", hue);
-    BLF_position(blf_mono_font, dx, dy, 0);
-    BLF_draw(blf_mono_font, str, sizeof(str));
-    dx += BLF_width(blf_mono_font, str, sizeof(str));
+    params.position = float3(dx, dy, 0);
+    BLF_draw(font_style, params, str);
+    dx += BLF_width(font_style, str);
 
     SNPRINTF_UTF8(str, "  S:%-.4f", sat);
-    BLF_position(blf_mono_font, dx, dy, 0);
-    BLF_draw(blf_mono_font, str, sizeof(str));
-    dx += BLF_width(blf_mono_font, str, sizeof(str));
+    params.position = float3(dx, dy, 0);
+    BLF_draw(font_style, params, str);
+    dx += BLF_width(font_style, str);
 
     SNPRINTF_UTF8(str, "  V:%-.4f", val);
-    BLF_position(blf_mono_font, dx, dy, 0);
-    BLF_draw(blf_mono_font, str, sizeof(str));
-    dx += BLF_width(blf_mono_font, str, sizeof(str));
+    params.position = float3(dx, dy, 0);
+    BLF_draw(font_style, params, str);
+    dx += BLF_width(font_style, str);
 
     SNPRINTF_UTF8(str, "   L:%-.4f", lum);
-    BLF_position(blf_mono_font, dx, dy, 0);
-    BLF_draw(blf_mono_font, str, sizeof(str));
+    params.position = float3(dx, dy, 0);
+    BLF_draw(font_style, params, str);
   }
 }
 void draw_image_sample_line(SpaceImage *sima)
@@ -445,7 +441,7 @@ void draw_image_main_helpers(const bContext *C, ARegion *region)
   if (ima && show_render) {
     float zoomx, zoomy;
     ED_space_image_get_zoom(sima, region, &zoomx, &zoomy);
-    draw_render_info(C, sima->iuser.scene, ima, region, zoomx, zoomy);
+    draw_render_info(BKE_image_owner_scene(ima), ima, region, zoomx, zoomy);
   }
 
   if (sima->mode == SI_MODE_UV) {

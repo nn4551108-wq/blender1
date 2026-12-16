@@ -148,10 +148,10 @@ class GetBundleItemOperation : public NodeOperation {
 
   void execute() override
   {
-    Result &bundle_output = this->get_result("Bundle");
-    const Result &bundle_input = this->get_input("Bundle");
+    Result &bundle_output = this->get_result("Bundle"_ustr);
+    const Result &bundle_input = this->get_input("Bundle"_ustr);
 
-    const std::string path = this->get_input("Path").get_single_value<std::string>();
+    const std::string path = this->get_input("Path"_ustr).get_single_value<std::string>();
     const std::optional<Vector<BundleKey>> split_path = Bundle::split_path(path);
     if (!split_path.has_value()) {
       if (!path.empty()) {
@@ -164,8 +164,8 @@ class GetBundleItemOperation : public NodeOperation {
       return;
     }
 
-    Result &item_output = this->get_result("Item");
-    Result &exists_output = this->get_result("Exists");
+    Result &item_output = this->get_result("Item"_ustr);
+    Result &exists_output = this->get_result("Exists"_ustr);
 
     nodes::BundlePtr bundle = bundle_input.get_single_value<nodes::BundlePtr>();
 
@@ -214,7 +214,7 @@ class GetBundleItemOperation : public NodeOperation {
     }
 
     if (bundle_output.should_compute()) {
-      if (this->get_input("Remove").get_single_value_default<bool>()) {
+      if (this->get_input("Remove"_ustr).get_single_value_default<bool>()) {
         bundle.ensure_mutable_inplace().remove_path(split_path.value());
       }
       bundle_output.allocate_single_value();
@@ -247,14 +247,18 @@ static void node_rna(StructRNA *srna)
                     rna_enum_node_socket_data_type_items,
                     NOD_storage_enum_accessors(socket_type),
                     SOCK_FLOAT,
-                    [](bContext * /*C*/, PointerRNA *ptr, PropertyRNA * /*prop*/, bool *r_free) {
-                      *r_free = true;
+                    [](bContext * /*C*/,
+                       PointerRNA *ptr,
+                       PropertyRNA * /*prop*/,
+                       Vector<EnumPropertyItem> &r_items) -> Span<EnumPropertyItem> {
                       const bNodeTree &ntree = *id_cast<const bNodeTree *>(ptr->owner_id);
-                      return enum_items_filter(rna_enum_node_socket_data_type_items,
-                                               [&](const EnumPropertyItem &item) -> bool {
-                                                 return socket_type_supported_in_bundle(
-                                                     eNodeSocketDatatype(item.value), ntree.type);
-                                               });
+                      return enum_items_filter(
+                          rna_enum_node_socket_data_type_items,
+                          [&](const EnumPropertyItem &item) -> bool {
+                            return socket_type_supported_in_bundle(eNodeSocketDatatype(item.value),
+                                                                   ntree.type);
+                          },
+                          r_items);
                     });
   RNA_def_node_enum(srna,
                     "structure_type",
@@ -278,8 +282,10 @@ static void node_register()
   ntype.draw_buttons = node_layout;
   ntype.draw_buttons_ex = node_layout_ex;
   ntype.get_compositor_operation = get_compositor_operation;
-  bke::node_type_storage(
-      ntype, "NodeGetBundleItem", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGetBundleItem",
+                         node_free_standard_storage<NodeGetBundleItem>,
+                         node_copy_standard_storage<NodeGetBundleItem>);
   bke::node_register_type(ntype);
 
   node_rna(ntype.rna_ext.srna);

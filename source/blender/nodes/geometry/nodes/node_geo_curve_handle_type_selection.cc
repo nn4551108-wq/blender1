@@ -85,9 +85,9 @@ class HandleTypeFieldInput final : public bke::CurvesFieldInput {
   {
   }
 
-  GVArray get_varray_for_context(const bke::CurvesGeometry &curves,
-                                 const AttrDomain domain,
-                                 const IndexMask &mask) const final
+  fn::FieldInputValues get_values_for_context(const bke::CurvesGeometry &curves,
+                                              const AttrDomain domain,
+                                              const IndexMask &mask) const final
   {
     if (domain != AttrDomain::Point) {
       return {};
@@ -138,8 +138,8 @@ static void node_register()
   ntype.default_width = bke::NodeWidth::_160;
   bke::node_type_storage(ntype,
                          "NodeGeometryCurveSelectHandles",
-                         node_free_standard_storage,
-                         node_copy_standard_storage);
+                         node_free_standard_storage<NodeGeometryCurveSelectHandles>,
+                         node_copy_standard_storage<NodeGeometryCurveSelectHandles>);
   ntype.draw_buttons = node_layout;
 
   bke::node_register_type(ntype);

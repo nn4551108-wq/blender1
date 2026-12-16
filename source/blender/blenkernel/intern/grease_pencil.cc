@@ -21,6 +21,7 @@
 #include "BKE_curves.hh"
 #include "BKE_customdata.hh"
 #include "BKE_deform.hh"
+#include "BKE_dynamic_override.hh"
 #include "BKE_fcurve.hh"
 #include "BKE_geometry_set.hh"
 #include "BKE_grease_pencil.h"
@@ -185,7 +186,7 @@ static void grease_pencil_set_runtime_visibilities(ID &id_dst, GreasePencil &gre
  *
  * They can't be created anymore, but older versions could write them. Replace them with regular
  * frames using an empty drawing, instead of treating them as corrupt, since there could exist
- * valid blendfiles containing them.
+ * valid blend-files containing them.
  */
 static void grease_pencil_replace_end_frames_after_read(GreasePencil &grease_pencil)
 {
@@ -436,6 +437,7 @@ IDTypeInfo IDType_ID_GP = {
     .init_data = grease_pencil_init_data,
     .copy_data = grease_pencil_copy_data,
     .free_data = grease_pencil_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = grease_pencil_foreach_id,
     .foreach_cache = nullptr,
@@ -1289,6 +1291,81 @@ static void update_triangle_and_offsets_changed(const Span<float3> positions,
       exec_mode::grain_size(512));
 }
 
+/**
+ * Update the plane normals and triangles of the changed curves, starting from the values computed
+ * before the change, which are used for the other curves.
+ *
+ * \return False when there are no earlier values to start from.
+ */
+static bool update_caches_for_changed_curves(Drawing &drawing, const IndexMask &changed_curves)
+{
+  DrawingRuntime &runtime = *drawing.runtime;
+  if (!runtime.triangle_cache.is_cached() || !runtime.curve_plane_normals_cache.is_cached()) {
+    return false;
+  }
+  if (runtime.curve_plane_normals_cache.data().size() > drawing.strokes().curves_num()) {
+    return false;
+  }
+  /* Positions needs to be tagged first, because the triangle cache updates just after need the
+   * positions to be up-to-date. */
+  drawing.strokes_for_write().tag_positions_changed();
+  runtime.curve_plane_normals_cache.update([&](Vector<float3> &normals) {
+    const CurvesGeometry &curves = drawing.strokes();
+    /* Curves may have been added at the end since the normals were computed. */
+    const IndexRange added_curves = curves.curves_range().drop_front(normals.size());
+    normals.resize(curves.curves_num());
+    update_curve_plane_normal_cache(
+        curves.positions(), curves.points_by_curve(), changed_curves, normals);
+    update_curve_plane_normal_cache(
+        curves.positions(), curves.points_by_curve(), added_curves, normals);
+  });
+
+  drawing.tag_texture_matrices_changed();
+
+  /* Fills cache needs to be up-to-date. */
+  runtime.fill_cache.tag_dirty();
+
+  if (const std::optional<TriangleCache> src_triangle_cache = runtime.triangle_cache.data()) {
+    /* Copy the triangle data. */
+    const Array<int> src_triangle_offsets(src_triangle_cache->triangle_offsets.as_span());
+    const Array<int3> src_triangles_data(src_triangle_cache->triangles.as_span());
+    const GroupedSpan<int3> src_triangles(src_triangle_offsets.as_span(),
+                                          src_triangles_data.as_span());
+    const Array<int> src_intersection_point_offsets(
+        src_triangle_cache->intersection_point_offsets.as_span());
+    const Array<float3> src_intersection_points_data(
+        src_triangle_cache->intersection_points.as_span());
+    const GroupedSpan<float3> src_intersection_points(src_intersection_point_offsets.as_span(),
+                                                      src_intersection_points_data.as_span());
+
+    runtime.triangle_cache.update([&](std::optional<TriangleCache> &r_triangle_cache) {
+      const std::optional<GroupedSpan<int>> fills = drawing.fills();
+      BLI_assert(fills.has_value());
+
+      TriangleCache triangle_cache;
+      triangle_cache.triangle_offsets.resize(fills->size() + 1);
+      triangle_cache.intersection_point_offsets.resize(fills->size() + 1);
+
+      update_triangle_and_offsets_changed(drawing.strokes().evaluated_positions(),
+                                          drawing.curve_plane_normals(),
+                                          drawing.strokes().evaluated_points_by_curve(),
+                                          changed_curves,
+                                          fills,
+                                          src_triangles,
+                                          src_intersection_points,
+                                          triangle_cache.triangles,
+                                          triangle_cache.triangle_offsets,
+                                          triangle_cache.intersection_points,
+                                          triangle_cache.intersection_point_offsets);
+      r_triangle_cache = std::move(triangle_cache);
+    });
+  }
+  else {
+    runtime.triangle_cache.tag_dirty();
+  }
+  return true;
+}
+
 void Drawing::tag_positions_changed(const IndexMask &changed_curves)
 {
   if (changed_curves.is_empty()) {
@@ -1303,64 +1380,8 @@ void Drawing::tag_positions_changed(const IndexMask &changed_curves)
     this->tag_positions_changed();
     return;
   }
-  if (!this->runtime->triangle_cache.is_cached() ||
-      !this->runtime->curve_plane_normals_cache.is_cached())
-  {
+  if (!update_caches_for_changed_curves(*this, changed_curves)) {
     this->tag_positions_changed();
-    return;
-  }
-  /* Positions needs to be tagged first, because the triangle cache updates just after need the
-   * positions to be up-to-date. */
-  this->strokes_for_write().tag_positions_changed();
-  this->runtime->curve_plane_normals_cache.update([&](Vector<float3> &normals) {
-    const CurvesGeometry &curves = this->strokes();
-    update_curve_plane_normal_cache(
-        curves.positions(), curves.points_by_curve(), changed_curves, normals);
-  });
-
-  this->tag_texture_matrices_changed();
-
-  /* Fills cache needs to be up-to-date. */
-  this->runtime->fill_cache.tag_dirty();
-
-  if (const std::optional<TriangleCache> src_triangle_cache = this->runtime->triangle_cache.data())
-  {
-    /* Copy the triangle data. */
-    const Array<int> src_triangle_offsets(src_triangle_cache->triangle_offsets.as_span());
-    const Array<int3> src_triangles_data(src_triangle_cache->triangles.as_span());
-    const GroupedSpan<int3> src_triangles(src_triangle_offsets.as_span(),
-                                          src_triangles_data.as_span());
-    const Array<int> src_intersection_point_offsets(
-        src_triangle_cache->intersection_point_offsets.as_span());
-    const Array<float3> src_intersection_points_data(
-        src_triangle_cache->intersection_points.as_span());
-    const GroupedSpan<float3> src_intersection_points(src_intersection_point_offsets.as_span(),
-                                                      src_intersection_points_data.as_span());
-
-    this->runtime->triangle_cache.update([&](std::optional<TriangleCache> &r_triangle_cache) {
-      const std::optional<GroupedSpan<int>> fills = this->fills();
-      BLI_assert(fills.has_value());
-
-      TriangleCache triangle_cache;
-      triangle_cache.triangle_offsets.resize(fills->size() + 1);
-      triangle_cache.intersection_point_offsets.resize(fills->size() + 1);
-
-      update_triangle_and_offsets_changed(this->strokes().evaluated_positions(),
-                                          this->curve_plane_normals(),
-                                          this->strokes().evaluated_points_by_curve(),
-                                          changed_curves,
-                                          fills,
-                                          src_triangles,
-                                          src_intersection_points,
-                                          triangle_cache.triangles,
-                                          triangle_cache.triangle_offsets,
-                                          triangle_cache.intersection_points,
-                                          triangle_cache.intersection_point_offsets);
-      r_triangle_cache = std::move(triangle_cache);
-    });
-  }
-  else {
-    this->runtime->triangle_cache.tag_dirty();
   }
 }
 
@@ -1385,65 +1406,9 @@ void Drawing::tag_topology_changed(const IndexMask &changed_curves)
     this->tag_topology_changed();
     return;
   }
-  if (!this->runtime->triangle_cache.is_cached() ||
-      !this->runtime->curve_plane_normals_cache.is_cached())
-  {
+  if (!update_caches_for_changed_curves(*this, changed_curves)) {
     this->tag_topology_changed();
-    return;
   }
-  /* Positions needs to be tagged first, because the triangle cache updates just after need the
-   * positions to be up-to-date. */
-  this->strokes_for_write().tag_positions_changed();
-  this->runtime->curve_plane_normals_cache.update([&](Vector<float3> &normals) {
-    const CurvesGeometry &curves = this->strokes();
-    update_curve_plane_normal_cache(
-        curves.positions(), curves.points_by_curve(), changed_curves, normals);
-  });
-
-  /* Fills cache needs to be up-to-date. */
-  this->runtime->fill_cache.tag_dirty();
-
-  if (const std::optional<TriangleCache> src_triangle_cache = this->runtime->triangle_cache.data())
-  {
-    /* Copy the triangle data. */
-    const Array<int> src_triangle_offsets(src_triangle_cache->triangle_offsets.as_span());
-    const Array<int3> src_triangles_data(src_triangle_cache->triangles.as_span());
-    const GroupedSpan<int3> src_triangles(src_triangle_offsets.as_span(),
-                                          src_triangles_data.as_span());
-    const Array<int> src_intersection_point_offsets(
-        src_triangle_cache->intersection_point_offsets.as_span());
-    const Array<float3> src_intersection_points_data(
-        src_triangle_cache->intersection_points.as_span());
-    const GroupedSpan<float3> src_intersection_points(src_intersection_point_offsets.as_span(),
-                                                      src_intersection_points_data.as_span());
-
-    this->runtime->triangle_cache.update([&](std::optional<TriangleCache> &r_triangle_cache) {
-      const std::optional<GroupedSpan<int>> fills = this->fills();
-      BLI_assert(fills.has_value());
-
-      TriangleCache triangle_cache;
-      triangle_cache.triangle_offsets.resize(fills->size() + 1);
-      triangle_cache.intersection_point_offsets.resize(fills->size() + 1);
-
-      update_triangle_and_offsets_changed(this->strokes().evaluated_positions(),
-                                          this->curve_plane_normals(),
-                                          this->strokes().evaluated_points_by_curve(),
-                                          changed_curves,
-                                          fills,
-                                          src_triangles,
-                                          src_intersection_points,
-                                          triangle_cache.triangles,
-                                          triangle_cache.triangle_offsets,
-                                          triangle_cache.intersection_points,
-                                          triangle_cache.intersection_point_offsets);
-      r_triangle_cache = std::move(triangle_cache);
-    });
-  }
-  else {
-    this->runtime->triangle_cache.tag_dirty();
-  }
-
-  this->tag_texture_matrices_changed();
 }
 
 DrawingReference::DrawingReference()
@@ -4139,7 +4104,6 @@ std::optional<Bounds<float3>> GreasePencil::bounds_min_max(const int frame,
       bounds = bounds::merge(bounds, drawing_bounds);
       continue;
     }
-    curves.ensure_can_interpolate_to_evaluated();
     Array<float> radii_eval(curves.evaluated_points_num());
     curves.interpolate_to_evaluated(radius_span, radii_eval.as_mutable_span());
     const Bounds<float3> drawing_bounds = *bounds::min_max_with_radii(positions_world.as_span(),
@@ -4781,12 +4745,23 @@ void GreasePencil::rename_node(Main &bmain,
 
   /* Update layer name dependencies. */
   if (node.is_layer()) {
+    const std::string old_infix = RNA_path_name_to_infix(old_name);
+    const std::string new_infix = RNA_path_name_to_infix(node.name());
     BKE_animdata_fix_paths(this->id,
                            "layers",
-                           RNA_path_name_to_infix(old_name),
-                           RNA_path_name_to_infix(node.name()),
+                           old_infix,
+                           new_infix,
                            /*verify_paths=*/true,
                            bmain);
+    bke::dynoverride::fix_rna_paths_rename(bmain,
+                                           this->id,
+                                           "layers",
+                                           old_infix,
+                                           new_infix,
+                                           0,
+                                           0,
+                                           /*verify_paths=*/true,
+                                           /*infix_is_name=*/false);
     /* Update names in layer masks. */
     for (bke::greasepencil::Layer *layer : this->layers_for_write()) {
       for (GreasePencilLayerMask &mask : layer->masks) {
@@ -5178,7 +5153,7 @@ static void read_layer_tree(GreasePencil &grease_pencil, BlendDataReader *reader
   }
   read_layer_tree_group(reader, grease_pencil.root_group_ptr, nullptr);
   /* Read active layer after the tree, so it is null if its node failed to read. */
-  BLO_read_struct(reader, GreasePencilLayerTreeNode, &grease_pencil.active_node);
+  BLO_read_struct_multi_users(reader, GreasePencilLayerTreeNode, &grease_pencil.active_node);
 
   grease_pencil.root_group_ptr->wrap().update_from_dna_read();
 }

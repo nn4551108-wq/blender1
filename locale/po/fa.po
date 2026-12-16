@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.4.0 Alpha (b'6c6f527b5ffb')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'b7e0de734d8e')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 08:41+0000\n"
+"POT-Creation-Date: 2026-12-07 10:03+0000\n"
 "PO-Revision-Date: 2026-11-17 15:25+0000\n"
 "Last-Translator: Danial Shirali <danialshirali16@gmail.com>\n"
 "Language-Team: Persian <https://translate.blender.org/projects/blender-ui/ui/fa/>\n"
@@ -14070,10 +14070,6 @@ msgstr "ﺪﻧﺍ‌ﻥﺎﻬﻨﭘ ﺭﺍﺩﻮﻤﻧ ﺮﮕﺸﯾﺍﺮﯾﻭ 
 
 msgid "True if the curve contributes no animation due to lack of keyframes or useful modifiers, and should be deleted"
 msgstr "ﺖﺳﺍ ﺖﺳﺭﺩ ،ﺩﻮﺷ ﻑﺬﺣ ﺪﯾﺎﺑ ﻭ ﺪﻨﮐ‌ﯽﻤﻧ ﺩﺎﺠﯾﺍ ﯼﺍ‌ﯽﯾﺎﻤﻧﺎﯾﻮﭘ ﭻﯿﻫ ﺮﺛﺆﻣ ﻩٔﺪﻨﻫﺩﺮﯿﯿﻐﺗ ﺎﯾ ﻢﯾﺮﻓ‌ﯽﮐ ﻦﺘﺷﺍﺪﻧ ﻞﯿﻟﺩ‌ﻪﺑ ﯽﻨﺤﻨﻣ ﺮﮔﺍ"
-
-
-msgid "False when F-Curve could not be evaluated in past, so should be skipped when evaluating"
-msgstr "ﺩﻮﺷ ﻪﺘﻓﺮﮔ ﻩﺪﯾﺩﺎﻧ ﺪﯾﺎﺑ ﯽﺑﺎﯾﺯﺭﺍ ﻡﺎﮕﻨﻫ ﻪﺠﯿﺘﻧ ﺭﺩ ؛ﺖﺳﺍ ﺖﺳﺭﺩﺎﻧ ،ﻩﺩﻮﺒﻧ ﯽﺑﺎﯾﺯﺭﺍ ﻞﺑﺎﻗ ﺮﺗ‌ﺶﯿﭘ F ﯽﻨﺤﻨﻣ ﺮﮔﺍ"
 
 
 msgid "Keyframes"
@@ -30069,6 +30065,10 @@ msgid "Sample rate of the audio in Hz"
 msgstr "ﺰﺗﺮﻫ ﺐﺴﺣ ﺮﺑ ﺍﺪﺻ ﯼﺭﺍﺩﺮﺑ‌ﻪﻧﻮﻤﻧ ﺥﺮﻧ"
 
 
+msgid "Track Index"
+msgstr "ﺩﺭ ﻪٔﯾﺎﻤﻧ"
+
+
 msgid "Caching"
 msgstr "ﻥﺎﻬﻧ ﻪٔﻈﻓﺎﺣ ﺭﺩ ﻩﺮﯿﺧﺫ"
 
@@ -36690,12 +36690,40 @@ msgid "Editor menu containing buttons"
 msgstr "ﺎﻫ‌ﻪﻤﮐﺩ ﻞﻣﺎﺷ ﺮﮕﺸﯾﺍﺮﯾﻭ ﯼﻮﻨﻣ"
 
 
+msgid "Gizmo"
+msgstr "Gizmo"
+
+
+msgid "Metaball"
+msgstr "ﻝﺎﺑﺎﺘﻣ"
+
+
+msgid "Instances"
+msgstr "ﺎﻫ‌ﻪﻧﻮﻤﻧ"
+
+
+msgid "Show/Hide"
+msgstr "ﯼﺯﺎﺳ‌ﻥﺎﻬﻨﭘ/ﺶﯾﺎﻤﻧ"
+
+
+msgid "Read"
+msgstr "ﻥﺪﻧﺍﻮﺧ"
+
+
+msgid "Sample"
+msgstr "ﯼﺭﺍﺩﺮﺑ‌ﻪﻧﻮﻤﻧ"
+
+
+msgid "Names"
+msgstr "ﺎﻫ‌ﻡﺎﻧ"
+
+
 msgid "Write"
 msgstr "ﻦﺘﺷﻮﻧ"
 
 
-msgid "Merge"
-msgstr "ﻡﺎﻏﺩﺍ"
+msgid "Bone Roll"
+msgstr "ﻥﺍﻮﺨﺘﺳﺍ ﻝﻭﺭ"
 
 
 msgid "Primitives"
@@ -36706,12 +36734,12 @@ msgid "Import"
 msgstr "ﻥﺩﺮﮐ ﺩﺭﺍﻭ"
 
 
-msgid "Show/Hide"
-msgstr "ﯼﺯﺎﺳ‌ﻥﺎﻬﻨﭘ/ﺶﯾﺎﻤﻧ"
-
-
 msgid "Clean Up"
 msgstr "ﯼﺯﺎﺳ‌ﮎﺎﭘ"
+
+
+msgid "Stroke"
+msgstr "ﻪﺑﺮﺿ‌ﻢﻠﻗ"
 
 
 msgid "Utilities"
@@ -36722,48 +36750,12 @@ msgid "Deprecated"
 msgstr "ﻩﺪﺷ‌ﺥﻮﺴﻨﻣ"
 
 
-msgid "Special Characters"
-msgstr "ﻩﮋﯾﻭ ﯼﺎﻫ‌ﻪﺴﯾﻮﻧ"
-
-
-msgid "Kerning"
-msgstr "ﮓﻨﯿﻧﺮﮐ"
-
-
-msgid "Metaball"
-msgstr "ﻝﺎﺑﺎﺘﻣ"
-
-
 msgid "Math"
 msgstr "ﯽﺿﺎﯾﺭ"
 
 
 msgid "UV"
 msgstr "UV"
-
-
-msgid "Read"
-msgstr "ﻥﺪﻧﺍﻮﺧ"
-
-
-msgid "Names"
-msgstr "ﺎﻫ‌ﻡﺎﻧ"
-
-
-msgid "Render Preview"
-msgstr "ﺭﺪﻧﺭ ﺶﯾﺎﻤﻧ‌ﺶﯿﭘ"
-
-
-msgid "Sample"
-msgstr "ﯼﺭﺍﺩﺮﺑ‌ﻪﻧﻮﻤﻧ"
-
-
-msgid "Bone Roll"
-msgstr "ﻥﺍﻮﺨﺘﺳﺍ ﻝﻭﺭ"
-
-
-msgid "Stroke"
-msgstr "ﻪﺑﺮﺿ‌ﻢﻠﻗ"
 
 
 msgid "Pivot Point"
@@ -36782,6 +36774,10 @@ msgid "Mask Edit"
 msgstr "ﮏﺳﺎﻣ ﺶﯾﺍﺮﯾﻭ"
 
 
+msgid "Render Preview"
+msgstr "ﺭﺪﻧﺭ ﺶﯾﺎﻤﻧ‌ﺶﯿﭘ"
+
+
 msgid "Automasking"
 msgstr "ﺭﺎﮐﺩﻮﺧ ﯼﺭﺍﺬﮔ‌ﮏﺳﺎﻣ"
 
@@ -36792,14 +36788,6 @@ msgstr "ﺎﻫ‌ﻪﺟﻭ‌ﻪﻋﻮﻤﺠﻣ ﺶﯾﺍﺮﯾﻭ"
 
 msgid "Vertex Group Locks"
 msgstr "ﺱﺃﺭ ﻩﻭﺮﮔ ﯼﺎﻫ‌ﻞﻔﻗ"
-
-
-msgid "Linked"
-msgstr "ﻂﺒﺗﺮﻣ"
-
-
-msgid "Layout"
-msgstr "ﺡﺮﻃ"
 
 
 msgid "Mirror"
@@ -36838,10 +36826,6 @@ msgid "Select More/Less"
 msgstr "ﺮﺘﻤﮐ/ﺮﺘﺸﯿﺑ ﺏﺎﺨﺘﻧﺍ"
 
 
-msgid "Adjust"
-msgstr "ﻢﯿﻈﻨﺗ"
-
-
 msgid "Select Similar"
 msgstr "ﻪﺑﺎﺸﻣ ﺩﺭﺍﻮﻣ ﺏﺎﺨﺘﻧﺍ"
 
@@ -36850,28 +36834,36 @@ msgid "Select All by Trait"
 msgstr "ﯽﮔﮋﯾﻭ ﺱﺎﺳﺍ ﺮﺑ ﻪﻤﻫ ﺏﺎﺨﺘﻧﺍ"
 
 
-msgid "Keying"
-msgstr "ﯼﺭﺍﺬﮔﺪﯿﻠﮐ"
-
-
 msgid "Select Linked"
 msgstr "ﺎﻫ‌ﻩﺩﺭﻮﺧﺪﻧﻮﯿﭘ ﺏﺎﺨﺘﻧﺍ"
-
-
-msgid "Tracking"
-msgstr "ﯽﺑﺎﯾﺩﺭ"
 
 
 msgid "Select Loops"
 msgstr "ﺎﻫ‌ﻪﻘﻠﺣ ﺏﺎﺨﺘﻧﺍ"
 
 
-msgid "Creative"
-msgstr "ﻪﻧﺎﻗﻼ﻿ﺧ"
+msgid "Linked"
+msgstr "ﻂﺒﺗﺮﻣ"
+
+
+msgid "Layout"
+msgstr "ﺡﺮﻃ"
 
 
 msgid "Assign Material"
 msgstr "ﻝﺎﯾﺮﺘﻣ ﺹﺎﺼﺘﺧﺍ"
+
+
+msgid "Adjust"
+msgstr "ﻢﯿﻈﻨﺗ"
+
+
+msgid "Keying"
+msgstr "ﯼﺭﺍﺬﮔﺪﯿﻠﮐ"
+
+
+msgid "Tracking"
+msgstr "ﯽﺑﺎﯾﺩﺭ"
 
 
 msgid "Light"
@@ -36880,6 +36872,10 @@ msgstr "ﻍﺍﺮﭼ"
 
 msgid "Light Probe"
 msgstr "ﻍﺍﺮﭼ ﺭﺍﺩﺮﺑ ﻪﻧﻮﻤﻧ"
+
+
+msgid "Creative"
+msgstr "ﻪﻧﺎﻗﻼ﻿ﺧ"
 
 
 msgid "Add Image"
@@ -36982,16 +36978,20 @@ msgid "Select by Face Strength"
 msgstr "ﻪﺟﻭ ﺕﺭﺪﻗ ﺱﺎﺳﺍ ﺮﺑ ﺏﺎﺨﺘﻧﺍ"
 
 
-msgid "Gizmo"
-msgstr "Gizmo"
-
-
 msgid "Set Face Strength"
 msgstr "ﻪﺟﻭ ﺕﺭﺪﻗ ﻢﯿﻈﻨﺗ"
 
 
-msgid "Instances"
-msgstr "ﺎﻫ‌ﻪﻧﻮﻤﻧ"
+msgid "Merge"
+msgstr "ﻡﺎﻏﺩﺍ"
+
+
+msgid "Special Characters"
+msgstr "ﻩﮋﯾﻭ ﯼﺎﻫ‌ﻪﺴﯾﻮﻧ"
+
+
+msgid "Kerning"
+msgstr "ﮓﻨﯿﻧﺮﮐ"
 
 
 msgid "Keyframe Insert Pie"
@@ -75299,10 +75299,6 @@ msgid "Push action down onto the top of the NLA stack as a new strip"
 msgstr "ﻩﺯﺎﺗ ﯼﺭﺍﻮﻧ ﺕﺭﻮﺻ‌ﻪﺑ NLA ﻪٔﺘﺸﭘ ﯼﻻ﻿ﺎﺑ ﻪﺑ ﺶﻨﮐ ﻝﺎﻘﺘﻧﺍ"
 
 
-msgid "Track Index"
-msgstr "ﺩﺭ ﻪٔﯾﺎﻤﻧ"
-
-
 msgid "Index of NLA action track to perform pushdown operation on"
 msgstr "ﺩﻮﺷ‌ﯽﻣ ﻡﺎﺠﻧﺍ ﻥﺁ ﯼﻭﺭ ﻝﺎﻘﺘﻧﺍ ﺕﺎﯿﻠﻤﻋ ﻪﮐ NLA ﺶﻨﮐ ﺩﺭ ﻪٔﯾﺎﻤﻧ"
 
@@ -81132,16 +81128,12 @@ msgid "New Collection"
 msgstr "ﺪﯾﺪﺟ ﻪٔﻋﻮﻤﺠﻣ"
 
 
-msgid "Add a new collection"
-msgstr "ﺪﯾﺪﺟ ﻪٔﻋﻮﻤﺠﻣ ﻥﺩﻭﺰﻓﺍ"
-
-
 msgid "Nested"
 msgstr "ﻮﺗﺭﺩﻮﺗ"
 
 
-msgid "Add as child of selected collection"
-msgstr "ﻩﺪﺷ‌ﺏﺎﺨﺘﻧﺍ ﻪٔﻋﻮﻤﺠﻣ ﺪﻧﺯﺮﻓ ﻥﺍﻮﻨﻋ‌ﻪﺑ ﻥﺩﻭﺰﻓﺍ"
+msgid "Rename"
+msgstr "ﻡﺎﻧ ﺮﯿﯿﻐﺗ"
 
 
 msgctxt "Operator"
@@ -81338,10 +81330,6 @@ msgstr "(ﻩﺩﺎﻣ ﻭ ﺖﮐﺮﺣ ﯼﺎﻫ‌ﻪﻧﺎﺨﺑﺎﺘﮐ ﺭ�
 
 msgid "Clear Fake User"
 msgstr "ﯽﮕﺘﺧﺎﺳ ﺮﺑﺭﺎﮐ ﻥﺩﺮﮐ‌ﮎﺎﭘ"
-
-
-msgid "Rename"
-msgstr "ﻡﺎﻧ ﺮﯿﯿﻐﺗ"
 
 
 msgid "Embed data-blocks into the .blend file"
@@ -93453,6 +93441,30 @@ msgid "Offset to apply to animation timestamps, in frames"
 msgstr "ﻢﯾﺮﻓ ﺐﺴﺣ ﺮﺑ ،ﯽﯾﺎﻤﻧﺎﯾﻮﭘ ﯼﺎﻫﺮﻬﻣُ‌ﻥﺎﻣﺯ ﯼﻭﺭ ﻝﺎﻤﻋﺍ ﯼﺍﺮﺑ ﯽﯾﺎﺟ‌ﻪﺑﺎﺟ"
 
 
+msgid "Positive X axis"
+msgstr "ﺖﺒﺜﻣ X ﺭﻮﺤﻣ"
+
+
+msgid "Positive Y axis"
+msgstr "ﺖﺒﺜﻣ Y ﺭﻮﺤﻣ"
+
+
+msgid "Positive Z axis"
+msgstr "ﺖﺒﺜﻣ Z ﺭﻮﺤﻣ"
+
+
+msgid "Negative X axis"
+msgstr "ﯽﻔﻨﻣ X ﺭﻮﺤﻣ"
+
+
+msgid "Negative Y axis"
+msgstr "ﯽﻔﻨﻣ Y ﺭﻮﺤﻣ"
+
+
+msgid "Negative Z axis"
+msgstr "ﯽﻔﻨﻣ Z ﺭﻮﺤﻣ"
+
+
 msgid "Vertex colors in the file are in sRGB color space"
 msgstr "ﺪﻨﺘﺴﻫ sRGB ﯽﮕﻧﺭ ﯼﺎﻀﻓ ﺭﺩ ﻞﯾﺎﻓ ﺭﺩ ﺱﺃﺭ ﯼﺎﻫ‌ﮓﻧﺭ"
 
@@ -93766,30 +93778,6 @@ msgstr "ﺱﺃﺭ ﯼﺎﻫ‌ﻩﻭﺮﮔ ﯼﺮﺑ‌ﻥﻭﺮﺑ"
 
 msgid "Export the name of the vertex group of a face. It is approximated by choosing the vertex group with the most members among the vertices of a face"
 msgstr "ﺩﻮﺷ‌ﯽﻣ ﻩﺩﺯ ﻦﯿﻤﺨﺗ ،ﺩﺭﺍﺩ ﻪﺟﻭ ﯼﺎﻫ‌ﺱﺃﺭ ﻥﺎﯿﻣ ﺍﺭ ﻮﻀﻋ ﻦﯾﺮﺘﺸﯿﺑ ﻪﮐ ﯽﺳﺃﺭ ﻩﻭﺮﮔ ﺏﺎﺨﺘﻧﺍ ﺎﺑ ﻡﺎﻧ ﻦﯾﺍ .ﻪﺟﻭ ﺮﻫ ﺱﺃﺭ ﻩﻭﺮﮔ ﻡﺎﻧ ﯼﺮﺑ‌ﻥﻭﺮﺑ"
-
-
-msgid "Positive X axis"
-msgstr "ﺖﺒﺜﻣ X ﺭﻮﺤﻣ"
-
-
-msgid "Positive Y axis"
-msgstr "ﺖﺒﺜﻣ Y ﺭﻮﺤﻣ"
-
-
-msgid "Positive Z axis"
-msgstr "ﺖﺒﺜﻣ Z ﺭﻮﺤﻣ"
-
-
-msgid "Negative X axis"
-msgstr "ﯽﻔﻨﻣ X ﺭﻮﺤﻣ"
-
-
-msgid "Negative Y axis"
-msgstr "ﯽﻔﻨﻣ Y ﺭﻮﺤﻣ"
-
-
-msgid "Negative Z axis"
-msgstr "ﯽﻔﻨﻣ Z ﺭﻮﺤﻣ"
 
 
 msgid "Write filename only"
@@ -95069,10 +95057,6 @@ msgstr "ﻩﺪﺷ‌ﻢﯿﺴﻘﺗ ﺶﻣ ﯼﺮﺑ‌ﻥﻭﺮﺑ .ﻡﺍﺪ�
 
 msgid "Best Match"
 msgstr "ﻕﺎﺒﻄﻧﺍ ﻦﯾﺮﺘﻬﺑ"
-
-
-msgid "Scheme = Catmull-Clark, when possible. Reverts to exporting the subdivided mesh for the Simple subdivision type"
-msgstr "ﺩﺩﺮﮔ‌ﯽﻣﺯﺎﺑ ﻩﺪﺷ‌ﻢﯿﺴﻘﺗ ﺶﻣ ﯼﺮﺑ‌ﻥﻭﺮﺑ ﻪﺑ ،ﻩﺩﺎﺳ ﻢﯿﺴﻘﺗ ﻉﻮﻧ ﯼﺍﺮﺑ .Catmull-Clark = ﺡﺮﻃ ،ﻥﺎﮑﻣﺍ ﺕﺭﻮﺻ ﺭﺩ"
 
 
 msgid "Export Textures"
@@ -96598,6 +96582,18 @@ msgid "Panel containing UI elements"
 msgstr "ﯼﺮﺑﺭﺎﮐ ﻂﺑﺍﺭ ﺮﺻﺎﻨﻋ ﯼﻭﺎﺣ ﻞﻨﭘ"
 
 
+msgid "glTF Material Variants"
+msgstr "glTF ﻩٔﺩﺎﻣ ﯼﺎﻫ‌ﻪﻧﻮﮔ"
+
+
+msgid "glTF"
+msgstr "glTF"
+
+
+msgid "glTF Animations"
+msgstr "glTF ﯼﺎﻫ‌ﯽﯾﺎﻤﻧﺎﯾﻮﭘ"
+
+
 msgid "Active Tool"
 msgstr "ﻝﺎﻌﻓ ﺭﺍﺰﺑﺍ"
 
@@ -96710,14 +96706,6 @@ msgid "Viewport Debug"
 msgstr "ﺎﻤﻧ ﯽﯾﺍﺩﺯ‌ﻝﺎﮑﺷﺍ"
 
 
-msgid "glTF Variants"
-msgstr "glTF ﯼﺎﻫ‌ﻪﻧﻮﮔ"
-
-
-msgid "glTF Material Variants"
-msgstr "glTF ﻩٔﺩﺎﻣ ﯼﺎﻫ‌ﻪﻧﻮﮔ"
-
-
 msgid "VR"
 msgstr "ﯼﺯﺎﺠﻣ ﺖﯿﻌﻗﺍﻭ"
 
@@ -96726,12 +96714,8 @@ msgid "VR Info"
 msgstr "ﯼﺯﺎﺠﻣ ﺖﯿﻌﻗﺍﻭ ﺕﺎﻋﻼ﻿ﻃﺍ"
 
 
-msgid "glTF"
-msgstr "glTF"
-
-
-msgid "glTF Animations"
-msgstr "glTF ﯼﺎﻫ‌ﯽﯾﺎﻤﻧﺎﯾﻮﭘ"
+msgid "glTF Variants"
+msgstr "glTF ﯼﺎﻫ‌ﻪﻧﻮﮔ"
 
 
 msgid "Import Settings"
@@ -102155,10 +102139,6 @@ msgid "Azerbaijani - Azərbaycan dili"
 msgstr "Azərbaycan dili - ﯽﻧﺎﺠﯾﺎﺑﺭﺫﺁ"
 
 
-msgid "Locale code: az. Translation progress: 100%"
-msgstr "٪۱۰۰ :ﻪﻤﺟﺮﺗ ﺖﻓﺮﺸﯿﭘ .az :ﯽﻠﺤﻣ ﺪﮐ"
-
-
 msgid "Basque - Euskara"
 msgstr "Euskara - ﯽﮑﺳﺎﺑ"
 
@@ -102243,10 +102223,6 @@ msgid "English (UK)"
 msgstr "(ﺎﯿﻧﺎﺘﯾﺮﺑ) ﯽﺴﯿﻠﮕﻧﺍ"
 
 
-msgid "Locale code: en_GB. Translation progress: 92%"
-msgstr "٪۹۲ :ﻪﻤﺟﺮﺗ ﺖﻓﺮﺸﯿﭘ .en_GB :ﯽﻠﺤﻣ ﺪﮐ"
-
-
 msgid "English (US)"
 msgstr "(ﺎﮑﯾﺮﻣﺁ) ﯽﺴﯿﻠﮕﻧﺍ"
 
@@ -102267,16 +102243,8 @@ msgid "Finnish - Suomi"
 msgstr "Suomi - ﯼﺪﻧﻼ﻿ﻨﻓ"
 
 
-msgid "Locale code: fi_FI. Translation progress: 10%"
-msgstr "٪۱۰ :ﻪﻤﺟﺮﺗ ﺖﻓﺮﺸﯿﭘ .fi_FI :ﯽﻠﺤﻣ ﺪﮐ"
-
-
 msgid "French - Français"
 msgstr "Français - ﯼﻮﺴﻧﺍﺮﻓ"
-
-
-msgid "Locale code: fr_FR. Translation progress: 100%"
-msgstr "٪۱۰۰ :ﻪﻤﺟﺮﺗ ﺖﻓﺮﺸﯿﭘ .fr_FR :ﯽﻠﺤﻣ ﺪﮐ"
 
 
 msgid "Georgian - ქართული"
@@ -102339,10 +102307,6 @@ msgid "Japanese - 日本語"
 msgstr "日本語 - ﯽﻨﭘﺍﮊ"
 
 
-msgid "Locale code: ja_JP. Translation progress: 100%"
-msgstr "٪۱۰۰ :ﻪﻤﺟﺮﺗ ﺖﻓﺮﺸﯿﭘ .ja_JP :ﯽﻠﺤﻣ ﺪﮐ"
-
-
 msgid "Korean - 한국어"
 msgstr "한국어 - ﯼﺍ‌ﻩﺮﮐ"
 
@@ -102381,10 +102345,6 @@ msgstr "٪۴ :ﻪﻤﺟﺮﺗ ﺖﻓﺮﺸﯿﭘ .nb :ﯽﻠﺤﻣ ﺪﮐ"
 
 msgid "Persian - ﯽﺳﺭﺎﻓ"
 msgstr "ﯽﺳﺭﺎﻓ - ﯽﺳﺭﺎﻓ"
-
-
-msgid "Locale code: fa_IR. Translation progress: 3%"
-msgstr "٪۳ :ﻪﻤﺟﺮﺗ ﺖﻓﺮﺸﯿﭘ .fa_IR :ﯽﻠﺤﻣ ﺪﮐ"
 
 
 msgid "Polish - Polski"
@@ -102475,10 +102435,6 @@ msgid "Swedish - Svenska"
 msgstr "Svenska - ﯼﺪﺋﻮﺳ"
 
 
-msgid "Locale code: sv_SE. Translation progress: 100%"
-msgstr "٪۱۰۰ :ﻪﻤﺟﺮﺗ ﺖﻓﺮﺸﯿﭘ .sv_SE :ﯽﻠﺤﻣ ﺪﮐ"
-
-
 msgid "Tamil - தமிழ்"
 msgstr "தமிழ் - ﯽﻠﯿﻣﺎﺗ"
 
@@ -102509,10 +102465,6 @@ msgstr "٪۵۳ :ﻪﻤﺟﺮﺗ ﺖﻓﺮﺸﯿﭘ .uk_UA :ﯽﻠﺤﻣ ﺪﮐ"
 
 msgid "Urdu - وُدرُا"
 msgstr "ﺍﺭُﺩﻭُ - ﻭﺩﺭﺍ"
-
-
-msgid "Locale code: ur. Translation progress: 80%"
-msgstr "٪۸۰ :ﻪﻤﺟﺮﺗ ﺖﻓﺮﺸﯿﭘ .ur :ﯽﻠﺤﻣ ﺪﮐ"
 
 
 msgid "Vietnamese - Tiếng Việt"
@@ -114103,10 +114055,6 @@ msgid "Content Duration"
 msgstr "ﺍﻮﺘﺤﻣ ﺕﺪﻣ"
 
 
-msgid "Length of the underlying strip source in frames, excluding handles"
-msgstr "ﺎﻫ‌ﻩﺮﯿﮕﺘﺳﺩ ﺏﺎﺴﺘﺣﺍ ﻥﻭﺪﺑ ،ﻢﯾﺮﻓ ﺐﺴﺣ ﺮﺑ ﺭﺍﻮﻧ ﯽﻠﺻﺍ ﻊﺒﻨﻣ ﻝﻮﻃ"
-
-
 msgid "Content End"
 msgstr "ﺍﻮﺘﺤﻣ ﻥﺎﯾﺎﭘ"
 
@@ -115267,6 +115215,10 @@ msgstr "ﻪﻟﺎﺒﻧﺩ ﺭﺍﻮﻧ ﯼﺍﺮﺑ ﮓﻧﺭ ﻥﺯﺍﻮﺗ �
 
 msgid "Multiply the intensity of each pixel"
 msgstr "ﻞﺴﮑﯿﭘ ﺮﻫ ﺕﺪﺷ ﺏﺮﺿ"
+
+
+msgid "Release"
+msgstr "ﻥﺩﺮﮐﺎﻫﺭ"
 
 
 msgid "RGB curves modifier for sequence strip"
@@ -121369,10 +121321,6 @@ msgstr "ﻥﺩﺮﺸﻓ"
 
 msgid "Apply haptics on button press"
 msgstr "ﻪﻤﮐﺩ ﻥﺩﺮﺸﻓ ﻡﺎﮕﻨﻫ ﯽﺴﻤﻟ ﺩﺭﻮﺧﺯﺎﺑ ﻝﺎﻤﻋﺍ"
-
-
-msgid "Release"
-msgstr "ﻥﺩﺮﮐﺎﻫﺭ"
 
 
 msgid "Apply haptics on button release"
@@ -132237,8 +132185,8 @@ msgstr "ﯽﺑﺎﯾ‌ﻥﻭﺭﺩ ﺖﻟﺎﺣ"
 
 
 msgctxt "Operator"
-msgid "Easing Mode"
-msgstr "ﻥﺪﺷ‌ﻡﺮﻧ ﺖﻟﺎﺣ"
+msgid "Easing Type"
+msgstr "ﻥﺪﺷ‌ﻡﺮﻧ ﻉﻮﻧ"
 
 
 msgctxt "Operator"
@@ -132375,11 +132323,6 @@ msgstr "ﺱﺎﺳﺍ ﺮﺑ ﯼﺯﺎﺳ‌ﺐﺗﺮﻣ"
 
 msgid "Folders"
 msgstr "ﺎﻫ‌ﻪﺷﻮﭘ"
-
-
-msgctxt "Operator"
-msgid "Cleanup"
-msgstr "ﯼﺯﺎﺳ‌ﮎﺎﭘ"
 
 
 msgctxt "Operator"
@@ -132582,11 +132525,6 @@ msgstr "(ﯽﺳﻭﺎﮔ) ﯼﺯﺎﺳﺭﺍﻮﻤﻫ"
 msgctxt "Operator"
 msgid "Smooth (Legacy)"
 msgstr "(ﯽﻤﯾﺪﻗ) ﯼﺯﺎﺳﺭﺍﻮﻤﻫ"
-
-
-msgctxt "Operator"
-msgid "Easing Type"
-msgstr "ﻥﺪﺷ‌ﻡﺮﻧ ﻉﻮﻧ"
 
 
 msgctxt "Operator"
@@ -133014,8 +132952,8 @@ msgstr "ﻦﯿﯾﺎﭘ ﻪﺑ ﻝﺎﻘﺘﻧﺍ"
 
 
 msgctxt "Operator"
-msgid "Rename..."
-msgstr "...ﻡﺎﻧ ﺮﯿﯿﻐﺗ"
+msgid "Rename Active Strip..."
+msgstr "...ﻝﺎﻌﻓ ﺭﺍﻮﻧ ﻡﺎﻧ ﺮﯿﯿﻐﺗ"
 
 
 msgctxt "Operator"
@@ -133026,11 +132964,6 @@ msgstr "ﺎﻫﺩﺭ ﺐﯿﺗﺮﺗ"
 msgctxt "Operator"
 msgid "Add Above Selected"
 msgstr "ﻩﺪﺷ‌ﺏﺎﺨﺘﻧﺍ ﯼﻻ﻿ﺎﺑ ﻥﺩﻭﺰﻓﺍ"
-
-
-msgctxt "Operator"
-msgid "Linked Duplicate"
-msgstr "ﻩﺪﺷﺪﻧﻮﯿﭘ ﺮﯿﺜﮑﺗ"
 
 
 msgctxt "Operator"
@@ -133099,6 +133032,11 @@ msgstr "ﻩﻭﺮﮔ ﯼﺎﻫ‌ﯼﺩﻭﺭﻭ ﻦﺘﺳﻮﯿﭘ"
 
 
 msgctxt "Operator"
+msgid "Rename Active Node..."
+msgstr "...ﻝﺎﻌﻓ ﻩٔﺮﮔ ﻡﺎﻧ ﺮﯿﯿﻐﺗ"
+
+
+msgctxt "Operator"
 msgid "Mute"
 msgstr "ﺵﻮﻣ‌ﺎﺧ"
 
@@ -133111,11 +133049,6 @@ msgstr "ﻩﺮﮔ ﯼﺎﻫ‌ﻪﻨﯾﺰﮔ"
 msgctxt "Operator"
 msgid "Unconnected Sockets"
 msgstr "ﻝﺎﺼﺗﺍ ﻥﻭﺪﺑ ﯼﺎﻫ‌ﺖﮐﻮﺳ"
-
-
-msgctxt "Operator"
-msgid "Rename Active Node..."
-msgstr "...ﻝﺎﻌﻓ ﻩٔﺮﮔ ﻡﺎﻧ ﺮﯿﯿﻐﺗ"
 
 
 msgid "Custom Label"
@@ -133596,11 +133529,6 @@ msgstr "ﯽﻠﻣﺎﻌﺗ ﯼﺯﺎﺳ‌ﻪﻨﯾﺁ"
 
 
 msgctxt "Operator"
-msgid "Change Path/Files"
-msgstr "ﺎﻫ‌ﻞﯾﺎﻓ/ﺮﯿﺴﻣ ﺮﯿﯿﻐﺗ"
-
-
-msgctxt "Operator"
 msgid "Swap Data"
 msgstr "ﺎﻫ‌ﻩﺩﺍﺩ ﯽﯾﺎﺟ‌ﻪﺑﺎﺟ"
 
@@ -133618,6 +133546,11 @@ msgstr "ﯼﺪﻨﺑ‌ﻥﺎﻣﺯﺯﺎﺑ ﯼﺎﻫﺪﯿﻠﮐ ﺶﯾﺎﻤ�
 msgctxt "Operator"
 msgid "Ripple Delete"
 msgstr "ﯽﺟﻮﻣ ﻑﺬﺣ"
+
+
+msgctxt "Operator"
+msgid "Rename..."
+msgstr "...ﻡﺎﻧ ﺮﯿﯿﻐﺗ"
 
 
 msgid "Raw"
@@ -133835,11 +133768,6 @@ msgid "Stretch To Fill"
 msgstr "ﻥﺩﺮﮐﺮﭘُ ﯼﺍﺮﺑ ﻥﺪﯿﺸﮐ"
 
 
-msgctxt "Operator"
-msgid "Rename Active Strip..."
-msgstr "...ﻝﺎﻌﻓ ﺭﺍﻮﻧ ﻡﺎﻧ ﺮﯿﯿﻐﺗ"
-
-
 msgctxt "Sequence"
 msgid "Split"
 msgstr "ﻢﯿﺴﻘﺗ"
@@ -133910,17 +133838,17 @@ msgstr "ﯽﻌﻄﻗ ﻦﺘﻓﺎﮑﺷ"
 
 
 msgctxt "Operator"
+msgid "Toggle Meta"
+msgstr "ﺭﺍﻮﻧﺍﺮﻓ ﺖﯿﻌﺿﻭ ﺮﯿﯿﻐﺗ"
+
+
+msgctxt "Operator"
 msgid "Delete Strip & Data"
 msgstr "ﻩﺩﺍﺩ ﻭ ﺭﺍﻮﻧ ﻑﺬﺣ"
 
 
 msgid "Add Transition"
 msgstr "ﺭﺍﺬﮔ ﻥﺩﻭﺰﻓﺍ"
-
-
-msgctxt "Operator"
-msgid "Toggle Meta"
-msgstr "ﺭﺍﻮﻧﺍﺮﻓ ﺖﯿﻌﺿﻭ ﺮﯿﯿﻐﺗ"
 
 
 msgid "Custom Proxy"
@@ -135959,6 +135887,11 @@ msgstr "ﺖﮐﺮﺣ ﯼﺎﻫﺮﯿﺴﻣ ﻪٔﻤﻫ ﯽﻧﺎﺳﺭﺯﻭﺭ�
 
 
 msgctxt "Operator"
+msgid "Set Attribute..."
+msgstr "...ﯽﮔﮋﯾﻭ ﻢﯿﻈﻨﺗ"
+
+
+msgctxt "Operator"
 msgid "Sort Elements"
 msgstr "ﺮﺻﺎﻨﻋ ﯼﺯﺎﺳ‌ﺐﺗﺮﻣ"
 
@@ -136136,11 +136069,6 @@ msgstr "ﻉﻮﻧ ﻞﯾﺪﺒﺗ"
 msgctxt "Operator"
 msgid "Set Resolution"
 msgstr "ﺡﻮﺿﻭ ﻢﯿﻈﻨﺗ"
-
-
-msgctxt "Operator"
-msgid "Set Attribute..."
-msgstr "...ﯽﮔﮋﯾﻭ ﻢﯿﻈﻨﺗ"
 
 
 msgctxt "Operator"
@@ -136663,16 +136591,6 @@ msgstr "ﺎﻫ‌ﯽﮔﺪﺷﺮﭘ ﻂﻘﻓ"
 
 
 msgctxt "Operator"
-msgid "Delete Segment"
-msgstr "ﻪﻌﻄﻗ ﻑﺬﺣ"
-
-
-msgctxt "Operator"
-msgid "Delete Point"
-msgstr "ﻪﻄﻘﻧ ﻑﺬﺣ"
-
-
-msgctxt "Operator"
 msgid "Copyright ©"
 msgstr "© ﺮﺸﻧ ﻖﺣ"
 
@@ -137040,11 +136958,6 @@ msgstr "ﺎﻫ‌ﻪﺒﻟ ﻑﺬﺣ"
 
 
 msgctxt "Operator"
-msgid "Bridge Faces"
-msgstr "ﺎﻫ‌ﻪﺟﻭ ﻥﺎﯿﻣ ﻥﺩﺯ‌ﻞﭘ"
-
-
-msgctxt "Operator"
 msgid "Delete Faces"
 msgstr "ﺎﻫ‌ﻪﺟﻭ ﻑﺬﺣ"
 
@@ -137154,11 +137067,6 @@ msgstr "ﺮﺘﻣ‌ﯽﻠﯿﻣ %.1f‬‪ :ﻦﯿﺑﺭﻭﺩ ﯽﻧﻮﻧﺎ�
 
 msgid "Camera Focal Length: %.1f°"
 msgstr "°%.1f‬‪ :ﻦﯿﺑﺭﻭﺩ ﯽﻧﻮﻧﺎﮐ ﻪٔﻠﺻﺎﻓ"
-
-
-msgctxt "Operator"
-msgid "DOF Distance (Pick)"
-msgstr "(ﺶﻨﯾﺰﮔ) ﻥﺍﺪﯿﻣ ﻖﻤﻋ ﻪٔﻠﺻﺎﻓ"
 
 
 msgctxt "Operator"
@@ -137424,13 +137332,13 @@ msgstr "...ﯽﯾﺍﺭﺍﺩ ﺮﯿﺜﮑﺗ"
 
 
 msgctxt "Operator"
-msgid "Delete Asset"
-msgstr "ﯽﯾﺍﺭﺍﺩ ﻑﺬﺣ"
+msgid "Save As Asset..."
+msgstr "...ﯽﯾﺍﺭﺍﺩ ﻥﺍﻮﻨﻋ‌ﻪﺑ ﻩﺮﯿﺧﺫ"
 
 
 msgctxt "Operator"
-msgid "Save As Asset..."
-msgstr "...ﯽﯾﺍﺭﺍﺩ ﻥﺍﻮﻨﻋ‌ﻪﺑ ﻩﺮﯿﺧﺫ"
+msgid "Delete Asset"
+msgstr "ﯽﯾﺍﺭﺍﺩ ﻑﺬﺣ"
 
 
 msgid "UV Map Needed"
@@ -139114,14 +139022,6 @@ msgstr "ﺪﺸﻧ ﻦﮑﻤﻣ ﻥﺪﻧﺍﻮﺧ"
 
 msgid "Unable to open"
 msgstr "ﺪﺸﻧ ﻦﮑﻤﻣ ﻥﺩﺮﮐﺯﺎﺑ"
-
-
-msgid "Data-block '%s' had an invalid embedded node group, which has not been read"
-msgstr "ﺪﺸﻧ ﻩﺪﻧﺍﻮﺧ ﻪﮐ ﺖﺷﺍﺩ ﯼﺮﺒﺘﻌﻣﺎﻧ ﻩٔﺪﺷ‌ﻪﯿﺒﻌﺗ ﻩٔﺮﮔ ﻩﻭﺮﮔ «%s‬‪» ﻩٔﺩﺍﺩ‌ﮎﻮﻠﺑ"
-
-
-msgid "Scene '%s' had an invalid root collection, which has not been read"
-msgstr "ﺪﺸﻧ ﻩﺪﻧﺍﻮﺧ ﻪﮐ ﺖﺷﺍﺩ ﯼﺮﺒﺘﻌﻣﺎﻧ ﻪٔﺸﯾﺭ ﻪٔﻋﻮﻤﺠﻣ «%s‬‪» ﻪٔﻨﺤﺻ"
 
 
 msgid "Library '%s', '%s' had multiple instances, save and reload!"
@@ -144871,6 +144771,10 @@ msgid "Modifier is disabled"
 msgstr "ﺖﺳﺍ ﻝﺎﻌﻓﺮﯿﻏ ﺮﮔ‌ﻞﯾﺪﻌﺗ"
 
 
+msgid "No frames to bake"
+msgstr "ﺩﺭﺍﺪﻧ ﺩﻮﺟﻭ ﺖﺨﭘ ﯼﺍﺮﺑ ﯽﻤﯾﺮﻓ"
+
+
 msgid "Modifiers cannot be added to object '%s'"
 msgstr "ﺩﻭﺰﻓﺍ '%s'‬‪ ءﯽﺷ ﻪﺑ ﺮﮔ‌ﻞﯾﺪﻌﺗ ﻥﺍﻮﺗ‌ﯽﻤﻧ"
 
@@ -145445,10 +145349,6 @@ msgstr "‬%s‪ :ﺩﻮﺑ ﻖﻓﻮﻣﺎﻧ «%s‬‪» ﻢﺠﺣ ﯼﺭﺍ�
 
 msgid "Volume \"%s\" contains points, only voxel grids are supported"
 msgstr "ﺪﻧﻮﺷ‌ﯽﻣ ﯽﻧﺎﺒﯿﺘﺸﭘ ﻞﺴﮐﻭ ﯼﺎﻫ‌ﻪﮑﺒﺷ ﻂﻘﻓ ؛ﺖﺳﺍ ﻪﻄﻘﻧ ﯼﺍﺭﺍﺩ «%s‬‪» ﻢﺠﺣ"
-
-
-msgid "No frames to bake"
-msgstr "ﺩﺭﺍﺪﻧ ﺩﻮﺟﻭ ﺖﺨﭘ ﯼﺍﺮﺑ ﯽﻤﯾﺮﻓ"
 
 
 msgid "Bake failed: no Dynamic Paint modifier found"
@@ -152364,10 +152264,6 @@ msgid "Mesh '%s', Attribute '%s' (domain %d, type %d) cannot be converted to USD
 msgstr "ﺩﻮﺷ‌ﯽﻤﻧ ﻞﯾﺪﺒﺗ USD ﻪﺑ (%d‬‪ ﻉﻮﻧ ،%d‬‪ ﻪٔﻨﻣﺍﺩ) «%s‬‪» ﯽﮔﮋﯾﻭ ،«%s‬‪» ﺶﻣ"
 
 
-msgid "USD export: Simple subdivision not supported, exporting subdivided mesh"
-msgstr "ﺩﻮﺷ‌ﯽﻣ ﯼﺮﺑ‌ﻥﻭﺮﺑ ﻩﺪﺷ‌ﻢﯿﺴﻘﺗ ﺶﻣ ؛ﺩﻮﺷ‌ﯽﻤﻧ ﯽﻧﺎﺒﯿﺘﺸﭘ ﻩﺩﺎﺳ ﺢﻄﺳ ﻢﯿﺴﻘﺗ :USD ﯼﺮﺑ‌ﻥﻭﺮﺑ"
-
-
 msgid "Instances number '%d' does not match transforms size '%d'"
 msgstr "ﺩﺭﺍﺪﻧ ﺖﻘﺑﺎﻄﻣ «%d‬‪» ﺎﻫ‌ﻞﯾﺪﺒﺗ ﻩٔﺯﺍﺪﻧﺍ ﺎﺑ «%d‬‪» ﺎﻫ‌ﻪﻧﻮﻤﻧ ﺩﺍﺪﻌﺗ"
 
@@ -156188,10 +156084,6 @@ msgstr ".ﺪﻨﮐ‌ﯽﻣ ﻢﯿﻈﻨﺗ ﺍﺭ ﺶﺸﺧﺭﺩ ﯽﯾﺎﻨ�
 
 msgid "Adjusts the saturation of the glare"
 msgstr ".ﺪﻨﮐ‌ﯽﻣ ﻢﯿﻈﻨﺗ ﺍﺭ ﺶﺸﺧﺭﺩ ﻉﺎﺒﺷﺍ"
-
-
-msgid "Tints the glare. Consider desaturating the glare to more accurate tinting"
-msgstr "ﺪﯿﻫﺩ ﺶﻫﺎﮐ ﺍﺭ ﺶﺸﺧﺭﺩ ﻉﺎﺒﺷﺍ ،ﺮﺗ‌ﻖﯿﻗﺩ ﮓﻧﺭ‌ﻪﺗ ﯼﺍﺮﺑ .ﺪﻫﺩ‌ﯽﻣ ﮓﻧﺭ‌ﻪﺗ ﺶﺸﺧﺭﺩ ﻪﺑ"
 
 
 msgid "The size of the glare relative to the image. 1 means the glare covers the entire image, 0.5 means the glare covers half the image, and so on"
@@ -161643,12 +161535,20 @@ msgid "Amount of anisotropy for reflection. Higher values give elongated highlig
 msgstr ".ﺪﻨﻨﮐ‌ﯽﻣ ﺩﺎﺠﯾﺍ ﺱﺎﻤﻣ ﯼﺎﺘﺳﺍﺭ ﺭﺩ ﯼﺮﺗ‌ﻩﺪﯿﺸﮐ ﯼﺎﻫ‌ﺏﺎﺗﺯﺎﺑ ،ﺮﺘﺸﯿﺑ ﺮﯾﺩﺎﻘﻣ .ﺏﺎﺗﺯﺎﺑ ﯼﺩﺮﮕﻧﺎﺴﻤﻫﺎﻧ ﻥﺍﺰﯿﻣ"
 
 
-msgid "Thin Wall"
-msgstr "ﮎﺯﺎﻧ ﻩٔﺭﺍﻮﯾﺩ"
+msgid "Transmission Weight"
+msgstr "ﯽﻫﺩﺭﺬﮔ ﻥﺯﻭ"
 
 
-msgid "Diffuse Roughness"
-msgstr "ﯽﺸﺨﭘ ﯼﺭﺍﻮﻤﻫﺎﻧ"
+msgid "Transmission Depth"
+msgstr "ﯽﻫﺩﺭﺬﮔ ﻖﻤﻋ"
+
+
+msgid "Transmission Dispersion Scale"
+msgstr "ﯽﻫﺩﺭﺬﮔ ﯽﮔﺪﻨﮐﺍﺮﭘ ﺱﺎﯿﻘﻣ"
+
+
+msgid "Transmission Dispersion Abbe Number"
+msgstr "ﯽﻫﺩﺭﺬﮔ ﯽﮔﺪﻨﮐﺍﺮﭘ ﻪٔﺑﺁ ﺩﺪﻋ"
 
 
 msgid "Subsurface Weight"
@@ -161657,6 +161557,42 @@ msgstr "ﯽﺤﻄﺳﺮﯾﺯ ﻥﺯﻭ"
 
 msgid "Subsurface Radius"
 msgstr "ﯽﺤﻄﺳﺮﯾﺯ ﻉﺎﻌﺷ"
+
+
+msgid "Coat Weight"
+msgstr "ﺶﮐﻭﺭ ﻥﺯﻭ"
+
+
+msgid "Coat Roughness"
+msgstr "ﺶﮐﻭﺭ ﯼﺭﺍﻮﻤﻫﺎﻧ"
+
+
+msgid "Coat IOR"
+msgstr "ﺶﮐﻭﺭ ﺖﺴﮑﺷ ﺐﯾﺮﺿ"
+
+
+msgid "Emission Color"
+msgstr "ﻞﯿﺴﮔ ﮓﻧﺭ"
+
+
+msgid "Abbe number of the base dielectric medium. Smaller number gives stronger dispersion"
+msgstr ".ﺪﻨﮐ‌ﯽﻣ ﺩﺎﺠﯾﺍ ﯼﺮﺘﺸﯿﺑ ﯽﮔﺪﻨﮐﺍﺮﭘ ﺮﺘﻤﮐ ﺩﺪﻋ .ﻪﯾﺎﭘ ﮏﯾﺮﺘﮑﻟﺍ‌ﯼﺩ ﻂﯿﺤﻣ ﻪٔﺑﺁ ﺩﺪﻋ"
+
+
+msgid "Color of light emission from the surface"
+msgstr "ﺢﻄﺳ ﺯﺍ ﻩﺪﺷ‌ﻞﯿﺴﮔ ﺭﻮﻧ ﮓﻧﺭ"
+
+
+msgid "Subsurface"
+msgstr "ﯽﺤﻄﺳﺮﯾﺯ"
+
+
+msgid "Thin Wall"
+msgstr "ﮎﺯﺎﻧ ﻩٔﺭﺍﻮﯾﺩ"
+
+
+msgid "Diffuse Roughness"
+msgstr "ﯽﺸﺨﭘ ﯼﺭﺍﻮﻤﻫﺎﻧ"
 
 
 msgid "Subsurface Scale"
@@ -161675,30 +161611,6 @@ msgid "Anisotropic Rotation"
 msgstr "ﯼﺩﺮﮕﻧﺎﺴﻤﻫﺎﻧ ﺶﺧﺮﭼ"
 
 
-msgid "Transmission Weight"
-msgstr "ﯽﻫﺩﺭﺬﮔ ﻥﺯﻭ"
-
-
-msgid "Transmission Dispersion Scale"
-msgstr "ﯽﻫﺩﺭﺬﮔ ﯽﮔﺪﻨﮐﺍﺮﭘ ﺱﺎﯿﻘﻣ"
-
-
-msgid "Transmission Dispersion Abbe Number"
-msgstr "ﯽﻫﺩﺭﺬﮔ ﯽﮔﺪﻨﮐﺍﺮﭘ ﻪٔﺑﺁ ﺩﺪﻋ"
-
-
-msgid "Coat Weight"
-msgstr "ﺶﮐﻭﺭ ﻥﺯﻭ"
-
-
-msgid "Coat Roughness"
-msgstr "ﺶﮐﻭﺭ ﯼﺭﺍﻮﻤﻫﺎﻧ"
-
-
-msgid "Coat IOR"
-msgstr "ﺶﮐﻭﺭ ﺖﺴﮑﺷ ﺐﯾﺮﺿ"
-
-
 msgid "Coat Normal"
 msgstr "ﺶﮐﻭﺭ ﻝﺎﻣﺮﻧ"
 
@@ -161709,10 +161621,6 @@ msgstr "ﺶﺸﺧﺭﺩ ﻥﺯﻭ"
 
 msgid "Sheen Roughness"
 msgstr "ﺶﺸﺧﺭﺩ ﯼﺭﺍﻮﻤﻫﺎﻧ"
-
-
-msgid "Emission Color"
-msgstr "ﻞﯿﺴﮔ ﮓﻧﺭ"
 
 
 msgctxt "NodeTree"
@@ -161807,10 +161715,6 @@ msgid "Linearly scales the amount of dispersion"
 msgstr ".ﺪﻨﮐ‌ﯽﻣ ﺱﺎﯿﻘﻣ ﯽﻄﺧ ﻞﮑﺷ‌ﻪﺑ ﺍﺭ ﯽﮔﺪﻨﮐﺍﺮﭘ ﻥﺍﺰﯿﻣ"
 
 
-msgid "Abbe number of the base dielectric medium. Smaller number gives stronger dispersion"
-msgstr ".ﺪﻨﮐ‌ﯽﻣ ﺩﺎﺠﯾﺍ ﯼﺮﺘﺸﯿﺑ ﯽﮔﺪﻨﮐﺍﺮﭘ ﺮﺘﻤﮐ ﺩﺪﻋ .ﻪﯾﺎﭘ ﮏﯾﺮﺘﮑﻟﺍ‌ﯼﺩ ﻂﯿﺤﻣ ﻪٔﺑﺁ ﺩﺪﻋ"
-
-
 msgid "Controls the intensity of the coat layer, both the reflection and the tinting. Typically should be zero or one for physically-based materials"
 msgstr ".ﺪﺷﺎﺑ ﮏﯾ ﺎﯾ ﺮﻔﺻ ﺪﯾﺎﺑ ﻻً﻿ﻮﻤﻌﻣ ﮏﯾﺰﯿﻓ ﺮﺑ ﯽﻨﺘﺒﻣ ﺩﺍﻮﻣ ﺭﺩ .ﺪﻨﮐ‌ﯽﻣ ﻝﺮﺘﻨﮐ ﺍﺭ ،ﯼﺰﯿﻣﺁ‌ﮓﻧﺭ ﻭ ﺏﺎﺗﺯﺎﺑ ﻞﻣﺎﺷ ،ﺶﮐﻭﺭ ﻪٔﯾﻻ﻿ ﺕﺪﺷ"
 
@@ -161839,20 +161743,12 @@ msgid "Color of the sheen reflection"
 msgstr "ﺶﺸﺧﺭﺩ ﺏﺎﺗﺯﺎﺑ ﮓﻧﺭ"
 
 
-msgid "Color of light emission from the surface"
-msgstr "ﺢﻄﺳ ﺯﺍ ﻩﺪﺷ‌ﻞﯿﺴﮔ ﺭﻮﻧ ﮓﻧﺭ"
-
-
 msgid "Strength of the emitted light. A value of 1.0 ensures that the object in the image has the exact same color as the Emission Color"
 msgstr ".ﺪﺷﺎﺑ ﺮﺑﺍﺮﺑ ﻞﯿﺴﮔ ﮓﻧﺭ ﺎﺑ ﺎًﻘﯿﻗﺩ ﺮﯾﻮﺼﺗ ﺭﺩ ءﯽﺷ ﮓﻧﺭ ﻪﮐ ﺪﻨﮐ‌ﯽﻣ ﻦﯿﻤﻀﺗ ۱٫۰ ﺭﺍﺪﻘﻣ .ﻩﺪﺷ‌ﻞﯿﺴﮔ ﺭﻮﻧ ﺕﺪﺷ"
 
 
 msgid "IOR Level"
 msgstr "IOR ﺢﻄﺳ"
-
-
-msgid "Subsurface"
-msgstr "ﯽﺤﻄﺳﺮﯾﺯ"
 
 
 msgid "Sheen"
@@ -162132,10 +162028,6 @@ msgstr "ﻕﺍﺮﺑ ﻖﻤﻋ"
 
 msgid "Transparent Depth"
 msgstr "ﻑﺎﻔﺷ ﻖﻤﻋ"
-
-
-msgid "Transmission Depth"
-msgstr "ﯽﻫﺩﺭﺬﮔ ﻖﻤﻋ"
 
 
 msgid "Portal Depth"
@@ -165039,6 +164931,10 @@ msgstr "ﺶﯾﺎﻤﻧ‌ﻪﺤﻔﺻ ﯼﺎﻀﻓ ﺭﺩ [1 ,0] ﻩٔﺯﺎﺑ
 
 msgid "Input 3D coordinates in world space"
 msgstr "ﻥﺎﻬﺟ ﯼﺎﻀﻓ ﺭﺩ ﯼﺩﻭﺭﻭ ﯼﺪﻌﺑ‌ﻪﺳ ﺕﺎﺼﺘﺨﻣ"
+
+
+msgid "Tints the glare. Consider desaturating the glare to more accurate tinting"
+msgstr "ﺪﯿﻫﺩ ﺶﻫﺎﮐ ﺍﺭ ﺶﺸﺧﺭﺩ ﻉﺎﺒﺷﺍ ،ﺮﺗ‌ﻖﯿﻗﺩ ﮓﻧﺭ‌ﻪﺗ ﯼﺍﺮﺑ .ﺪﻫﺩ‌ﯽﻣ ﮓﻧﺭ‌ﻪﺗ ﺶﺸﺧﺭﺩ ﻪﺑ"
 
 
 msgid "Chromatic Aberration"
