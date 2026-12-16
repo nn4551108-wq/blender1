@@ -23,6 +23,8 @@ struct TileColorspaceProcessor : NonCopyable {
   ColormanageProcessor linear_to_buffer_processor = {};
   bool is_noop = true;
   bool is_srgb_byte = false;
+  /* Byte buffers are stored as straight alpha. Float color blending assumes premultiplied.*/
+  bool do_premul_unpremul = true;
 };
 
 using BufferType = std::variant<std::monostate, MutableSpan<float4>, MutableSpan<uchar4>>;

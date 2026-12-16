@@ -163,6 +163,9 @@ static void fetch_image_buffers(ImageData &image_data,
                                                                      buffer->byte_colorspace();
 
         TileColorspaceProcessor processor;
+        processor.do_premul_unpremul = !image_data.is_data_colorspace &&
+                                       IMB_alpha_affects_rgb(buffer) &&
+                                       !IMB_colormanagement_space_is_data(&buffer_colorspace);
         if (image_data.is_data_colorspace) {
           return processor;
         }
@@ -482,8 +485,10 @@ BLI_NOINLINE static void paint_blend_pixels_color_managed(
         reinterpret_cast<float *>(scene_linear_pixels.data()), size, 1, 4, false);
   }
   if constexpr (!is_float) {
-    for (float4 &pixel : scene_linear_pixels) {
-      straight_to_premul_v4(pixel);
+    if (processors.do_premul_unpremul) {
+      for (float4 &pixel : scene_linear_pixels) {
+        straight_to_premul_v4(pixel);
+      }
     }
   }
 
@@ -505,8 +510,10 @@ BLI_NOINLINE static void paint_blend_pixels_color_managed(
 
   /* Convert from scene linear to image colorspace. */
   if constexpr (!is_float) {
-    for (float4 &pixel : scene_linear_pixels) {
-      premul_to_straight_v4(pixel);
+    if (processors.do_premul_unpremul) {
+      for (float4 &pixel : scene_linear_pixels) {
+        premul_to_straight_v4(pixel);
+      }
     }
   }
   if (!processors.is_noop) {
@@ -546,14 +553,18 @@ inline static float4 scene_linear_pixel_get(
       float4 scene;
       srgb_to_linearrgb_uchar4(scene, image_pixels[img_index]);
       IMB_colormanagement_rec709_to_scene_linear(scene, scene);
-      straight_to_premul_v4(scene);
+      if (processor.do_premul_unpremul) {
+        straight_to_premul_v4(scene);
+      }
       return scene;
     }
 
     float4 scene;
     rgba_uchar_to_float(scene, image_pixels[img_index]);
     processor.buffer_to_linear_processor.apply_v4(scene);
-    straight_to_premul_v4(scene);
+    if (processor.do_premul_unpremul) {
+      straight_to_premul_v4(scene);
+    }
     return scene;
   }
 
@@ -625,6 +636,7 @@ static void paint_blend_pixels(const PaintBlendSettings &settings,
   const bool is_mix = settings.blend_mode == IMB_BLEND_MIX;
   const IMB_BlendMode blend_mode = settings.blend_mode;
   const bool lock_alpha = settings.lock_alpha;
+  const bool convert_alpha = processors.do_premul_unpremul;
 
   if constexpr (is_float) {
     /* Scene linear float. */
@@ -644,13 +656,17 @@ static void paint_blend_pixels(const PaintBlendSettings &settings,
       float4 scene;
       srgb_to_linearrgb_uchar4(scene, image_pixels[i]);
       IMB_colormanagement_rec709_to_scene_linear(scene, scene);
-      straight_to_premul_v4(scene);
+      if (convert_alpha) {
+        straight_to_premul_v4(scene);
+      }
 #ifdef DEBUG_PIXEL_NODES
       scene = paint_debug_color(scene, img_y);
 #endif
       paint_pixels[i] = paint_blend_pixel(
           colors[i], brush_alpha, is_mix, blend_mode, lock_alpha, factors[i], scene);
-      premul_to_straight_v4(paint_pixels[i]);
+      if (convert_alpha) {
+        premul_to_straight_v4(paint_pixels[i]);
+      }
     }
 
     /* SIMD optimized write. */
@@ -751,7 +767,9 @@ static void orig_pixels_to_scene_linear(const ImBuf &orig_buffer,
         for (const int i : row.index_range()) {
           srgb_to_linearrgb_uchar4(row[i], src[i]);
           IMB_colormanagement_rec709_to_scene_linear(row[i], row[i]);
-          straight_to_premul_v4(row[i]);
+          if (processors.do_premul_unpremul) {
+            straight_to_premul_v4(row[i]);
+          }
         }
       }
     }
@@ -770,7 +788,7 @@ static void orig_pixels_to_scene_linear(const ImBuf &orig_buffer,
     processors.buffer_to_linear_processor.apply(
         reinterpret_cast<float *>(r_pixels.data()), SCRATCH_TILE_SIZE, size.y, 4, false);
   }
-  if (orig_buffer.byte_data() && !processors.is_srgb_byte) {
+  if (orig_buffer.byte_data() && !processors.is_srgb_byte && processors.do_premul_unpremul) {
     for (float4 &pixel : r_pixels) {
       straight_to_premul_v4(pixel);
     }
@@ -1476,8 +1494,10 @@ static void scene_linear_to_buffer(const TileColorspaceProcessor &processors,
 
   if constexpr (!is_float) {
     if (processors.is_srgb_byte) {
-      for (float4 &pixel : scene_linear_pixels) {
-        premul_to_straight_v4(pixel);
+      if (processors.do_premul_unpremul) {
+        for (float4 &pixel : scene_linear_pixels) {
+          premul_to_straight_v4(pixel);
+        }
       }
       const float (*matrix)[3] = blender::colorspace::scene_linear_is_rec709 ?
                                      nullptr :
@@ -1492,8 +1512,10 @@ static void scene_linear_to_buffer(const TileColorspaceProcessor &processors,
   }
 
   if constexpr (!is_float) {
-    for (float4 &pixel : scene_linear_pixels) {
-      premul_to_straight_v4(pixel);
+    if (processors.do_premul_unpremul) {
+      for (float4 &pixel : scene_linear_pixels) {
+        premul_to_straight_v4(pixel);
+      }
     }
   }
   if (!processors.is_noop) {
