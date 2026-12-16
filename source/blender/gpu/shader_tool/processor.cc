@@ -416,7 +416,7 @@ SourceProcessor::Result SourceProcessor::convert(metadata::Source external_sourc
                  convert_bsl() :
                  convert_bsl_legacy(external_sources_symbols);
     case Language::BSL:
-      return convert_bsl(); /* WIP */
+      return convert_bsl();
     case Language::BLENDER_GLSL:
       return convert_bsl_legacy(external_sources_symbols);
     case Language::MSL:

@@ -171,9 +171,8 @@ bool SymbolVariable::is_minifiable() const
     return false;
   }
   const SymbolFunction *fn = parent->parent_function();
-  if (fn == nullptr || fn->is_entry_point()) {
-    /* Only locals inside non-entry-point functions can be renamed safely.
-     * Entry-point signatures are part of the pipeline interface. */
+  if (fn == nullptr) {
+    /* Only locals can be renamed safely. */
     return false;
   }
   return true;

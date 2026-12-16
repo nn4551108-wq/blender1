@@ -1734,21 +1734,22 @@ struct CodegenContext : NodeErrorHandler {
 
   void generate_srt_placeholder_macros(SymbolClass &cls)
   {
+    const string cls_name = cls.identifier_path('_');
     string access_macros = "#pragma resource_access ";
     for (const auto &[k, v] : cls.variables) {
       const SymbolVariable &member = *v.second;
       if (member.type.is_srt()) {
-        access_macros += " access_" + cls.identifier + "_" + member.identifier + "()";
+        access_macros += " access_" + cls_name + "_" + member.identifier + "()";
         access_macros += " " + member.type.identifier + "_ctor_()";
       }
       else {
-        access_macros += " access_" + cls.identifier + "_" + member.identifier + "()";
+        access_macros += " access_" + cls_name + "_" + member.identifier + "()";
         access_macros += " " + member.identifier + "";
       }
     }
 
     builder.ss << "\n" + access_macros + "\n";
-    builder.ss << "\n#pragma resource_defines " + cls.identifier + "\n";
+    builder.ss << "\n#pragma resource_defines " + cls_name + "\n";
   }
 
   string size_to_float_vec_type_str(size_t member_size)
@@ -2108,10 +2109,10 @@ struct CodegenContext : NodeErrorHandler {
     for (const auto &[k, var] : scope->variables) {
       if (var.second->type.is_srt()) {
         if (var.second->type.srt_type == ResourceTableType::VERTEX_OUT) {
-          str += " && defined(IFACE_INFO_" + var.second->type.identifier + "_t)";
+          str += " && defined(IFACE_INFO_" + var.second->type.identifier_path('_') + "_t)";
         }
         else {
-          str += " && defined(CREATE_INFO_" + var.second->type.identifier + ")";
+          str += " && defined(CREATE_INFO_" + var.second->type.identifier_path('_') + ")";
         }
       }
     }
@@ -2457,7 +2458,7 @@ struct CodegenContext : NodeErrorHandler {
 
       const SymbolVariable &var = fn.lookup_variable(table, arg.identifier());
 
-      const string &resolved_type = var.type.identifier;
+      const string &resolved_type = var.type.identifier_path('_');
 
       switch (attr.res_type) {
         case ResourceType::VERTEX_ID:
@@ -3625,7 +3626,7 @@ struct CodegenContext : NodeErrorHandler {
 
   void parse_class_metadata(SymbolClass &cls, LocalScope body)
   {
-    string &cls_id = cls.identifier;
+    string cls_id = cls.identifier_path('_');
     metadata::ResourceTable srt;
     metadata::VertexInputs vertex_in;
     metadata::StageInterface vertex_out;
@@ -3796,9 +3797,11 @@ struct CodegenContext : NodeErrorHandler {
                                           ArrayDecl array,
                                           SymbolClass &cls)
   {
-    const string &type = var.type.identifier;
-    const string &name = var.identifier;
     auto attr = resource_type_from_attributes(attributes).unwrap(this);
+    const bool is_srt = attr.res_type == ResourceType::LEGACY_INFO ||
+                        attr.res_type == ResourceType::RESOURCE_TABLE;
+    const string &type = is_srt ? var.type.identifier_path('_') : var.type.identifier;
+    const string &name = var.identifier;
     switch (attr.res_type) {
       case ResourceType::LEGACY_INFO:
       case ResourceType::RESOURCE_TABLE:

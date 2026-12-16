@@ -97,8 +97,10 @@ Result<StringPair> SymbolTable::mangle_identifier(TemplateArgList args,
           err = AstNodeException(param, Diag::UnknownIdentifier, string(type_id.str()));
         }
         else {
-          result.str += "T" + type->identifier;
-          result.str_debug += ", " + type->identifier;
+          /* NOTE: Use the original identifier so that instance keys stay stable once class
+           * identifiers are mangled after parsing. */
+          result.str += "T" + type->original;
+          result.str_debug += ", " + type->original;
         }
       }
     }

@@ -331,7 +331,7 @@ struct SymbolParser : NodeErrorHandler {
         var.identifier = builtin_id;
       }
 #ifdef WITH_GPU_SHADER_SOURCE_MINIFICATION
-      if (var.is_minifiable() && !id_gen.empty()) {
+      else if (var.is_minifiable() && !id_gen.empty()) {
         var.identifier = id_gen.back().get_next_variable_id();
       }
 #endif
@@ -711,6 +711,14 @@ struct SymbolParser : NodeErrorHandler {
 
     /* Set identifier to resolved symbol. */
     cls.identifier = prefix + cls.identifier;
+
+#ifdef WITH_GPU_SHADER_SOURCE_MINIFICATION
+    /* Would be nice, but this breaks GLSL interop and make generating code at runtime more
+     * difficult. */
+    // if (cls.is_minifiable()) {
+    //   cls.identifier = cls.minified_identifier();
+    // }
+#endif
 
     if (IdQualified parent_id = decl.parent_class(); parent_id.is_valid()) {
       parse_inheritance(scope, cls, parent_id);

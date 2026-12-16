@@ -85,8 +85,10 @@ Result<StringPair> SymbolTable::mangle_identifier(const SymbolFunctionTemplate &
   StringPair result;
   for (int i : tmp.temp_arg_index_in_fn_arg) {
     if (i < arg_cls.size()) {
-      result.str += "T" + arg_cls[i]->identifier;
-      result.str_debug += ", " + arg_cls[i]->identifier;
+      /* NOTE: Use the original identifiers so that instance keys stay stable once class
+       * identifiers are mangled after parsing. */
+      result.str += "T" + arg_cls[i]->original;
+      result.str_debug += ", " + arg_cls[i]->original;
     }
     else {
       result.str += "T" + string(err_symbol);

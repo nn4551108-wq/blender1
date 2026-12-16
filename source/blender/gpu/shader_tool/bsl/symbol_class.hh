@@ -182,6 +182,15 @@ struct SymbolClass : SymbolScope {
     return is_builtin() && (uint16_t(builtin_class) & builtin::MATRIX_MASK) != 0;
   }
 
+  bool is_minifiable() const
+  {
+    return !is_error && !is_srt() && !is_builtin() && !is_opaque && !is_enum && !is_anonymous &&
+           template_data == nullptr;
+  }
+
+  std::string identifier_path(const char separator) const;
+  std::string minified_identifier() const;
+
   /* Structure to hold the flattened member data */
   struct MemberNode {
     const SymbolClass *type;

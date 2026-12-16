@@ -277,4 +277,46 @@ void SymbolClass::ensure_size_and_align(NodeErrorHandler *err_handler, bool chec
   }
 }
 
+/* FNV-1a 32 bits hash. */
+static uint32_t string_hash(const string &str)
+{
+  uint32_t hash = 0x811C9DC5;
+  for (const char c : str) {
+    hash ^= uint8_t(c);
+    hash *= 0x01000193;
+  }
+  return hash;
+}
+
+/* Mangled type identifiers use the `_c` prefix, which is disjoint from the prefixes
+ * used for variables and functions. Six base 62 digits cover the whole 32 bits hash space. */
+static string hashed_identifier(uint32_t hash)
+{
+  static constexpr int char_count = 62;
+  static constexpr char chars[char_count + 1] =
+      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  string id(8, '_');
+  id[1] = 'c';
+  for (int i = 7; i >= 2; i--, hash /= char_count) {
+    id[i] = chars[hash % char_count];
+  }
+  return id;
+}
+
+/* Build the path of original (never mangled) identifiers of the class so that the hash stays
+ * deterministic regardless of the visiting order. */
+string SymbolClass::identifier_path(const char separator) const
+{
+  string path = this->original;
+  for (const SymbolScope *scope = this->parent; scope->parent != nullptr; scope = scope->parent) {
+    path = scope->original + separator + path;
+  }
+  return path;
+}
+
+string SymbolClass::minified_identifier() const
+{
+  return hashed_identifier(string_hash(identifier_path('.')));
+}
+
 }  // namespace bsl
