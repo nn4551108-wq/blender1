@@ -283,8 +283,6 @@ class PROJECT_PT_asset_libraries(Panel):
 
     def draw(self, context):
         self.layout.template_project_asset_libraries_tree()
-
-
 # -------------------------------------------------------------
 # Register
 

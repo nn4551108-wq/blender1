@@ -1033,13 +1033,13 @@ static void rna_def_blender_project(BlenderRNA *brna)
           "Image to show in the splash screen for this project. Expected size is 1000x500 pixels")
       .update("rna_BlenderProject_update");
 
-  prop = srna.add_int("active_variable_index")
-      .funcs("rna_BlenderProject_active_variable_ui_index_get",
-             "rna_BlenderProject_active_variable_ui_index_set",
-             "rna_BlenderProject_active_variable_ui_index_range")
-      .label("Active Project Variable")
-      .description("Index of the currently active variable in the UI")
-      .update("rna_BlenderProject_ui_update");
+  prop = srna.add_int("active_variable_ui_index")
+             .funcs("rna_BlenderProject_active_variable_ui_index_get",
+                    "rna_BlenderProject_active_variable_ui_index_set",
+                    "rna_BlenderProject_active_variable_ui_index_range")
+             .label("Active Project Variable")
+             .description("Index of the currently active variable in the UI")
+             .update("rna_BlenderProject_ui_update");
 
   /* Collection properties. */
   prop = srna.add_collection("variables")

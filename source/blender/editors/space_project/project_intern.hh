@@ -20,7 +20,6 @@ struct Panel;
 /* internal exports only */
 
 void project_variables_panel_register(ARegionType &region_type);
-void project_asset_panel_register(ARegionType &region_type);
 
 void PROJECT_OT_new(wmOperatorType *ot);
 void PROJECT_OT_open(wmOperatorType *ot);
