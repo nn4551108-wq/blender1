@@ -190,9 +190,6 @@ void time_update_meta_strip_range(const Scene *scene, Strip *strip_meta)
     return;
   }
 
-  const int strip_start = strip_meta->left_handle();
-  const int strip_end = strip_meta->right_handle(scene);
-
   int min = MAXFRAME * 2;
   int max = -MAXFRAME * 2;
   for (Strip &strip : strip_meta->seqbase) {
@@ -202,11 +199,6 @@ void time_update_meta_strip_range(const Scene *scene, Strip *strip_meta)
 
   strip_meta->start = min + strip_meta->anim_startofs;
   strip_meta->source_duration_set(max - strip_meta->anim_endofs - strip_meta->start);
-
-  /* Keep the meta strip handles where they are and update the content mapping to fit the
-   * children. */
-  strip_meta->left_handle_frame = strip_start;
-  strip_meta->right_handle_frame = strip_end;
 
   strip_update_sound_bounds_recursive(scene, strip_meta);
   Span<Strip *> effects = lookup_effects_by_strip(scene->ed, strip_meta);
