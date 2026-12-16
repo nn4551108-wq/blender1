@@ -874,11 +874,6 @@ struct U {
 };
 #line 4
 U U_ctor_() {U r;r._pad=0;return r;}
-
-#ifndef GPU_METAL
-       void U_fn();
-#endif
-#line 5
          void U_fn() {
 #line 5
                     }
@@ -1883,11 +1878,7 @@ struct A {
 #line 2
 A A_ctor_() {A r;r.a=0;return r;}
 
-#ifndef GPU_METAL
-void _m(_ref(A ,this_));
-       void A_s();
-#endif
-#line 5
+
   void _m(_ref(A ,this_)) {
 #line 5
             }
@@ -1959,11 +1950,7 @@ struct A {
 #line 2
 A A_ctor_() {A r;r.a=0;return r;}
 
-#ifndef GPU_METAL
-void _m(_ref(A ,this_));
-       void A_s();
-#endif
-#line 5
+
   void _m(_ref(A ,this_)) {
 #line 5
             }
@@ -1986,11 +1973,7 @@ struct B {
 #line 9
 B B_ctor_() {B r;r._A=A_ctor_();r.a=0;return r;}
 
-#ifndef GPU_METAL
-void _m(_ref(B ,this_));
-       void B_s();
-#endif
-#line 12
+
   void _m(_ref(B ,this_)) {
 #line 12
             }
@@ -2113,14 +2096,6 @@ struct D1 {
 };
 #line 11
 D1 D1_ctor_() {D1 r;r._pad=0;return r;}
-
-#ifndef GPU_METAL
-       A BTD1_samp(D1 d, float p);
-#endif
-
-#ifndef GPU_METAL
-A _samp(D1 this_, float p);
-#endif
 #line 5
          A BTD1_samp(D1 d, float p)
   {
