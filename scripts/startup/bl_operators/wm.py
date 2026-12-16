@@ -3846,7 +3846,11 @@ class WM_OT_drop_blend_file(Operator):
         layout = self.layout
         filepath = self.filepath
 
-        layout.label(text=bpy.path.basename(filepath), icon='QUESTION')
+        filename = bpy.path.basename(filepath)
+        if not filename.isascii():
+            # Handle non-UTF8 paths.
+            filename = filename.encode("utf-8", "replace").decode("utf-8")
+        layout.label(text=filename, icon='QUESTION')
 
         col = layout.column()
         col.operator_context = 'INVOKE_DEFAULT'

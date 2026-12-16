@@ -287,7 +287,7 @@ class PROJECT_UL_variables(bpy.types.UIList):
             case 'FLOAT':
                 col.label(text="{:.3f}".format(item.value))
             case 'STRING':
-                # File paths may contain non UTF8 bytes (as surrogates) which labels don't support.
+                # Handle non-UTF8 paths.
                 col.label(text=item.value.encode("utf-8", "replace").decode("utf-8"))
 
 

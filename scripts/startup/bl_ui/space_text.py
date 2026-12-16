@@ -64,15 +64,18 @@ class TEXT_HT_footer(Header):
         text = st.text
         if text:
             row = layout.row()
-            if text.filepath:
+            if filepath := text.filepath:
+                if not filepath.isascii():
+                    # Handle non-UTF8 paths.
+                    filepath = filepath.encode("utf-8", "replace").decode("utf-8")
                 if text.is_dirty:
                     row.label(
-                        text=iface_("File: *{:s} (unsaved)").format(text.filepath),
+                        text=iface_("File: *{:s} (unsaved)").format(filepath),
                         translate=False,
                     )
                 else:
                     row.label(
-                        text=iface_("File: {:s}").format(text.filepath),
+                        text=iface_("File: {:s}").format(filepath),
                         translate=False,
                     )
             else:
