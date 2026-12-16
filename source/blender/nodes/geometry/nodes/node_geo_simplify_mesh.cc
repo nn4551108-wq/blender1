@@ -243,19 +243,12 @@ static Vector<VArraySpan<float2>> uv_maps(const Mesh &mesh,
 {
   /* meshoptimizer supports up to 32 attribute values per vertex. */
   constexpr int max_uv_maps = 16;
-  const StringRefNull active_name = mesh.active_uv_map_name();
   Vector<StringRefNull> names;
   for (const StringRefNull name : mesh.uv_map_names()) {
-    const bool is_internal = name.startswith(".") && !bke::attribute_name_is_anonymous(name);
-    if (is_internal || attribute_filter.allow_skip(name)) {
+    if (attribute_filter.allow_skip(name)) {
       continue;
     }
-    if (name == active_name) {
-      names.insert(0, name);
-    }
-    else {
-      names.append(name);
-    }
+    names.append(name);
   }
   Vector<VArraySpan<float2>> maps;
   for (const StringRefNull name : names.as_span().take_front(max_uv_maps)) {
