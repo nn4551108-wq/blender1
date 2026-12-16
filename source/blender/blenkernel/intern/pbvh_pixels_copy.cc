@@ -551,6 +551,7 @@ static float4 read_pixel(const uint8_t *buffer, const int width, const int2 coor
 {
   float4 result;
   rgba_uchar_to_float(result, &buffer[pixel_offset(width, coordinate)]);
+  straight_to_premul_v4(result);
   return result;
 }
 
@@ -559,7 +560,9 @@ static void write_pixel(uint8_t *buffer,
                         const int2 coordinate,
                         const float4 &value)
 {
-  rgba_float_to_uchar(&buffer[pixel_offset(width, coordinate)], value);
+  float4 straight;
+  premul_to_straight_v4_v4(straight, value);
+  rgba_float_to_uchar(&buffer[pixel_offset(width, coordinate)], straight);
 }
 
 template<typename T>
