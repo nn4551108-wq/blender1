@@ -17,6 +17,7 @@
 #include "PRF_profile.hh"
 
 #include "COM_algorithm_parallel_reduction.hh"
+#include "COM_closure.hh"
 #include "COM_ocio_color_space_conversion_shader.hh"
 #include "COM_realize_on_domain_operation.hh"
 #include "COM_scheduler.hh"
@@ -183,10 +184,16 @@ static std::optional<int> get_socket_dimension(const bNodeTreeInterfaceSocket *s
 void set_input_result_from_rna(PointerRNA &inputs_ptr,
                                const bNodeTreeInterfaceSocket &socket,
                                const eNodeSocketDatatype socket_type,
+                               const ComputeContext &compute_context,
                                compositor::Result &result)
 {
   PointerRNA input_props_ptr = RNA_pointer_get(&inputs_ptr, socket.identifier);
   result.allocate_single_value();
+  if (socket_type == SOCK_CLOSURE) {
+    result.set_single_value(compositor::Closure::create_builtin_from_properties(
+        input_props_ptr, socket, compute_context));
+    return;
+  }
   set_single_input_from_rna_value(
       &input_props_ptr, socket_type, result, get_socket_dimension(&socket, socket_type));
 }
@@ -373,7 +380,7 @@ void CompositorContext::write_outputs(const bNodeTree &node_group,
 {
   using namespace compositor;
   for (const bNodeTreeInterfaceSocket *output_socket : node_group.interface_outputs()) {
-    Result &output_result = node_group_operation.get_result(output_socket->identifier);
+    Result &output_result = node_group_operation.get_result(UString(output_socket->identifier));
     if (!output_result.should_compute()) {
       continue;
     }
@@ -402,7 +409,7 @@ void CompositorContext::set_output_refcount(const bNodeTree &node_group,
   node_group.ensure_interface_cache();
   for (const bNodeTreeInterfaceSocket *output_socket : node_group.interface_outputs()) {
     const bool is_first_output = output_socket == node_group.interface_outputs().first();
-    Result &output_result = node_group_operation.get_result(output_socket->identifier);
+    Result &output_result = node_group_operation.get_result(UString(output_socket->identifier));
     const bool is_color = output_result.type() == ResultType::Color;
     const bool is_needed = is_group_output_needed && is_first_output && is_color;
     output_result.set_reference_count(is_needed ? 1 : 0);

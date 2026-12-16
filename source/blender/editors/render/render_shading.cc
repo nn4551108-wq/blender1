@@ -40,6 +40,7 @@
 #include "BKE_brush.hh"
 #include "BKE_context.hh"
 #include "BKE_curve.hh"
+#include "BKE_dynamic_override.hh"
 #include "BKE_editmesh.hh"
 #include "BKE_global.hh"
 #include "BKE_image.hh"
@@ -93,6 +94,7 @@
 #include "ED_screen.hh"
 #include "ED_undo.hh"
 
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -674,7 +676,6 @@ void OBJECT_OT_material_slot_move(wmOperatorType *ot)
   static const EnumPropertyItem material_slot_move[] = {
       {1, "UP", 0, "Up", ""},
       {-1, "DOWN", 0, "Down", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -689,12 +690,11 @@ void OBJECT_OT_material_slot_move(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_enum(ot->srna,
-               "direction",
-               material_slot_move,
-               0,
-               "Direction",
-               "Direction to move the active material towards");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .description("Direction to move the active material towards")
+      .items(material_slot_move);
 }
 
 /** \} */
@@ -1045,7 +1045,7 @@ static wmOperatorStatus view_layer_add_exec(bContext *C, wmOperator *op)
 
 void SCENE_OT_view_layer_add(wmOperatorType *ot)
 {
-  static EnumPropertyItem type_items[] = {
+  static const EnumPropertyItem type_items[] = {
       {VIEWLAYER_ADD_NEW, "NEW", 0, "New", "Add a new view layer"},
       {VIEWLAYER_ADD_COPY, "COPY", 0, "Copy Settings", "Copy settings of current view layer"},
       {VIEWLAYER_ADD_EMPTY,
@@ -1053,7 +1053,6 @@ void SCENE_OT_view_layer_add(wmOperatorType *ot)
        0,
        "Blank",
        "Add a new view layer with all collections disabled"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -1069,7 +1068,8 @@ void SCENE_OT_view_layer_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", type_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(type_items);
 }
 
 /** \} */
@@ -1266,12 +1266,11 @@ void SCENE_OT_view_layer_add_lightgroup(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
   /* properties */
-  ot->prop = RNA_def_string(ot->srna,
-                            "name",
-                            nullptr,
-                            sizeof(ViewLayerLightgroup::name),
-                            "Name",
-                            "Name of newly created lightgroup");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_string("name")
+                 .label("Name")
+                 .description("Name of newly created lightgroup")
+                 .maxlength(sizeof(ViewLayerLightgroup::name));
 }
 
 /** \} */
@@ -1627,7 +1626,6 @@ void OBJECT_OT_lightprobe_cache_bake(wmOperatorType *ot)
        0,
        "Active Only",
        "Only bake the active light probe volume"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -1641,9 +1639,12 @@ void OBJECT_OT_lightprobe_cache_bake(wmOperatorType *ot)
   ot->cancel = lightprobe_cache_bake_cancel;
   ot->exec = lightprobe_cache_bake_exec;
 
-  ot->prop = RNA_def_enum(
-      ot->srna, "subset", light_cache_subset_items, 0, "Subset", "Subset of probes to update");
-  RNA_def_property_flag(ot->prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("subset")
+                 .label("Subset")
+                 .description("Subset of probes to update")
+                 .items(light_cache_subset_items)
+                 .skip_save();
 }
 
 /** \} */
@@ -1693,7 +1694,6 @@ void OBJECT_OT_lightprobe_cache_free(wmOperatorType *ot)
        0,
        "Active Only",
        "Only delete the active light probe's baked lighting data"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -1705,12 +1705,12 @@ void OBJECT_OT_lightprobe_cache_free(wmOperatorType *ot)
   /* API callbacks. */
   ot->exec = lightprobe_cache_free_exec;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "subset",
-                          lightprobe_subset_items,
-                          LIGHTCACHE_SUBSET_SELECTED,
-                          "Subset",
-                          "Subset of probes to update");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("subset")
+                 .label("Subset")
+                 .description("Subset of probes to update")
+                 .items(lightprobe_subset_items)
+                 .default_value(LIGHTCACHE_SUBSET_SELECTED);
 }
 
 /** \} */
@@ -1920,7 +1920,6 @@ void SCENE_OT_freestyle_module_move(wmOperatorType *ot)
   static const EnumPropertyItem direction_items[] = {
       {-1, "UP", 0, "Up", ""},
       {1, "DOWN", 0, "Down", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -1936,12 +1935,11 @@ void SCENE_OT_freestyle_module_move(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
   /* props */
-  RNA_def_enum(ot->srna,
-               "direction",
-               direction_items,
-               0,
-               "Direction",
-               "Direction to move the chosen style module towards");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .description("Direction to move the chosen style module towards")
+      .items(direction_items);
 }
 
 /** \} */
@@ -2112,7 +2110,6 @@ void SCENE_OT_freestyle_lineset_move(wmOperatorType *ot)
   static const EnumPropertyItem direction_items[] = {
       {-1, "UP", 0, "Up", ""},
       {1, "DOWN", 0, "Down", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -2128,12 +2125,11 @@ void SCENE_OT_freestyle_lineset_move(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
   /* props */
-  RNA_def_enum(ot->srna,
-               "direction",
-               direction_items,
-               0,
-               "Direction",
-               "Direction to move the active line set towards");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .description("Direction to move the active line set towards")
+      .items(direction_items);
 }
 
 /** \} */
@@ -2226,8 +2222,9 @@ void SCENE_OT_freestyle_color_modifier_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
   /* properties */
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_linestyle_color_modifier_type_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(
+      rna_enum_linestyle_color_modifier_type_items);
 }
 
 /** \} */
@@ -2275,8 +2272,9 @@ void SCENE_OT_freestyle_alpha_modifier_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
   /* properties */
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_linestyle_alpha_modifier_type_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(
+      rna_enum_linestyle_alpha_modifier_type_items);
 }
 
 /** \} */
@@ -2324,8 +2322,9 @@ void SCENE_OT_freestyle_thickness_modifier_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
   /* properties */
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_linestyle_thickness_modifier_type_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(
+      rna_enum_linestyle_thickness_modifier_type_items);
 }
 
 /** \} */
@@ -2373,8 +2372,9 @@ void SCENE_OT_freestyle_geometry_modifier_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
   /* properties */
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_linestyle_geometry_modifier_type_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(
+      rna_enum_linestyle_geometry_modifier_type_items);
 }
 
 /** \} */
@@ -2557,7 +2557,6 @@ void SCENE_OT_freestyle_modifier_move(wmOperatorType *ot)
   static const EnumPropertyItem direction_items[] = {
       {-1, "UP", 0, "Up", ""},
       {1, "DOWN", 0, "Down", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -2573,12 +2572,11 @@ void SCENE_OT_freestyle_modifier_move(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
   /* props */
-  RNA_def_enum(ot->srna,
-               "direction",
-               direction_items,
-               0,
-               "Direction",
-               "Direction to move the chosen modifier towards");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .description("Direction to move the chosen modifier towards")
+      .items(direction_items);
 }
 
 /** \} */
@@ -2653,7 +2651,8 @@ static wmOperatorStatus texture_slot_move_exec(bContext *C, wmOperator *op)
   }
 
   if (id) {
-    const DriverMap driver_map = BKE_animdata_build_driver_target_map(*CTX_data_main(C));
+    Main &bmain = *CTX_data_main(C);
+    const DriverMap driver_map = BKE_animdata_build_driver_target_map(bmain);
     MTex **mtex_ar, *mtexswap;
     short act;
     int type = RNA_enum_get(op->ptr, "type");
@@ -2665,25 +2664,30 @@ static wmOperatorStatus texture_slot_move_exec(bContext *C, wmOperator *op)
         mtexswap = mtex_ar[act];
         mtex_ar[act] = mtex_ar[act - 1];
         mtex_ar[act - 1] = mtexswap;
-
-        BKE_animdata_fix_paths(*id,
-                               "texture_slots",
-                               RNA_path_number_to_infix(act - 1),
-                               RNA_path_number_to_infix(-1),
-                               /*verify_paths=*/false,
-                               driver_map);
-        BKE_animdata_fix_paths(*id,
-                               "texture_slots",
-                               RNA_path_number_to_infix(act),
-                               RNA_path_number_to_infix(act - 1),
-                               /*verify_paths=*/false,
-                               driver_map);
-        BKE_animdata_fix_paths(*id,
-                               "texture_slots",
-                               RNA_path_number_to_infix(-1),
-                               RNA_path_number_to_infix(act),
-                               /*verify_paths=*/false,
-                               driver_map);
+        const std::string old_act_infix = RNA_path_number_to_infix(act);
+        const std::string new_act_infix = RNA_path_number_to_infix(act - 1);
+        const std::string tmp_infix = RNA_path_number_to_infix(-1);
+        const std::array<std::pair<const std::string &, const std::string &>, 3> infixes_swap{
+            {{new_act_infix, tmp_infix},
+             {old_act_infix, new_act_infix},
+             {tmp_infix, old_act_infix}}};
+        for (const auto [old_infix, new_infix] : infixes_swap) {
+          BKE_animdata_fix_paths(*id,
+                                 "texture_slots",
+                                 old_infix,
+                                 new_infix,
+                                 /*verify_paths=*/false,
+                                 driver_map);
+          bke::dynoverride::fix_rna_paths_rename(bmain,
+                                                 *id,
+                                                 "texture_slots",
+                                                 old_infix,
+                                                 new_infix,
+                                                 0,
+                                                 0,
+                                                 /*verify_paths=*/false,
+                                                 /*infix_is_name=*/false);
+        }
 
         set_active_mtex(id, act - 1);
       }
@@ -2694,24 +2698,30 @@ static wmOperatorStatus texture_slot_move_exec(bContext *C, wmOperator *op)
         mtex_ar[act] = mtex_ar[act + 1];
         mtex_ar[act + 1] = mtexswap;
 
-        BKE_animdata_fix_paths(*id,
-                               "texture_slots",
-                               RNA_path_number_to_infix(act + 1),
-                               RNA_path_number_to_infix(-1),
-                               /*verify_paths=*/false,
-                               driver_map);
-        BKE_animdata_fix_paths(*id,
-                               "texture_slots",
-                               RNA_path_number_to_infix(act),
-                               RNA_path_number_to_infix(act + 1),
-                               /*verify_paths=*/false,
-                               driver_map);
-        BKE_animdata_fix_paths(*id,
-                               "texture_slots",
-                               RNA_path_number_to_infix(-1),
-                               RNA_path_number_to_infix(act),
-                               /*verify_paths=*/false,
-                               driver_map);
+        const std::string old_act_infix = RNA_path_number_to_infix(act);
+        const std::string new_act_infix = RNA_path_number_to_infix(act + 1);
+        const std::string tmp_infix = RNA_path_number_to_infix(-1);
+        const std::array<std::pair<const std::string &, const std::string &>, 3> infixes_swap{
+            {{new_act_infix, tmp_infix},
+             {old_act_infix, new_act_infix},
+             {tmp_infix, old_act_infix}}};
+        for (const auto [old_infix, new_infix] : infixes_swap) {
+          BKE_animdata_fix_paths(*id,
+                                 "texture_slots",
+                                 old_infix,
+                                 new_infix,
+                                 /*verify_paths=*/false,
+                                 driver_map);
+          bke::dynoverride::fix_rna_paths_rename(bmain,
+                                                 *id,
+                                                 "texture_slots",
+                                                 old_infix,
+                                                 new_infix,
+                                                 0,
+                                                 0,
+                                                 /*verify_paths=*/false,
+                                                 /*infix_is_name=*/false);
+        }
 
         set_active_mtex(id, act + 1);
       }
@@ -2729,7 +2739,6 @@ void TEXTURE_OT_slot_move(wmOperatorType *ot)
   static const EnumPropertyItem slot_move[] = {
       {-1, "UP", 0, "Up", ""},
       {1, "DOWN", 0, "Down", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -2744,7 +2753,8 @@ void TEXTURE_OT_slot_move(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  RNA_def_enum(ot->srna, "type", slot_move, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type").label("Type").items(slot_move);
 }
 
 /** \} */

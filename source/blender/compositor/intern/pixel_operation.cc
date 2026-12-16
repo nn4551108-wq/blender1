@@ -3,17 +3,14 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include <limits>
-#include <string>
 
 #include "BLI_map.hh"
-#include "BLI_string_ref.hh"
 #include "BLI_vector_set.hh"
 
 #include "DNA_node_types.h"
 
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
-#include "BKE_node_tree_zones.hh"
 
 #include "NOD_eval_log.hh"
 
@@ -38,6 +35,19 @@ PixelOperation::PixelOperation(Context &context,
       compute_context_(compute_context),
       is_single_value_(is_single_value)
 {
+}
+
+Domain PixelOperation::compute_domain()
+{
+  if (is_single_value_) {
+    return Domain::identity();
+  }
+
+  /* The operation domain of the pixel operation is just the domain of the first node because it is
+   * the node that first set the domain of the pixel compile unit during construction as can be
+   * seen in NodeTreeEvaluator::add_node_to_pixel_compile_unit. */
+  BLI_assert(!node_tree_evaluator_.pixel_compile_unit().is_empty());
+  return node_domains_.lookup(node_tree_evaluator_.pixel_compile_unit()[0]);
 }
 
 static destruct_ptr<nodes::eval_log::ImageInfoLog> get_image_info_log(
@@ -113,7 +123,7 @@ void PixelOperation::log_data()
        * value, log that single value, if not, we log the node domain. */
       const InputDescriptor input_descriptor = input_descriptor_from_input_socket(input_socket);
       if (!input_socket->is_logically_linked() && input_descriptor.implicit_input.has_value()) {
-        const std::string &input_identifier = implicit_inputs_to_input_identifiers_map_.lookup(
+        const UString input_identifier = implicit_inputs_to_input_identifiers_map_.lookup(
             input_descriptor.implicit_input.value());
         const Result &input = this->get_input(input_identifier);
         if (input.is_single_value()) {
@@ -254,23 +264,22 @@ void PixelOperation::compute_node_domain(const bNode &node)
   node_domains_.add_new(&node, node_domain);
 }
 
-StringRef PixelOperation::get_output_identifier_from_output_socket(
-    const bNodeSocket &output_socket)
+UString PixelOperation::get_output_identifier_from_output_socket(const bNodeSocket &output_socket)
 {
   return output_sockets_to_output_identifiers_map_.lookup(&output_socket);
 }
 
-Map<std::string, const bNodeSocket *> &PixelOperation::get_inputs_to_linked_outputs_map()
+Map<UString, const bNodeSocket *> &PixelOperation::get_inputs_to_linked_outputs_map()
 {
   return inputs_to_linked_outputs_map_;
 }
 
-Map<ImplicitInputType, std::string> &PixelOperation::get_implicit_inputs_to_input_identifiers_map()
+Map<ImplicitInputType, UString> &PixelOperation::get_implicit_inputs_to_input_identifiers_map()
 {
   return implicit_inputs_to_input_identifiers_map_;
 }
 
-int PixelOperation::get_internal_input_reference_count(const StringRef &identifier)
+int PixelOperation::get_internal_input_reference_count(const UString identifier)
 {
   return inputs_to_reference_counts_map_.lookup(identifier);
 }
@@ -279,7 +288,7 @@ void PixelOperation::compute_results_reference_counts(const Schedule &schedule)
 {
   for (const auto item : output_sockets_to_output_identifiers_map_.items()) {
     const bNodeSocket &output = *item.key;
-    const std::string identifier = item.value;
+    const UString identifier = item.value;
 
     /* We ignore inputs that are part of the pixel compile unit, because they are internal and do
      * not deal with the result directly. */
