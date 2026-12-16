@@ -391,26 +391,31 @@ static void project_variables_panel_draw(const bContext *C, Panel *panel)
   props = col.op("project.variable_move", "", ICON_TRIA_DOWN);
   RNA_enum_set(&props, "direction", 1 /* DirectionType::DOWN */);
 
-  /* Selected variable details. */
-  ui::Layout &details_column = layout.column(false);
-  details_column.use_property_split_set(true);
-  details_column.alignment_set(ui::LayoutAlign::Left);
-  details_column.separator();
-
   const int active_variable_index = project->active_variable_real_index();
   if (active_variable_index >= project->variables.size()) {
     /* Invalid selection. */
     return;
   }
 
-  /* Active variable properties/info. */
+  /* Active variable details. */
+  ui::Layout &details_column = layout.column(false);
+  details_column.use_property_split_set(true);
+  details_column.alignment_set(ui::LayoutAlign::Left);
+  details_column.separator();
+
   if (active_variable_index < 0) {
     /* Built-in variable, so we have to fake its properties. */
+    ui::Layout &row = details_column.row(true);
+    ui::uiItemL_respect_property_split(&row, "", ICON_NONE);
+    row.label("Built-in variable", ICON_STATUS_INFO);
+    details_column.separator();
+
+    ui::Layout &details_subcolumn = details_column.column(false);
     PointerRNA project_ptr = RNA_pointer_create_discrete(nullptr, RNA_BlenderProject, project);
     switch (active_variable_index) {
       case -2: {
         /* Project name. */
-        built_in_variable_details_draw(details_column,
+        built_in_variable_details_draw(details_subcolumn,
                                        &project_ptr,
                                        "name",
                                        IFACE_("String"),
@@ -421,7 +426,7 @@ static void project_variables_panel_draw(const bContext *C, Panel *panel)
       }
       case -1: {
         /* Project root. */
-        built_in_variable_details_draw(details_column,
+        built_in_variable_details_draw(details_subcolumn,
                                        &project_ptr,
                                        "root_path",
                                        IFACE_("String"),
