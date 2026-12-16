@@ -34,6 +34,9 @@ struct USDImportDomeLightData {
 /**
  * If the Blender scene has an environment texture,
  * export it as a USD dome light.
+ * Call after writers have completed for two reasons:
+ * - to avoid a name collision when creating the light prim
+ * - to create potential portal light relationships from existing prims.
  */
 void world_material_to_dome_light(const USDExportParams &params,
                                   const Scene *scene,
