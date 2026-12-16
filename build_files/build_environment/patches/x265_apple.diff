@@ -6,7 +6,7 @@ index ab5ddfe..50e9a05 100755
    endif()
  endif(ARM64)
  
-+if(APPLE)
++if(APPLE AND ARM64)
 +  list(APPEND ASM_FLAGS -isysroot ${CMAKE_OSX_SYSROOT} -mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET})
 +endif()
 +
