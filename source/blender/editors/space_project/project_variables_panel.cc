@@ -8,6 +8,7 @@
 
 #include <fmt/format.h>
 
+#include "BKE_path_templates.hh"
 #include "RNA_access.hh"
 #include "RNA_prototypes.hh"
 
@@ -445,6 +446,15 @@ static void project_variables_panel_draw(const bContext *C, Panel *panel)
     PointerRNA project_ptr = RNA_pointer_create_discrete(nullptr, RNA_BlenderProject, project);
     PointerRNA variable_ptr = RNA_pointer_create_with_parent(
         project_ptr, RNA_ProjectVariable, variable);
+
+    if (bke::path_templates::built_in_variable_names().contains(variable->name_get())) {
+      ui::Layout &row = details_column.row(true);
+      row.alignment_set(ui::LayoutAlign::Center);
+      row.label(RPT_("This variable's name conflicts with a built-in variable. Consider using "
+                     "a unique name."),
+                ICON_STATUS_WARNING);
+      details_column.separator();
+    }
     custom_variable_details_draw(details_column, *variable, variable_ptr);
   }
 }

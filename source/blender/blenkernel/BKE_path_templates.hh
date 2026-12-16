@@ -92,6 +92,11 @@ struct PropertyRNA;
 namespace bke::path_templates {
 
 /**
+ * Return a list of the names of all the built-in variables currently in Blender.
+ */
+Span<StringRef> built_in_variable_names();
+
+/**
  * Variables (names and associated values) for use in template substitution.
  *
  * Note that this is not intended to be persistent storage, but rather is

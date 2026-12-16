@@ -32,6 +32,26 @@ namespace blender {
 
 namespace bke::path_templates {
 
+Span<StringRef> built_in_variable_names()
+{
+  static const StringRef names[] = {
+      "project_name",
+      "project_root",
+      "blend_name",
+      "blend_dir",
+      "blend_name_lib",
+      "blend_dir_lib",
+      "resolution_x",
+      "resolution_y",
+      "fps",
+      "scene_name",
+      "camera_name",
+      "node_name",
+  };
+
+  return names;
+}
+
 bool VariableMap::contains(StringRef name) const
 {
   if (this->strings_.contains(name)) {
@@ -227,6 +247,9 @@ std::optional<VariableMap> BKE_build_template_variables_for_prop(const bContext 
    *   exists for that type yet, create a new function for it, add the variable
    *   there, and then call it from the bottom section of this function, with an
    *   appropriate guard on the struct type.
+   * - Finally, make sure to add any new variable names to
+   *   `built_in_variable_names()`, so that user-defined Project Variables can
+   *   report name conflicts with them.
    */
 
   /* No property passed, or it doesn't support path templates. */
