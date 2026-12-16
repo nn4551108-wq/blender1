@@ -243,7 +243,7 @@ static void image_foreach_texture_cache_path(BPathForeachPathData *bpath_data,
   BKE_image_texture_cache_filepaths_foreach(
       source_filepath_abs, cache_dir, [&](StringRef cache_filepath) {
         char cache_path[FILE_MAX];
-        cache_filepath.copy_utf8_truncated(cache_path);
+        cache_filepath.copy_bytes_truncated(cache_path);
         BKE_bpath_foreach_path_readonly_process(bpath_data, cache_path);
       });
   bpath_data->is_expanded = false;
@@ -309,7 +309,7 @@ static void image_foreach_path(ID *id, BPathForeachPathData *bpath_data)
     /* Expand all image sequence frames. */
     BKE_bpath_sequence_filepaths_foreach(abs_filepath, [&](StringRef frame_filepath) {
       char frame_path[FILE_MAX];
-      frame_filepath.copy_utf8_truncated(frame_path);
+      frame_filepath.copy_bytes_truncated(frame_path);
       image_foreach_expanded_path(bpath_data, frame_path, flag);
     });
     return;

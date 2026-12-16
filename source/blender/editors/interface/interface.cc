@@ -5494,7 +5494,12 @@ void autocomplete_update_name(AutoComplete *autocpl, const StringRef name)
     autocpl->matches++;
     /* first match */
     if (truncate[0] == 0) {
-      name.copy_utf8_truncated(autocpl->truncate);
+      if (autocpl->is_utf8) {
+        name.copy_utf8_truncated(autocpl->truncate);
+      }
+      else {
+        name.copy_bytes_truncated(autocpl->truncate);
+      }
     }
     else {
       /* remove from truncate what is not in bone->name */

@@ -239,7 +239,7 @@ static void volume_foreach_path(ID *id, BPathForeachPathData *bpath_data)
     bpath_data->is_expanded = true;
     BKE_bpath_sequence_filepaths_foreach(abs_filepath, [&](StringRef frame_filepath) {
       char frame_path[FILE_MAX];
-      frame_filepath.copy_utf8_truncated(frame_path);
+      frame_filepath.copy_bytes_truncated(frame_path);
       BKE_bpath_foreach_path_readonly_process(bpath_data, frame_path);
     });
     bpath_data->is_expanded = false;

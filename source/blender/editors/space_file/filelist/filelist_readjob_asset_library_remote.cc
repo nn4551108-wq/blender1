@@ -52,7 +52,7 @@ static void filelist_readjob_remote_asset_library_index_read(
   FileList *filelist = job_params->tmp_filelist; /* Use the thread-safe filelist queue. */
 
   char dirpath[FILE_MAX];
-  StringRef(request.dirpath).copy_utf8_truncated(dirpath);
+  StringRef(request.dirpath).copy_bytes_truncated(dirpath);
 
   BLI_path_normalize_dir(dirpath);
   if (!BLI_is_dir(dirpath)) {
