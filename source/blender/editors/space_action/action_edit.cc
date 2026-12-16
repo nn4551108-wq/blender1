@@ -1068,7 +1068,9 @@ static void insert_keys_to_channel_tree(Main &bmain,
 
   const float scene_frame = BKE_scene_frame_get(&scene);
   const ToolSettings *ts = scene.toolsettings;
-  const eInsertKeyFlags flag = animrig::get_keyframing_flags(&scene);
+  /* We only use the cycle aware flag here because this is only used when directly inserting to a
+   * single FCurve in which case INSERTKEY_MATRIX and INSERTKEY_NEEDED are not useful.*/
+  const eInsertKeyFlags flag = animrig::get_keyframing_flags(&scene) & INSERTKEY_CYCLE_AWARE;
   const bool grease_pencil_hold_previous = ((ts->gpencil_flags & GP_TOOL_FLAG_RETAIN_LAST) != 0);
 
   const ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE |
@@ -1336,12 +1338,16 @@ static bool duplicate_action_keys(bContext &C)
     if (!arena.has_value() || !arena->root()) {
       return false;
     }
+    Set<void *> visited_data;
     /* Not passing VISIBLE here. Any key selection will be shown on summary channels. */
     const ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE |
                                         ChannelVisitRule::DATACHANNEL;
-    foreach_channel(*arena->root(), visit_rule, [&changed](AnimationChannel &channel) {
+    foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
       BLI_assert(channel.type() == AnimationChannelType::DATA);
       DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      if (!visited_data.add(data_channel.source().data)) {
+        return;
+      }
       switch (data_channel.data_type()) {
         case DataChannelType::FCURVE:
         case DataChannelType::DRIVER: {
@@ -1645,10 +1651,9 @@ static void clean_action_keys(bContext &C, const float thresh, const bool clean_
     if (!arena.has_value() || !arena->root()) {
       return;
     }
-    ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE | ChannelVisitRule::DATACHANNEL |
-                                  ChannelVisitRule::VISIBLE;
+    ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE | ChannelVisitRule::DATACHANNEL;
     if (clean_chan) {
-      visit_rule |= ChannelVisitRule::SELECTED;
+      visit_rule |= ChannelVisitRule::SELECTED | ChannelVisitRule::VISIBLE;
     }
     Vector<std::pair<ID *, FCurve *>> fcurves_to_remove;
     foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
@@ -1659,6 +1664,8 @@ static void clean_action_keys(bContext &C, const float thresh, const bool clean_
       }
       FCurve *fcurve = data_channel.source().data_as<FCurve>();
       clean_fcurve(fcurve, thresh, clean_chan, only_selected_keys);
+      tag_id_for_update(channel);
+      BKE_fcurve_handles_recalc(*fcurve);
       ID *id = data_channel.tags().data_of_first_tag<ID>(ChannelTagType::ANIMATED_ID);
       if (clean_chan && id) {
         fcurves_to_remove.append({id, fcurve});
@@ -1775,12 +1782,13 @@ void ACTION_OT_clean(wmOperatorType *ot)
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Keyframes: Sample Operator
+/** \name Keyframes: Bake Keys Operator
  * \{ */
 
 /* Evaluates the curves between each selected keyframe on each frame, and keys the value. */
 static void bake_action_keys(bAnimContext *ac)
 {
+  /* XXX-OLD-ANIMFILTER-XXX */
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
 
@@ -1804,20 +1812,41 @@ static void bake_action_keys(bAnimContext *ac)
 
 static wmOperatorStatus actkeys_bake_exec(bContext *C, wmOperator *op)
 {
-  bAnimContext ac;
-
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
-  }
-
-  if (ELEM(ac.datatype, ANIMCONT_GPENCIL, ANIMCONT_MASK)) {
+  SpaceAction *space_action = CTX_wm_space_action(C);
+  if (space_action && ELEM(space_action->mode, SACTCONT_GPENCIL, SACTCONT_MASK)) {
     BKE_report(op->reports, RPT_ERROR, "Not implemented");
     return OPERATOR_PASS_THROUGH;
   }
 
-  /* sample keyframes */
-  bake_action_keys(&ac);
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
+    if (!arena.has_value() || !arena->root()) {
+      return OPERATOR_CANCELLED;
+    }
+    ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE | ChannelVisitRule::DATACHANNEL;
+    foreach_channel(arena, visit_rule, [](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      if (!ELEM(data_channel.data_type(), DataChannelType::FCURVE, DataChannelType::DRIVER)) {
+        return;
+      }
+      FCurve *fcurve = data_channel.source().data_as<FCurve>();
+      animrig::bake_fcurve_segments(fcurve);
+      tag_id_for_update(channel);
+      BKE_fcurve_handles_recalc(*fcurve);
+    });
+  }
+  else {
+    bAnimContext ac;
+
+    /* get editor data */
+    if (ANIM_animdata_get_context(C, &ac) == 0) {
+      return OPERATOR_CANCELLED;
+    }
+    /* sample keyframes */
+    bake_action_keys(&ac);
+  }
 
   /* set notifier that keyframes have changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
