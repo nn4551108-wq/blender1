@@ -222,11 +222,14 @@ void world_material_to_dome_light(const USDExportParams &params,
   }
 
   /* Portal light relationships. */
-  pxr::UsdRelationship portals_rel = dome_light.CreatePortalsRel();
+  pxr::SdfPathVector portal_paths;
   for (const pxr::UsdPrim &prim : stage->Traverse()) {
-    if (pxr::UsdLuxPortalLight(prim)) {
-      portals_rel.AddTarget(prim.GetPath());
+    if (prim.IsA<pxr::UsdLuxPortalLight>()) {
+      portal_paths.push_back(prim.GetPath());
     }
+  }
+  if (!portal_paths.empty()) {
+    dome_light.CreatePortalsRel().SetTargets(portal_paths);
   }
 }
 
