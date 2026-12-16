@@ -585,6 +585,8 @@ static void copy_pixels(T *buffer,
       command.source_2 = command.source_1 + int2(delta.delta_source_2);
       command.mix_factor = float(delta.mix_factor) / 255.0f;
 
+      /* TODO: This code may produce artifacts or inconsistent blending for certain color spaces,
+       * as this doesn't take the image color space into account */
       const float4 src_color_1 = read_pixel(buffer, width, command.source_1);
       const float4 src_color_2 = read_pixel(buffer, width, command.source_2);
       const float4 dst_color = math::interpolate(src_color_1, src_color_2, command.mix_factor);
