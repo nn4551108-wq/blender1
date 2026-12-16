@@ -625,26 +625,12 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
                            const float ratio,
                            const float error,
                            const float uv_weight,
-                           const Field<bool> &lock_vertex_field,
-                           const Field<bool> &protected_edges_field,
+                           const IndexMask &locked_vertices,
+                           const IndexMask &protected_edges,
                            const bool regularize,
                            const bool keep_uv_islands,
                            const bool absolute_error)
 {
-  bke::MeshFieldContext context(src_mesh, bke::AttrDomain::Point);
-  fn::FieldEvaluator evaluator{context, src_mesh.verts_num};
-  evaluator.add(lock_vertex_field);
-  evaluator.evaluate();
-  const IndexMask locked_vertices = evaluator.get_evaluated_as_mask(0);
-  if (locked_vertices.size() == src_mesh.verts_num) {
-    return BKE_mesh_copy_for_eval(src_mesh);
-  }
-  bke::MeshFieldContext edge_context(src_mesh, bke::AttrDomain::Edge);
-  fn::FieldEvaluator edge_evaluator{edge_context, src_mesh.edges_num};
-  edge_evaluator.add(protected_edges_field);
-  edge_evaluator.evaluate();
-  const IndexMask protected_edges = edge_evaluator.get_evaluated_as_mask(0);
-
   const Span<float3> positions = src_mesh.vert_positions();
   const OffsetIndices<int> src_faces = src_mesh.faces();
   const Span<int> corner_verts = src_mesh.corner_verts();
@@ -792,14 +778,29 @@ static void node_geo_exec(GeoNodeExecParams params)
       return;
     }
 
-    const bke::MeshFieldContext context(*src_mesh, AttrDomain::Face);
-    FieldEvaluator evaluator{context, src_mesh->faces_num};
-    evaluator.add(selection_field);
-    evaluator.evaluate();
-    const IndexMask selection = evaluator.get_evaluated_as_mask(0);
+    const bke::MeshFieldContext face_context(*src_mesh, AttrDomain::Face);
+    FieldEvaluator face_evaluator{face_context, src_mesh->faces_num};
+    face_evaluator.add(selection_field);
+    face_evaluator.evaluate();
+    const IndexMask selection = face_evaluator.get_evaluated_as_mask(0);
     if (selection.is_empty()) {
       return;
     }
+
+    const bke::MeshFieldContext point_context(*src_mesh, AttrDomain::Point);
+    FieldEvaluator point_evaluator{point_context, src_mesh->verts_num};
+    point_evaluator.add(lock_vertex_field);
+    point_evaluator.evaluate();
+    const IndexMask locked_vertices = point_evaluator.get_evaluated_as_mask(0);
+    if (locked_vertices.size() == src_mesh->verts_num) {
+      return;
+    }
+
+    const bke::MeshFieldContext edge_context(*src_mesh, AttrDomain::Edge);
+    FieldEvaluator edge_evaluator{edge_context, src_mesh->edges_num};
+    edge_evaluator.add(protected_edges_field);
+    edge_evaluator.evaluate();
+    const IndexMask protected_edges = edge_evaluator.get_evaluated_as_mask(0);
 
     Mesh *mesh = simplify_mesh(*src_mesh,
                                selection,
@@ -807,15 +808,11 @@ static void node_geo_exec(GeoNodeExecParams params)
                                ratio,
                                error,
                                uv_weight,
-                               lock_vertex_field,
-                               protected_edges_field,
+                               locked_vertices,
+                               protected_edges,
                                regularize,
                                keep_uv_islands,
                                absolute_error);
-    if (!mesh) {
-      return;
-    }
-
     geometry::debug_randomize_mesh_order(mesh);
 
     geometry_set.replace_mesh(mesh);
