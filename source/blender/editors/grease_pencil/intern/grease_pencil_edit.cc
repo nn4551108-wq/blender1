@@ -5375,7 +5375,8 @@ static wmOperatorStatus grease_pencil_join_fills_exec(bContext *C, wmOperator *o
                                     "fill_opacity",
                                     "uv_rotation",
                                     "uv_translation",
-                                    "uv_scale"}};
+                                    "uv_scale",
+                                    "uv_shear"}};
   /* Copy curve attributes from the active to all other selected curves. */
   attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
     if (iter.domain != bke::AttrDomain::Curve) {
