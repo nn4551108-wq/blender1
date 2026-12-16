@@ -1,1 +1,2 @@
 Referenced by issue #104274, The execution time of blf.dimension is slow on Node Editor
+Referenced by issue #168256, "eevee_shader.cc:1536: Error: 'tmp97' : undeclared identifier" for Material w/ Nested Bundles, Light Evaluation, Light Accumulation, Transparent BSDF, Mix Shader Nodes
