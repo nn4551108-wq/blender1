@@ -43,29 +43,34 @@ void Sampling::init(const Scene *scene)
     sample_count_ = math::max(uint64_t(1), sample_count_);
   }
 
-  compositor_sample_count_ = 0;
-  if (inst_.is_compositor_used && inst_.view_layer->aa_compositor_samples > 0) {
-    compositor_sample_count_ = 1 << inst_.view_layer->aa_compositor_samples;
+  /* The viewport image render evaluates the compositor only once. */
+  const bool aa_compositor_enabled = inst_.is_compositor_used &&
+                                     inst_.view_layer->aa_compositor_samples > 0 &&
+                                     !inst_.is_viewport_image_render;
+  compositor_sample_count_ = aa_compositor_enabled ? 1 << inst_.view_layer->aa_compositor_samples :
+                                                     0;
 
-    // TODO: Integrate with motion blur, dof steps and pixel size.
+  /* We can't rely on the film module as it is initialized later. */
+  const uint64_t samples_per_pixel = inst_.is_viewport() ?
+                                         square_i(BKE_render_preview_pixel_size(&inst_.scene->r)) :
+                                         1;
+
+  if (compositor_sample_count_ > 0) {
+    // TODO: Integrate with motion blur and dof steps.
     // TODO: How to handle infinite_sample_count ???
-    sample_count_ = math::max(compositor_sample_count_, sample_count_);
-    sample_count_ = divide_ceil_ul(sample_count_, compositor_sample_count_) *
-                    compositor_sample_count_;
+    uint64_t samples_per_compositor_sample = divide_ceil_ul(
+        math::max(compositor_sample_count_, sample_count_), compositor_sample_count_);
+    /* Enforce to render at least all the film pixel once per compositor sample. */
+    samples_per_compositor_sample = math::max(samples_per_compositor_sample, samples_per_pixel);
+    sample_count_ = samples_per_compositor_sample * compositor_sample_count_;
   }
-
-  if (sample_count_ == 0) {
-    BLI_assert(inst_.is_viewport());
-    sample_count_ = infinite_sample_count_;
-  }
-
-  if (inst_.is_viewport()) {
-    /* We can't rely on the film module as it is initialized later. */
-    int pixel_size = BKE_render_preview_pixel_size(&inst_.scene->r);
-    if (pixel_size > 1) {
-      /* Enforce to render at least all the film pixel once. */
-      sample_count_ = max_ii(sample_count_, square_i(pixel_size));
+  else {
+    if (sample_count_ == 0) {
+      BLI_assert(inst_.is_viewport());
+      sample_count_ = infinite_sample_count_;
     }
+    /* Enforce to render at least all the film pixel once. */
+    sample_count_ = math::max(sample_count_, samples_per_pixel);
   }
 
   motion_blur_steps_ = !inst_.is_viewport() && ((scene->r.mode & R_MBLUR) != 0) ?
@@ -151,7 +156,8 @@ void Sampling::end_sync()
     interactive_mode_ = viewport_sample_ < interactive_mode_threshold;
 
     bool interactive_mode_disabled = (inst_.scene->eevee.flag & SCE_EEVEE_TAA_REPROJECTION) == 0 ||
-                                     inst_.is_viewport_image_render;
+                                     inst_.is_viewport_image_render ||
+                                     compositor_sample_count_ > 0;
     if (interactive_mode_disabled) {
       interactive_mode_ = false;
       sample_ = viewport_sample_;

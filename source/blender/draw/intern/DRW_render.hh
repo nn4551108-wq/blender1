@@ -256,6 +256,17 @@ struct DRWContext {
   float2 size = {0, 0};
   float2 inv_size = {0, 0};
 
+  /** Set by the render engine when AA Compositing is enabled. */
+  struct AACompositorInfo {
+    bool enabled = false;
+    /** Compositor sample index of the current output. */
+    int sample = 0;
+    /** True when the current output should be merged into the final accumulation. */
+    bool is_final_subsample = false;
+    /** True when the compositor should just blit the previously accumulated result. */
+    bool render_finished = false;
+  } aa_compositor;
+
   /** Returns the viewport's default frame-buffer. */
   gpu::FrameBuffer *default_framebuffer();
   /** Returns the viewport's default frame-buffer list. Not all of them might be available. */

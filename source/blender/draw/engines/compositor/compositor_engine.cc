@@ -55,17 +55,21 @@ class Context : public compositor::Context {
   const Scene *scene_;
   /* The compute context of the active viewer if one exists. */
   const ComputeContext *active_compute_context_;
+  /* Compositor samples running average. Only used when #DRWContext::aa_compositor is enabled. */
+  draw::Texture &accumulation_tx_;
 
  public:
   Context(compositor::StaticCacheManager &cache_manager,
           bke::ComputeContextCache &compute_context_cache,
           const Main *main,
-          const Scene *scene)
+          const Scene *scene,
+          draw::Texture &accumulation_tx)
       : compositor::Context(cache_manager, compute_context_cache),
         main_(main),
         scene_(scene),
         active_compute_context_(
-            bke::compositor::compute_viewer_compute_context(*scene, compute_context_cache))
+            bke::compositor::compute_viewer_compute_context(*scene, compute_context_cache)),
+        accumulation_tx_(accumulation_tx)
   {
   }
 
@@ -196,12 +200,14 @@ class Context : public compositor::Context {
   void write_output(const compositor::Result &result)
   {
     gpu::Texture *output = DRW_context_get()->viewport_texture_list_get()->color;
-    if (result.is_single_value()) {
+    const DRWContext::AACompositorInfo &aa = DRW_context_get()->aa_compositor;
+    if (result.is_single_value() && !aa.enabled) {
       GPU_texture_clear(output, GPU_DATA_FLOAT, result.get_single_value<compositor::Color>());
       return;
     }
 
-    gpu::Shader *shader = this->get_shader("compositor_write_output",
+    gpu::Shader *shader = this->get_shader(aa.enabled ? "compositor_write_output_accumulate" :
+                                                        "compositor_write_output",
                                            compositor::ResultPrecision::Half);
     GPU_shader_bind(shader);
 
@@ -209,15 +215,27 @@ class Context : public compositor::Context {
     GPU_shader_uniform_2iv(shader, "lower_bound", bounds.min);
     GPU_shader_uniform_2iv(shader, "upper_bound", bounds.max);
 
-    result.bind_as_texture(shader, "input_tx");
+    if (aa.enabled) {
+      GPU_shader_uniform_1f(shader, "weight", 1.0f / (aa.sample + 1));
+      GPU_shader_uniform_1b(shader, "store_accumulation", aa.is_final_subsample);
+      GPU_texture_image_bind(accumulation_tx_,
+                             GPU_shader_get_sampler_binding(shader, "accumulated_img"));
+    }
+
+    gpu::Texture *single_value_texture = result.bind_as_texture_or_single_value(shader,
+                                                                                "input_tx");
 
     const int image_unit = GPU_shader_get_sampler_binding(shader, "output_img");
     GPU_texture_image_bind(output, image_unit);
 
-    compositor::compute_dispatch_threads_at_least(shader, result.domain().data_size);
+    compositor::compute_dispatch_threads_at_least(
+        shader, result.is_single_value() ? bounds.size() : result.domain().data_size);
 
-    result.unbind_as_texture();
+    result.unbind_as_texture_or_single_value(single_value_texture);
     GPU_texture_image_unbind(output);
+    if (aa.enabled) {
+      GPU_texture_image_unbind(accumulation_tx_);
+    }
     GPU_shader_unbind();
   }
 
@@ -399,6 +417,7 @@ class Context : public compositor::Context {
 class Instance : public DrawEngine {
  private:
   compositor::StaticCacheManager cache_manager_;
+  draw::Texture accumulation_tx_ = {"compositor_accumulation_tx"};
 
  public:
   StringRefNull name_get() final
@@ -413,19 +432,52 @@ class Instance : public DrawEngine {
 
   void draw(Manager & /*manager*/) final
   {
-    /* Reset log before evaluation, but not for rendering since we do not log in those cases. */
-    if (!DRW_context_get()->is_viewport_image_render()) {
-      DRW_context_get()->rv3d->runtime->nodes_evaluation_log =
-          std::make_unique<nodes::eval_log::NodesEvalLog>();
+    const DRWContext::AACompositorInfo &aa = DRW_context_get()->aa_compositor;
+    if (!aa.enabled) {
+      accumulation_tx_.free();
     }
 
     bke::ComputeContextCache compute_context_cache;
     Context context(cache_manager_,
                     compute_context_cache,
                     DEG_get_bmain(DRW_context_get()->depsgraph),
-                    DRW_context_get()->scene);
-    if (context.get_camera_region().is_empty()) {
+                    DRW_context_get()->scene,
+                    accumulation_tx_);
+    const Bounds<int2> camera_region = context.get_camera_region();
+    if (camera_region.is_empty()) {
       return;
+    }
+
+    if (aa.enabled) {
+      gpu::Texture *output = DRW_context_get()->viewport_texture_list_get()->color;
+      accumulation_tx_.ensure_2d(GPU_texture_format(output),
+                                 camera_region.size(),
+                                 GPU_TEXTURE_USAGE_SHADER_READ | GPU_TEXTURE_USAGE_SHADER_WRITE);
+
+      if (aa.render_finished) {
+        /* A redraw was requested, but the render already finished.
+         * Just blit the existing result. */
+        DRW_submission_start();
+        gpu::Shader *shader = context.get_shader("compositor_write_output",
+                                                 compositor::ResultPrecision::Half);
+        GPU_shader_bind(shader);
+        GPU_shader_uniform_2iv(shader, "lower_bound", camera_region.min);
+        GPU_shader_uniform_2iv(shader, "upper_bound", camera_region.max);
+        GPU_texture_bind(accumulation_tx_, GPU_shader_get_sampler_binding(shader, "input_tx"));
+        GPU_texture_image_bind(output, GPU_shader_get_sampler_binding(shader, "output_img"));
+        compositor::compute_dispatch_threads_at_least(shader, camera_region.size());
+        GPU_texture_unbind(accumulation_tx_);
+        GPU_texture_image_unbind(output);
+        GPU_shader_unbind();
+        DRW_submission_end();
+        return;
+      }
+    }
+
+    /* Reset log before evaluation, but not for rendering since we do not log in those cases. */
+    if (!DRW_context_get()->is_viewport_image_render()) {
+      DRW_context_get()->rv3d->runtime->nodes_evaluation_log =
+          std::make_unique<nodes::eval_log::NodesEvalLog>();
     }
 
     DRW_submission_start();

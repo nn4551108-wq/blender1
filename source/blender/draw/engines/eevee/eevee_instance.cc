@@ -813,6 +813,15 @@ void Instance::draw_viewport()
     return;
   }
 
+  if (is_viewport_compositor_used && sampling.compositor_sample_count() > 0) {
+    DRWContext::AACompositorInfo &aa_compositor = DRWContext::get_active().aa_compositor;
+    aa_compositor.enabled = true;
+    const uint64_t subsample_count = sampling.sample_count_per_compositor_sample();
+    aa_compositor.sample = sampling.sample_index() / subsample_count;
+    aa_compositor.is_final_subsample = ((sampling.sample_index() + 1) % subsample_count) == 0;
+    aa_compositor.render_finished = sampling.finished_viewport();
+  }
+
   render_sample();
   velocity.step_swap();
 

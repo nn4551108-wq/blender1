@@ -138,7 +138,7 @@ class Sampling {
   bool finished_viewport() const
   {
     return ((viewport_sample_ >= sample_count_) && !interactive_mode_) ||
-           check_time_limit_reached();
+           (!compositor_sample_count_ && check_time_limit_reached());
   }
 
   /* Returns true if viewport renderer is in interactive mode and should use TAA. */
