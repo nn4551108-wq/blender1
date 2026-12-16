@@ -240,12 +240,9 @@ void strip_time_effect_range_set(const Scene *scene, Strip *strip)
     startdisp = strip->input1->right_handle(scene);
     enddisp = strip->input1->left_handle();
   }
-  else if (strip->input2) { /* Strip may be missing one of inputs. */
+  else { /* Strip may be missing one of inputs. */
     startdisp = strip->input2->right_handle(scene);
     enddisp = strip->input2->left_handle();
-  }
-  else {
-    return;
   }
 
   if (startdisp > enddisp) {
