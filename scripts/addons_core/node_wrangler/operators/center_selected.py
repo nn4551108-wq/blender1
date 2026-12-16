@@ -26,10 +26,15 @@ class NODE_OT_center_selected(Operator, NWBase):
     def poll(cls, context):
         return nw_check(cls, context) and nw_check_selected(cls, context)
 
+    @staticmethod
+    def filter_outermost(nodes):
+        for node in nodes:
+            if not (node.parent and node.parent.select):
+                yield node
+
     def execute(self, context):
         # Pick outermost selected nodes
-        def is_outermost(node): return not (node.parent and node.parent.select)
-        selection = tuple(filter(is_outermost, context.selected_nodes))
+        selection = tuple(self.filter_outermost(context.selected_nodes))
 
         # Get bound center of picked nodes
         nodes_x = []
