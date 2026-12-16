@@ -34,9 +34,6 @@ enum class ProjectVariablesListItemKind {
   CUSTOM,
 };
 
-#define PROJECT_NAME_VAR_DESCRIPTION "The project's name."
-#define PROJECT_ROOT_VAR_DESCRIPTION "Filepath to the project's root directory."
-
 struct ProjectVariablesListItem : public ui::AbstractTreeViewItem {
   /** Index in the UI list. */
   int ui_list_index;
@@ -147,13 +144,13 @@ struct ProjectVariablesListItem : public ui::AbstractTreeViewItem {
           switch (var_item->kind) {
             case ProjectVariablesListItemKind::BUILT_IN_PROJECT_NAME: {
               name_tip = TIP_("Name: ") + StringRef("project_name");
-              description_tip = TIP_(PROJECT_NAME_VAR_DESCRIPTION);
+              description_tip = TIP_("The project's name.");
               break;
             }
 
             case ProjectVariablesListItemKind::BUILT_IN_PROJECT_ROOT: {
               name_tip = TIP_("Name: ") + StringRef("project_root");
-              description_tip = TIP_(PROJECT_ROOT_VAR_DESCRIPTION);
+              description_tip = TIP_("Filepath to the project's root directory.");
               break;
             }
 
@@ -285,8 +282,7 @@ static void built_in_variable_details_draw(ui::Layout &details_column,
                                            const char *value_field_name,
                                            const char *fake_type_label,
                                            const char *fake_subtype_label,
-                                           const char *name,
-                                           const char *description)
+                                           const char *name)
 {
   auto enum_row_draw = [&](StringRef label, StringRef value) {
     ui::Layout &row = details_column.row(true);
@@ -343,7 +339,6 @@ static void built_in_variable_details_draw(ui::Layout &details_column,
   text_row_draw(IFACE_("Name"), name);
   details_column.prop(
       value_field_owner_ptr, value_field_name, UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
-  text_row_draw(IFACE_("Description"), description);
 }
 
 /* NOTE: the visual details_column of this should be kept in sync with
@@ -421,8 +416,7 @@ static void project_variables_panel_draw(const bContext *C, Panel *panel)
                                        "name",
                                        IFACE_("String"),
                                        IFACE_("None"),
-                                       "project_name",
-                                       TIP_(PROJECT_NAME_VAR_DESCRIPTION));
+                                       "project_name");
         break;
       }
       case -1: {
@@ -432,8 +426,7 @@ static void project_variables_panel_draw(const bContext *C, Panel *panel)
                                        "root_path",
                                        IFACE_("String"),
                                        IFACE_("Filepath"),
-                                       "project_root",
-                                       TIP_(PROJECT_ROOT_VAR_DESCRIPTION));
+                                       "project_root");
         break;
       }
       default:
