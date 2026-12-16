@@ -2183,4 +2183,139 @@ D D_ctor_() {D r;r._B=B_ctor_();r._C=C_ctor_();return r;}
   }
 }
 
+static inline int count_str_occurrences(const string &str, const string &pattern)
+{
+  int count = 0;
+  size_t pos = str.find(pattern);
+  while (pos != string::npos) {
+    ++count;
+    pos = str.find(pattern, pos + pattern.size());
+  }
+  return count;
+}
+
+TEST(shader_tool, MemberFunctionPrototypes)
+{
+  {
+    /* Member functions are only prototyped when called before their definition. */
+    string input = R"(
+struct S {
+  int run() { return get() + 1; }
+  int get() { return 1; }
+  int tail() { return get(); }
+};
+
+int use(S s)
+{
+  return s.run();
+}
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "");
+    /* Definitions are emitted after the class declaration. */
+    EXPECT_NE(output.find("int _run(S this_) {"), string::npos);
+    EXPECT_NE(output.find("int _get(S this_) {"), string::npos);
+    EXPECT_NE(output.find("int _tail(S this_) {"), string::npos);
+    /* 'get' is called by 'run' before its definition, its prototype is required. */
+    EXPECT_NE(output.find("int _get(S this_);"), string::npos);
+    /* 'run' and 'tail' aren't called before their definition, no prototype is emitted. */
+    EXPECT_EQ(output.find("int _run(S this_);"), string::npos);
+    EXPECT_EQ(output.find("int _tail(S this_);"), string::npos);
+  }
+  {
+    /* Functions that are only declared are prototyped unconditionally, as their
+     * definition is emitted after all prototypes. */
+    string input = R"(
+struct S {
+  int decl_only();
+};
+
+int S::decl_only() { return 1; }
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "");
+    EXPECT_NE(output.find("int _decl_only(S this_);"), string::npos);
+    EXPECT_NE(output.find("int _decl_only(S this_) {"), string::npos);
+  }
+  {
+    /* Conservative case: calls inside an inline function body are not emitted at
+     * the declaration, but at the call site. The prototype is kept regardless of
+     * the location of the calls inside the body. */
+    string input = R"(
+struct S {
+  [[force_inline]] int wrapper() { return helper(); }
+  int helper() { return 2; }
+  int entry() { return wrapper(); }
+};
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "");
+    EXPECT_NE(output.find("int _helper(S this_) {"), string::npos);
+    EXPECT_NE(output.find("int _helper(S this_);"), string::npos);
+  }
+  {
+    /* Same as above for template class instances: members are prototyped when
+     * called before their definition in the template body. */
+    string input = R"(
+template<typename T> struct P {
+  T run() { return get(); }
+  T get() { return T(0); }
+};
+
+template struct P<int>;
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "");
+    /* The prototype and the definition of 'get' are both emitted, the definition of
+     * 'run' calls 'get' without emitting another 'int _get(' signature. */
+    EXPECT_EQ(count_str_occurrences(output, "int _get("), 2);
+    EXPECT_EQ(count_str_occurrences(output, "int _run("), 1);
+  }
+  {
+    /* Known limitation: calls located inside a nested class body targeting functions
+     * of the outer class are matched by source location only. Nested class member
+     * definitions are emitted before the outer class ones, so the generated code
+     * calls '_get_value' before its definition without a prototype.
+     * TODO: an "int _get_value(Outer this_);" prototype should be emitted here. */
+    string input = R"(
+struct Outer {
+  int get_value() { return 1; }
+
+  struct Inner {
+    int use_outer(Outer o) { return o.get_value(); }
+  };
+};
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "");
+    EXPECT_NE(output.find("int _get_value(Outer this_) {"), string::npos);
+    EXPECT_NE(output.find("int _use_outer("), string::npos);
+    /* The prototype is missing from the generated code (documents the limitation). */
+    EXPECT_EQ(output.find("int _get_value(Outer this_);"), string::npos);
+  }
+  {
+    /* Known limitation: calls located inside a base class template body (CRTP)
+     * targeting functions of the derived class are missed. The base class member
+     * definitions are re-emitted before the derived class ones, so the generated
+     * code calls '_impl' before its definition without a prototype.
+     * TODO: an "int _impl(Derived this_);" prototype should be emitted here. */
+    string input = R"(
+template<typename T> struct Base {
+  int run(T self) { return self.impl(); }
+};
+
+struct Derived : Base<Derived> {
+  int impl() { return 42; }
+};
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "");
+    EXPECT_NE(output.find("int _impl(Derived this_) {"), string::npos);
+    /* The base class definition calls '_impl' before the derived definition. */
+    EXPECT_NE(output.find("int _run("), string::npos);
+    /* The prototype is missing from the generated code (documents the limitation). */
+    EXPECT_EQ(output.find("int _impl(Derived this_);"), string::npos);
+  }
+}
+
 }  // namespace blender::gpu::tests
