@@ -70,9 +70,9 @@ namespace blender {
   "   :param subtype: Enumerator in :ref:`rna_enum_property_subtype_string_items`.\n" \
   "\n" \
   "      .. note:: For ``BYTE_STRING`` subtype, the property value is a ``bytes`` " \
-  "object, and so are the values passed to the ``set``, ``get_transform`` and " \
-  "``set_transform`` callbacks. The ``get``, ``get_transform`` and ``set_transform`` " \
-  "callbacks must return ``bytes``.\n" \
+  "object, and so are the values passed to the ``set``, ``get_transform``, " \
+  "``set_transform`` and ``search`` callbacks. " \
+  "The ``get``, ``get_transform`` and ``set_transform`` callbacks must return ``bytes``.\n" \
   "\n" \
   "   :type subtype: str\n"
 
@@ -2259,11 +2259,17 @@ static void bpy_prop_string_visit_for_search_fn(
 
   py_func = prop_store->py_data.string_data.search_fn;
 
-  {
+  const BPyPropStringEncoding encoding = bpy_prop_string_encoding(RNA_property_subtype(prop));
+
+  PyObject *py_edit_text = bpy_prop_string_to_py(encoding, edit_text);
+  if (py_edit_text == nullptr) [[unlikely]] {
+    /* Unlikely (see #bpy_prop_string_to_py), skip the callback as if it failed. */
+    ret = nullptr;
+  }
+  else {
     PyObject *args = PyTuple_New(3);
     PyObject *self = pyrna_struct_as_instance(ptr);
     PyObject *py_context = reinterpret_cast<PyObject *>(bpy_context_module);
-    PyObject *py_edit_text = PyUnicode_FromString(edit_text);
     Py_INCREF(py_context);
     PyTuple_SET_ITEMS(args, self, py_context, py_edit_text);
 
@@ -3586,7 +3592,8 @@ static int bpy_prop_arg_parse_tag_defines(PyObject *o, void *p)
   "      - A single string (representing a candidate to display).\n" \
   "      - A tuple-pair of strings, where the first is a candidate and the second\n" \
   "        is additional information about the candidate.\n" \
-  "   :type search: Callable[[:class:`bpy.types.bpy_struct`, :class:`bpy.types.Context`, str], " \
+  "   :type search: Callable[" \
+  "[:class:`bpy.types.bpy_struct`, :class:`bpy.types.Context`, str | bytes], " \
   "Iterable[str | tuple[str, str]]" \
   "] | None\n" \
   "   :param search_options: Set of strings in:\n" \
