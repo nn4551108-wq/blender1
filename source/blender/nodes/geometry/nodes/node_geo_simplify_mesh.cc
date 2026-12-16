@@ -292,16 +292,16 @@ static float uv_length_scale(const Mesh &mesh, const Span<float2> uv)
 
 /** Skip degenerate triangles and triangles with the same vertices as an earlier one. */
 static IndexMask find_unique_triangles(const Span<int> corner_verts,
-                                       const Span<int3> tri_corners,
+                                       const Span<int3> new_corner_tris,
                                        IndexMaskMemory &memory)
 {
   Set<int3> added;
-  added.reserve(tri_corners.size());
+  added.reserve(new_corner_tris.size());
   return IndexMask::from_predicate(
-      tri_corners.index_range(),
+      new_corner_tris.index_range(),
       memory,
       [&](const int tri) {
-        const int3 &corners = tri_corners[tri];
+        const int3 &corners = new_corner_tris[tri];
         int3 verts(corner_verts[corners[0]], corner_verts[corners[1]], corner_verts[corners[2]]);
         if (verts[0] == verts[1] || verts[1] == verts[2] || verts[2] == verts[0]) {
           return false;
@@ -315,7 +315,7 @@ static IndexMask find_unique_triangles(const Span<int> corner_verts,
 /** Vertices used by the result faces, and loose vertices of the input. */
 static Array<bool> calc_used_verts(const Mesh &mesh,
                                    const IndexMask &kept_faces,
-                                   const Span<int3> tri_corners,
+                                   const Span<int3> new_corner_tris,
                                    const IndexMask &new_tris)
 {
   const OffsetIndices<int> faces = mesh.faces();
@@ -329,7 +329,7 @@ static Array<bool> calc_used_verts(const Mesh &mesh,
   });
   new_tris.foreach_index([&](const int tri) {
     for (const int i : IndexRange(3)) {
-      vert_used[corner_verts[tri_corners[tri][i]]] = true;
+      vert_used[corner_verts[new_corner_tris[tri][i]]] = true;
     }
   });
   return vert_used;
@@ -350,7 +350,7 @@ static void fill_face_offsets(const OffsetIndices<int> src_faces,
 /** The input face of every result face, the source of its attributes. */
 static Array<int> calc_dst_to_src_face(const Mesh &mesh,
                                        const IndexMask &kept_faces,
-                                       const Span<int3> tri_corners,
+                                       const Span<int3> new_corner_tris,
                                        const IndexMask &new_tris)
 {
   const RankedBitSpan corner_to_face = mesh.corner_to_face_map();
@@ -360,7 +360,7 @@ static Array<int> calc_dst_to_src_face(const Mesh &mesh,
       kept_faces.size());
   new_tris.foreach_index(
       [&](const int tri, const int pos) {
-        tri_to_src_face[pos] = corner_to_face.index_of(tri_corners[tri][0]);
+        tri_to_src_face[pos] = corner_to_face.index_of(new_corner_tris[tri][0]);
       },
       exec_mode::grain_size(4096));
   return dst_to_src_face;
@@ -370,7 +370,7 @@ static Array<int> calc_dst_to_src_face(const Mesh &mesh,
 static Array<int> calc_dst_to_src_corner(const OffsetIndices<int> src_faces,
                                          const OffsetIndices<int> dst_faces,
                                          const IndexMask &kept_faces,
-                                         const Span<int3> tri_corners,
+                                         const Span<int3> new_corner_tris,
                                          const IndexMask &new_tris)
 {
   Array<int> dst_to_src_corner(dst_faces.total_size());
@@ -381,7 +381,7 @@ static Array<int> calc_dst_to_src_corner(const OffsetIndices<int> src_faces,
       },
       exec_mode::grain_size(1024));
   array_utils::gather(
-      tri_corners,
+      new_corner_tris,
       new_tris,
       dst_to_src_corner.as_mutable_span().take_back(new_tris.size() * 3).cast<int3>());
   return dst_to_src_corner;
@@ -508,7 +508,7 @@ static void copy_edge_attributes(const Mesh &src_mesh,
  */
 static Mesh *build_result(const Mesh &src_mesh,
                           const IndexMask &kept_faces,
-                          const Span<int3> tri_corners,
+                          const Span<int3> new_corner_tris,
                           const bke::AttributeFilter &attribute_filter)
 {
   const OffsetIndices<int> src_faces = src_mesh.faces();
@@ -517,8 +517,8 @@ static Mesh *build_result(const Mesh &src_mesh,
   const bke::AttributeAccessor src_attributes = src_mesh.attributes();
 
   IndexMaskMemory memory;
-  const IndexMask new_tris = find_unique_triangles(src_corner_verts, tri_corners, memory);
-  const Array<bool> vert_used = calc_used_verts(src_mesh, kept_faces, tri_corners, new_tris);
+  const IndexMask new_tris = find_unique_triangles(src_corner_verts, new_corner_tris, memory);
+  const Array<bool> vert_used = calc_used_verts(src_mesh, kept_faces, new_corner_tris, new_tris);
   const IndexMask vert_mask = IndexMask::from_bools(vert_used, memory);
   Array<int> src_to_dst_vert(src_mesh.verts_num);
   index_mask::build_reverse_map<int>(vert_mask, src_to_dst_vert);
@@ -534,9 +534,9 @@ static Mesh *build_result(const Mesh &src_mesh,
   fill_face_offsets(src_faces, kept_faces, kept_corners, dst_mesh->face_offsets_for_write());
   const OffsetIndices<int> dst_faces = dst_mesh->faces();
   const Array<int> dst_to_src_face = calc_dst_to_src_face(
-      src_mesh, kept_faces, tri_corners, new_tris);
+      src_mesh, kept_faces, new_corner_tris, new_tris);
   const Array<int> dst_to_src_corner = calc_dst_to_src_corner(
-      src_faces, dst_faces, kept_faces, tri_corners, new_tris);
+      src_faces, dst_faces, kept_faces, new_corner_tris, new_tris);
 
   dst_attributes.add<int>(".corner_vert", bke::AttrDomain::Corner, bke::AttributeInitConstruct());
   MutableSpan<int> dst_corner_verts = dst_mesh->corner_verts_for_write();
@@ -583,6 +583,40 @@ static Mesh *build_result(const Mesh &src_mesh,
       dst_attributes);
   copy_edge_attributes(src_mesh, src_to_dst_vert, vert_used, attribute_filter, *dst_mesh);
   return dst_mesh;
+}
+
+/** The triangles of the selected faces, with wedges as their vertices. */
+static Array<int3> calc_wedge_tris(const OffsetIndices<int> src_faces,
+                                   const Span<int3> corner_tris,
+                                   const Span<int> corner_to_wedge,
+                                   const IndexMask &selection)
+{
+  if (selection.size() == src_faces.size()) {
+    Array<int3> wedge_tris(corner_tris.size());
+    array_utils::gather(
+        corner_to_wedge, corner_tris.cast<int>(), wedge_tris.as_mutable_span().cast<int>());
+    return wedge_tris;
+  }
+  Array<int> tri_offsets_data(selection.size() + 1);
+  selection.foreach_index(
+      [&](const int face, const int pos) {
+        tri_offsets_data[pos] = bke::mesh::face_triangles_num(src_faces[face].size());
+      },
+      exec_mode::grain_size(4096));
+  const OffsetIndices<int> tri_offsets = offset_indices::accumulate_counts_to_offsets(
+      tri_offsets_data);
+  Array<int3> wedge_tris(tri_offsets.total_size());
+  selection.foreach_index(
+      [&](const int face, const int pos) {
+        const IndexRange src_range = bke::mesh::face_triangles_range(src_faces, face);
+        MutableSpan<int3> dst = wedge_tris.as_mutable_span().slice(tri_offsets[pos]);
+        for (const int i : src_range.index_range()) {
+          const int3 &tri = corner_tris[src_range[i]];
+          dst[i] = int3(corner_to_wedge[tri[0]], corner_to_wedge[tri[1]], corner_to_wedge[tri[2]]);
+        }
+      },
+      exec_mode::grain_size(1024));
+  return wedge_tris;
 }
 
 static Mesh *simplify_mesh(const Mesh &src_mesh,
@@ -640,14 +674,8 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
     wedge_positions[wedge] = positions[corner_verts[wedges.wedge_to_corner[wedge]]];
   }
   /* Only the triangles of selected faces are simplified, so the ratio applies to them. */
-  Vector<int> src_indices;
-  selection.foreach_index([&](const int face) {
-    for (const int tri : bke::mesh::face_triangles_range(src_faces, face)) {
-      for (const int i : IndexRange(3)) {
-        src_indices.append(wedges.corner_to_wedge[corner_tris[tri][i]]);
-      }
-    }
-  });
+  const Array<int3> wedge_tris = calc_wedge_tris(
+      src_faces, corner_tris, wedges.corner_to_wedge, selection);
 
   /* The vertices of unselected faces stay where they are, so their faces stay connected. */
   IndexMaskMemory memory;
@@ -679,10 +707,10 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
    * count less. */
   Vector<float> uv_weights;
   Array<float> wedge_uvs;
-  if (uv_weight > 0.0f && !src_indices.is_empty()) {
+  if (uv_weight > 0.0f && !wedge_tris.is_empty()) {
     float3 min(FLT_MAX);
     float3 max(-FLT_MAX);
-    for (const int wedge : src_indices) {
+    for (const int wedge : wedge_tris.as_span().cast<int>()) {
       min = math::min(min, wedge_positions[wedge]);
       max = math::max(max, wedge_positions[wedge]);
     }
@@ -714,11 +742,11 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
     options |= meshopt_SimplifyErrorAbsolute;
   }
 
-  Array<int> dst_indices(src_indices.size());
-  const int dst_indices_num = meshopt_simplifyWithAttributes(
-      dst_indices.data(),
-      src_indices.data(),
-      src_indices.size(),
+  Array<int3> new_wedge_tris(wedge_tris.size());
+  const int new_indices_num = meshopt_simplifyWithAttributes(
+      new_wedge_tris.as_mutable_span().cast<int>().data(),
+      wedge_tris.as_span().cast<int>().data(),
+      wedge_tris.size() * 3,
       reinterpret_cast<const float *>(wedge_positions.data()),
       wedges_num,
       sizeof(float3),
@@ -727,16 +755,17 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
       uv_weights.is_empty() ? nullptr : uv_weights.data(),
       uv_weights.size(),
       wedge_flags.is_empty() ? nullptr : wedge_flags.data(),
-      3 * int64_t(std::round(ratio * (src_indices.size() / 3))),
+      3 * int64_t(std::round(ratio * wedge_tris.size())),
       error,
       options,
       nullptr);
+  const int new_tris_num = new_indices_num / 3;
 
-  Array<int3> tri_corners(dst_indices_num / 3);
+  Array<int3> new_corner_tris(new_tris_num);
   array_utils::gather(wedges.wedge_to_corner.as_span(),
-                      dst_indices.as_span().take_front(dst_indices_num),
-                      tri_corners.as_mutable_span().cast<int>());
-  return build_result(src_mesh, kept_faces, tri_corners, attribute_filter);
+                      new_wedge_tris.as_span().take_front(new_tris_num).cast<int>(),
+                      new_corner_tris.as_mutable_span().cast<int>());
+  return build_result(src_mesh, kept_faces, new_corner_tris, attribute_filter);
 }
 
 #endif /* WITH_MESHOPTIMIZER */
