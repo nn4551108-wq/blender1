@@ -8,6 +8,7 @@
 #include "BKE_animsys.hh"
 #include "BKE_context.hh"
 #include "BKE_global.hh"
+#include "BKE_key.hh"
 #include "BKE_library.hh"
 #include "BKE_scene_context.hh"
 #include "BKE_screen.hh"
@@ -642,6 +643,13 @@ static void channel_slider_autokey_callback(bContext *C, void *channel, void * /
 {
   AnimationChannel &anim_channel = *static_cast<AnimationChannel *>(channel);
 
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
+  Main *bmain = CTX_data_main(C);
+  BLI_assert(scene != nullptr);
+  BLI_assert(bmain != nullptr);
+  const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
+      CTX_data_depsgraph_pointer(C), float(scene->r.cfra));
+
   if (anim_channel.type() == AnimationChannelType::SUMMARY) {
     /* Shape key summary channel special case.
      *
@@ -651,17 +659,39 @@ static void channel_slider_autokey_callback(bContext *C, void *channel, void * /
      *
      * Our approach here is to simply key the shape key's `value`
      * property directly, rather than specifying an FCurve. The rationale
-     * is that slider on the *summary channel* does not represent any
-     * particular FCurve, it only represents the property. */
+     * is that `value` slider on a shape key *summary channel* does not
+     * represent any particular FCurve, it only represents the property. */
 
-    // animrig::insert_keyframes(&bmain,
-    //                              &id_rna_pointer,
-    //                              channel_group,
-    //                              {{fcu->rna_path(), {}, fcu->array_index}},
-    //                              std::nullopt,
-    //                              anim_eval_context,
-    //                              eBezTriple_KeyframeType(ts->keyframe_type),
-    //                              flag);
+    SummaryChannel &summary_channel = static_cast<SummaryChannel &>(anim_channel);
+    if (summary_channel.tag_type() != ChannelTagType::SHAPE_KEY) {
+      return;
+    }
+
+    ChannelTag *tag = summary_channel.tags().first_by_type(ChannelTagType::SHAPE_KEY);
+    if (tag == nullptr) {
+      return;
+    }
+
+    const PointerRNA &shape_key_ptr = tag->source_data();
+    Key *key = id_cast<Key *>(shape_key_ptr.owner_id);
+    BLI_assert(key != nullptr);
+    KeyBlock *key_block = shape_key_ptr.data_as<KeyBlock>();
+    BLI_assert(key_block != nullptr);
+
+    PointerRNA id_rna_pointer = RNA_id_pointer_create(&key->id);
+    const std::optional<std::string> rna_path = BKE_keyblock_curval_rnapath_get(key, key_block);
+    if (!rna_path) {
+      return;
+    }
+
+    animrig::insert_keyframes(bmain,
+                              &id_rna_pointer,
+                              std::nullopt,
+                              {{*rna_path, {}, {}}},
+                              std::nullopt,
+                              anim_eval_context,
+                              eBezTriple_KeyframeType(scene->toolsettings->keyframe_type),
+                              animrig::get_keyframing_flags(scene));
     return;
   }
 
@@ -670,13 +700,6 @@ static void channel_slider_autokey_callback(bContext *C, void *channel, void * /
   }
 
   DataChannel &data_channel = static_cast<DataChannel &>(anim_channel);
-
-  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
-  Main *bmain = CTX_data_main(C);
-  BLI_assert(scene != nullptr);
-  BLI_assert(bmain != nullptr);
-  const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
-      CTX_data_depsgraph_pointer(C), float(scene->r.cfra));
 
   insert_key_on_data_channel(data_channel, *bmain, anim_eval_context, *scene);
 
