@@ -65,9 +65,11 @@ BMBackup EDBM_redo_state_store(BMesh *bm)
 
 void EDBM_redo_state_restore(BMBackup *backup, EditMesh *em, BMesh *bm, bool recalc_looptris)
 {
+  void *py_handle = bm->py_handle;
   BM_mesh_data_free(bm);
   BMesh *tmpbm = BM_mesh_copy(backup->bmcopy);
   *bm = *tmpbm;
+  bm->py_handle = py_handle;
   MEM_delete(tmpbm);
   tmpbm = nullptr;
 
@@ -81,8 +83,10 @@ void EDBM_redo_state_restore_and_free(BMBackup *backup,
                                       BMesh *bm,
                                       bool recalc_looptris)
 {
+  void *py_handle = bm->py_handle;
   BM_mesh_data_free(bm);
   *bm = *backup->bmcopy;
+  bm->py_handle = py_handle;
   MEM_delete(backup->bmcopy);
   backup->bmcopy = nullptr;
   if (recalc_looptris) {
