@@ -1810,11 +1810,12 @@ static wmOperatorStatus actkeys_bake_exec(bContext *C, wmOperator *op)
     BKE_report(op->reports, RPT_ERROR, "Not implemented");
     return OPERATOR_PASS_THROUGH;
   }
+
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
     ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
     if (!arena.has_value() || !arena->root()) {
-      return;
+      return OPERATOR_CANCELLED;
     }
     ChannelVisitRule visit_rule = ChannelVisitRule::DATA_EDITABLE | ChannelVisitRule::DATACHANNEL;
     foreach_channel(arena, visit_rule, [](AnimationChannel &channel) {
