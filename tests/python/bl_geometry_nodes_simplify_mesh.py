@@ -236,6 +236,15 @@ class SimplifyMeshTest(SimplifyMeshTestBase):
         strict = simplify(obj, Ratio=0.05, Error=0.0001)
         self.assertGreater(triangle_count(strict), triangle_count(loose))
 
+    def test_error_is_distance(self):
+        # Error is a distance, so the same mesh at a larger scale changes more and is simplified less.
+        small = simplify(add_uv_sphere(), Ratio=0.05, Error=1.0)
+        large_obj = add_uv_sphere()
+        for vert in large_obj.data.vertices:
+            vert.co *= 100.0
+        large = simplify(large_obj, Ratio=0.05, Error=1.0)
+        self.assertGreater(triangle_count(large), triangle_count(small))
+
     def test_all_vertices_locked(self):
         obj = add_uv_sphere(16, 8)
         tree = SimplifyTree()
@@ -246,7 +255,7 @@ class SimplifyMeshTest(SimplifyMeshTestBase):
 
     def test_options(self):
         obj = add_uv_sphere(32, 16)
-        for name, value in (("Regularize", True), ("Keep UV Islands", False), ("Absolute Error", True)):
+        for name, value in (("Regularize", True), ("Keep UV Islands", False)):
             mesh = simplify(obj, Ratio=0.2, Error=1.0, **{name.replace(" ", "_"): value})
             self.assertValid(mesh, name)
             self.assertLessEqual(triangle_count(mesh), triangle_count(obj.data), name)

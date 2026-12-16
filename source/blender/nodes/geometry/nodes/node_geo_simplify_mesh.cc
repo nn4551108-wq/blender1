@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include <algorithm>
-#include <cfloat>
 #include <cmath>
 
 #include "BKE_anonymous_attribute_id.hh"
@@ -57,10 +56,9 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Float>("Error"_ustr)
       .default_value(1.0f)
       .min(0.0f)
-      .max(1.0f)
+      .subtype(PROP_DISTANCE)
       .description(
-          "Largest allowed change of the shape, as a fraction of the mesh size (0.1 is 10% of "
-          "the longest side of its bounding box). Simplification stops before the change gets "
+          "Largest allowed change of the shape. Simplification stops before the change gets "
           "larger, even when Ratio is not reached. Texture distortion from UV Weight counts too");
   b.add_input<decl::Float>("UV Weight"_ustr)
       .default_value(4.0f)
@@ -96,10 +94,6 @@ static void node_declare(NodeDeclarationBuilder &b)
           "Do not merge faces across the borders of UV islands, materials and other face corner "
           "data. When disabled, the mesh can be simplified further, but the texture can stretch "
           "where islands are merged. Protected Edges are kept either way");
-  b.add_input<decl::Bool>("Absolute Error"_ustr)
-      .description(
-          "Measure Error as a distance in the units of the mesh instead of as a fraction of its "
-          "size. Values above 1 can be typed in");
 }
 
 #ifdef WITH_MESHOPTIMIZER
@@ -627,8 +621,7 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
                            const IndexMask &locked_vertices,
                            const IndexMask &protected_edges,
                            const bool regularize,
-                           const bool keep_uv_islands,
-                           const bool absolute_error)
+                           const bool keep_uv_islands)
 {
   const Span<float3> positions = src_mesh.vert_positions();
   const OffsetIndices<int> src_faces = src_mesh.faces();
@@ -687,19 +680,16 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
     }
   }
 
-  /* UV error counts like shape error: UVs are scaled to lengths on the surface, relative to the
-   * size of the simplified part like positions in meshoptimizer. UV maps after the active one
-   * count less. */
+  /* UV error counts like shape error: UVs are scaled to lengths on the surface. meshoptimizer
+   * measures attributes relative to the mesh size, so they are divided by it. UV maps after the
+   * active one count less. */
   Vector<float> uv_weights;
   Array<float> fan_uvs;
   if (uv_weight > 0.0f && !fan_tris.is_empty()) {
-    float3 min(FLT_MAX);
-    float3 max(-FLT_MAX);
-    for (const int fan : fan_tris.as_span().cast<int>()) {
-      min = math::min(min, fan_positions[fan]);
-      max = math::max(max, fan_positions[fan]);
-    }
-    const float extent = std::max(math::reduce_max(max - min), 1e-12f);
+    const float extent = std::max(
+        meshopt_simplifyScale(
+            reinterpret_cast<const float *>(fan_positions.data()), fans_num, sizeof(float3)),
+        1e-12f);
     const Vector<VArraySpan<float2>> maps = uv_maps(src_mesh, attribute_filter);
     for (const int map : maps.index_range()) {
       const float map_weight = map == 0 ? 1.0f : 0.25f;
@@ -716,15 +706,12 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
     }
   }
 
-  int options = 0;
+  int options = meshopt_SimplifyErrorAbsolute;
   if (regularize) {
     options |= meshopt_SimplifyRegularize;
   }
   if (!keep_uv_islands) {
     options |= meshopt_SimplifyPermissive;
-  }
-  if (absolute_error) {
-    options |= meshopt_SimplifyErrorAbsolute;
   }
 
   Array<int3> new_fan_tris(fan_tris.size());
@@ -769,7 +756,6 @@ static void node_geo_exec(GeoNodeExecParams params)
       "Protected Edges"_ustr);
   const bool regularize = params.extract_input<bool>("Regularize"_ustr);
   const bool keep_uv_islands = params.extract_input<bool>("Keep UV Islands"_ustr);
-  const bool absolute_error = params.extract_input<bool>("Absolute Error"_ustr);
 
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
     const Mesh *src_mesh = geometry_set.get_mesh();
@@ -810,8 +796,7 @@ static void node_geo_exec(GeoNodeExecParams params)
                                locked_vertices,
                                protected_edges,
                                regularize,
-                               keep_uv_islands,
-                               absolute_error);
+                               keep_uv_islands);
     geometry::debug_randomize_mesh_order(mesh);
 
     geometry_set.replace_mesh(mesh);
