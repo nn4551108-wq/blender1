@@ -352,7 +352,8 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
     def test_face_and_edge_attributes(self):
         """
         Materials stay on their faces and edges of the input keep their flags. A new edge is only
-        marked when it replaces a line of marked edges, so both its vertices were on marked edges.
+        marked when it replaces a line that starts with a marked edge, so one of its vertices was
+        on a marked edge.
         """
         obj = add_monkey()
         me = obj.data
@@ -379,7 +380,7 @@ class SimplifyMeshAttributeTest(SimplifyMeshTestBase):
             if key in input_edges:
                 self.assertEqual(value.value, key in sharp_input)
             elif value.value:
-                self.assertTrue(set(key) <= sharp_verts)
+                self.assertTrue(set(key) & sharp_verts)
 
     def test_anonymous_uv_map(self):
         """A UV map only known as a field (anonymous attribute) keeps its seams like a named one."""

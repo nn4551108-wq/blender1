@@ -382,53 +382,95 @@ static Array<int> calc_dst_to_src_corner(const OffsetIndices<int> src_faces,
 }
 
 /**
- * A new edge that replaces a line of marked edges (with values other than the default, like
- * seams or sharp edges) gets the value of the line. From each kept vertex, the marked edges are
- * followed through removed vertices to the next kept vertex.
+ * Edges that meshoptimizer keeps as lines and only simplifies along their own direction: borders,
+ * non-manifold edges and edges between different corner fans (UV seams, material borders and
+ * protected edges).
  */
-static void copy_values_along_lines(const GVArraySpan &src,
-                                    const Span<int2> src_edges,
-                                    const Span<bool> vert_used,
-                                    const Span<int> src_to_dst_vert,
-                                    const Map<OrderedEdge, int> &dst_verts_to_dst_edge,
-                                    const Span<int> dst_to_src_edge,
-                                    GMutableSpan dst)
+static IndexMask calc_line_edges(const Mesh &mesh,
+                                 const Span<int> corner_to_fan,
+                                 IndexMaskMemory &memory)
 {
-  const CPPType &type = src.type();
-  Vector<int> marked;
-  for (const int edge : src_edges.index_range()) {
-    if (!type.is_equal_or_false(src[edge], type.default_value())) {
-      marked.append(edge);
+  const OffsetIndices<int> faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
+  const Span<int> corner_edges = mesh.corner_edges();
+  const Span<int2> edges = mesh.edges();
+  /* The corner fans at both ends of the edge in its first face. */
+  Array<int2> edge_fans(mesh.edges_num, int2(-1));
+  Array<int> edge_faces_num(mesh.edges_num, 0);
+  Array<bool> is_line(mesh.edges_num, false);
+  for (const int face : faces.index_range()) {
+    for (const int corner : faces[face]) {
+      const int edge = corner_edges[corner];
+      const int next_corner = bke::mesh::face_corner_next(faces[face], corner);
+      const int2 fans = corner_verts[corner] == edges[edge][0] ?
+                            int2(corner_to_fan[corner], corner_to_fan[next_corner]) :
+                            int2(corner_to_fan[next_corner], corner_to_fan[corner]);
+      if (edge_faces_num[edge] == 0) {
+        edge_fans[edge] = fans;
+      }
+      else if (edge_fans[edge] != fans) {
+        is_line[edge] = true;
+      }
+      edge_faces_num[edge]++;
     }
   }
-  if (marked.is_empty()) {
-    return;
+  return IndexMask::from_predicate(
+      edges.index_range(),
+      memory,
+      [&](const int edge) { return is_line[edge] || edge_faces_num[edge] != 2; },
+      exec_mode::grain_size(4096));
+}
+
+/**
+ * The input edge of every result edge, or -1 for new edges. Edges between kept vertices keep
+ * their input edge. A new edge that replaces a line is matched with the line's first edge: from
+ * each kept vertex, the line edges are followed through removed vertices to the next kept vertex.
+ */
+static Array<int> calc_dst_to_src_edge(const Span<int2> src_edges,
+                                       const IndexMask &line_edges,
+                                       const Span<bool> vert_used,
+                                       const Span<int> src_to_dst_vert,
+                                       const Span<int2> dst_edges)
+{
+  Map<OrderedEdge, int> dst_verts_to_dst_edge;
+  dst_verts_to_dst_edge.reserve(dst_edges.size());
+  for (const int edge : dst_edges.index_range()) {
+    dst_verts_to_dst_edge.add(OrderedEdge(dst_edges[edge]), edge);
   }
-  Array<int2> marked_edges(marked.size());
-  for (const int i : marked.index_range()) {
-    marked_edges[i] = src_edges[marked[i]];
+  Array<int> dst_to_src_edge(dst_edges.size(), -1);
+  for (const int edge : src_edges.index_range()) {
+    const int2 verts = src_edges[edge];
+    if (vert_used[verts[0]] && vert_used[verts[1]]) {
+      const int *dst_edge = dst_verts_to_dst_edge.lookup_ptr(
+          OrderedEdge(src_to_dst_vert[verts[0]], src_to_dst_vert[verts[1]]));
+      if (dst_edge) {
+        dst_to_src_edge[*dst_edge] = edge;
+      }
+    }
   }
+
+  Array<int2> lines(line_edges.size());
+  array_utils::gather(src_edges, line_edges, lines.as_mutable_span());
   Array<int> offsets;
   Array<int> indices;
-  const GroupedSpan<int> vert_to_marked = bke::mesh::build_vert_to_edge_map(
-      marked_edges, vert_used.size(), offsets, indices);
-
-  for (const int line_edge : marked_edges.index_range()) {
+  const GroupedSpan<int> vert_to_line = bke::mesh::build_vert_to_edge_map(
+      lines, vert_used.size(), offsets, indices);
+  for (const int line_edge : lines.index_range()) {
     for (const int side : IndexRange(2)) {
-      const int start = marked_edges[line_edge][side];
-      int vert = marked_edges[line_edge][1 - side];
+      const int start = lines[line_edge][side];
+      int vert = lines[line_edge][1 - side];
       if (!vert_used[start] || vert_used[vert]) {
         continue;
       }
       int prev_edge = line_edge;
       int steps = 0;
       while (!vert_used[vert]) {
-        const Span<int> around = vert_to_marked[vert];
-        if (around.size() != 2 || ++steps > marked_edges.size()) {
+        const Span<int> around = vert_to_line[vert];
+        if (around.size() != 2 || ++steps > lines.size()) {
           break;
         }
         prev_edge = around[0] == prev_edge ? around[1] : around[0];
-        vert = bke::mesh::edge_other_vert(marked_edges[prev_edge], vert);
+        vert = bke::mesh::edge_other_vert(lines[prev_edge], vert);
       }
       if (!vert_used[vert] || vert == start) {
         continue;
@@ -436,39 +478,23 @@ static void copy_values_along_lines(const GVArraySpan &src,
       const int *dst_edge = dst_verts_to_dst_edge.lookup_ptr(
           OrderedEdge(src_to_dst_vert[start], src_to_dst_vert[vert]));
       if (dst_edge && dst_to_src_edge[*dst_edge] == -1) {
-        type.copy_assign(src[marked[line_edge]], dst[*dst_edge]);
+        dst_to_src_edge[*dst_edge] = line_edges[line_edge];
       }
     }
   }
+  return dst_to_src_edge;
 }
 
-/**
- * Edges that existed in the input keep their attributes. New edges along marked lines get the
- * value of the line, other new edges get default values.
- */
+/** Result edges with an input edge get its attributes, other edges get default values. */
 static void copy_edge_attributes(const Mesh &src_mesh,
-                                 const Span<int> src_to_dst_vert,
-                                 const Span<bool> vert_used,
+                                 const Span<int> dst_to_src_edge,
                                  const bke::AttributeFilter &attribute_filter,
                                  Mesh &dst_mesh)
 {
-  const Span<int2> src_edges = src_mesh.edges();
-  Map<OrderedEdge, int> dst_verts_to_src_edge;
-  for (const int edge : src_edges.index_range()) {
-    const int2 verts = src_edges[edge];
-    if (vert_used[verts[0]] && vert_used[verts[1]]) {
-      dst_verts_to_src_edge.add(OrderedEdge(src_to_dst_vert[verts[0]], src_to_dst_vert[verts[1]]),
-                                edge);
-    }
-  }
-  const Span<int2> dst_edges = dst_mesh.edges();
-  Array<int> dst_to_src_edge(dst_edges.size());
-  Map<OrderedEdge, int> dst_verts_to_dst_edge;
-  for (const int edge : dst_edges.index_range()) {
-    dst_to_src_edge[edge] = dst_verts_to_src_edge.lookup_default(OrderedEdge(dst_edges[edge]), -1);
-    dst_verts_to_dst_edge.add(OrderedEdge(dst_edges[edge]), edge);
-  }
-
+  IndexMaskMemory memory;
+  const IndexMask matched = array_utils::indices_non_negative(
+      dst_to_src_edge.index_range(), dst_to_src_edge, memory);
+  const IndexMask unmatched = matched.complement(dst_to_src_edge.index_range(), memory);
   bke::MutableAttributeAccessor dst_attributes = dst_mesh.attributes_for_write();
   src_mesh.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
     if (iter.domain != bke::AttrDomain::Edge || iter.name == ".edge_verts" ||
@@ -476,21 +502,11 @@ static void copy_edge_attributes(const Mesh &src_mesh,
     {
       return;
     }
-    const GVArraySpan src = *iter.get();
-    bke::GSpanAttributeWriter dst = dst_attributes.lookup_or_add_for_write_span(
+    bke::GSpanAttributeWriter dst = dst_attributes.lookup_or_add_for_write_only_span(
         iter.name, bke::AttrDomain::Edge, iter.data_type);
-    for (const int edge : dst_edges.index_range()) {
-      if (dst_to_src_edge[edge] != -1) {
-        src.type().copy_assign(src[dst_to_src_edge[edge]], dst.span[edge]);
-      }
-    }
-    copy_values_along_lines(src,
-                            src_edges,
-                            vert_used,
-                            src_to_dst_vert,
-                            dst_verts_to_dst_edge,
-                            dst_to_src_edge,
-                            dst.span);
+    array_utils::gather(*iter.get(), dst_to_src_edge, matched, dst.span);
+    const CPPType &type = dst.span.type();
+    type.fill_assign_indices(type.default_value(), dst.span.data(), unmatched);
     dst.finish();
   });
 }
@@ -503,6 +519,7 @@ static void copy_edge_attributes(const Mesh &src_mesh,
 static Mesh *build_result(const Mesh &src_mesh,
                           const IndexMask &kept_faces,
                           const Span<int3> new_corner_tris,
+                          const Span<int> corner_to_fan,
                           const bke::AttributeFilter &attribute_filter)
 {
   const OffsetIndices<int> src_faces = src_mesh.faces();
@@ -575,7 +592,13 @@ static Mesh *build_result(const Mesh &src_mesh,
       bke::attribute_filter_with_skip_ref(attribute_filter, {".corner_vert", ".corner_edge"}),
       dst_to_src_corner,
       dst_attributes);
-  copy_edge_attributes(src_mesh, src_to_dst_vert, vert_used, attribute_filter, *dst_mesh);
+  const Array<int> dst_to_src_edge = calc_dst_to_src_edge(
+      src_edges,
+      calc_line_edges(src_mesh, corner_to_fan, memory),
+      vert_used,
+      src_to_dst_vert,
+      dst_mesh->edges());
+  copy_edge_attributes(src_mesh, dst_to_src_edge, attribute_filter, *dst_mesh);
   return dst_mesh;
 }
 
@@ -740,7 +763,7 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
   array_utils::gather(fans.fan_to_corner.as_span(),
                       new_fan_tris.as_span().take_front(new_tris_num).cast<int>(),
                       new_corner_tris.as_mutable_span().cast<int>());
-  return build_result(src_mesh, kept_faces, new_corner_tris, attribute_filter);
+  return build_result(src_mesh, kept_faces, new_corner_tris, fans.corner_to_fan, attribute_filter);
 }
 
 #endif /* WITH_MESHOPTIMIZER */
