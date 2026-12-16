@@ -1596,7 +1596,7 @@ bool copy_animedit_keys(ed::animfilter::ChannelArena &arena,
         }
         FCurveChannel &fcurve_channel = static_cast<FCurveChannel &>(channel);
 
-        const FCurve *fcurve = fcurve_channel.get_source<FCurve>();
+        const FCurve *fcurve = fcurve_channel.source().data_as<FCurve>();
         if (fcurve == nullptr) {
           BLI_assert_unreachable();
           return;
@@ -1640,7 +1640,7 @@ bool copy_animedit_keys(ed::animfilter::ChannelArena &arena,
         }
 
         /* Add selected keyframes to the buffer F-Curve. */
-        const TimeMapping time_mapping = fcurve_channel.get_time_mapping();
+        const TimeMapping fcurve_to_scene_time = fcurve_channel.get_time_mapping();
         int bezt_index = 0;
         BezTriple *bezt = fcurve->bezt;
         for (; bezt_index < fcurve->totvert; bezt_index++, bezt++) {
@@ -1651,9 +1651,9 @@ bool copy_animedit_keys(ed::animfilter::ChannelArena &arena,
 
           /* Do time remapping, so that the copy buffer is in scene time. */
           BezTriple bezt_remapped = *bezt;
-          bezt_remapped.vec[0][0] = time_mapping.map(bezt_remapped.vec[0][0]);
-          bezt_remapped.vec[1][0] = time_mapping.map(bezt_remapped.vec[1][0]);
-          bezt_remapped.vec[2][0] = time_mapping.map(bezt_remapped.vec[2][0]);
+          bezt_remapped.vec[0][0] = fcurve_to_scene_time.map(bezt_remapped.vec[0][0]);
+          bezt_remapped.vec[1][0] = fcurve_to_scene_time.map(bezt_remapped.vec[1][0]);
+          bezt_remapped.vec[2][0] = fcurve_to_scene_time.map(bezt_remapped.vec[2][0]);
 
           /* Use INSERTKEY_FAST as that avoids recalculating handles. They should
            * remain as-is in the buffer. */
@@ -2396,7 +2396,8 @@ eKeyPasteError paste_animedit_keys(Set<ed::animfilter::FCurveChannel *> &channel
   if (from_single && to_single) {
     /* 1:1 match, no tricky checking, just paste. */
     FCurveChannel &fcurve_channel = **channels.begin();
-    FCurve *fcurve_to_paste_into = fcurve_channel.get_source<FCurve>(); /* destination F-Curve */
+    FCurve *fcurve_to_paste_into =
+        fcurve_channel.source().data_as<FCurve>(); /* destination F-Curve */
     if (fcurve_to_paste_into->bezt == nullptr) {
       /* Pasting into sampled FCurves not supported. */
       return KEYFRAME_PASTE_NOWHERE_TO_PASTE;
@@ -2412,11 +2413,11 @@ eKeyPasteError paste_animedit_keys(Set<ed::animfilter::FCurveChannel *> &channel
                                    graph_editor_cursor_y);
 
     /* Do the actual pasting. */
-    const TimeMapping time_mapping = fcurve_channel.get_time_mapping();
-    apply_time_mapping(*fcurve_to_paste_into, time_mapping);
+    const TimeMapping fcurve_to_scene_time = fcurve_channel.get_time_mapping();
+    apply_time_mapping(*fcurve_to_paste_into, fcurve_to_scene_time);
     paste_animedit_keys_fcurve(
         fcurve_to_paste_into, fcurve_in_copy_buffer, offset, paste_context.merge_mode, false);
-    apply_time_unmapping(*fcurve_to_paste_into, time_mapping);
+    apply_time_unmapping(*fcurve_to_paste_into, fcurve_to_scene_time);
 
     ed::animfilter::tag_id_for_update(fcurve_channel);
 
@@ -2436,7 +2437,7 @@ eKeyPasteError paste_animedit_keys(Set<ed::animfilter::FCurveChannel *> &channel
 
     for (FCurveChannel *fcurve_channel : channels) {
       FCurve *fcurve_to_paste_into =
-          fcurve_channel->get_source<FCurve>(); /* destination F-Curve */
+          fcurve_channel->source().data_as<FCurve>(); /* destination F-Curve */
       const Slot *slot = fcurve_channel->tags().data_of_first_tag<Slot>(
           ChannelTagType::ACTION_SLOT);
 
@@ -2455,14 +2456,14 @@ eKeyPasteError paste_animedit_keys(Set<ed::animfilter::FCurveChannel *> &channel
                                      graph_editor_cursor_y);
 
       /* Do the actual pasting. */
-      const TimeMapping time_mapping = fcurve_channel->get_time_mapping();
-      apply_time_mapping(*fcurve_to_paste_into, time_mapping);
+      const TimeMapping fcurve_to_scene_time = fcurve_channel->get_time_mapping();
+      apply_time_mapping(*fcurve_to_paste_into, fcurve_to_scene_time);
       paste_animedit_keys_fcurve(fcurve_to_paste_into,
                                  *fcurve_in_copy_buffer,
                                  offset,
                                  paste_context.merge_mode,
                                  paste_context.flip);
-      apply_time_unmapping(*fcurve_to_paste_into, time_mapping);
+      apply_time_unmapping(*fcurve_to_paste_into, fcurve_to_scene_time);
 
       ed::animfilter::tag_id_for_update(*fcurve_channel);
 
