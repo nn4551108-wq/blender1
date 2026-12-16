@@ -136,7 +136,10 @@ ExternalProject_Add(external_igc
       ${BUILD_DIR}/igc/src/SPIRV-Headers &&
     ${CMAKE_COMMAND} -E create_symlink
       ${BUILD_DIR}/igc_vcintrinsics/src/external_igc_vcintrinsics/
-      ${BUILD_DIR}/igc/src/vc-intrinsics
+      ${BUILD_DIR}/igc/src/vc-intrinsics &&
+    ${PATCH_CMD} -p 1 -d
+      ${BUILD_DIR}/igc/src/external_igc <
+      ${PATCH_DIR}/igc_backport_bc36cf2d059.diff
 
   PREFIX ${BUILD_DIR}/igc
   INSTALL_DIR ${LIBDIR}/igc

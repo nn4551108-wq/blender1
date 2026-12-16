@@ -1,0 +1,13 @@
+diff --git a/IGC/Compiler/CISACodeGen/Platform.hpp b/IGC/Compiler/CISACodeGen/Platform.hpp
+index 7551a84..81f5564 100644
+--- a/IGC/Compiler/CISACodeGen/Platform.hpp
++++ b/IGC/Compiler/CISACodeGen/Platform.hpp
+@@ -509,7 +509,7 @@ public:
+ 
+   bool supportsAutoGRFSelection() const {
+     return isProductChildOf(IGFX_PVC) || m_platformInfo.eProductFamily == IGFX_XE_HP_SDV ||
+-           (m_platformInfo.eProductFamily == IGFX_DG2 && IGC_IS_FLAG_ENABLED(ForceSupportsAutoGRFSelection));
++           (m_platformInfo.eProductFamily == IGFX_DG2 && supportsStaticRegSharing());
+   }
+ 
+   bool hasLSC() const {
