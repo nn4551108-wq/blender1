@@ -1655,6 +1655,10 @@ static void do_version_file_output_node(bNode &node)
     else {
       item_data->name = BLI_strdup(old_item_data->path);
     }
+    /* Names must be UTF8, the path may not be.
+     * Use `_` since the name may be used in an output file name,
+     * where `?` may not be a valid character. */
+    BLI_str_utf8_invalid_substitute(item_data->name, strlen(item_data->name), '_');
 
     const std::string identifier = "Item_" + std::to_string(item_data->identifier);
     version_node_socket_identifier_set(input, identifier);
