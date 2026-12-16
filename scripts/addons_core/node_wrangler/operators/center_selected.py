@@ -28,7 +28,7 @@ class NODE_OT_center_selected(Operator, NWBase):
 
     def execute(self, context):
         # Pick outermost selected nodes
-        is_outermost = lambda node : not (node.parent and node.parent.select)
+        def is_outermost(node): return not (node.parent and node.parent.select)
         selection = tuple(filter(is_outermost, context.selected_nodes))
 
         # Get bound center of picked nodes

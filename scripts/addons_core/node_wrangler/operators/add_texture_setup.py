@@ -42,7 +42,7 @@ class NODE_OT_add_texture_setup(Operator, NWBase):
         nodes = tree.nodes
 
         texture_types = get_texture_node_types()
-        
+
         for node in context.selected_nodes:
             if not node.inputs:
                 continue
