@@ -913,14 +913,14 @@ static BooleanData execute_boolean(const CurveBooleanOpParameters op_params,
 
   const Vector<int> subject_shape_indices = subject_shapes.to_indices<int>();
 
-  constexpr int points_per_chunk = 1024;
-  Vector<int> chunk_offsets = {0};
+  constexpr int min_points_per_chunk = 1024;
+  Vector<int> chunk_offsets;
   int points_in_chunk = 0;
   for (const int pos : subject_shape_indices.index_range()) {
     for (const int curve_i : shapes[subject_shape_indices[pos]]) {
       points_in_chunk += points_by_curve[curve_i].size();
     }
-    if (points_in_chunk >= points_per_chunk) {
+    if (points_in_chunk >= min_points_per_chunk) {
       chunk_offsets.append(pos + 1);
       points_in_chunk = 0;
     }
