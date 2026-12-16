@@ -2121,7 +2121,7 @@ static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
       EnumPropertyRNA *eprop = reinterpret_cast<EnumPropertyRNA *>(prop);
 
       if (dp->enumbitflags && eprop->item_fn &&
-          !(eprop->items.data() != nullptr || eprop->set || eprop->set_ex || eprop->set_transform))
+          !(!eprop->items.is_empty() || eprop->set || eprop->set_ex || eprop->set_transform))
       {
         CLOG_ERROR(&LOG,
                    "%s.%s, bitflag enum should not define an `item` callback function, unless "
@@ -3845,7 +3845,7 @@ static void rna_generate_property(FILE *f,
     case PROP_POINTER: {
       PointerPropertyRNA *pprop = reinterpret_cast<PointerPropertyRNA *>(prop);
       fprintf(f,
-              "\t\t%s, %s, %s, %s, %d,",
+              "\t\t%s, %s, %s, %s, %d, nullptr,",
               rna_function_string(pprop->get),
               rna_function_string(pprop->set),
               rna_function_string(pprop->type_fn),

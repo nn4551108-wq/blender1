@@ -457,6 +457,16 @@ static const IDPropertyStructTypeInfo *rna_struct_idprop_struct_type(const Struc
   return IDP_struct_type_find_by_rna_identifier(identifier);
 }
 
+static void *rna_property_pointer_struct_create_default(const PropertyRNA &prop,
+                                                        const IDPropertyStructTypeInfo &info)
+{
+  const auto &pprop = reinterpret_cast<const PointerPropertyRNA &>(prop);
+  if (pprop.struct_default_fn) {
+    return (*pprop.struct_default_fn)();
+  }
+  return info.create_default();
+}
+
 static bool rna_idproperty_verify_valid(PointerRNA *ptr, PropertyRNA *prop, IDProperty *idprop)
 {
   /* this verifies if the idproperty actually matches the property
@@ -2820,27 +2830,16 @@ void RNA_property_boolean_get_array_at_most(PointerRNA *ptr,
 
 bool RNA_property_boolean_get_index(PointerRNA *ptr, PropertyRNA *prop, int index)
 {
-  bool tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
-  bool value;
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_BOOLEAN);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_boolean_get_array(ptr, prop, tmp);
-    value = tmp[index];
-  }
-  else {
-    bool *tmparray;
-
-    tmparray = MEM_new_array_uninitialized<bool>(size_t(len), __func__);
-    RNA_property_boolean_get_array(ptr, prop, tmparray);
-    value = tmparray[index];
-    MEM_delete(tmparray);
-  }
+  Array<bool, 16> values(len);
+  RNA_property_boolean_get_array(ptr, prop, values.data());
+  const bool value = values[index];
 
   BLI_assert(ELEM(value, false, true));
 
@@ -2968,8 +2967,7 @@ void RNA_property_boolean_set_array_at_most(PointerRNA *ptr,
 
 void RNA_property_boolean_set_index(PointerRNA *ptr, PropertyRNA *prop, int index, bool value)
 {
-  bool tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_BOOLEAN);
   BLI_assert(RNA_property_array_check(prop) != false);
@@ -2977,20 +2975,10 @@ void RNA_property_boolean_set_index(PointerRNA *ptr, PropertyRNA *prop, int inde
   BLI_assert(index < len);
   BLI_assert(ELEM(value, false, true));
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_boolean_get_array(ptr, prop, tmp);
-    tmp[index] = value;
-    RNA_property_boolean_set_array(ptr, prop, tmp);
-  }
-  else {
-    bool *tmparray;
-
-    tmparray = MEM_new_array_uninitialized<bool>(size_t(len), __func__);
-    RNA_property_boolean_get_array(ptr, prop, tmparray);
-    tmparray[index] = value;
-    RNA_property_boolean_set_array(ptr, prop, tmparray);
-    MEM_delete(tmparray);
-  }
+  Array<bool, 16> values(len);
+  RNA_property_boolean_get_array(ptr, prop, values.data());
+  values[index] = value;
+  RNA_property_boolean_set_array(ptr, prop, values.data());
 }
 
 bool RNA_property_boolean_get_default(PointerRNA *ptr, PropertyRNA *prop)
@@ -3092,26 +3080,16 @@ void RNA_property_boolean_get_default_array(PointerRNA *ptr, PropertyRNA *prop, 
 
 bool RNA_property_boolean_get_default_index(PointerRNA *ptr, PropertyRNA *prop, int index)
 {
-  bool tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_BOOLEAN);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_boolean_get_default_array(ptr, prop, tmp);
-    return tmp[index];
-  }
-  bool *tmparray, value;
-
-  tmparray = MEM_new_array_uninitialized<bool>(size_t(len), __func__);
-  RNA_property_boolean_get_default_array(ptr, prop, tmparray);
-  value = tmparray[index];
-  MEM_delete(tmparray);
-
-  return value;
+  Array<bool, 16> values(len);
+  RNA_property_boolean_get_default_array(ptr, prop, values.data());
+  return values[index];
 }
 
 static int property_int_get(PointerRNA *ptr, PropertyRNAOrID &prop_rna_or_id)
@@ -3336,26 +3314,16 @@ void RNA_property_int_get_array_range(PointerRNA *ptr, PropertyRNA *prop, int va
 
 int RNA_property_int_get_index(PointerRNA *ptr, PropertyRNA *prop, int index)
 {
-  int tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_INT);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_int_get_array(ptr, prop, tmp);
-    return tmp[index];
-  }
-  int *tmparray, value;
-
-  tmparray = MEM_new_array_uninitialized<int>(size_t(len), __func__);
-  RNA_property_int_get_array(ptr, prop, tmparray);
-  value = tmparray[index];
-  MEM_delete(tmparray);
-
-  return value;
+  Array<int, 16> values(len);
+  RNA_property_int_get_array(ptr, prop, values.data());
+  return values[index];
 }
 
 void RNA_property_int_set_array(PointerRNA *ptr, PropertyRNA *prop, const int *values)
@@ -3446,28 +3414,17 @@ void RNA_property_int_set_array_at_most(PointerRNA *ptr,
 
 void RNA_property_int_set_index(PointerRNA *ptr, PropertyRNA *prop, int index, int value)
 {
-  int tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_INT);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_int_get_array(ptr, prop, tmp);
-    tmp[index] = value;
-    RNA_property_int_set_array(ptr, prop, tmp);
-  }
-  else {
-    int *tmparray;
-
-    tmparray = MEM_new_array_uninitialized<int>(size_t(len), __func__);
-    RNA_property_int_get_array(ptr, prop, tmparray);
-    tmparray[index] = value;
-    RNA_property_int_set_array(ptr, prop, tmparray);
-    MEM_delete(tmparray);
-  }
+  Array<int, 16> values(len);
+  RNA_property_int_get_array(ptr, prop, values.data());
+  values[index] = value;
+  RNA_property_int_set_array(ptr, prop, values.data());
 }
 
 int RNA_property_int_get_default(PointerRNA *ptr, PropertyRNA *prop)
@@ -3545,26 +3502,16 @@ void RNA_property_int_get_default_array(PointerRNA *ptr, PropertyRNA *prop, int 
 
 int RNA_property_int_get_default_index(PointerRNA *ptr, PropertyRNA *prop, int index)
 {
-  int tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_INT);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_int_get_default_array(ptr, prop, tmp);
-    return tmp[index];
-  }
-  int *tmparray, value;
-
-  tmparray = MEM_new_array_uninitialized<int>(size_t(len), __func__);
-  RNA_property_int_get_default_array(ptr, prop, tmparray);
-  value = tmparray[index];
-  MEM_delete(tmparray);
-
-  return value;
+  Array<int, 16> values(len);
+  RNA_property_int_get_default_array(ptr, prop, values.data());
+  return values[index];
 }
 
 static float property_float_get(PointerRNA *ptr, PropertyRNAOrID &prop_rna_or_id)
@@ -3825,26 +3772,16 @@ void RNA_property_float_get_array_range(PointerRNA *ptr, PropertyRNA *prop, floa
 
 float RNA_property_float_get_index(PointerRNA *ptr, PropertyRNA *prop, int index)
 {
-  float tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_FLOAT);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_float_get_array(ptr, prop, tmp);
-    return tmp[index];
-  }
-  float *tmparray, value;
-
-  tmparray = MEM_new_array_uninitialized<float>(size_t(len), __func__);
-  RNA_property_float_get_array(ptr, prop, tmparray);
-  value = tmparray[index];
-  MEM_delete(tmparray);
-
-  return value;
+  Array<float, 16> values(len);
+  RNA_property_float_get_array(ptr, prop, values.data());
+  return values[index];
 }
 
 void RNA_property_float_set_array(PointerRNA *ptr, PropertyRNA *prop, const float *values)
@@ -3946,28 +3883,17 @@ void RNA_property_float_set_array_at_most(PointerRNA *ptr,
 
 void RNA_property_float_set_index(PointerRNA *ptr, PropertyRNA *prop, int index, float value)
 {
-  float tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_FLOAT);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_float_get_array(ptr, prop, tmp);
-    tmp[index] = value;
-    RNA_property_float_set_array(ptr, prop, tmp);
-  }
-  else {
-    float *tmparray;
-
-    tmparray = MEM_new_array_uninitialized<float>(size_t(len), __func__);
-    RNA_property_float_get_array(ptr, prop, tmparray);
-    tmparray[index] = value;
-    RNA_property_float_set_array(ptr, prop, tmparray);
-    MEM_delete(tmparray);
-  }
+  Array<float, 16> values(len);
+  RNA_property_float_get_array(ptr, prop, values.data());
+  values[index] = value;
+  RNA_property_float_set_array(ptr, prop, values.data());
 }
 
 float RNA_property_float_get_default(PointerRNA *ptr, PropertyRNA *prop)
@@ -4043,26 +3969,16 @@ void RNA_property_float_get_default_array(PointerRNA *ptr, PropertyRNA *prop, fl
 
 float RNA_property_float_get_default_index(PointerRNA *ptr, PropertyRNA *prop, int index)
 {
-  float tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_FLOAT);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_float_get_default_array(ptr, prop, tmp);
-    return tmp[index];
-  }
-  float *tmparray, value;
-
-  tmparray = MEM_new_array_uninitialized<float>(size_t(len), __func__);
-  RNA_property_float_get_default_array(ptr, prop, tmparray);
-  value = tmparray[index];
-  MEM_delete(tmparray);
-
-  return value;
+  Array<float, 16> values(len);
+  RNA_property_float_get_default_array(ptr, prop, values.data());
+  return values[index];
 }
 
 static size_t property_string_length_storage(PointerRNA *ptr, PropertyRNAOrID &prop_rna_or_id)
@@ -4571,7 +4487,7 @@ static PointerRNA property_pointer_get(PointerRNA *ptr, PropertyRNA *prop, const
         /* Same as below, creating data in an accessor requires locking. */
         std::scoped_lock lock(mutex);
         if (idprop->data.pointer == nullptr) {
-          idprop->data.pointer = info->create_default();
+          idprop->data.pointer = rna_property_pointer_struct_create_default(*prop, *info);
         }
       }
       return RNA_pointer_create_with_parent(*ptr, type, idprop->data.pointer);
@@ -4812,7 +4728,13 @@ void RNA_property_pointer_add(PointerRNA *ptr, PropertyRNA *prop)
       PointerPropertyRNA *pprop = reinterpret_cast<PointerPropertyRNA *>(prop);
       StructRNA *type = pprop->type_fn ? pprop->type_fn(ptr) : pprop->pointer_type;
       if (const IDPropertyStructTypeInfo *info = rna_struct_idprop_struct_type(type)) {
-        IDP_AddToGroup(group, IDP_NewStruct(prop->identifier.ref(), *info, IDP_FLAG_STATIC_TYPE));
+        IDProperty *new_idprop = IDP_NewStruct(
+            prop->identifier.ref(), *info, IDP_FLAG_STATIC_TYPE);
+        if (pprop->struct_default_fn) {
+          info->free(new_idprop->data.pointer);
+          new_idprop->data.pointer = rna_property_pointer_struct_create_default(*prop, *info);
+        }
+        IDP_AddToGroup(group, new_idprop);
       }
       else {
         IDP_AddToGroup(
@@ -6540,7 +6462,7 @@ static void sync_system_properties(
             IDP_ClearProperty(idprop);
             idprop->type = info->idp_type;
             idprop->flag |= IDP_FLAG_STATIC_TYPE;
-            idprop->data.pointer = info->create_default();
+            idprop->data.pointer = rna_property_pointer_struct_create_default(rna_prop, *info);
           }
         }
         else {
@@ -7220,10 +7142,14 @@ bool RNA_property_is_idprop(const PropertyRNA *prop)
 bool RNA_property_is_unlink(PropertyRNA *prop)
 {
   const int flag = RNA_property_flag(prop);
-  if (RNA_property_type(prop) == PROP_STRING) {
-    return (flag & PROP_NEVER_UNLINK) == 0;
+  switch (RNA_property_type(prop)) {
+    case PROP_STRING:
+      return (flag & PROP_NEVER_UNLINK) == 0;
+    case PROP_POINTER:
+      return (flag & (PROP_NEVER_UNLINK | PROP_NEVER_NULL)) == 0;
+    default:
+      return false;
   }
-  return (flag & (PROP_NEVER_UNLINK | PROP_NEVER_NULL)) == 0;
 }
 
 std::string RNA_pointer_as_string_id(bContext *C, PointerRNA *ptr)

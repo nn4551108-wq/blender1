@@ -78,13 +78,22 @@ struct SmearScratchTiles : ScratchTiles {
 };
 
 /**
- * Pre-stroke pixels and stroke color of undo tiles. Used for brushes that don't accumulate
- * (see #BRUSH_ACCUMULATE).
+ * Pre-stroke pixels and temporary stroke-level color buffer.
+ *
+ * TODO: We may be able to share this data better with the undo system to avoid duplicate memory.
  */
 struct StrokeTiles : ScratchTiles {
   /** Pre-stroke pixels in scene linear space, zero outside the image. */
   Vector<Vector<float4>, 0> orig_pixels;
-  /** Premultiplied color painted by the stroke so far, see #paint_blend_stroke_pixels. */
+
+  /**
+   * For non-accumulative brushes, this is the premultiplied color painted by the stroke so far.
+   *
+   * For accumulative brushes, this is the current color delta from the pre-stroke pixel. This is
+   * needed to avoid banding issues that can occur due to float -> byte conversion.
+   *
+   * See #paint_blend_stroke_pixels.
+   */
   Vector<Vector<float4>, 0> colors;
 
   explicit StrokeTiles(const int64_t tiles_num)
@@ -131,6 +140,12 @@ struct ImageData : NonCopyable {
 
     return std::get<ImageUser>(image_user);
   }
+
+  /**
+   * Reset per-stroke state after the image was restored to its pre-stroke pixels. Used by stroke
+   * types that only apply a single dab (e.g. 'Anchored' and 'Drag Dots').
+   */
+  void reset_after_restore();
 };
 
 void do_3d_image_paint_brush(const Depsgraph &depsgraph,
