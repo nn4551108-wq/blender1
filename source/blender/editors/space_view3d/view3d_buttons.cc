@@ -3568,16 +3568,17 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
           }
 
           wmOperatorType *ot = WM_operatortype_find("GREASE_PENCIL_OT_move_to_layer", true);
-          but = uiDefButO_ptr(block,
-                              ui::ButtonType::But,
-                              ot,
-                              wm::OpCallContext::InvokeRegionWin,
-                              CTX_IFACE_(BLT_I18NCONTEXT_ID_GPENCIL, name),
-                              0,
-                              0,
-                              butw,
-                              buth,
-                              TIP_("Layer of select curves"));
+          but = uiDefIconTextButO_ptr(block,
+                                      ui::ButtonType::But,
+                                      ot,
+                                      wm::OpCallContext::InvokeRegionWin,
+                                      ICON_OUTLINER_DATA_GP_LAYER,
+                                      name,
+                                      0,
+                                      0,
+                                      butw,
+                                      buth,
+                                      TIP_("Layer of select curves"));
 
           return but;
         });
