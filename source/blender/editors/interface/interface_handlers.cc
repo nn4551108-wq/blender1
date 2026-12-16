@@ -1113,8 +1113,10 @@ static void apply_but_undo(Button *but, bool use_undo_grouped = false)
 
   /* Delayed, after all other functions run, popups are closed, etc. */
   AfterFunc *after = afterfunc_new();
-  str->copy_utf8_truncated(
+  /* Account for buttons which aren't UTF8 (editing paths for example). */
+  str->copy_bytes_truncated(
       MutableCStr(after->undostr, min_zz(str_len_clip + 1, sizeof(after->undostr))));
+  BLI_str_utf8_invalid_strip(after->undostr, strlen(after->undostr));
   after->use_undo_grouped = use_undo_grouped;
   after->undo_hints = undo_hints_or_none.value_or(UndoEncodeHints::None);
 }
@@ -3357,13 +3359,13 @@ static void textedit_set_cursor_pos(Button *but, const ARegion *region, const fl
 
   fontscale(&fstyle.points, aspect);
 
-  fontstyle_set(&fstyle);
+  const BLFStyle style = fontstyle_blf(&fstyle);
 
   button_text_password_hide(password_str, but, false);
 
   /* Compute shift due to right-alignment after password filter. */
   if (right_aligned) {
-    int width = BLF_width(fstyle.uifont_id, str + but->ofs, strlen(str + but->ofs));
+    int width = BLF_width(style, str + but->ofs);
     const float align_x_ofs = endx - startx - width;
     startx += max_ff(0.0f, align_x_ofs);
   }
@@ -3377,7 +3379,7 @@ static void textedit_set_cursor_pos(Button *but, const ARegion *region, const fl
     while (i > 0) {
       if (BLI_str_cursor_step_prev_utf8(str, but->ofs, &i)) {
         /* 0.25 == scale factor for less sensitivity */
-        if (BLF_width(fstyle.uifont_id, str + i, (str_last - str) - i) > (startx - xy.x) * 0.25f) {
+        if (BLF_width(style, StringRef(str + i, (str_last - str) - i)) > (startx - xy.x) * 0.25f) {
           break;
         }
       }
@@ -3391,8 +3393,7 @@ static void textedit_set_cursor_pos(Button *but, const ARegion *region, const fl
   /* mouse inside the widget, mouse coords mapped in widget space */
   else {
     but->pos = but->ofs +
-               BLF_str_offset_from_cursor_position(
-                   fstyle.uifont_id, str + but->ofs, strlen(str + but->ofs), int(xy.x - startx));
+               BLF_str_offset_from_cursor_position(style, str + but->ofs, int(xy.x - startx));
   }
 
   button_text_password_hide(password_str, but, true);
@@ -3660,7 +3661,7 @@ static void textedit_ime_begin(wmWindow *win, Button *but)
   int x, y;
 
   /* If we were in an IME elsewhere, end it so we can start fresh. */
-  WM_window_IME_end(win);
+  WM_window_IME_end_if_needed(win);
 
   /* enable IME and position to cursor, it's a trick */
   x = win->runtime->eventstate->xy[0];
@@ -3676,7 +3677,7 @@ static void textedit_ime_end(wmWindow *win, Button *but)
   if (ELEM(but->type, ButtonType::Num, ButtonType::NumSlider)) {
     return;
   }
-  WM_window_IME_end(win);
+  WM_window_IME_end_if_needed(win);
 }
 
 void button_ime_reposition(Button *but, int x, int y)
@@ -3696,7 +3697,7 @@ void button_ime_reposition(Button *but, int x, int y)
   else {
     /* The session ended or a region took it while editing, e.g. because a popup opened.
      * Begin again for IME to recover, ending first as #textedit_ime_begin does. */
-    WM_window_IME_end(win);
+    WM_window_IME_end_if_needed(win);
     WM_window_IME_begin(win, x, y, 0, 0, bke::wmIMEOwnerType::Button);
   }
 }
@@ -4662,7 +4663,7 @@ static void numedit_begin_set_values(Button *but, HandleButtonData *data)
 static void numedit_begin(Button *but, HandleButtonData *data)
 {
 #ifdef WITH_INPUT_IME
-  WM_window_IME_end(data->window);
+  WM_window_IME_end_if_needed(data->window);
 #endif
 
   if (but->type == ButtonType::Curve) {
@@ -8164,14 +8165,32 @@ static int colorband_stop_at(const Block *block, const Button *but, const ColorB
   return cur;
 }
 
+static int handle_preview_button_click(bContext *C,
+                                       const std::function<void(bContext &)> &on_click,
+                                       HandleButtonData *data,
+                                       const wmEvent *event)
+{
+  if (on_click && event->type == LEFTMOUSE && event->val == KM_PRESS) {
+    on_click(*C);
+    ED_region_tag_redraw(data->region);
+    return WM_UI_HANDLER_BREAK;
+  }
+  return WM_UI_HANDLER_CONTINUE;
+}
+
 static int do_but_COLORBAND(
     bContext *C, Block *block, Button *but, HandleButtonData *data, const wmEvent *event)
 {
+  ButtonColorBand *but_colorband = static_cast<ButtonColorBand *>(but);
+
   int mx = event->xy[0];
   int my = event->xy[1];
   window_to_block(data->region, block, &mx, &my);
 
   if (data->state == BUTTON_STATE_HIGHLIGHT) {
+    if (but_colorband->is_preview) {
+      return handle_preview_button_click(C, but_colorband->preview_on_click, data, event);
+    }
     /* Show hints in the status bar. */
     if (!data->changed_wokspace_status) {
       WorkspaceStatus status(C);
@@ -8387,12 +8406,16 @@ static int do_but_CURVE(
 {
   bool changed = false;
   Scene *scene = CTX_data_scene(C);
+  ButtonCurveMapping *but_cumap = static_cast<ButtonCurveMapping *>(but);
 
   int mx = event->xy[0];
   int my = event->xy[1];
   window_to_block(data->region, block, &mx, &my);
 
   if (data->state == BUTTON_STATE_HIGHLIGHT) {
+    if (but_cumap->is_preview) {
+      return handle_preview_button_click(C, but_cumap->preview_on_click, data, event);
+    }
     if (event->type == LEFTMOUSE && event->val == KM_PRESS) {
       CurveMapping *cumap = reinterpret_cast<CurveMapping *>(but->poin);
       CurveMap *cuma = cumap->cm + cumap->cur;
@@ -10151,6 +10174,27 @@ Button *region_active_but_prop_get(const ARegion *region,
   return activebut;
 }
 
+Button *region_active_but_dynoverride_target_prop_get(const ARegion *region,
+                                                      PointerRNA *r_ptr,
+                                                      PropertyRNA **r_prop,
+                                                      int *r_index)
+{
+  Button *activebut = region_active_but_get(region);
+
+  if (activebut && activebut->rnapoin.data) {
+    *r_ptr = activebut->dynoverride_target.rnapoin;
+    *r_prop = activebut->dynoverride_target.rnaprop;
+    *r_index = activebut->dynoverride_target.rnaindex;
+  }
+  else {
+    *r_ptr = {};
+    *r_prop = nullptr;
+    *r_index = 0;
+  }
+
+  return activebut;
+}
+
 Button *context_active_but_prop_get(const bContext *C,
                                     PointerRNA *r_ptr,
                                     PropertyRNA **r_prop,
@@ -10158,6 +10202,16 @@ Button *context_active_but_prop_get(const bContext *C,
 {
   ARegion *region_popup = CTX_wm_region_popup(C);
   return region_active_but_prop_get(
+      region_popup ? region_popup : CTX_wm_region(C), r_ptr, r_prop, r_index);
+}
+
+Button *context_active_but_dynoverride_target_prop_get(const bContext *C,
+                                                       PointerRNA *r_ptr,
+                                                       PropertyRNA **r_prop,
+                                                       int *r_index)
+{
+  ARegion *region_popup = CTX_wm_region_popup(C);
+  return region_active_but_dynoverride_target_prop_get(
       region_popup ? region_popup : CTX_wm_region(C), r_ptr, r_prop, r_index);
 }
 
@@ -10252,7 +10306,7 @@ void context_update_anim_flag(const bContext *C)
     for (Block &block : region->runtime->uiblocks) {
       for (Button &but : block.buttons()) {
         button_anim_flag(&but, &anim_eval_context);
-        button_override_flag(CTX_data_main(C), &but);
+        button_override_flag(but);
         if (button_is_decorator(&but)) {
           button_anim_decorate_update_from_flag(static_cast<ButtonDecorator *>(&but));
         }
@@ -11898,7 +11952,9 @@ static int handle_menu_event(bContext *C,
             if (dy != 0.0f) {
               menu_scroll_apply_offset_y(region, block, dy);
 
-              if (but) {
+              /* Keep highlighted button active, othetwise it flickers every redraw during trackpad
+               * scrolling, see: #110834. */
+              if (but && but->active->state != BUTTON_STATE_HIGHLIGHT) {
                 but->active->cancel = true;
                 button_activate_exit(C, but, but->active, false, false);
               }

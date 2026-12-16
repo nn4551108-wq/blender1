@@ -16,6 +16,8 @@
 
 #include "gpu_framebuffer_private.hh"
 
+#include <atomic>
+
 namespace blender::gpu {
 
 inline bool is_half_float(TextureFormat format)
@@ -96,7 +98,7 @@ enum GPUSamplerFormat {
 ENUM_OPERATORS(GPUSamplerFormat)
 
 /* Maximum number of image units. */
-#define GPU_MAX_IMAGE 8
+constexpr int GPU_IMAGE_SLOT_MAX = 8;
 
 /**
  * Implementation of Textures.
@@ -106,8 +108,6 @@ class Texture {
  public:
   /** Internal Sampler state. */
   GPUSamplerState sampler_state = GPUSamplerState::default_sampler();
-  /** Reference counter. */
-  int refcount = 1;
   /** Width & Height (of source data), optional. */
   int src_w = 0, src_h = 0;
 #ifndef GPU_NO_USE_PY_REFERENCES
@@ -117,6 +117,11 @@ class Texture {
    */
   void **py_ref = nullptr;
 #endif
+
+  /** Reference counter for ImBuf textures. */
+  /* TODO(fclem): Long term, reference counted textures and non-reference counted ones should
+   * become two separate classes for clarity. */
+  std::atomic<int> refcount_ = 1;
 
  protected:
   /* ---- Texture format (immutable after init). ---- */

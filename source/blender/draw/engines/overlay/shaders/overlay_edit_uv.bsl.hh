@@ -8,6 +8,7 @@
 #include "draw_view.bsl.hh"
 #include "gpu_shader_attribute_load.bsl.hh"
 #include "gpu_shader_index_load.bsl.hh"
+#include "gpu_shader_math_constants.bsl.hh"
 #include "overlay_common.bsl.hh"
 
 namespace overlay::edit_uv {
@@ -46,7 +47,7 @@ struct UvEdges {
   [[storage(1, read), frequency(GEOMETRY)]] [[condition(!wireframe)]] uint (&data)[];
 
   [[push_constant]] int2 gpu_attr_0;
-  [[push_constant]] int2 gpu_attr_1; /* Unused but avoid warning on Metal. */
+  [[push_constant]] int2 gpu_attr_1;
   [[push_constant]] int line_style;
   [[push_constant]] bool do_smooth_wire;
   [[push_constant]] float alpha;
@@ -65,7 +66,7 @@ struct UvEdges {
     float2 uv = gpu_attr_load_float2(au, gpu_attr_0, v_i);
     uint flag = 0;
     if (!consts.wireframe) [[static_branch]] {
-      uint4 flags = gpu_attr_load_uchar4(data, v_i);
+      uint4 flags = gpu_attr_decode_uchar4_to_uint4(data[gpu_attr_load_index(v_i, gpu_attr_1)]);
       flag = flags.x;
     }
     return {
@@ -87,8 +88,8 @@ struct UvEdges {
 
     VertOut vert_out;
 
-    float3 world_pos = float3(v_in.uv, 0.0f);
-    vert_out.hs_P = view.point_world_to_homogenous(world_pos);
+    float3 P = float3(v_in.uv, 0.0f);
+    vert_out.hs_P = view.point_world_to_homogenous(P);
     /* Snap vertices to the pixel grid to reduce artifacts. */
     float2 half_viewport_res = uni.uniform_buf.size_viewport * 0.5f;
     float2 half_pixel_offset = uni.uniform_buf.size_viewport_inv * 0.5f;
@@ -335,8 +336,8 @@ void vert_main([[resource_table]] const Resources srt,
   const UniformData &theme = uni.uniform_buf;
   ViewMatrices view = views.get(0);
 
-  float3 world_pos = float3(v_in.au, 0.0f);
-  out_pos = view.point_world_to_homogenous(world_pos);
+  float3 P = float3(v_in.au, 0.0f);
+  out_pos = view.point_world_to_homogenous(P);
 
   v_out.final_color = ((v_in.flag & FACE_UV_SELECT) != 0u) ? theme.colors.facedot :
                                                              float4(theme.colors.wire.rgb, 1.0f);
@@ -365,8 +366,8 @@ void vert_main([[resource_table]] const Resources srt,
   const UniformData &theme = uni.uniform_buf;
   const ViewMatrices view = views.get(0);
 
-  const float3 world_pos = float3(v_in.au, 0.0f);
-  out_pos = view.point_world_to_homogenous(world_pos);
+  const float3 P = float3(v_in.au, 0.0f);
+  out_pos = view.point_world_to_homogenous(P);
 
   const uint id = resources.get(inst_index).resource_id<1>();
   const eObjectInfoFlag ob_flag = infos.get(id).flag;
@@ -411,12 +412,12 @@ void vert_main([[resource_table]] const Resources srt,
   v_out.inner_color = (is_selected) ? theme.colors.vert_select : deselect_col;
   v_out.outline_color = (is_pinned) ? pinned_col : float4(v_out.inner_color.rgb, 0.0f);
 
-  float3 world_pos = float3(v_in.au, 0.0f);
+  float3 P = float3(v_in.au, 0.0f);
   /* Move selected vertices to the top
    * Vertices are between 0.0 and 0.2, Edges between 0.2 and 0.4
    * actual pixels are at 0.75, 1.0 is used for the background. */
   float depth = is_selected ? (is_pinned ? 0.05f : 0.10f) : 0.15f;
-  out_pos = float4(view.point_world_to_homogenous(world_pos).xy, depth, 1.0f);
+  out_pos = float4(view.point_world_to_homogenous(P).xy, depth, 1.0f);
   out_pt_size = srt.dot_size;
 
   /* Calculate concentric radii in pixels. */
@@ -446,7 +447,7 @@ PipelineGraphic overlay_wireframe_uv(overlay::edit_uv::edges::vert_main,
                                      overlay::edit_uv::edges::Constants{.wireframe = true});
 
 PipelineGraphic overlay_edit_uv_face_dots(overlay::edit_uv::face_dots::vert_main,
-                                          overlay::point_frag,
+                                          overlay::wire_frag_no_aa, /* Squared points. */
                                           draw::SelectConstant{.selectable = false});
 
 PipelineGraphic overlay_edit_uv_verts(overlay::edit_uv::verts::vert_main,
@@ -456,3 +457,88 @@ PipelineGraphic overlay_edit_uv_verts(overlay::edit_uv::verts::vert_main,
 PipelineGraphic overlay_edit_uv_faces(overlay::edit_uv::faces::vert_main,
                                       overlay::wire_frag_no_aa,
                                       draw::SelectConstant{.selectable = false});
+
+namespace overlay::uv_stretch {
+
+float2 angle_to_v2(float angle)
+{
+  return float2(cos(angle), sin(angle));
+}
+
+struct Constants {
+  [[compilation_constant]] bool do_angle_stretch;
+};
+
+struct Resources {
+  [[push_constant]] float2 aspect;
+  [[push_constant]] float stretch_opacity;
+  [[push_constant]] float total_area_ratio;
+
+  /* Adapted from BLI_math_vector_c.hh */
+  float angle_normalized_v2v2(float2 v1, float2 v2) const
+  {
+    v1 = normalize(v1 * aspect);
+    v2 = normalize(v2 * aspect);
+    /* this is the same as acos(dot_v3v3(v1, v2)), but more accurate */
+    bool q = (dot(v1, v2) >= 0.0f);
+    float2 v = (q) ? (v1 - v2) : (v1 + v2);
+    float a = 2.0f * asin(length(v) / 2.0f);
+    return (q) ? a : M_PI - a;
+  }
+
+  float area_ratio_to_stretch(float ratio) const
+  {
+    ratio *= total_area_ratio;
+    return (ratio > 1.0f) ? (1.0f / ratio) : ratio;
+  }
+};
+
+struct VertIn {
+  [[attribute(0)]] float2 pos;
+  [[attribute(1)]] float ratio;
+  [[attribute(2)]] float2 uv_angles;
+  [[attribute(3)]] float angle;
+};
+
+[[vertex]]
+void vert_main([[resource_table]] const Resources &srt,
+               [[resource_table]] const Constants &consts,
+               [[resource_table]] const WeightMap &weight_map,
+               [[resource_table]] const draw::View &views,
+               [[in]] const VertIn &v_in,
+               [[out]] VertOutSmooth &v_out,
+               [[position]] float4 &out_pos)
+{
+  const ViewMatrices view = views.get(0);
+
+  float3 P = float3(v_in.pos, 0.0f);
+  out_pos = view.point_world_to_homogenous(P);
+
+  float stretch;
+  if (consts.do_angle_stretch) [[static_branch]] {
+    float2 v1 = angle_to_v2(v_in.uv_angles.x * M_PI);
+    float2 v2 = angle_to_v2(v_in.uv_angles.y * M_PI);
+    float uv_angle = srt.angle_normalized_v2v2(v1, v2) / M_PI;
+    stretch = abs(uv_angle - v_in.angle);
+    stretch = 1.0f - square(1.0f - stretch);
+  }
+  else {
+    stretch = 1.0f - srt.area_ratio_to_stretch(v_in.ratio);
+  }
+
+  v_out.final_color = float4(weight_map.weight_to_rgb(stretch), srt.stretch_opacity);
+  v_out.edge_pos = v_out.edge_start = float2(0.0f);
+}
+
+}  // namespace overlay::uv_stretch
+
+PipelineGraphic overlay_edit_uv_stretching_area(overlay::uv_stretch::vert_main,
+                                                overlay::wire_frag_smooth_no_aa,
+                                                draw::SelectConstant{.selectable = false},
+                                                overlay::uv_stretch::Constants{
+                                                    .do_angle_stretch = false});
+PipelineGraphic overlay_edit_uv_stretching_angle(overlay::uv_stretch::vert_main,
+                                                 overlay::wire_frag_smooth_no_aa,
+                                                 draw::SelectConstant{.selectable = false},
+                                                 overlay::uv_stretch::Constants{
+                                                     .do_angle_stretch = true});

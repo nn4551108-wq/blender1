@@ -192,7 +192,13 @@ void OneapiDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
       bvh_embree->build(progress, &stats, embree_device, true);
     }
 
-#    if RTC_VERSION >= 40302
+    const RTCError error_code = rtcGetDeviceError(embree_device);
+    if (error_code != RTC_ERROR_NONE && error_code != RTC_ERROR_CANCELLED) {
+      set_error(string_printf("Failed to build BVH for the GPU due to Embree library error (%s)",
+                              bvh_embree->get_error_string(error_code)));
+    }
+
+#    if RTC_VERSION >= 40302 && RTC_VERSION < 40400
     thread_scoped_lock lock(scene_data_mutex);
     all_embree_scenes.push_back(bvh_embree->scene);
 #    endif
@@ -203,9 +209,9 @@ void OneapiDevice::build_bvh(BVH *bvh, Progress &progress, bool refit)
 #    else
       embree_traversable = bvh_embree->scene;
 #    endif
-#    if RTC_VERSION >= 40302
+#    if RTC_VERSION >= 40302 && RTC_VERSION < 40400
       RTCError error_code = bvh_embree->offload_scenes_to_gpu(all_embree_scenes);
-      if (error_code != RTC_ERROR_NONE) {
+      if (error_code != RTC_ERROR_NONE && error_code != RTC_ERROR_CANCELLED) {
         set_error(
             string_printf("BVH failed to migrate to the GPU due to Embree library error (%s)",
                           bvh_embree->get_error_string(error_code)));
@@ -724,6 +730,23 @@ static sycl::ext::oneapi::experimental::image_descriptor image_desc(const device
 }
 #  endif /* !WITH_CYCLES_ONEAPI_SOFTWARE_TEXTURING */
 
+static sycl::addressing_mode oneapi_address_mode(const uint extension)
+{
+  switch (extension) {
+    case EXTENSION_REPEAT:
+      return sycl::addressing_mode::repeat;
+    case EXTENSION_EXTEND:
+      return sycl::addressing_mode::clamp_to_edge;
+    case EXTENSION_CLIP:
+      return sycl::addressing_mode::clamp;
+    case EXTENSION_MIRROR:
+      return sycl::addressing_mode::mirrored_repeat;
+    default:
+      assert(0);
+      return sycl::addressing_mode::none;
+  }
+}
+
 void OneapiDevice::image_alloc(device_image &mem)
 {
   assert(device_queue_);
@@ -731,24 +754,9 @@ void OneapiDevice::image_alloc(device_image &mem)
 #  ifndef WITH_CYCLES_ONEAPI_SOFTWARE_TEXTURING
   size_t size = mem.memory_size();
 
-  sycl::addressing_mode address_mode = sycl::addressing_mode::none;
-  switch (mem.info.extension) {
-    case EXTENSION_REPEAT:
-      address_mode = sycl::addressing_mode::repeat;
-      break;
-    case EXTENSION_EXTEND:
-      address_mode = sycl::addressing_mode::clamp_to_edge;
-      break;
-    case EXTENSION_CLIP:
-      address_mode = sycl::addressing_mode::clamp;
-      break;
-    case EXTENSION_MIRROR:
-      address_mode = sycl::addressing_mode::mirrored_repeat;
-      break;
-    default:
-      assert(0);
-      break;
-  }
+  sycl::addressing_mode address_mode[3] = {oneapi_address_mode(mem.info.extension_s),
+                                           oneapi_address_mode(mem.info.extension_t),
+                                           oneapi_address_mode(mem.info.extension_s)};
 
   sycl::filtering_mode filter_mode;
   if (mem.info.interpolation == INTERPOLATION_CLOSEST) {

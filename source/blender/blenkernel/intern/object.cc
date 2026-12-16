@@ -1273,6 +1273,7 @@ IDTypeInfo IDType_ID_OB = {
     .init_data = object_init_data,
     .copy_data = object_copy_data,
     .free_data = object_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = object_foreach_id,
     .foreach_cache = object_foreach_cache,
@@ -1302,7 +1303,7 @@ void BKE_object_workob_clear(Object *workob)
 
 void BKE_object_free_particlesystems(Object *ob)
 {
-  while (ParticleSystem *psys = static_cast<ParticleSystem *>(BLI_pophead(&ob->particlesystem))) {
+  while (ParticleSystem *psys = BLI_pophead(&ob->particlesystem)) {
     psys_free(ob, psys);
   }
 }
@@ -1328,13 +1329,11 @@ void BKE_object_free_curve_cache(Object *ob)
 
 void BKE_object_free_modifiers(Object *ob, const int flag)
 {
-  while (ModifierData *md = static_cast<ModifierData *>(BLI_pophead(&ob->modifiers))) {
+  while (ModifierData *md = BLI_pophead(&ob->modifiers)) {
     BKE_modifier_free_ex(md, flag);
   }
 
-  while (GpencilModifierData *gp_md = static_cast<GpencilModifierData *>(
-             BLI_pophead(&ob->greasepencil_modifiers)))
-  {
+  while (GpencilModifierData *gp_md = BLI_pophead(&ob->greasepencil_modifiers)) {
     BKE_grease_pencil_modifier_free_ex(gp_md, flag);
   }
   /* Particle modifiers were freed, so free the particle-systems as well. */
@@ -1349,7 +1348,7 @@ void BKE_object_free_modifiers(Object *ob, const int flag)
 
 void BKE_object_free_shaderfx(Object *ob, const int flag)
 {
-  while (ShaderFxData *fx = static_cast<ShaderFxData *>(BLI_pophead(&ob->shader_fx))) {
+  while (ShaderFxData *fx = BLI_pophead(&ob->shader_fx)) {
     BKE_shaderfx_free_ex(fx, flag);
   }
 }
@@ -4704,7 +4703,7 @@ static KeyBlock *insert_lattkey(Main *bmain, Object *ob, const char *name, const
     kb = BKE_keyblock_add_ctime(key, name, false);
     if (!newkey) {
       KeyBlock *basekb = key->block.first();
-      kb->data = MEM_dupalloc_void(basekb->data);
+      kb->data = BKE_keyblock_data_copy(*basekb);
       kb->totelem = basekb->totelem;
     }
     else {
@@ -4744,7 +4743,7 @@ static KeyBlock *insert_curvekey(Main *bmain, Object *ob, const char *name, cons
     kb = BKE_keyblock_add_ctime(key, name, false);
     if (!newkey) {
       KeyBlock *basekb = key->block.first();
-      kb->data = MEM_dupalloc_void(basekb->data);
+      kb->data = BKE_keyblock_data_copy(*basekb);
       kb->totelem = basekb->totelem;
     }
     else {
@@ -4874,9 +4873,7 @@ bool BKE_object_shapekey_remove(Main *bmain, Object *ob, KeyBlock *kb)
     }
   }
 
-  if (kb->data) {
-    MEM_delete_void(kb->data);
-  }
+  MEM_delete(static_cast<float3 *>(kb->data));
   MEM_delete(kb);
 
   /* Unset active when all are freed. */

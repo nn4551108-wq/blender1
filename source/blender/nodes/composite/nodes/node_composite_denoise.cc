@@ -44,8 +44,7 @@ static const EnumPropertyItem prefilter_items[] = {
      0,
      N_("Accurate"),
      N_("Prefilter noisy guiding passes before denoising image. Improves quality when guiding "
-        "passes are noisy using extra processing time.")},
-    {0, nullptr, 0, nullptr, nullptr}};
+        "passes are noisy using extra processing time.")}};
 
 static const EnumPropertyItem quality_items[] = {
     {CMP_NODE_DENOISE_QUALITY_SCENE,
@@ -59,8 +58,7 @@ static const EnumPropertyItem quality_items[] = {
      0,
      N_("Balanced"),
      N_("Balanced between performance and quality")},
-    {CMP_NODE_DENOISE_QUALITY_FAST, "FAST", 0, "Fast", "High performance"},
-    {0, nullptr, 0, nullptr, nullptr}};
+    {CMP_NODE_DENOISE_QUALITY_FAST, "FAST", 0, "Fast", "High performance"}};
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
@@ -149,8 +147,8 @@ class DenoiseOperation : public NodeOperation {
 
   void execute() override
   {
-    const Result &input_image = this->get_input("Image");
-    Result &output_image = this->get_result("Image");
+    const Result &input_image = this->get_input("Image"_ustr);
+    Result &output_image = this->get_result("Image"_ustr);
 
     if (!is_oidn_supported() || input_image.is_single_value()) {
       output_image.share_data(input_image);
@@ -196,7 +194,7 @@ class DenoiseOperation : public NodeOperation {
 
     /* If the albedo input is not a single value input, set it to the albedo input of the filter,
      * denoising it if needed. */
-    Result &input_albedo = this->get_input("Albedo");
+    Result &input_albedo = this->get_input("Albedo"_ustr);
     Result denoise_albedo = this->context().create_result(input_albedo.type());
     if (!input_albedo.is_single_value()) {
       if (this->should_denoise_auxiliary_passes()) {
@@ -228,7 +226,7 @@ class DenoiseOperation : public NodeOperation {
     /* If the albedo and normal inputs are not single value inputs, set the normal input to the
      * albedo input of the filter, denoising it if needed. Notice that we also consider the albedo
      * input because OIDN doesn't support denoising with only the normal auxiliary pass. */
-    Result &input_normal = this->get_input("Normal");
+    Result &input_normal = this->get_input("Normal"_ustr);
     Result denoise_normal = this->context().create_result(input_normal.type());
     if (!input_albedo.is_single_value() && !input_normal.is_single_value()) {
       if (should_denoise_auxiliary_passes()) {
@@ -353,19 +351,19 @@ class DenoiseOperation : public NodeOperation {
 
   bool use_hdr()
   {
-    return this->get_input("HDR").get_single_value_default<bool>();
+    return this->get_input("HDR"_ustr).get_single_value_default<bool>();
   }
 
   CMPNodeDenoisePrefilter get_prefilter_mode()
   {
     return CMPNodeDenoisePrefilter(
-        this->get_input("Prefilter").get_single_value_default<MenuValue>().value);
+        this->get_input("Prefilter"_ustr).get_single_value_default<MenuValue>().value);
   }
 
   CMPNodeDenoiseQuality get_quality_mode()
   {
     return CMPNodeDenoiseQuality(
-        this->get_input("Quality").get_single_value_default<MenuValue>().value);
+        this->get_input("Quality"_ustr).get_single_value_default<MenuValue>().value);
   }
 };
 
@@ -386,8 +384,10 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.draw_buttons = node_draw_buttons;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeDenoise", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeDenoise",
+                         node_free_standard_storage<NodeDenoise>,
+                         node_copy_standard_storage<NodeDenoise>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

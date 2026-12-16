@@ -17,7 +17,7 @@
 #include "gpu_shader_attribute_load.bsl.hh"
 #include "gpu_shader_math_matrix_transform.bsl.hh"
 #include "gpu_shader_math_safe.bsl.hh"
-#include "gpu_shader_offset_indices_lib.glsl"
+#include "gpu_shader_offset_indices.bsl.hh"
 
 namespace curves {
 
@@ -361,8 +361,8 @@ void evaluate_curve([[resource_table]] const CurvesData &srt,
 
   for (int i = 0; i < points.size(); i++) {
     /* Bezier curves can have different number of evaluated segment per curve segment. */
-    const IndexRange segment_range = offset_indices::load_range_from_buffer(srt.bezier_offsets_buf,
-                                                                            offsets.start() + i);
+    IndexRange segment_range = offset_indices::load_range_from_buffer(srt.bezier_offsets_buf,
+                                                                      offsets.start() + i);
     const IndexRange evaluated_segment_range = evaluated_points.slice(segment_range);
     const int2 point_ids = get_points(uint(i), points, is_curve_cyclic);
 
@@ -395,7 +395,9 @@ void copy_curve_data([[resource_table]] const CurvesData &srt,
                      const IndexRange evaluated_points,
                      const int curve_index)
 {
-  assert(points.size() == evaluated_points.size());
+  /* Evaluated range is padded with the closing point when any curve is cyclic. */
+  assert(points.size() + int(srt.use_cyclic) == evaluated_points.size());
+
   const bool is_curve_cyclic = srt.curve_cyclic_get(curve_index);
 
   for (int i = 0; i < points.size(); i++) {

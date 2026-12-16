@@ -10,6 +10,7 @@
 #include "BLI_index_mask.hh"
 #include "BLI_listbase_iterator.hh"
 #include "BLI_ordered_edge.hh"
+#include "BLI_ranked_bit_span.hh"
 
 #include "BKE_attribute.hh"
 #include "BKE_attribute_storage.hh"
@@ -139,7 +140,7 @@ static void propagate_edge_attributes(Mesh &mesh, const Span<int> new_to_old_edg
  */
 static int calc_corner_groups_for_vertex(const OffsetIndices<int> faces,
                                          const Span<int> corner_edges,
-                                         const Span<int> corner_to_face_map,
+                                         const RankedBitSpan &corner_to_face_map,
                                          const BitSpan split_edges,
                                          const Span<int> connected_corners,
                                          MutableSpan<int> r_corner_groups)
@@ -148,7 +149,7 @@ static int calc_corner_groups_for_vertex(const OffsetIndices<int> faces,
   Array<int2, 16> corner_vert_edges(connected_corners.size());
   for (const int i : connected_corners.index_range()) {
     const int corner = connected_corners[i];
-    const IndexRange face = faces[corner_to_face_map[corner]];
+    const IndexRange face = faces[corner_to_face_map.rank(corner)];
     corner_vert_edges[i] = int2(corner_edges[corner],
                                 corner_edges[bke::mesh::face_corner_prev(face, corner)]);
   }
@@ -195,7 +196,7 @@ static int calc_corner_groups_for_vertex(const OffsetIndices<int> faces,
 BLI_NOINLINE static void calc_all_corner_groups(const OffsetIndices<int> faces,
                                                 const Span<int> corner_edges,
                                                 const GroupedSpan<int> vert_to_corner_map,
-                                                const Span<int> corner_to_face_map,
+                                                const RankedBitSpan &corner_to_face_map,
                                                 const BitSpan split_edges,
                                                 const IndexMask &affected_verts,
                                                 MutableSpan<int> r_corner_groups,
@@ -313,10 +314,10 @@ static void update_corner_verts(const int orig_verts_num,
 
 static OrderedEdge edge_from_corner(const OffsetIndices<int> faces,
                                     const Span<int> corner_verts,
-                                    const Span<int> corner_to_face_map,
+                                    const RankedBitSpan &corner_to_face_map,
                                     const int corner)
 {
-  const int face = corner_to_face_map[corner];
+  const int face = corner_to_face_map.rank(corner);
   const int corner_next = bke::mesh::face_corner_next(faces[face], corner);
   return OrderedEdge(corner_verts[corner], corner_verts[corner_next]);
 }
@@ -331,7 +332,7 @@ template<typename Fn>
 static void foreach_edge_corner_neighbors(const OffsetIndices<int> faces,
                                           const Span<int> corner_edges,
                                           const GroupedSpan<int> vert_to_corner_map,
-                                          const Span<int> corner_to_face_map,
+                                          const RankedBitSpan &corner_to_face_map,
                                           const int2 edge_verts,
                                           const int edge,
                                           const Fn &fn)
@@ -347,7 +348,7 @@ static void foreach_edge_corner_neighbors(const OffsetIndices<int> faces,
       fn(corner);
       continue;
     }
-    const IndexRange face = faces[corner_to_face_map[corner]];
+    const IndexRange face = faces[corner_to_face_map.rank(corner)];
     const int corner_prev = bke::mesh::face_corner_prev(face, corner);
     if (corner_edges[corner_prev] == edge) {
       fn(corner_prev);
@@ -364,7 +365,7 @@ static Vector<OrderedEdge> calc_unique_split_edges(const OffsetIndices<int> face
                                                    const Span<int> corner_verts,
                                                    const Span<int> corner_edges,
                                                    const GroupedSpan<int> vert_to_corner_map,
-                                                   const Span<int> corner_to_face_map,
+                                                   const RankedBitSpan &corner_to_face_map,
                                                    const int2 edge_verts,
                                                    const int edge)
 {
@@ -391,7 +392,7 @@ static OffsetIndices<int> calc_new_edge_offsets(const OffsetIndices<int> faces,
                                                 const Span<int> corner_verts,
                                                 const Span<int> corner_edges,
                                                 const GroupedSpan<int> vert_to_corner_map,
-                                                const Span<int> corner_to_face_map,
+                                                const RankedBitSpan &corner_to_face_map,
                                                 const IndexMask &selected_edges,
                                                 Array<int> &r_offset_data)
 {
@@ -419,7 +420,7 @@ static void update_selected_edges(const OffsetIndices<int> faces,
                                   const Span<int> corner_verts,
                                   const Span<int> corner_edges,
                                   const GroupedSpan<int> vert_to_corner_map,
-                                  const Span<int> corner_to_face_map,
+                                  const RankedBitSpan &corner_to_face_map,
                                   const IndexMask &selected_edges,
                                   const OffsetIndices<int> new_edges_by_selected_edge,
                                   const int orig_edges_num,
@@ -452,10 +453,9 @@ static void update_selected_edges(const OffsetIndices<int> faces,
 static void update_corner_edges(const OffsetIndices<int> faces,
                                 const Span<int> corner_verts,
                                 const GroupedSpan<int> vert_to_corner_map,
-                                const Span<int> corner_to_face_map,
-                                const BitSpan split_edges,
+                                const RankedBitSpan &corner_to_face_map,
                                 const IndexMask &affected_verts,
-                                const Span<int> selected_edge_indices,
+                                const RankedBitSpan &selected_edges,
                                 const OffsetIndices<int> new_edges_by_selected_edge,
                                 const int orig_edges_num,
                                 const Span<int2> edges,
@@ -465,7 +465,8 @@ static void update_corner_edges(const OffsetIndices<int> faces,
       [&](const int vert) {
         for (const int corner : vert_to_corner_map[vert]) {
           const int edge = corner_edges[corner];
-          if (!split_edges[edge]) {
+          const int selected_edge_i = selected_edges.index_of_try(edge);
+          if (selected_edge_i == -1) {
             continue;
           }
           const OrderedEdge new_edge = edge_from_corner(
@@ -473,8 +474,8 @@ static void update_corner_edges(const OffsetIndices<int> faces,
           if (new_edge == OrderedEdge(edges[edge])) {
             continue;
           }
-          const IndexRange new_edges =
-              new_edges_by_selected_edge[selected_edge_indices[edge]].shift(orig_edges_num);
+          const IndexRange new_edges = new_edges_by_selected_edge[selected_edge_i].shift(
+              orig_edges_num);
           const Span<OrderedEdge> new_edges_data = edges.slice(new_edges).cast<OrderedEdge>();
           corner_edges[corner] = new_edges[new_edges_data.first_index(new_edge)];
         }
@@ -486,7 +487,7 @@ static void update_unselected_edges(const OffsetIndices<int> faces,
                                     const Span<int> corner_verts,
                                     const Span<int> corner_edges,
                                     const GroupedSpan<int> vert_to_corner_map,
-                                    const Span<int> corner_to_face_map,
+                                    const RankedBitSpan &corner_to_face_map,
                                     const IndexMask &unselected_edges,
                                     MutableSpan<int2> edges)
 {
@@ -611,7 +612,7 @@ void split_edges(Mesh &mesh,
         orig_edges, orig_verts_num, vert_to_edge_offsets, vert_to_edge_indices);
   }
 
-  const Span<int> corner_to_face_map = mesh.corner_to_face_map();
+  const RankedBitSpan corner_to_face_map = mesh.corner_to_face_map();
 
   Array<int> corner_groups(vert_to_corner_map.data.size());
   Array<int> corner_groups_num(affected_verts.size());
@@ -675,15 +676,12 @@ void split_edges(Mesh &mesh,
                           unselected_edges,
                           edges);
   /* Corner edges are updated last, edge updates above use them to find corners of each edge. */
-  Array<int> selected_edge_indices(orig_edges_num);
-  index_mask::build_reverse_map(selected_edges, selected_edge_indices.as_mutable_span());
   update_corner_edges(faces,
                       corner_verts,
                       vert_to_corner_map,
                       corner_to_face_map,
-                      selection_bits,
                       affected_verts,
-                      selected_edge_indices,
+                      RankedBitSpan::from_bits(selection_bits, memory),
                       new_edges_by_selected_edge,
                       orig_edges_num,
                       edges,
