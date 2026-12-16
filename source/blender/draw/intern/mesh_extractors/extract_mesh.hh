@@ -10,6 +10,10 @@
 
 #pragma once
 
+#include "BLI_array.hh"
+#include "BLI_bit_span.hh"
+#include "BLI_index_mask.hh"
+#include "BLI_math_bits.hh"
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_task.hh"
@@ -514,6 +518,7 @@ gpu::VertBufPtr extract_attribute_subdiv(const MeshRenderData &mr,
                                          const DRWSubdivCache &subdiv_cache,
                                          StringRef name);
 gpu::VertBufPtr extract_attr_viewer(const MeshRenderData &mr, MeshBufferCache &cache);
+gpu::VertBufPtr extract_viewer_color(const MeshRenderData &mr, MeshBufferCache &cache);
 
 gpu::VertBufPtr extract_paint_overlay_flags(const MeshRenderData &mr);
 gpu::VertBufPtr extract_paint_overlay_flags_subdiv(const MeshRenderData &mr,
