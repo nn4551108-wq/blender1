@@ -519,6 +519,7 @@ inline static float4 scene_linear_pixel_get(
       float4 scene;
       srgb_to_linearrgb_uchar4(scene, image_pixels[img_index]);
       IMB_colormanagement_rec709_to_scene_linear(scene, scene);
+      straight_to_premul_v4(scene);
       return scene;
     }
 
@@ -615,6 +616,7 @@ static void paint_blend_pixels(const PaintBlendSettings &settings,
       float4 scene;
       srgb_to_linearrgb_uchar4(scene, image_pixels[i]);
       IMB_colormanagement_rec709_to_scene_linear(scene, scene);
+      straight_to_premul_v4(scene);
 #ifdef DEBUG_PIXEL_NODES
       scene = paint_debug_color(scene, img_y);
 #endif
@@ -721,6 +723,7 @@ static void orig_pixels_to_scene_linear(const ImBuf &orig_buffer,
         for (const int i : row.index_range()) {
           srgb_to_linearrgb_uchar4(row[i], src[i]);
           IMB_colormanagement_rec709_to_scene_linear(row[i], row[i]);
+          straight_to_premul_v4(row[i]);
         }
       }
     }
