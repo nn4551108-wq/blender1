@@ -106,23 +106,24 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 /**
  * Corners of a vertex that have the same values in all corner attributes (floats within
- * #wedge_float_tolerance), the same material and the same fan (see #calc_corner_fans) share a
- * "wedge". meshoptimizer gets one vertex per wedge.
+ * #fan_float_tolerance), the same material and the same fan (see #calc_corner_fans) share a
+ * corner fan: a fan that may be split further at attribute discontinuities. meshoptimizer gets
+ * one vertex per corner fan.
  * It treats vertices with the same position as one vertex with an attribute discontinuity, so UV
  * seams, material borders and protected edges are kept, and every result corner can copy its
  * values from an input corner.
  */
-struct Wedges {
-  /** The wedge of every corner. */
-  Array<int> corner_to_wedge;
-  /** One corner of every wedge, the source of its values. */
-  Vector<int> wedge_to_corner;
+struct CornerFans {
+  /** The corner fan of every corner. */
+  Array<int> corner_to_fan;
+  /** One corner of every corner fan, the source of its values. */
+  Vector<int> fan_to_corner;
 };
 
 /**
  * For every corner, an identifier of its fan: the corners of a vertex between two protected
- * edges. Corners in different fans get different wedges, so meshoptimizer treats protected edges
- * like UV seams.
+ * edges. Corners in different fans get different corner fans, so meshoptimizer treats protected
+ * edges like UV seams.
  */
 static Array<int> calc_corner_fans(const Mesh &mesh, const Span<bool> edge_protected)
 {
@@ -158,9 +159,9 @@ static Array<int> calc_corner_fans(const Mesh &mesh, const Span<bool> edge_prote
   return corner_fans;
 }
 
-static Vector<GVArraySpan> wedge_values(const Mesh &mesh,
-                                        const bke::AttributeFilter &attribute_filter,
-                                        const Span<int> corner_fans)
+static Vector<GVArraySpan> corner_fan_values(const Mesh &mesh,
+                                             const bke::AttributeFilter &attribute_filter,
+                                             const Span<int> corner_fans)
 {
   const bke::AttributeAccessor attributes = mesh.attributes();
   Vector<GVArraySpan> values;
@@ -187,11 +188,11 @@ static Vector<GVArraySpan> wedge_values(const Mesh &mesh,
 }
 
 /**
- * Float values that differ by at most this are the same wedge. Imported meshes often have UVs that
- * differ only by rounding noise at a vertex, which would count as seams and prevent most of the
- * simplification. Every corner of a wedge gets the values of its first corner.
+ * Float values that differ by at most this are the same corner fan. Imported meshes often have UVs
+ * that differ only by rounding noise at a vertex, which would count as seams and prevent most of
+ * the simplification. Every corner of a corner fan gets the values of its first corner.
  */
-static constexpr float wedge_float_tolerance = 1e-5f;
+static constexpr float fan_float_tolerance = 1e-5f;
 
 static bool values_match(const GVArraySpan &values, const int a, const int b)
 {
@@ -206,14 +207,14 @@ static bool values_match(const GVArraySpan &values, const int a, const int b)
   const float *value_b = static_cast<const float *>(values[b]);
   for (const int i : IndexRange(type.size / sizeof(float))) {
     /* Written so that NaN never matches. */
-    if (!(std::abs(value_a[i] - value_b[i]) <= wedge_float_tolerance)) {
+    if (!(std::abs(value_a[i] - value_b[i]) <= fan_float_tolerance)) {
       return false;
     }
   }
   return true;
 }
 
-static Wedges build_wedges(const Mesh &mesh, const Span<GVArraySpan> values)
+static CornerFans build_corner_fans(const Mesh &mesh, const Span<GVArraySpan> values)
 {
   const GroupedSpan<int> vert_to_corner = mesh.vert_to_corner_map();
   auto corners_match = [&](const int a, const int b) {
@@ -221,24 +222,22 @@ static Wedges build_wedges(const Mesh &mesh, const Span<GVArraySpan> values)
       return values_match(attribute, a, b);
     });
   };
-  Wedges wedges;
-  wedges.corner_to_wedge.reinitialize(mesh.corners_num);
+  CornerFans fans;
+  fans.corner_to_fan.reinitialize(mesh.corners_num);
   for (const int vert : IndexRange(mesh.verts_num)) {
-    const int first_wedge = wedges.wedge_to_corner.size();
+    const int first_fan = fans.fan_to_corner.size();
     for (const int corner : vert_to_corner[vert]) {
-      int wedge = first_wedge;
-      while (wedge < wedges.wedge_to_corner.size() &&
-             !corners_match(corner, wedges.wedge_to_corner[wedge]))
-      {
-        wedge++;
+      int fan = first_fan;
+      while (fan < fans.fan_to_corner.size() && !corners_match(corner, fans.fan_to_corner[fan])) {
+        fan++;
       }
-      if (wedge == wedges.wedge_to_corner.size()) {
-        wedges.wedge_to_corner.append(corner);
+      if (fan == fans.fan_to_corner.size()) {
+        fans.fan_to_corner.append(corner);
       }
-      wedges.corner_to_wedge[corner] = wedge;
+      fans.corner_to_fan[corner] = fan;
     }
   }
-  return wedges;
+  return fans;
 }
 
 /**
@@ -585,17 +584,17 @@ static Mesh *build_result(const Mesh &src_mesh,
   return dst_mesh;
 }
 
-/** The triangles of the selected faces, with wedges as their vertices. */
-static Array<int3> calc_wedge_tris(const OffsetIndices<int> src_faces,
-                                   const Span<int3> corner_tris,
-                                   const Span<int> corner_to_wedge,
-                                   const IndexMask &selection)
+/** The triangles of the selected faces, with corner fans as their vertices. */
+static Array<int3> calc_fan_tris(const OffsetIndices<int> src_faces,
+                                 const Span<int3> corner_tris,
+                                 const Span<int> corner_to_fan,
+                                 const IndexMask &selection)
 {
   if (selection.size() == src_faces.size()) {
-    Array<int3> wedge_tris(corner_tris.size());
+    Array<int3> fan_tris(corner_tris.size());
     array_utils::gather(
-        corner_to_wedge, corner_tris.cast<int>(), wedge_tris.as_mutable_span().cast<int>());
-    return wedge_tris;
+        corner_to_fan, corner_tris.cast<int>(), fan_tris.as_mutable_span().cast<int>());
+    return fan_tris;
   }
   Array<int> tri_offsets_data(selection.size() + 1);
   selection.foreach_index(
@@ -605,18 +604,18 @@ static Array<int3> calc_wedge_tris(const OffsetIndices<int> src_faces,
       exec_mode::grain_size(4096));
   const OffsetIndices<int> tri_offsets = offset_indices::accumulate_counts_to_offsets(
       tri_offsets_data);
-  Array<int3> wedge_tris(tri_offsets.total_size());
+  Array<int3> fan_tris(tri_offsets.total_size());
   selection.foreach_index(
       [&](const int face, const int pos) {
         const IndexRange src_range = bke::mesh::face_triangles_range(src_faces, face);
-        MutableSpan<int3> dst = wedge_tris.as_mutable_span().slice(tri_offsets[pos]);
+        MutableSpan<int3> dst = fan_tris.as_mutable_span().slice(tri_offsets[pos]);
         for (const int i : src_range.index_range()) {
           const int3 &tri = corner_tris[src_range[i]];
-          dst[i] = int3(corner_to_wedge[tri[0]], corner_to_wedge[tri[1]], corner_to_wedge[tri[2]]);
+          dst[i] = int3(corner_to_fan[tri[0]], corner_to_fan[tri[1]], corner_to_fan[tri[2]]);
         }
       },
       exec_mode::grain_size(1024));
-  return wedge_tris;
+  return fan_tris;
 }
 
 static Mesh *simplify_mesh(const Mesh &src_mesh,
@@ -636,7 +635,7 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
   const Span<int> corner_verts = src_mesh.corner_verts();
   const Span<int3> corner_tris = src_mesh.corner_tris();
 
-  /* Protected edges split wedges like UV seams. Their vertices keep that split with
+  /* Protected edges split corner fans like UV seams. Their vertices keep that split with
    * #meshopt_SimplifyPermissive (Keep UV Islands disabled), and the ends of their lines are locked
    * so the lines do not get shorter. */
   Array<int> corner_fans;
@@ -651,17 +650,17 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
       vert_protected_edges[edges[edge][1]]++;
     });
   }
-  const Wedges wedges = build_wedges(src_mesh,
-                                     wedge_values(src_mesh, attribute_filter, corner_fans));
-  const int wedges_num = wedges.wedge_to_corner.size();
+  const CornerFans fans = build_corner_fans(
+      src_mesh, corner_fan_values(src_mesh, attribute_filter, corner_fans));
+  const int fans_num = fans.fan_to_corner.size();
 
-  Array<float3> wedge_positions(wedges_num);
-  for (const int wedge : IndexRange(wedges_num)) {
-    wedge_positions[wedge] = positions[corner_verts[wedges.wedge_to_corner[wedge]]];
+  Array<float3> fan_positions(fans_num);
+  for (const int fan : IndexRange(fans_num)) {
+    fan_positions[fan] = positions[corner_verts[fans.fan_to_corner[fan]]];
   }
   /* Only the triangles of selected faces are simplified, so the ratio applies to them. */
-  const Array<int3> wedge_tris = calc_wedge_tris(
-      src_faces, corner_tris, wedges.corner_to_wedge, selection);
+  const Array<int3> fan_tris = calc_fan_tris(
+      src_faces, corner_tris, fans.corner_to_fan, selection);
 
   /* The vertices of unselected faces stay where they are, so their faces stay connected. */
   IndexMaskMemory memory;
@@ -674,16 +673,16 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
     }
   });
 
-  Array<uchar> wedge_flags;
+  Array<uchar> fan_flags;
   if (!locked_vertices.is_empty() || !kept_faces.is_empty() || !protected_edges.is_empty()) {
-    wedge_flags = Array<uchar>(wedges_num, 0);
-    for (const int wedge : IndexRange(wedges_num)) {
-      const int vert = corner_verts[wedges.wedge_to_corner[wedge]];
+    fan_flags = Array<uchar>(fans_num, 0);
+    for (const int fan : IndexRange(fans_num)) {
+      const int vert = corner_verts[fans.fan_to_corner[fan]];
       if (vert_locked[vert] || vert_protected_edges[vert] == 1) {
-        wedge_flags[wedge] |= meshopt_SimplifyVertex_Lock;
+        fan_flags[fan] |= meshopt_SimplifyVertex_Lock;
       }
       if (vert_protected_edges[vert] > 0) {
-        wedge_flags[wedge] |= meshopt_SimplifyVertex_Protect;
+        fan_flags[fan] |= meshopt_SimplifyVertex_Protect;
       }
     }
   }
@@ -692,13 +691,13 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
    * size of the simplified part like positions in meshoptimizer. UV maps after the active one
    * count less. */
   Vector<float> uv_weights;
-  Array<float> wedge_uvs;
-  if (uv_weight > 0.0f && !wedge_tris.is_empty()) {
+  Array<float> fan_uvs;
+  if (uv_weight > 0.0f && !fan_tris.is_empty()) {
     float3 min(FLT_MAX);
     float3 max(-FLT_MAX);
-    for (const int wedge : wedge_tris.as_span().cast<int>()) {
-      min = math::min(min, wedge_positions[wedge]);
-      max = math::max(max, wedge_positions[wedge]);
+    for (const int fan : fan_tris.as_span().cast<int>()) {
+      min = math::min(min, fan_positions[fan]);
+      max = math::max(max, fan_positions[fan]);
     }
     const float extent = std::max(math::reduce_max(max - min), 1e-12f);
     const Vector<VArraySpan<float2>> maps = uv_maps(src_mesh, attribute_filter);
@@ -707,12 +706,12 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
       uv_weights.append_n_times(
           map_weight * uv_weight * uv_length_scale(src_mesh, maps[map]) / extent, 2);
     }
-    wedge_uvs.reinitialize(int64_t(wedges_num) * uv_weights.size());
-    for (const int wedge : IndexRange(wedges_num)) {
+    fan_uvs.reinitialize(int64_t(fans_num) * uv_weights.size());
+    for (const int fan : IndexRange(fans_num)) {
       for (const int map : maps.index_range()) {
-        const float2 uv = maps[map][wedges.wedge_to_corner[wedge]];
-        wedge_uvs[int64_t(wedge) * uv_weights.size() + map * 2] = uv.x;
-        wedge_uvs[int64_t(wedge) * uv_weights.size() + map * 2 + 1] = uv.y;
+        const float2 uv = maps[map][fans.fan_to_corner[fan]];
+        fan_uvs[int64_t(fan) * uv_weights.size() + map * 2] = uv.x;
+        fan_uvs[int64_t(fan) * uv_weights.size() + map * 2 + 1] = uv.y;
       }
     }
   }
@@ -728,28 +727,28 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
     options |= meshopt_SimplifyErrorAbsolute;
   }
 
-  Array<int3> new_wedge_tris(wedge_tris.size());
+  Array<int3> new_fan_tris(fan_tris.size());
   const int new_indices_num = meshopt_simplifyWithAttributes(
-      new_wedge_tris.as_mutable_span().cast<int>().data(),
-      wedge_tris.as_span().cast<int>().data(),
-      wedge_tris.size() * 3,
-      reinterpret_cast<const float *>(wedge_positions.data()),
-      wedges_num,
+      new_fan_tris.as_mutable_span().cast<int>().data(),
+      fan_tris.as_span().cast<int>().data(),
+      fan_tris.size() * 3,
+      reinterpret_cast<const float *>(fan_positions.data()),
+      fans_num,
       sizeof(float3),
-      uv_weights.is_empty() ? nullptr : wedge_uvs.data(),
+      uv_weights.is_empty() ? nullptr : fan_uvs.data(),
       sizeof(float) * uv_weights.size(),
       uv_weights.is_empty() ? nullptr : uv_weights.data(),
       uv_weights.size(),
-      wedge_flags.is_empty() ? nullptr : wedge_flags.data(),
-      3 * int64_t(std::round(ratio * wedge_tris.size())),
+      fan_flags.is_empty() ? nullptr : fan_flags.data(),
+      3 * int64_t(std::round(ratio * fan_tris.size())),
       error,
       options,
       nullptr);
   const int new_tris_num = new_indices_num / 3;
 
   Array<int3> new_corner_tris(new_tris_num);
-  array_utils::gather(wedges.wedge_to_corner.as_span(),
-                      new_wedge_tris.as_span().take_front(new_tris_num).cast<int>(),
+  array_utils::gather(fans.fan_to_corner.as_span(),
+                      new_fan_tris.as_span().take_front(new_tris_num).cast<int>(),
                       new_corner_tris.as_mutable_span().cast<int>());
   return build_result(src_mesh, kept_faces, new_corner_tris, attribute_filter);
 }
