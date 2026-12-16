@@ -157,14 +157,23 @@ void PyC_List_Fill(PyObject *list, PyObject *value);
  * \param size: The length of the string: `strlen(str)`.
  */
 [[nodiscard]] PyObject *PyC_UnicodeFromBytesAndSize(const char *str, Py_ssize_t size);
-[[nodiscard]] const char *PyC_UnicodeAsBytes(PyObject *py_str,
-                                             PyObject **r_coerce); /* coerce must be NULL */
+/**
+ * A version of #PyC_UnicodeAsBytesAndSize for callers which don't need the size.
+ *
+ * \param r_coerce: must reference a pointer set to NULL.
+ */
+[[nodiscard]] const char *PyC_UnicodeAsBytes(PyObject *py_str, PyObject **r_coerce);
 /**
  * String conversion, escape non-unicode chars
  * \param r_size: The string length (not including the null terminator).
  * \note By convention Blender API's use len/length however Python API's use the term size,
  * as this is an alternative to Python's #PyUnicode_AsUTF8AndSize, follow it's naming.
  * \param r_coerce: must reference a pointer set to NULL.
+ *
+ * \note Strings containing a null byte raise a `ValueError` (as #PyUnicode_FSConverter does),
+ * since callers use the result as a null terminated string (a file-path for e.g.),
+ * where the null byte would silently truncate it.
+ * If a caller needs to support null bytes, a version which allows them could be added.
  */
 [[nodiscard]] const char *PyC_UnicodeAsBytesAndSize(PyObject *py_str,
                                                     Py_ssize_t *r_size,

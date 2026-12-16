@@ -684,6 +684,9 @@ static IDProperty *idp_from_PyUnicode(IDProperty *prop_exist,
 #else
   value = PyUnicode_AsUTF8AndSize(ob, &value_len);
 #endif
+  if (value == nullptr) [[unlikely]] {
+    return nullptr;
+  }
 
   if (prop_exist) {
     if (prop_exist->type == IDP_STRING && prop_exist->subtype == IDP_STRING_SUB_UTF8) {

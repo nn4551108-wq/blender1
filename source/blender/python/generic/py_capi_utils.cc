@@ -1119,54 +1119,44 @@ PyObject *PyC_ExceptionBuffer_Simple()
 
 const char *PyC_UnicodeAsBytesAndSize(PyObject *py_str, Py_ssize_t *r_size, PyObject **r_coerce)
 {
-  const char *result;
-
-  result = PyUnicode_AsUTF8AndSize(py_str, r_size);
-
-  if (result) {
-    /* 99% of the time this is enough but we better support non unicode
-     * chars since blender doesn't limit this */
-    return result;
+  /* 99% of the time UTF8 is enough but we better support non unicode
+   * chars since blender doesn't limit this. */
+  Py_ssize_t size;
+  PyObject *coerce = nullptr;
+  const char *result = PyUnicode_AsUTF8AndSize(py_str, &size);
+  if (result == nullptr) [[unlikely]] {
+    PyErr_Clear();
+    if (PyBytes_Check(py_str)) {
+      size = PyBytes_GET_SIZE(py_str);
+      result = PyBytes_AS_STRING(py_str);
+    }
+    else {
+      coerce = PyUnicode_EncodeFSDefault(py_str);
+      if (coerce == nullptr) [[unlikely]] {
+        /* Leave error raised from EncodeFS. */
+        return nullptr;
+      }
+      size = PyBytes_GET_SIZE(coerce);
+      result = PyBytes_AS_STRING(coerce);
+    }
   }
 
-  PyErr_Clear();
-
-  if (PyBytes_Check(py_str)) {
-    *r_size = PyBytes_GET_SIZE(py_str);
-    return PyBytes_AS_STRING(py_str);
+  if (memchr(result, '\0', size_t(size)) != nullptr) [[unlikely]] {
+    /* Callers expect the string to end at the null terminator, truncating would
+     * silently use a different string (a different name or path for e.g.). */
+    Py_XDECREF(coerce);
+    PyErr_SetString(PyExc_ValueError, "embedded null character");
+    return nullptr;
   }
-  if ((*r_coerce = PyUnicode_EncodeFSDefault(py_str))) {
-    *r_size = PyBytes_GET_SIZE(*r_coerce);
-    return PyBytes_AS_STRING(*r_coerce);
-  }
-
-  /* leave error raised from EncodeFS */
-  return nullptr;
+  *r_size = size;
+  *r_coerce = coerce;
+  return result;
 }
 
 const char *PyC_UnicodeAsBytes(PyObject *py_str, PyObject **r_coerce)
 {
-  const char *result;
-
-  result = PyUnicode_AsUTF8(py_str);
-
-  if (result) {
-    /* 99% of the time this is enough but we better support non unicode
-     * chars since blender doesn't limit this. */
-    return result;
-  }
-
-  PyErr_Clear();
-
-  if (PyBytes_Check(py_str)) {
-    return PyBytes_AS_STRING(py_str);
-  }
-  if ((*r_coerce = PyUnicode_EncodeFSDefault(py_str))) {
-    return PyBytes_AS_STRING(*r_coerce);
-  }
-
-  /* leave error raised from EncodeFS */
-  return nullptr;
+  Py_ssize_t size;
+  return PyC_UnicodeAsBytesAndSize(py_str, &size, r_coerce);
 }
 
 PyObject *PyC_UnicodeFromBytesAndSize(const char *str, Py_ssize_t size)

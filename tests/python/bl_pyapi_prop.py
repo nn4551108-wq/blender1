@@ -423,6 +423,8 @@ class TestPropFilePath(unittest.TestCase):
     custom_default_value = "default_\u00e9_\udcfd.blend"
     # A surrogate outside the range used by `surrogateescape`, this can't be encoded on POSIX.
     invalid_value = "invalid_\ud800"
+    # Paths are null terminated, a null byte would truncate the path, this is rejected on all platforms.
+    null_value = "null_\x00.blend"
 
     def do_test_subtypes(self, test_fn, **kwargs):
         # Run `test_fn` with `test_file_path` registered for each path sub-type.
@@ -531,6 +533,29 @@ class TestPropFilePath(unittest.TestCase):
         self.do_test_access("", assign=False, get=lambda s: self.invalid_value)
         self.do_test_access(self.default_value, set_transform=lambda s, n_v, c_v, isset: self.invalid_value)
         self.do_test_access(self.custom_value, get_transform=lambda s, c_v, isset: self.invalid_value)
+
+    def test_access_file_path_null(self):
+        # Assigning a value containing a null byte raises (instead of truncating it),
+        # leaving the stored value as-is.
+        def test_fn():
+            id_inst.test_file_path = self.custom_value
+            with self.assertRaises(TypeError):
+                id_inst.test_file_path = self.null_value
+            self.do_test_value(self.custom_value)
+        self.do_test_subtypes(test_fn)
+
+        # Returning a value containing a null byte is reported, then a fallback is used,
+        # as with values which can't be encoded (see `test_access_file_path_invalid`).
+        self.do_test_access("", assign=False, get=lambda s: self.null_value)
+        self.do_test_access(self.default_value, set_transform=lambda s, n_v, c_v, isset: self.null_value)
+        self.do_test_access(self.custom_value, get_transform=lambda s, c_v, isset: self.null_value)
+
+        # A default containing a null byte fails to register.
+        for subtype in self.subtypes:
+            with self.subTest(subtype=subtype):
+                with self.assertRaises(ValueError):
+                    id_type.test_file_path = StringProperty(subtype=subtype, default=self.null_value)
+                self.assertNotIn("test_file_path", id_type.bl_rna.properties)
 
     def test_access_file_path_as_string_transform(self):
         # Re-registering as a plain string keeps the stored value, which can't be converted into a `str`
