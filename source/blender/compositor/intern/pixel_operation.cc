@@ -79,8 +79,7 @@ void PixelOperation::log_data()
           this->get_output_sockets_to_output_identifiers_map().lookup(output_socket));
       tree_logger.log_value(output_socket->owner_node(), *output_socket, result.single_value());
 
-      /* Logged results gets as an extra reference in pixel operations as can be seen in the
-       * compute_results_reference_counts method, so release it after logging. */
+      /* Logged results gets as an extra reference count, so release it after logging. */
       result.release();
     }
 
@@ -174,13 +173,12 @@ void PixelOperation::log_data()
 
   for (const bNodeSocket *output : this->get_preview_outputs()) {
     Result &result = this->get_result(
-        get_output_sockets_to_output_identifiers_map().lookup(output));
+        this->get_output_sockets_to_output_identifiers_map().lookup(output));
     ImBuf *preview = compositor::compute_preview(context(), result);
     tree_logger.node_image_previews.append(*tree_logger.allocator,
                                            {output->owner_node().identifier, preview});
 
-    /* Preview results gets as an extra reference in pixel operations as can be seen in the
-     * compute_results_reference_counts method, so release it after computing preview. */
+    /* Preview results gets as an extra reference count, so release it after logging. */
     result.release();
   }
 }
@@ -292,7 +290,7 @@ const VectorSet<const bNodeSocket *> &PixelOperation::get_logged_outputs() const
   return logged_outputs_;
 }
 
-int PixelOperation::get_internal_input_reference_count(const UString identifier)
+int PixelOperation::get_internal_input_reference_count(const UString identifier) const
 {
   return inputs_to_reference_counts_map_.lookup(identifier);
 }

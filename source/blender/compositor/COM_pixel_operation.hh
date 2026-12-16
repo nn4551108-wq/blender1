@@ -19,7 +19,6 @@ class ComputeContext;
 
 namespace blender::compositor {
 
-struct Schedule;
 class NodeTreeEvaluator;
 
 /* A type representing a contiguous subset of the node execution schedule that will be compiled
@@ -149,7 +148,7 @@ class PixelOperation : public Operation {
 
   /* Returns the internal reference count of the operation input with the given identifier. See the
    * inputs_to_reference_counts_map_ member for more information. */
-  int get_internal_input_reference_count(UString identifier);
+  int get_internal_input_reference_count(UString identifier) const;
 };
 
 }  // namespace blender::compositor

@@ -20,8 +20,6 @@ class ComputeContext;
 
 namespace blender::compositor {
 
-struct Schedule;
-
 /* ------------------------------------------------------------------------------------------------
  * Node Operation
  *

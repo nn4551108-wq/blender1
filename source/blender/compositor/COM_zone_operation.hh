@@ -16,7 +16,6 @@ class bNodeTreeZone;
 namespace blender::compositor {
 
 class Context;
-struct Schedule;
 
 /* ------------------------------------------------------------------------------------------------
  * Zone Operation

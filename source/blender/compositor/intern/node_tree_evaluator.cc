@@ -382,6 +382,7 @@ ZoneOperation *NodeTreeEvaluator::create_zone_operation(const bke::bNodeTreeZone
   return nullptr;
 }
 
+/* Compute and set the reference counts of all the outputs of the given zone operation. */
 static void compute_zone_operation_outputs_reference_counts(ZoneOperation &operation,
                                                             const Schedule &schedule)
 {
@@ -396,7 +397,6 @@ static void compute_zone_operation_outputs_reference_counts(ZoneOperation &opera
   }
 }
 
-/* Compute and set the reference counts of all the outputs of the given zone operation. */
 void NodeTreeEvaluator::evaluate_zone(const bke::bNodeTreeZone &zone)
 {
   ZoneOperation *operation = this->create_zone_operation(zone);
