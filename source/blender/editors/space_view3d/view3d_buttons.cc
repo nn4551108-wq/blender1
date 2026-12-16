@@ -47,6 +47,7 @@
 #include "BKE_customdata.hh"
 #include "BKE_deform.hh"
 #include "BKE_editmesh.hh"
+#include "BKE_icons.hh"
 #include "BKE_layer.hh"
 #include "BKE_library.hh"
 #include "BKE_material.hh"
@@ -3275,7 +3276,7 @@ static void grease_pencil_material_menu(bContext *C, ui::Layout *layout, void *m
     if (Material *ma = BKE_object_material_get(ob, i + 1)) {
       ui::Button *but = uiDefIconTextBut(block,
                                          ui::ButtonType::ButMenu,
-                                         ma->preview ? ma->preview->runtime->icon_id : ICON_NONE,
+                                         BKE_icon_id_ensure(&ma->id),
                                          ma->id.name + 2,
                                          0,
                                          0,
@@ -3617,11 +3618,11 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
         status.material_index.value_max * status.curve_count == status.material_index.value_sum,
         [&]() {
           ui::Button *but;
-          if (const Material *ma = BKE_object_material_get(ob, modified.material_index + 1)) {
+          if (Material *ma = BKE_object_material_get(ob, modified.material_index + 1)) {
             but = uiDefIconTextMenuBut(block,
                                        grease_pencil_material_menu,
                                        &modified.material_index,
-                                       ma->preview ? ma->preview->runtime->icon_id : ICON_NONE,
+                                       BKE_icon_id_ensure(&ma->id),
                                        ma->id.name + 2,
                                        0,
                                        0,
