@@ -532,21 +532,16 @@ static void GREASE_PENCIL_OT_trace_image(wmOperatorType *ot)
       .description("Used to trace only one frame of the image sequence, set to zero to trace all")
       .range(0, 9999)
       .skip_save();
-
-  RNA_def_boolean(ot->srna,
-                  "use_alpha_limit",
-                  true,
-                  "Use Alpha Threshold",
-                  "Ignore any pixel with a transparency that's less than the alpha threshold");
-  RNA_def_float_factor(ot->srna,
-                       "alpha_limit",
-                       0.2f,
-                       0.0f,
-                       1.0f,
-                       "Alpha Threshold",
-                       "Ignore any pixel with a transparency that's less than this threshold",
-                       0.0f,
-                       1.0f);
+  srna.add_bool("use_alpha_limit")
+      .label("Use Alpha Threshold")
+      .description("Ignore any pixel with a transparency that's less than the alpha threshold")
+      .default_value(true);
+  srna.add_float("alpha_limit")
+      .label("Alpha Threshold")
+      .description("Ignore any pixel with a transparency that's less than this threshold")
+      .default_value(0.2f)
+      .range(0.0f, 1.0f)
+      .step(1);
 }
 
 #endif
