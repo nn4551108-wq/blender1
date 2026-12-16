@@ -113,6 +113,7 @@ class ExperimentalBrushTests(unittest.TestCase):
                 self._activate_brush("Mask")
                 self._check_paint_stroke(image_name="Mask")
 
+
 class ExperimentalFormatTests(unittest.TestCase):
     def _initialize(self, data_type: DataType):
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -173,9 +174,11 @@ class ExperimentalFormatTests(unittest.TestCase):
             bpy.ops.paint.image_paint(stroke=generate_stroke(context_override), override_location=True)
 
         new_data = get_image_data(image_name="Base_Color")
-        rgba_colors = [tuple(x) for x in np.array_split(new_data, 4)]
-        all_color_values_match_alpha_values = all([rgba[0] == rgba[3] and rgba[1] == rgba[3] and rgba[2] == rgba[3] for rgba in rgba_colors])
-        self.assertTrue(all_color_values_match_alpha_values, "All pixels should have alpha values that match their color values")
+        rgba_colors = [tuple(new_data[i:i + 4]) for i in range(0, len(new_data), 4)]
+        all_color_values_match_alpha_values = all(
+            [rgba[0] == rgba[3] and rgba[1] == rgba[3] and rgba[2] == rgba[3] for rgba in rgba_colors])
+        self.assertTrue(all_color_values_match_alpha_values,
+                        "All pixels should have alpha values that match their color values")
 
 
 # TODO: Rename this once the 3d texture paint project goes out of experimental.
