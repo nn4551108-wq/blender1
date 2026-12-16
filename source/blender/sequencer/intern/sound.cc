@@ -76,17 +76,18 @@ static bool sequencer_refresh_sound_length_recursive(Main *bmain,
         continue;
       }
 
-      int old = strip.source_duration();
-      float fac;
+      const int old = strip.source_duration();
+      const int left_handle = strip.left_handle();
+      const int right_handle = strip.right_handle(scene);
+      const float old_left_handle_offset = float(left_handle) - strip.content_start();
 
       strip.source_duration_set(std::max(
           1, int(round((info.length - strip.sound->offset_time) * scene->frames_per_second()))));
-      fac = float(strip.source_duration()) / float(old);
-      old = strip.startofs;
-      strip.startofs *= fac;
-      strip.endofs = strip.end_offset() * fac;
-      strip.start += (old -
-                      strip.startofs); /* So that visual/"real" start frame does not change! */
+      const float fac = float(strip.source_duration()) / float(old);
+      /* So that visual/"real" start frame does not change! */
+      strip.start += old_left_handle_offset * (1.0f - fac);
+      strip.right_handle_frame = int(float(left_handle) +
+                                     fac * float(right_handle - left_handle));
 
       changed = true;
     }
@@ -127,7 +128,8 @@ void sound_update_bounds(Scene *scene, Strip *strip)
   if (strip->type == STRIP_TYPE_SCENE) {
     if (strip->scene && strip->runtime->scene_sound) {
       /* We have to take into account start frame of the sequence's scene! */
-      int startofs = int(scene_strip_scene_frame_get(strip, strip->startofs));
+      int startofs = int(scene_strip_scene_frame_get(
+          strip, float(strip->left_handle()) - strip->content_start()));
 
       BKE_sound_move_scene_sound(scene,
                                  strip->runtime->scene_sound,

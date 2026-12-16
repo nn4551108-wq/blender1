@@ -117,7 +117,8 @@ float strip_speed_effect_target_frame_get(Scene *scene,
   switch (s->speed_control_type) {
     case SEQ_SPEED_STRETCH: {
       /* Only right handle controls effect speed! */
-      const float target_content_length = source->content_duration(scene) - source->startofs;
+      const float target_content_length = source->content_duration(scene) -
+                                          (float(source->left_handle()) - source->content_start());
       const float speed_effetct_length = strip_speed->right_handle(scene) -
                                          strip_speed->left_handle();
       const float ratio = frame_index / speed_effetct_length;

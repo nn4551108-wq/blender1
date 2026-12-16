@@ -89,6 +89,9 @@ static void strip_add_generic_update(Scene *scene, Strip *strip)
   strip_unique_name_set(scene, &scene->ed->seqbase, strip);
   /* Set effect time range values before cache invalidation. */
   strip_time_effect_range_set(scene, strip);
+  if (!strip->is_effect() && strip->right_handle_frame == strip->left_handle_frame) {
+    strip->right_handle_frame = strip->left_handle_frame + strip->content_duration(scene);
+  }
   relations_invalidate_cache(scene, strip);
   strip_lookup_invalidate(scene->ed);
   time_update_meta_strip_range(scene, lookup_meta_by_strip(scene->ed, strip));
@@ -543,6 +546,9 @@ static void add_reload_new_file_impl(
     prev_end_frame = strip->right_handle(scene);
   }
 
+  const float prev_content_end = strip->content_end(scene);
+  const float prev_end_offset = prev_content_end - float(strip->right_handle(scene));
+
   switch (strip->type) {
     case STRIP_TYPE_IMAGE: {
       int new_len = strip->data->stripdata_num;
@@ -647,6 +653,11 @@ static void add_reload_new_file_impl(
 
   if (source_changed) {
     free_strip_proxy(strip);
+  }
+
+  if (!lock_range && strip->content_end(scene) != prev_content_end) {
+    /* The source duration changed; keep the right handle anchored to the content end as before. */
+    strip->right_handle_frame = int(strip->content_end(scene) - prev_end_offset);
   }
 
   if (lock_range) {

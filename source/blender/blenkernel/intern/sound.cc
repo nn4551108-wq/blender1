@@ -3719,7 +3719,8 @@ AUD_SequenceEntry BKE_sound_scene_add_scene_sound(Scene *scene, Strip *strip)
   if (strip->scene && scene != strip->scene) {
     int startframe = strip->left_handle();
     int endframe = strip->right_handle(scene);
-    int frameskip = int(seq::scene_strip_scene_frame_get(strip, strip->startofs));
+    int frameskip = int(seq::scene_strip_scene_frame_get(
+        strip, float(strip->left_handle()) - strip->content_start()));
     const double fps = scene->frames_per_second();
     return sound_entry_add(scene,
                            strip->scene->runtime->audio.sound_scene,
@@ -3739,7 +3740,8 @@ AUD_SequenceEntry BKE_sound_add_scene_sound(Scene *scene, Strip *strip)
 
   int startframe = strip->left_handle();
   int endframe = strip->right_handle(scene);
-  int frameskip = strip->startofs + strip->anim_startofs;
+  int frameskip = int(float(strip->left_handle()) - strip->content_start()) +
+                  strip->anim_startofs;
 
   const double fps = scene->frames_per_second();
   const double offset_time = strip->sound->offset_time + strip->sound_offset - frameskip / fps;
@@ -3788,11 +3790,13 @@ void BKE_sound_move_scene_sound_defaults(Scene *scene, Strip *strip)
     if (strip->sound != nullptr) {
       offset_time = strip->sound->offset_time + strip->sound_offset;
     }
+    const int frameskip = int(float(strip->left_handle()) - strip->content_start()) +
+                          strip->anim_startofs;
     BKE_sound_move_scene_sound(scene,
                                strip->runtime->scene_sound,
                                strip->left_handle(),
                                strip->right_handle(scene),
-                               strip->startofs + strip->anim_startofs,
+                               frameskip,
                                offset_time);
   }
 }

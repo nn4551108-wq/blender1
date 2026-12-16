@@ -311,7 +311,7 @@ static float transition_fader_calc(const Scene *scene, const Strip *strip, float
    * since most of existing editing code assumes no-input effects never need the length.
    * So for the fader, just calculated it here directly. */
   if (strip->type == STRIP_TYPE_COMPOSITOR) {
-    fac /= strip->enddisp - strip->startdisp;
+    fac /= float(strip->right_handle(scene) - strip->left_handle());
   }
   else {
     fac /= strip->content_duration(scene);

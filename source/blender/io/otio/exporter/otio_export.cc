@@ -288,9 +288,9 @@ static float speed_factor(const StripExportContext &ctx,
   switch (speed->speed_control_type) {
     case SEQ_SPEED_STRETCH: {
       const float speed_length = speed_strip.right_handle(ctx.scene) - speed_strip.left_handle();
-      return speed_length != 0.0f ?
-                 (input.content_duration(ctx.scene) - input.startofs) / speed_length :
-                 0.0f;
+      const float content_length = input.content_duration(ctx.scene) -
+                                   (float(input.left_handle()) - input.content_start());
+      return speed_length != 0.0f ? content_length / speed_length : 0.0f;
     }
     case SEQ_SPEED_MULTIPLY:
       return speed->speed_fader;

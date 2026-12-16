@@ -189,7 +189,7 @@ bool is_valid_strip_channel(const Strip *strip);
 /**
  * Read and Write functions for `.blend` file data.
  */
-void blend_write(BlendWriter *writer, ListBaseT<Strip> *seqbase);
+void blend_write(BlendWriter *writer, const Scene *scene, ListBaseT<Strip> *seqbase);
 void blend_read(BlendDataReader *reader, ListBaseT<Strip> *seqbase);
 
 void doversion_250_sound_proxy_update(Main *bmain, Editing *ed);

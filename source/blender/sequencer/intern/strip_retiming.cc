@@ -283,11 +283,14 @@ static std::pair<SeqRetimingKey *, SeqRetimingKey *> freeze_key_pair_create(cons
     const float scene_fps = float(scene->frames_per_second());
     const float frame_index_offset = tml_frame_offset *
                                      strip->source_playback_rate_factor(scene_fps);
+    const int timeline_offset = round_fl_to_int(tml_frame_offset);
     key->strip_frame_index += frame_index_offset;
+    strip->right_handle_frame += timeline_offset;
     SeqRetimingKey *freeze_start = retiming_add_key(scene, strip, orig_frame);
 
     if (freeze_start == nullptr) {
       key->strip_frame_index -= frame_index_offset;
+      strip->right_handle_frame -= timeline_offset;
       return {nullptr, nullptr};
     }
     return {freeze_start, freeze_start + 1};
@@ -981,9 +984,11 @@ void retiming_key_frame_set(const Scene *scene, Strip *strip, SeqRetimingKey *ke
       SeqRetimingKey *key_iter = &retiming_keys_get(strip)[i];
       strip_retiming_key_offset(scene, strip, key_iter, media_offset);
     }
+    strip->right_handle_frame += timeline_offset;
   }
   else if (frame_old == strip->left_handle() || key->strip_frame_index == 0) {
     strip->start += timeline_offset;
+    strip->left_handle_frame += timeline_offset;
     for (int i = key_index + 1; i < key_count; i++) {
       SeqRetimingKey *key_iter = &retiming_keys_get(strip)[i];
       strip_retiming_key_offset(scene, strip, key_iter, -media_offset);

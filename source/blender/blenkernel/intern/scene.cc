@@ -1293,7 +1293,7 @@ static void scene_blend_write(BlendWriter *writer, ID *id, const void *id_addres
   if (ed) {
     writer->write_struct(ed);
 
-    seq::blend_write(writer, &ed->seqbase);
+    seq::blend_write(writer, sce, &ed->seqbase);
     for (SeqTimelineChannel &channel : ed->channels) {
       writer->write_struct(&channel);
     }

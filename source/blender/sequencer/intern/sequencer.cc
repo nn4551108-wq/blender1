@@ -134,6 +134,8 @@ Strip *strip_alloc(ListBaseT<Strip> *lb, int timeline_frame, int channel, StripT
 
   strip->flag = SEQ_SELECT;
   strip->start = timeline_frame;
+  strip->left_handle_frame = timeline_frame;
+  strip->right_handle_frame = timeline_frame;
   strip->channel_set(channel);
   strip->type = type;
 
@@ -855,9 +857,27 @@ SequencerToolSettings *tool_settings_copy(SequencerToolSettings *tool_settings)
 
 /** \} */
 
+struct StripWriteUserData {
+  BlendWriter *writer;
+  const Scene *scene;
+};
+
 static bool strip_write_data_cb(Strip *strip, void *userdata)
 {
-  BlendWriter *writer = static_cast<BlendWriter *>(userdata);
+  StripWriteUserData *data = static_cast<StripWriteUserData *>(userdata);
+  BlendWriter *writer = data->writer;
+  const Scene &scene = *data->scene;
+
+  /* Keep legacy offset fields in sync for forward compatibility. */
+  strip->startofs = float(strip->left_handle_frame) - strip->start;
+  if (strip->type == STRIP_TYPE_SCENE) {
+    /* Older versions compute the right handle from `len` and `endofs`. */
+    strip->len = strip->source_duration();
+  }
+  strip->endofs = strip->content_end(&scene) - float(strip->right_handle_frame);
+  strip->startdisp = strip->left_handle_frame;
+  strip->enddisp = strip->right_handle_frame;
+
   writer->write_struct(strip);
   writer->write_string(strip->scene_view_layer_name);
   if (strip->data) {
@@ -951,9 +971,10 @@ static bool strip_write_data_cb(Strip *strip, void *userdata)
   return true;
 }
 
-void blend_write(BlendWriter *writer, ListBaseT<Strip> *seqbase)
+void blend_write(BlendWriter *writer, const Scene *scene, ListBaseT<Strip> *seqbase)
 {
-  foreach_strip(seqbase, strip_write_data_cb, writer);
+  StripWriteUserData data{writer, scene};
+  foreach_strip(seqbase, strip_write_data_cb, &data);
 }
 
 static bool strip_read_data_cb(Strip *strip, void *user_data)

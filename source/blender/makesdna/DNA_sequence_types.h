@@ -370,21 +370,33 @@ struct Strip {
   int len = 0;
   /**
    * Start frame of contents of strip in absolute frame coordinates.
-   * For meta-strips start of first strip startdisp.
+   * For meta-strips start of first strip left handle.
    */
   float start = 0;
   /**
    * Frame distance from content start to left handle, and from right handle to content end,
    * meaning these can be negative if hold frames are visible.
+   *
+   * Deprecated. Use #left_handle_frame and #right_handle_frame.
    */
-  float startofs = 0, endofs = 0;
+  DNA_DEPRECATED float startofs = 0;
+  DNA_DEPRECATED float endofs = 0;
   /** Replaced by `startofs` and `endofs` in 3.3. */
   DNA_DEPRECATED float startstill_legacy = 0;
   DNA_DEPRECATED float endstill_legacy = 0;
+  /**
+   * Absolute timeline frames of the left and right handles.
+   * The right handle is exclusive: it is the first frame where the strip is no longer visible.
+   */
+  int left_handle_frame = 0, right_handle_frame = 0;
   /** The current channel index of the strip in the timeline. */
   int channel = 0;
-  /** Starting and ending points of the effect strip. Undefined for other strip types. */
-  int startdisp = 0, enddisp = 0;
+  /** Starting and ending points of the effect strip. Undefined for other strip types.
+   * Deprecated, use #lef_handle_frame and #right_handle_frame.
+   */
+  DNA_DEPRECATED int startdisp = 0;
+  DNA_DEPRECATED int enddisp = 0;
+
   float sat = 1.0f;
   float mul = 1.0f;
 
@@ -522,10 +534,6 @@ struct Strip {
    * \note #left_frame must be less than #right_frame.
    */
   void handles_set(const Scene *scene, int left_frame, int right_frame);
-
-  /** Frame distance from the right handle to the content end. */
-  float end_offset() const;
-  void end_offset_set(float new_end_offset);
 
   /** Set the strip's channel, clamped between 1 and #MAX_CHANNELS. */
   void channel_set(int channel);

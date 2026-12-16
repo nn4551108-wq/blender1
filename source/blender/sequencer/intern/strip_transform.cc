@@ -105,9 +105,8 @@ void transform_translate_strip(Scene *evil_scene, Strip *strip, int delta)
   }
   else if (strip->input1 == nullptr && strip->input2 == nullptr) { /* All other strip types. */
     strip->start += delta;
-    /* Only to make files usable in older versions. */
-    strip->startdisp = strip->left_handle();
-    strip->enddisp = strip->right_handle(evil_scene);
+    strip->left_handle_frame += delta;
+    strip->right_handle_frame += delta;
   }
 
   offset_animdata(evil_scene, strip, delta);

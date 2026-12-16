@@ -701,13 +701,26 @@ static void rna_Strip_content_start_set(PointerRNA *ptr, float value)
   seq::relations_invalidate_cache(scene, strip);
 }
 
+static float rna_Strip_left_handle_offset_get(PointerRNA *ptr)
+{
+  const Strip *strip = static_cast<const Strip *>(ptr->data);
+  return float(strip->left_handle()) - strip->content_start();
+}
+
+static float rna_Strip_right_handle_offset_get(PointerRNA *ptr)
+{
+  const Strip *strip = static_cast<const Strip *>(ptr->data);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  return strip->content_end(scene) - float(strip->right_handle(scene));
+}
+
 static void rna_Strip_left_handle_offset_set(PointerRNA *ptr, float value)
 {
   Strip *strip = static_cast<Strip *>(ptr->data);
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
 
   seq::relations_invalidate_cache(scene, strip);
-  strip->startofs = value;
+  strip->left_handle_frame = int(strip->content_start() + value);
 }
 
 static void rna_Strip_right_handle_offset_set(PointerRNA *ptr, float value)
@@ -716,14 +729,18 @@ static void rna_Strip_right_handle_offset_set(PointerRNA *ptr, float value)
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
 
   seq::relations_invalidate_cache(scene, strip);
-  strip->end_offset_set(value);
+  strip->right_handle_frame = int(strip->content_end(scene) - value);
 }
 
-static int strip_content_trim_max(const Strip *strip, const int anim_offset)
+static int strip_content_trim_max(const Strip *strip,
+                                  const Scene *scene,
+                                  const int anim_offset)
 {
-  /* Hold frames (negative `startofs`/`end_offset`) must not be counted as available content. */
-  return strip->source_duration() + anim_offset - std::max(0, int(strip->startofs)) -
-         std::max(0, int(strip->end_offset())) - 1;
+  /* Hold frames (negative offsets) must not be counted as available content. */
+  const int left_hold = int(float(strip->left_handle()) - strip->content_start());
+  const int right_hold = int(strip->content_end(scene) - float(strip->right_handle(scene)));
+  return strip->source_duration() + anim_offset - std::max(0, left_hold) -
+         std::max(0, right_hold) - 1;
 }
 
 static void rna_Strip_content_trim_start_set(PointerRNA *ptr, int value)
@@ -731,7 +748,7 @@ static void rna_Strip_content_trim_start_set(PointerRNA *ptr, int value)
   Strip *strip = static_cast<Strip *>(ptr->data);
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
 
-  value = std::clamp(value, 0, strip_content_trim_max(strip, strip->anim_startofs));
+  value = std::clamp(value, 0, strip_content_trim_max(strip, scene, strip->anim_startofs));
 
   /* As `anim_startofs` is changed, strip shrinks on the right with left handle position unchanged.
    * To give the appearance as if the strip is trimmed from the left, add move compensation. */
@@ -747,7 +764,8 @@ static void rna_Strip_content_trim_end_set(PointerRNA *ptr, int value)
   Strip *strip = static_cast<Strip *>(ptr->data);
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
 
-  strip->anim_endofs = std::clamp(value, 0, strip_content_trim_max(strip, strip->anim_endofs));
+  value = std::clamp(value, 0, strip_content_trim_max(strip, scene, strip->anim_endofs));
+  strip->anim_endofs = value;
 
   seq::add_update_source_duration(G.main, scene, strip);
   do_strip_frame_change_update(scene, strip);
@@ -757,18 +775,20 @@ static void rna_Strip_content_trim_end_range(
     PointerRNA *ptr, int *min, int *max, int * /*softmin*/, int * /*softmax*/)
 {
   Strip *strip = static_cast<Strip *>(ptr->data);
+  Scene *scene = id_cast<Scene *>(ptr->owner_id);
 
   *min = 0;
-  *max = strip_content_trim_max(strip, strip->anim_endofs);
+  *max = strip_content_trim_max(strip, scene, strip->anim_endofs);
 }
 
 static void rna_Strip_content_trim_start_range(
     PointerRNA *ptr, int *min, int *max, int * /*softmin*/, int * /*softmax*/)
 {
   Strip *strip = static_cast<Strip *>(ptr->data);
+  Scene *scene = id_cast<Scene *>(ptr->owner_id);
 
   *min = 0;
-  *max = strip_content_trim_max(strip, strip->anim_startofs);
+  *max = strip_content_trim_max(strip, scene, strip->anim_startofs);
 }
 
 static void rna_Strip_left_handle_range(
@@ -799,7 +819,8 @@ static void rna_Strip_duration_range(
   Strip *strip = static_cast<Strip *>(ptr->data);
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
 
-  *softmax = strip->content_duration(scene) - strip->startofs;
+  *softmax = strip->content_duration(scene) -
+             (float(strip->left_handle()) - strip->content_start());
   *min = 1;
   *max = INT_MAX;
 }
@@ -808,8 +829,10 @@ static void rna_Strip_left_handle_offset_range(
     PointerRNA *ptr, float *min, float *max, float * /*softmin*/, float * /*softmax*/)
 {
   Strip *strip = static_cast<Strip *>(ptr->data);
+  Scene *scene = id_cast<Scene *>(ptr->owner_id);
   *min = INT_MIN;
-  *max = strip->source_duration() - strip->end_offset() - 1;
+  *max = strip->source_duration() -
+         (strip->content_end(scene) - float(strip->right_handle(scene))) - 1;
 }
 
 static void rna_Strip_right_handle_offset_range(
@@ -817,7 +840,8 @@ static void rna_Strip_right_handle_offset_range(
 {
   Strip *strip = static_cast<Strip *>(ptr->data);
   *min = INT_MIN;
-  *max = strip->source_duration() - strip->startofs - 1;
+  *max = strip->source_duration() -
+         (float(strip->left_handle()) - strip->content_start()) - 1;
 }
 
 static void rna_Strip_duration_set(PointerRNA *ptr, int value)
@@ -2895,7 +2919,9 @@ static void rna_def_strip(BlenderRNA *brna)
       //  .editable(false) /* overlap tests */
       .label("Start Offset")
       .description("Offset from the start of the strip in frames")
-      .funcs(nullptr, "rna_Strip_left_handle_offset_set", "rna_Strip_left_handle_offset_range")
+      .funcs("rna_Strip_left_handle_offset_get",
+             "rna_Strip_left_handle_offset_set",
+             "rna_Strip_left_handle_offset_range")
       .update(NC_SCENE | ND_SEQUENCER, "rna_Strip_frame_change_update")
       .deprecated("Replaced by '.left_handle_offset'.", 501, 600);
 
@@ -2903,7 +2929,9 @@ static void rna_def_strip(BlenderRNA *brna)
       .sdna("startofs")
       .label("Left Handle Offset")
       .description("Rightward frame offset of the left handle from the start of the strip content")
-      .funcs(nullptr, "rna_Strip_left_handle_offset_set", "rna_Strip_left_handle_offset_range")
+      .funcs("rna_Strip_left_handle_offset_get",
+             "rna_Strip_left_handle_offset_set",
+             "rna_Strip_left_handle_offset_range")
       .update(NC_SCENE | ND_SEQUENCER, "rna_Strip_frame_change_update");
 
   srna.add_float("frame_offset_end", PROP_TIME)
@@ -2911,7 +2939,9 @@ static void rna_def_strip(BlenderRNA *brna)
       //  .editable(false) /* overlap tests */
       .label("End Offset")
       .description("Offset from the end of the strip in frames")
-      .funcs(nullptr, "rna_Strip_right_handle_offset_set", "rna_Strip_right_handle_offset_range")
+      .funcs("rna_Strip_right_handle_offset_get",
+             "rna_Strip_right_handle_offset_set",
+             "rna_Strip_right_handle_offset_range")
       .update(NC_SCENE | ND_SEQUENCER, "rna_Strip_frame_change_update")
       .deprecated("Replaced by '.right_handle_offset'.", 501, 600);
 
@@ -2919,7 +2949,9 @@ static void rna_def_strip(BlenderRNA *brna)
       .sdna("endofs")
       .label("Right Handle Offset")
       .description("Leftward frame offset of the right handle from the end of the strip content")
-      .funcs(nullptr, "rna_Strip_right_handle_offset_set", "rna_Strip_right_handle_offset_range")
+      .funcs("rna_Strip_right_handle_offset_get",
+             "rna_Strip_right_handle_offset_set",
+             "rna_Strip_right_handle_offset_range")
       .update(NC_SCENE | ND_SEQUENCER, "rna_Strip_frame_change_update");
 
   srna.add_int("channel", PROP_UNSIGNED)

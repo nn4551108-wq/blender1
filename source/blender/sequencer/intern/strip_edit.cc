@@ -86,10 +86,8 @@ bool edit_strip_swap(Scene *scene, Strip *strip_a, Strip *strip_b, const char **
   std::swap(strip_a->prev, strip_b->prev);
   std::swap(strip_a->next, strip_b->next);
   std::swap(strip_a->start, strip_b->start);
-  std::swap(strip_a->startofs, strip_b->startofs);
-  const float tmp_offset = strip_a->end_offset();
-  strip_a->end_offset_set(strip_b->end_offset());
-  strip_b->end_offset_set(tmp_offset);
+  std::swap(strip_a->left_handle_frame, strip_b->left_handle_frame);
+  std::swap(strip_a->right_handle_frame, strip_b->right_handle_frame);
   std::swap(strip_a->channel, strip_b->channel);
   strip_time_effect_range_set(scene, strip_a);
   strip_time_effect_range_set(scene, strip_b);
@@ -289,11 +287,9 @@ static void seq_split_set_right_hold_offset(Main *bmain,
   if (timeline_frame < content_start) {
     const float offset = content_start + 1 - timeline_frame;
     strip->start -= offset;
-    strip->startofs += offset;
   }
   /* Adjust within range of strip contents. */
   else if ((timeline_frame >= content_start) && (timeline_frame <= content_end)) {
-    strip->end_offset_set(0);
     const float scene_fps = float(scene->r.frs_sec) / float(scene->r.frs_sec_base);
     const float speed_factor = strip->source_playback_rate_factor(scene_fps);
     strip->anim_endofs += round_fl_to_int((content_end - timeline_frame) * speed_factor);
@@ -317,13 +313,11 @@ static void seq_split_set_left_hold_offset(Main *bmain,
     const float speed_factor = strip->source_playback_rate_factor(scene_fps);
     strip->anim_startofs += round_fl_to_int((timeline_frame - content_start) * speed_factor);
     strip->start = timeline_frame;
-    strip->startofs = 0;
   }
   /* Adjust within range of extended still-frames after strip. */
   else if (timeline_frame > content_end) {
     const float offset = timeline_frame - content_end + 1;
     strip->start += offset;
-    strip->end_offset_set(strip->end_offset() + offset);
   }
 
   add_update_source_duration(bmain, scene, strip);

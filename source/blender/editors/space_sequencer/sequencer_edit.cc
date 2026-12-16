@@ -979,7 +979,10 @@ static SlipData *slip_data_init(bContext *C, const wmOperator *op, const wmEvent
     strip->runtime->flag |= seq::StripRuntimeFlag::ShowOffsets;
 
     /* If any strips start out with hold offsets visible, disable clamping on initialization. */
-    if (clamp_default && (strip->startofs < 0 || strip->end_offset() < 0)) {
+    if (clamp_default &&
+        (strip->left_handle() < strip->content_start() ||
+         strip->right_handle(scene) > strip->content_end(scene)))
+    {
       data->clamp = false;
     }
     /* If any strips do not have enough underlying content to
@@ -3219,7 +3222,8 @@ static wmOperatorStatus sequencer_separate_images_exec(bContext *C, wmOperator *
         strip_new->type = STRIP_TYPE_IMAGE;
         strip_new->source_duration_set(1);
         strip_new->flag |= SEQ_SINGLE_FRAME_CONTENT;
-        strip_new->end_offset_set(1 - step);
+        strip_new->left_handle_frame = start_ofs;
+        strip_new->right_handle_frame = start_ofs + step;
         /* This strip represents a single already-selected image, not a trimmed view into
          * the original strip's content, so the copied trim offsets no longer apply. */
         strip_new->anim_startofs = 0;
@@ -3413,6 +3417,8 @@ static wmOperatorStatus sequencer_meta_make_exec(bContext *C, wmOperator * /*op*
   seq::strip_unique_name_set(scene, &ed->seqbase, strip_meta);
   strip_meta->start = meta_start_frame;
   strip_meta->source_duration_set(meta_end_frame - meta_start_frame);
+  strip_meta->left_handle_frame = meta_start_frame;
+  strip_meta->right_handle_frame = meta_end_frame;
   seq::select_active_set(scene, strip_meta);
   VectorSet<Strip *> meta_strips;
   meta_strips.add(strip_meta);

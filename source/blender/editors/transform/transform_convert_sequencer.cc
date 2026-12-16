@@ -488,7 +488,9 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
     bool right_sel = (strip->flag & SEQ_RIGHTSEL);
 
     /* If any strips start out with hold offsets visible, disable handle clamping on init. */
-    if (clamp_default && (strip->startofs < 0 || strip->end_offset() < 0) &&
+    if (clamp_default &&
+        (strip->left_handle() < strip->content_start() ||
+         strip->right_handle(scene) > strip->content_end(scene)) &&
         !seq::transform_single_image_check(strip))
     {
       t->modifiers &= ~MOD_STRIP_SOFT_CLAMP;
@@ -511,7 +513,8 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
 
         if (can_clamp_holds) {
           /* Ensure that the left handle's frame is greater than or equal to the content start. */
-          ts->soft_clamp_min = max_ii(ts->soft_clamp_min, -strip->startofs);
+          ts->soft_clamp_min = max_ii(ts->soft_clamp_min,
+                                      int(strip->content_start() - float(strip->left_handle())));
         }
       }
       if (right_sel) {
@@ -523,7 +526,9 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
 
         if (can_clamp_holds) {
           /* Ensure that the right handle's frame is less than or equal to the content end. */
-          ts->soft_clamp_max = min_ii(ts->soft_clamp_max, strip->end_offset());
+          ts->soft_clamp_max = min_ii(
+              ts->soft_clamp_max,
+              int(strip->content_end(scene) - float(strip->right_handle(scene))));
         }
       }
     }

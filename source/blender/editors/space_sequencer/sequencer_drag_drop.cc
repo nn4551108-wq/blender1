@@ -324,9 +324,11 @@ static float update_overlay_strip_position_data(bContext *C, const int mval[2])
   dummy_strip.channel_set(coords->channel);
   dummy_strip.start = coords->start_frame;
   dummy_strip.source_duration_set(coords->strip_length);
+  dummy_strip.left_handle_frame = coords->start_frame;
   dummy_strip.speed_factor = 1.0f;
   dummy_strip.media_playback_rate = coords->playback_rate;
   dummy_strip.flag = SEQ_AUTO_PLAYBACK_RATE;
+  dummy_strip.right_handle_frame = coords->start_frame + dummy_strip.content_duration(scene);
   Editing *ed = seq::editing_ensure(scene);
 
   for (int i = 0; i < coords->num_channels && !coords->is_intersecting; i++) {
