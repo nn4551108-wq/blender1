@@ -407,7 +407,7 @@ static void project_variables_panel_draw(const bContext *C, Panel *panel)
     /* Built-in variable, so we have to fake its properties. */
     ui::Layout &row = details_column.row(true);
     ui::uiItemL_respect_property_split(&row, "", ICON_NONE);
-    row.label("Built-in variable", ICON_STATUS_INFO);
+    row.label(IFACE_("Built-in variable"), ICON_STATUS_INFO);
     details_column.separator();
 
     ui::Layout &details_subcolumn = details_column.column(false);
