@@ -12,6 +12,7 @@
 #include "BKE_deform.hh"
 #include "BKE_mesh.hh"
 #include "BKE_mesh_mapping.hh"
+#include "BLI_array_utils.hh"
 #include "BLI_color_types.hh"
 #include "BLI_disjoint_set.hh"
 #include "BLI_listbase.hh"
@@ -289,40 +290,101 @@ static float uv_length_scale(const Mesh &mesh, const Span<float2> uv)
   return float(std::sqrt(area_3d / area_uv));
 }
 
-/** The faces of the result, as the input elements they copy their attributes from. */
-struct ResultFaces {
-  /** Where every face starts in #src_corners, and the corner count at the end. */
-  Vector<int> offsets = {0};
-  Vector<int> src_faces;
-  /** The vertex of a result corner is the vertex of its input corner. */
-  Vector<int> src_corners;
-};
-
-/** Add the simplified triangles, skipping degenerate and duplicate ones. */
-static void add_triangles(const Mesh &mesh,
-                          const Wedges &wedges,
-                          const Span<int> tris,
-                          ResultFaces &faces)
+/** Skip degenerate triangles and triangles with the same vertices as an earlier one. */
+static IndexMask find_unique_triangles(const Span<int> corner_verts,
+                                       const Span<int3> tri_corners,
+                                       IndexMaskMemory &memory)
 {
-  const Span<int> corner_verts = mesh.corner_verts();
-  const RankedBitSpan corner_to_face = mesh.corner_to_face_map();
   Set<int3> added;
-  for (int i = 0; i < tris.size(); i += 3) {
-    const int3 corners(wedges.wedge_to_corner[tris[i]],
-                       wedges.wedge_to_corner[tris[i + 1]],
-                       wedges.wedge_to_corner[tris[i + 2]]);
-    int3 verts(corner_verts[corners[0]], corner_verts[corners[1]], corner_verts[corners[2]]);
-    if (verts[0] == verts[1] || verts[1] == verts[2] || verts[2] == verts[0]) {
-      continue;
+  added.reserve(tri_corners.size());
+  return IndexMask::from_predicate(
+      tri_corners.index_range(),
+      memory,
+      [&](const int tri) {
+        const int3 &corners = tri_corners[tri];
+        int3 verts(corner_verts[corners[0]], corner_verts[corners[1]], corner_verts[corners[2]]);
+        if (verts[0] == verts[1] || verts[1] == verts[2] || verts[2] == verts[0]) {
+          return false;
+        }
+        std::sort(&verts[0], &verts[0] + 3);
+        return added.add(verts);
+      },
+      exec_mode::serial);
+}
+
+/** Vertices used by the result faces, and loose vertices of the input. */
+static Array<bool> calc_used_verts(const Mesh &mesh,
+                                   const IndexMask &kept_faces,
+                                   const Span<int3> tri_corners,
+                                   const IndexMask &new_tris)
+{
+  const OffsetIndices<int> faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
+  Array<bool> vert_used(mesh.verts_num, false);
+  mesh.verts_no_face().to_bools(vert_used);
+  kept_faces.foreach_index([&](const int face) {
+    for (const int vert : corner_verts.slice(faces[face])) {
+      vert_used[vert] = true;
     }
-    std::sort(&verts[0], &verts[0] + 3);
-    if (!added.add(verts)) {
-      continue;
+  });
+  new_tris.foreach_index([&](const int tri) {
+    for (const int i : IndexRange(3)) {
+      vert_used[corner_verts[tri_corners[tri][i]]] = true;
     }
-    faces.src_corners.extend({corners[0], corners[1], corners[2]});
-    faces.src_faces.append(corner_to_face.index_of(corners[0]));
-    faces.offsets.append(faces.src_corners.size());
-  }
+  });
+  return vert_used;
+}
+
+/** Unselected faces come first, followed by the new triangles. */
+static void fill_face_offsets(const OffsetIndices<int> src_faces,
+                              const IndexMask &kept_faces,
+                              const int kept_corners,
+                              MutableSpan<int> dst_offsets)
+{
+  offset_indices::gather_selected_offsets(
+      src_faces, kept_faces, dst_offsets.take_front(kept_faces.size() + 1));
+  offset_indices::fill_constant_group_size(
+      3, kept_corners, dst_offsets.drop_front(kept_faces.size()));
+}
+
+/** The input face of every result face, the source of its attributes. */
+static Array<int> calc_dst_to_src_face(const Mesh &mesh,
+                                       const IndexMask &kept_faces,
+                                       const Span<int3> tri_corners,
+                                       const IndexMask &new_tris)
+{
+  const RankedBitSpan corner_to_face = mesh.corner_to_face_map();
+  Array<int> dst_to_src_face(kept_faces.size() + new_tris.size());
+  kept_faces.to_indices(dst_to_src_face.as_mutable_span().take_front(kept_faces.size()));
+  MutableSpan<int> tri_to_src_face = dst_to_src_face.as_mutable_span().drop_front(
+      kept_faces.size());
+  new_tris.foreach_index(
+      [&](const int tri, const int pos) {
+        tri_to_src_face[pos] = corner_to_face.index_of(tri_corners[tri][0]);
+      },
+      exec_mode::grain_size(4096));
+  return dst_to_src_face;
+}
+
+/** The input corner of every result corner, the source of its vertex and attributes. */
+static Array<int> calc_dst_to_src_corner(const OffsetIndices<int> src_faces,
+                                         const OffsetIndices<int> dst_faces,
+                                         const IndexMask &kept_faces,
+                                         const Span<int3> tri_corners,
+                                         const IndexMask &new_tris)
+{
+  Array<int> dst_to_src_corner(dst_faces.total_size());
+  kept_faces.foreach_index(
+      [&](const int face, const int pos) {
+        array_utils::fill_index_range<int>(
+            dst_to_src_corner.as_mutable_span().slice(dst_faces[pos]), src_faces[face].start());
+      },
+      exec_mode::grain_size(1024));
+  array_utils::gather(
+      tri_corners,
+      new_tris,
+      dst_to_src_corner.as_mutable_span().take_back(new_tris.size() * 3).cast<int3>());
+  return dst_to_src_corner;
 }
 
 /**
@@ -333,9 +395,9 @@ static void add_triangles(const Mesh &mesh,
 static void copy_values_along_lines(const GVArraySpan &src,
                                     const Span<int2> src_edges,
                                     const Span<bool> vert_used,
-                                    const Span<int> vert_map,
-                                    const Map<OrderedEdge, int> &dst_edge_map,
-                                    const Span<int> src_edge_indices,
+                                    const Span<int> src_to_dst_vert,
+                                    const Map<OrderedEdge, int> &dst_verts_to_dst_edge,
+                                    const Span<int> dst_to_src_edge,
                                     GMutableSpan dst)
 {
   const CPPType &type = src.type();
@@ -377,8 +439,9 @@ static void copy_values_along_lines(const GVArraySpan &src,
       if (!vert_used[vert] || vert == start) {
         continue;
       }
-      const int *dst_edge = dst_edge_map.lookup_ptr(OrderedEdge(vert_map[start], vert_map[vert]));
-      if (dst_edge && src_edge_indices[*dst_edge] == -1) {
+      const int *dst_edge = dst_verts_to_dst_edge.lookup_ptr(
+          OrderedEdge(src_to_dst_vert[start], src_to_dst_vert[vert]));
+      if (dst_edge && dst_to_src_edge[*dst_edge] == -1) {
         type.copy_assign(src[marked[line_edge]], dst[*dst_edge]);
       }
     }
@@ -390,25 +453,26 @@ static void copy_values_along_lines(const GVArraySpan &src,
  * value of the line, other new edges get default values.
  */
 static void copy_edge_attributes(const Mesh &src_mesh,
-                                 const Span<int> vert_map,
+                                 const Span<int> src_to_dst_vert,
                                  const Span<bool> vert_used,
                                  const bke::AttributeFilter &attribute_filter,
                                  Mesh &dst_mesh)
 {
   const Span<int2> src_edges = src_mesh.edges();
-  Map<OrderedEdge, int> edge_map;
+  Map<OrderedEdge, int> dst_verts_to_src_edge;
   for (const int edge : src_edges.index_range()) {
     const int2 verts = src_edges[edge];
     if (vert_used[verts[0]] && vert_used[verts[1]]) {
-      edge_map.add(OrderedEdge(vert_map[verts[0]], vert_map[verts[1]]), edge);
+      dst_verts_to_src_edge.add(OrderedEdge(src_to_dst_vert[verts[0]], src_to_dst_vert[verts[1]]),
+                                edge);
     }
   }
   const Span<int2> dst_edges = dst_mesh.edges();
-  Array<int> src_edge_indices(dst_edges.size());
-  Map<OrderedEdge, int> dst_edge_map;
+  Array<int> dst_to_src_edge(dst_edges.size());
+  Map<OrderedEdge, int> dst_verts_to_dst_edge;
   for (const int edge : dst_edges.index_range()) {
-    src_edge_indices[edge] = edge_map.lookup_default(OrderedEdge(dst_edges[edge]), -1);
-    dst_edge_map.add(OrderedEdge(dst_edges[edge]), edge);
+    dst_to_src_edge[edge] = dst_verts_to_src_edge.lookup_default(OrderedEdge(dst_edges[edge]), -1);
+    dst_verts_to_dst_edge.add(OrderedEdge(dst_edges[edge]), edge);
   }
 
   bke::MutableAttributeAccessor dst_attributes = dst_mesh.attributes_for_write();
@@ -422,53 +486,70 @@ static void copy_edge_attributes(const Mesh &src_mesh,
     bke::GSpanAttributeWriter dst = dst_attributes.lookup_or_add_for_write_span(
         iter.name, bke::AttrDomain::Edge, iter.data_type);
     for (const int edge : dst_edges.index_range()) {
-      if (src_edge_indices[edge] != -1) {
-        src.type().copy_assign(src[src_edge_indices[edge]], dst.span[edge]);
+      if (dst_to_src_edge[edge] != -1) {
+        src.type().copy_assign(src[dst_to_src_edge[edge]], dst.span[edge]);
       }
     }
-    copy_values_along_lines(
-        src, src_edges, vert_used, vert_map, dst_edge_map, src_edge_indices, dst.span);
+    copy_values_along_lines(src,
+                            src_edges,
+                            vert_used,
+                            src_to_dst_vert,
+                            dst_verts_to_dst_edge,
+                            dst_to_src_edge,
+                            dst.span);
     dst.finish();
   });
 }
 
 /**
- * Build the result mesh. Vertices of the input that are not used by any face are kept, with the
- * loose edges.
+ * Build the result mesh: unselected faces are copied as they are, followed by the simplified
+ * triangles (as corners of the input). Vertices of the input that are not used by any face are
+ * kept, with the loose edges.
  */
 static Mesh *build_result(const Mesh &src_mesh,
-                          const ResultFaces &faces,
+                          const IndexMask &kept_faces,
+                          const Span<int3> tri_corners,
                           const bke::AttributeFilter &attribute_filter)
 {
+  const OffsetIndices<int> src_faces = src_mesh.faces();
   const Span<int> src_corner_verts = src_mesh.corner_verts();
   const Span<int2> src_edges = src_mesh.edges();
   const bke::AttributeAccessor src_attributes = src_mesh.attributes();
 
-  Array<bool> vert_used(src_mesh.verts_num, false);
-  src_mesh.verts_no_face().to_bools(vert_used);
-  for (const int corner : faces.src_corners) {
-    vert_used[src_corner_verts[corner]] = true;
-  }
   IndexMaskMemory memory;
+  const IndexMask new_tris = find_unique_triangles(src_corner_verts, tri_corners, memory);
+  const Array<bool> vert_used = calc_used_verts(src_mesh, kept_faces, tri_corners, new_tris);
   const IndexMask vert_mask = IndexMask::from_bools(vert_used, memory);
-  Array<int> vert_map(src_mesh.verts_num);
-  index_mask::build_reverse_map<int>(vert_mask, vert_map);
+  Array<int> src_to_dst_vert(src_mesh.verts_num);
+  index_mask::build_reverse_map<int>(vert_mask, src_to_dst_vert);
   const IndexMask &loose_edges = src_mesh.loose_edges();
 
-  Mesh *dst_mesh = bke::mesh_new_no_attributes(
-      vert_mask.size(), loose_edges.size(), faces.src_faces.size(), faces.src_corners.size());
+  const int kept_corners = offset_indices::sum_group_sizes(src_faces, kept_faces);
+  Mesh *dst_mesh = bke::mesh_new_no_attributes(vert_mask.size(),
+                                               loose_edges.size(),
+                                               kept_faces.size() + new_tris.size(),
+                                               kept_corners + new_tris.size() * 3);
   BKE_mesh_copy_parameters_for_eval(dst_mesh, &src_mesh);
   bke::MutableAttributeAccessor dst_attributes = dst_mesh->attributes_for_write();
-  dst_mesh->face_offsets_for_write().copy_from(faces.offsets);
+  fill_face_offsets(src_faces, kept_faces, kept_corners, dst_mesh->face_offsets_for_write());
+  const OffsetIndices<int> dst_faces = dst_mesh->faces();
+  const Array<int> dst_to_src_face = calc_dst_to_src_face(
+      src_mesh, kept_faces, tri_corners, new_tris);
+  const Array<int> dst_to_src_corner = calc_dst_to_src_corner(
+      src_faces, dst_faces, kept_faces, tri_corners, new_tris);
+
   dst_attributes.add<int>(".corner_vert", bke::AttrDomain::Corner, bke::AttributeInitConstruct());
   MutableSpan<int> dst_corner_verts = dst_mesh->corner_verts_for_write();
-  for (const int corner : faces.src_corners.index_range()) {
-    dst_corner_verts[corner] = vert_map[src_corner_verts[faces.src_corners[corner]]];
-  }
+  threading::parallel_for(dst_corner_verts.index_range(), 4096, [&](const IndexRange range) {
+    for (const int corner : range) {
+      dst_corner_verts[corner] = src_to_dst_vert[src_corner_verts[dst_to_src_corner[corner]]];
+    }
+  });
   dst_attributes.add<int2>(".edge_verts", bke::AttrDomain::Edge, bke::AttributeInitConstruct());
   MutableSpan<int2> dst_edges = dst_mesh->edges_for_write();
   loose_edges.foreach_index([&](const int src_edge, const int dst_edge) {
-    dst_edges[dst_edge] = int2(vert_map[src_edges[src_edge][0]], vert_map[src_edges[src_edge][1]]);
+    dst_edges[dst_edge] = int2(src_to_dst_vert[src_edges[src_edge][0]],
+                               src_to_dst_vert[src_edges[src_edge][1]]);
   });
   bke::mesh_calc_edges(*dst_mesh, true, false);
 
@@ -491,30 +572,17 @@ static Mesh *build_result(const Mesh &src_mesh,
                          bke::AttrDomain::Face,
                          bke::AttrDomain::Face,
                          attribute_filter,
-                         faces.src_faces,
+                         dst_to_src_face,
                          dst_attributes);
   bke::gather_attributes(
       src_attributes,
       bke::AttrDomain::Corner,
       bke::AttrDomain::Corner,
       bke::attribute_filter_with_skip_ref(attribute_filter, {".corner_vert", ".corner_edge"}),
-      faces.src_corners,
+      dst_to_src_corner,
       dst_attributes);
-  copy_edge_attributes(src_mesh, vert_map, vert_used, attribute_filter, *dst_mesh);
+  copy_edge_attributes(src_mesh, src_to_dst_vert, vert_used, attribute_filter, *dst_mesh);
   return dst_mesh;
-}
-
-/** Unselected faces are copied as they are. */
-static void add_kept_faces(const Mesh &mesh, const IndexMask &kept_faces, ResultFaces &faces)
-{
-  const OffsetIndices<int> src_faces = mesh.faces();
-  kept_faces.foreach_index([&](const int face) {
-    for (const int corner : src_faces[face]) {
-      faces.src_corners.append(corner);
-    }
-    faces.src_faces.append(face);
-    faces.offsets.append(faces.src_corners.size());
-  });
 }
 
 static Mesh *simplify_mesh(const Mesh &src_mesh,
@@ -664,10 +732,11 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
       options,
       nullptr);
 
-  ResultFaces faces;
-  add_kept_faces(src_mesh, kept_faces, faces);
-  add_triangles(src_mesh, wedges, dst_indices.as_span().take_front(dst_indices_num), faces);
-  return build_result(src_mesh, faces, attribute_filter);
+  Array<int3> tri_corners(dst_indices_num / 3);
+  array_utils::gather(wedges.wedge_to_corner.as_span(),
+                      dst_indices.as_span().take_front(dst_indices_num),
+                      tri_corners.as_mutable_span().cast<int>());
+  return build_result(src_mesh, kept_faces, tri_corners, attribute_filter);
 }
 
 #endif /* WITH_MESHOPTIMIZER */
