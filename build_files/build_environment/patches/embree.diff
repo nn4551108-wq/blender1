@@ -1,8 +1,8 @@
 diff --git a/common/cmake/dpcpp.cmake b/common/cmake/dpcpp.cmake
-index a15c179..4760e63 100644
+index 82d2797..54002fd 100644
 --- a/common/cmake/dpcpp.cmake
 +++ b/common/cmake/dpcpp.cmake
-@@ -45,7 +45,7 @@ IF (EMBREE_SYCL_SUPPORT)
+@@ -46,7 +46,7 @@ IF (EMBREE_SYCL_SUPPORT)
  
    SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-sycl")   # makes dpcpp compiler compatible with clang++
    
@@ -12,12 +12,12 @@ index a15c179..4760e63 100644
    
    IF (SYCL_ONEAPI_ICX AND WIN32)
 diff --git a/kernels/CMakeLists.txt b/kernels/CMakeLists.txt
-index b827807..648603a 100644
+index 499a4db..5b5dc06 100644
 --- a/kernels/CMakeLists.txt
 +++ b/kernels/CMakeLists.txt
-@@ -216,6 +216,12 @@ embree_files(EMBREE_LIBRARY_FILES_AVX512 ${AVX512})
- #message("AVX2: ${EMBREE_LIBRARY_FILES_AVX2}")
+@@ -218,6 +218,12 @@ embree_files(EMBREE_LIBRARY_FILES_APX ${APX})
  #message("AVX512: ${EMBREE_LIBRARY_FILES_AVX512}")
+ #message("APX: ${EMBREE_LIBRARY_FILES_APX}")
  
 +# Bundle Neon2x into the main static library.
 +IF(EMBREE_ISA_NEON2X AND EMBREE_STATIC_LIB)
@@ -28,7 +28,7 @@ index b827807..648603a 100644
  # replaces all .cpp files with a dummy file that includes that .cpp file
  # this is to work around an ICC name mangling issue related to lambda functions under windows
  MACRO (CreateISADummyFiles list isa)
-@@ -318,7 +324,7 @@ IF (EMBREE_ISA_AVX  AND EMBREE_LIBRARY_FILES_AVX)
+@@ -321,7 +327,7 @@ IF (EMBREE_ISA_AVX  AND EMBREE_LIBRARY_FILES_AVX)
    ENDIF()
  ENDIF()
  
