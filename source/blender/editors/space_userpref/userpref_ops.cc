@@ -453,8 +453,10 @@ static wmOperatorStatus preferences_extension_repo_add_exec(bContext *C, wmOpera
         case bUserExtensionRepoAddType::Local: {
           if (use_custom_directory) {
             const char *custom_directory_basename = BLI_path_basename(custom_directory);
-            STRNCPY_UTF8(name, custom_directory_basename);
+            STRNCPY(name, custom_directory_basename);
             BLI_path_slash_rstrip(name);
+            /* The directory may not be UTF8, names must be. */
+            BLI_str_utf8_invalid_substitute(name, strlen(name), '?');
           }
           break;
         }
