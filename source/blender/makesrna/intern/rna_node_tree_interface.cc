@@ -1369,6 +1369,14 @@ static void rna_def_node_interface_socket(BlenderRNA *brna)
       .description("Draw the menu socket as an expanded drop-down menu")
       .update(NC_NODE | NA_EDITED, "rna_NodeTreeInterfaceItem_update");
 
+  srna.add_bool("always_expanded")
+      .sdna("flag", NODE_INTERFACE_SOCKET_ALWAYS_EXPANDED)
+      .animatable(false)
+      .label("Always Expanded")
+      .description(
+          "Always show the full editor for the input value instead of a collapsed preview")
+      .update(NC_NODE | NA_EDITED, "rna_NodeTreeInterfaceItem_update");
+
   srna.add_bool("optional_label")
       .sdna("flag", NODE_INTERFACE_SOCKET_OPTIONAL_LABEL)
       .animatable(false)
@@ -1560,9 +1568,7 @@ static void rna_def_node_tree_interface_items_api(rna::StructBuilder srna)
       .label("Socket Type")
       .description("Type of socket generated on nodes")
       .items(rna_enum_dummy_DEFAULT_items)
-      /* NOTE: itemf callback works for the function parameter, it does not require a data pointer.
-       */
-      .funcs(nullptr, nullptr, "rna_NodeTreeInterfaceSocket_socket_type_itemf");
+      .items_func("rna_NodeTreeInterfaceSocket_socket_type_itemf");
   func.add_pointer("parent")
       .struct_type("NodeTreeInterfacePanel")
       .label("Parent")
