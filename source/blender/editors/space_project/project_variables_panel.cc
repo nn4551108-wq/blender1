@@ -315,12 +315,12 @@ static void project_variables_panel_draw(const bContext *C, Panel *panel)
     return;
   }
 
+  /* Active variable properties/info. */
   if (active_variable_index < 0) {
     /* Built-in variable. */
     details_column.label(IFACE_("Built-in Variable"), ICON_NONE);
     return;
   }
-
   bke::ProjectVariable *variable = project->variables[active_variable_index].get();
   PointerRNA project_ptr = RNA_pointer_create_discrete(nullptr, RNA_BlenderProject, project);
   PointerRNA variable_ptr = RNA_pointer_create_with_parent(
