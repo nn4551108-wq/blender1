@@ -7,3 +7,4 @@ Referenced by commit f4b5d87286e378b45e476e971896be14124216b1, Fix: Shader Tool:
 Referenced by commit 8eeb537ae22f57901acaa5a37902ec21bbbf3436, Fix: Shader Tool: Assert on macro call with too few arguments
 Referenced by commit 2b58fe93cb00f82d8c20b90a4ac1546ca0fbbb2a, Fix: Shader Tool: Macro parameter list errors with bsl preprocessor
 Referenced by commit c41dc507d313395474db6d778e18ebcfa343fe23, Fix: Shader Tool: Macro continuation with trailing whitespace breaks
+Referenced by commit 6d794f85e07db1d34e1832c2df19ba512892f022, Fix: Shader Tool: Invalid call to parameterless macro still expanded
