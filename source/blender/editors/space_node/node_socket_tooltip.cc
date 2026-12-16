@@ -241,6 +241,14 @@ class SocketTooltipBuilder {
     if (socket_decl &&
         socket_decl->default_input_type != NodeDefaultInputType::NODE_DEFAULT_INPUT_VALUE)
     {
+      if (!nodes::node_tree_type_supports_default_input_type(eNodeTree_Type(tree_.type),
+                                                             socket_decl->default_input_type))
+      {
+        /* The implicit input isn't used in this tree type. For example, texture nodes in shader
+         * trees use coordinates that depend on the node and render engine, not a position field.
+         * The actual value isn't known here, so don't show one. */
+        return;
+      }
       this->start_block(TooltipBlockType::Value);
       build_tooltip_value_implicit_default(socket_decl->default_input_type);
       return;
@@ -409,6 +417,11 @@ class SocketTooltipBuilder {
 
   void build_tooltip_value_enum(const nodes::MenuValue menu_item)
   {
+    /* The value may come from a menu socket linked to a socket of another type. */
+    if (socket_.type != SOCK_MENU) {
+      this->build_tooltip_value_unknown();
+      return;
+    }
     const auto *storage = socket_.default_value_typed<bNodeSocketValueMenu>();
     if (!storage->enum_items || storage->has_conflict()) {
       this->build_tooltip_value_and_type_oneline(TIP_("Unknown"), TIP_("Menu"));

@@ -26,6 +26,7 @@ struct GreasePencil {
   [[sampler(0)]] samplerBuffer gp_pos_tx;
   [[sampler(1)]] samplerBuffer gp_col_tx;
 
+ public:
   struct PointData {
     bool cyclical;
     int mat, stroke_id, point_id, packed_data;
@@ -45,7 +46,39 @@ struct GreasePencil {
     }
   };
 
- public:
+  /**
+   * Unpack the material index and indexes of the current vertex's point.
+   *
+   * To use alongside #process_vertex, which fetches the same data internally.
+   */
+  PointData stroke_point_data(int vertex_id) const
+  {
+    const int point_id = stroke_point_id(vertex_id);
+    return PointData::decode(floatBitsToInt(texelFetch(gp_pos_tx, point_id * 3 + 1)));
+  }
+
+  /**
+   * The fill UV coordinates of the current vertex's point.
+   *
+   * To use alongside #process_vertex, which fetches the same data internally.
+   */
+  float4 stroke_point_uv(int vertex_id) const
+  {
+    const int point_id = stroke_point_id(vertex_id);
+    return texelFetch(gp_pos_tx, point_id * 3 + 2);
+  }
+
+  /**
+   * The encoded fill color of the current vertex's point.
+   *
+   * To use alongside #process_vertex, which fetches the same data internally.
+   */
+  float4 stroke_point_fill_color(int vertex_id) const
+  {
+    const int point_id = stroke_point_id(vertex_id);
+    return texelFetch(gp_col_tx, point_id * 2 + 1);
+  }
+
   /**
    * Returns value of gl_Position.
    *
@@ -213,8 +246,8 @@ struct GreasePencil {
       out_P = (use_curr) ? wpos1 : wpos2;
       out_strength = abs((use_curr) ? strength1 : strength2);
 
-      float radius1 = stroke_thickness_modulate(object, view, thickness1, viewport_res) / 2.0;
-      float radius2 = stroke_thickness_modulate(object, view, thickness2, viewport_res) / 2.0;
+      float radius1 = stroke_thickness_modulate(object, view, thickness1, viewport_res) / 2.0f;
+      float radius2 = stroke_thickness_modulate(object, view, thickness2, viewport_res) / 2.0f;
 
       float2 ss0 = project_to_screenspace(ndc0, viewport_res);
       float4 ss1 = ndc_and_radius_to_screen_space(ndc1, radius1, viewport_res.xy);
@@ -353,7 +386,7 @@ struct GreasePencil {
         /* Prevent the limit from becoming to small. */
         miter_limit = max(miter_limit, 0.5f);
 
-        /* Mitter tangent vector. */
+        /* Miter tangent vector. */
         float2 miter_tan = safe_normalize(line_adj + line);
         float miter_dot = dot(miter_tan, line_adj);
         float cos_angle_adj = (use_curr) ? cos_angle1 : cos_angle2;
@@ -451,8 +484,8 @@ struct GreasePencil {
     bool both_round = miter_limit.x == MITER_LIMIT_TYPE_ROUND &&
                       miter_limit.y == MITER_LIMIT_TYPE_ROUND;
 
-    bool is_start = distance_squared(p0, p1) < 1e-6;
-    bool is_end = distance_squared(p2, p3) < 1e-6;
+    bool is_start = distance_squared(p0, p1) < 1e-6f;
+    bool is_end = distance_squared(p2, p3) < 1e-6f;
     bool both_ends = is_start && is_end;
 
     float radius = thickness * 0.5f;
@@ -537,7 +570,6 @@ struct GreasePencil {
     return ray_ori + ray_dir * lambda;
   }
 
- private:
   static float stroke_hardess_mask(float dist, float hardfac)
   {
     dist = clamp(1.0f - dist, 0.0f, 1.0f);
@@ -563,7 +595,7 @@ struct GreasePencil {
   {
     if (flag_test(mat_flag, GP_STROKE_ALIGNMENT)) {
       /* Dot or Squares. */
-      uv = uv * 2.0 - 1.0;
+      uv = uv * 2.0f - 1.0f;
       if (flag_test(mat_flag, GP_STROKE_DOTS)) {
         return stroke_hardess_mask(length(uv), hard_fac);
       }
@@ -589,6 +621,7 @@ struct GreasePencil {
     return ss.w * ss.z;
   }
 
+ private:
   static float2 decode_aspect(int packed_data)
   {
     float asp = float(uint(packed_data) & 0x1FFu) * (1.0f / 255.0f);

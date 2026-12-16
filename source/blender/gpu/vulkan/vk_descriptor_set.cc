@@ -7,6 +7,7 @@
  */
 
 #include "vk_descriptor_set.hh"
+#include "vk_binding_array.hh"
 #include "vk_buffer.hh"
 #include "vk_index_buffer.hh"
 #include "vk_ray_tracing.hh"
@@ -34,9 +35,7 @@ void VKDescriptorSetTracker::update_descriptor_set(VKContext &context,
    * constants. */
   VKBufferWithOffset push_constants_buffer = {};
   /* Bind uniform push constants to descriptor set. */
-  if (shader.push_constants.layout_get().storage_type_get() ==
-      VKPushConstants::StorageType::BUFFER)
-  {
+  if (shader.push_constants.layout_get().has_buffer()) {
     push_constants_buffer = shader.push_constants.update_uniform_buffer(context);
   }
 
@@ -45,8 +44,7 @@ void VKDescriptorSetTracker::update_descriptor_set(VKContext &context,
   /* Can we reuse previous descriptor set. */
   const VkDescriptorSetLayout shader_descriptor_set_layout = shader.vk_descriptor_set_layout_get();
   if (!state_manager.is_dirty && vk_descriptor_set_layout_ == shader_descriptor_set_layout &&
-      shader.push_constants.layout_get().storage_type_get() !=
-          VKPushConstants::StorageType::BUFFER)
+      !shader.push_constants.layout_get().has_buffer())
   {
     r_pipeline_data.vk_descriptor_set = descriptor_sets.vk_descriptor_set;
     return;
@@ -119,6 +117,31 @@ void VKDescriptorSetTracker::update_resource_access_info_binding_storage_buffer(
   }
   if (resource.vk_handle != VK_NULL_HANDLE) {
     access_info.buffers.append({resource.resource_handle, resource_binding.access_mask});
+  }
+}
+
+void VKDescriptorSetTracker::update_resource_access_info_binding_buffer_binding_array(
+    const VKStateManager &state_manager,
+    const VKResourceBinding &resource_binding,
+    render_graph::VKResourceAccessInfo &access_info)
+{
+  const VKBufferBindingArray *buffer_binding_array = state_manager.buffer_binding_arrays_.get(
+      resource_binding.binding);
+  if (!buffer_binding_array) {
+    return;
+  }
+
+  auto track_buffer = [&](const BufferBindingArray::Buffer &buffer) {
+    VKResourceWithHandle<VkBuffer> resource =
+        VKBufferBindingArray::buffer_info_get(buffer).resource;
+    if (resource.vk_handle != VK_NULL_HANDLE) {
+      access_info.buffers.append({resource.resource_handle, resource_binding.access_mask});
+    }
+  };
+
+  track_buffer(buffer_binding_array->storage_buffer);
+  for (const BufferBindingArray::Buffer &buffer : buffer_binding_array->buffers()) {
+    track_buffer(buffer);
   }
 }
 
@@ -267,6 +290,12 @@ void VKDescriptorSetTracker::update_resource_access_info_binding(
       break;
     }
 
+    case VKBindType::BUFFER_BINDING_ARRAY: {
+      update_resource_access_info_binding_buffer_binding_array(
+          state_manager, resource_binding, access_info);
+      break;
+    }
+
     case VKBindType::SAMPLER: {
       update_resource_access_info_binding_sampler(state_manager, resource_binding, access_info);
       break;
@@ -308,8 +337,7 @@ void VKDescriptorSetTracker::update_resource_access_info(
   }
 
   /* Bind uniform push constants to descriptor set. */
-  if (shader.push_constants.layout_get().storage_type_get() ==
-          VKPushConstants::StorageType::BUFFER &&
+  if (shader.push_constants.layout_get().has_buffer() &&
       push_constants_buffer.buffer != VK_NULL_HANDLE)
   {
     access_info.buffers.append({push_constants_buffer.buffer, VK_ACCESS_UNIFORM_READ_BIT});
@@ -475,6 +503,19 @@ void VKDescriptorSetUpdator::bind_storage_buffer_resource(
               resource_binding.location);
 }
 
+void VKDescriptorSetUpdator::bind_buffer_binding_array_resource(
+    const VKStateManager &state_manager, const VKResourceBinding &resource_binding)
+{
+  const VKBufferBindingArray &buffer_binding_array = *state_manager.buffer_binding_arrays_.get(
+      resource_binding.binding);
+  VKStorageBuffer &storage_buffer = *unwrap(buffer_binding_array.storage_buffer);
+  bind_buffer(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+              storage_buffer.vk_handle(),
+              0,
+              storage_buffer.usage_size_get(),
+              resource_binding.location);
+}
+
 void VKDescriptorSetUpdator::bind_acceleration_structure_resource(
     const VKStateManager &state_manager, const VKResourceBinding &resource_binding)
 {
@@ -499,13 +540,13 @@ void VKDescriptorSetUpdator::bind_push_constants(VKPushConstants &push_constants
                                                  const VKBufferWithOffset &push_constants_buffer)
 {
   const VKPushConstants::Layout &push_constants_layout = push_constants.layout_get();
-  if (push_constants_layout.storage_type_get() != VKPushConstants::StorageType::BUFFER) {
+  if (!push_constants_layout.has_buffer()) {
     return;
   }
   bind_buffer(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
               push_constants_buffer.buffer,
               push_constants_buffer.offset,
-              push_constants_layout.size_in_bytes(),
+              push_constants_layout.size_in_bytes_buffer(),
               push_constants_layout.descriptor_set_location_get());
 }
 
@@ -527,6 +568,10 @@ void VKDescriptorSetUpdator::bind_shader_resources(const VKDevice &device,
 
       case VKBindType::STORAGE_BUFFER:
         bind_storage_buffer_resource(state_manager, resource_binding);
+        break;
+
+      case VKBindType::BUFFER_BINDING_ARRAY:
+        bind_buffer_binding_array_resource(state_manager, resource_binding);
         break;
 
       case VKBindType::SAMPLER:

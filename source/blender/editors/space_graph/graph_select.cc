@@ -23,6 +23,7 @@
 #include "DNA_space_types.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "BKE_fcurve.hh"
@@ -35,6 +36,7 @@
 #include "ED_keyframes_edit.hh"
 #include "ED_markers.hh"
 #include "ED_select_utils.hh"
+#include "ED_space_graph.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
@@ -268,7 +270,7 @@ static tNearestVertInfo *get_best_nearest_fcurve_vert(ListBaseT<tNearestVertInfo
   /* if list only has 1 item, remove it from the list and return */
   if (matches->is_single()) {
     /* need to remove from the list, otherwise it gets freed and then we can't return it */
-    return static_cast<tNearestVertInfo *>(BLI_pophead(matches));
+    return BLI_pophead(matches);
   }
 
   /* The goal of the remaining code below is to prioritize selecting verts on
@@ -314,7 +316,7 @@ static tNearestVertInfo *get_best_nearest_fcurve_vert(ListBaseT<tNearestVertInfo
   /* If we're still here, that means we didn't find any verts on selected
    * fcurves.  So return the head (which is also the item following
    * `nvi_first_selected` if that was found). */
-  return static_cast<tNearestVertInfo *>(BLI_pophead(matches));
+  return BLI_pophead(matches);
 }
 
 /**
@@ -856,7 +858,7 @@ static wmOperatorStatus graphkeys_box_select_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  const eSelectOp sel_op = eSelectOp(RNA_enum_get(op->ptr, "mode"));
+  const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const eEditKeyframes_Select selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     deselect_graph_keys(&ac, true, SELECT_SUBTRACT, true);
@@ -922,30 +924,29 @@ void GRAPH_OT_select_box(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Properties. */
-  ot->prop = RNA_def_boolean(ot->srna, "axis_range", false, "Axis Range", "");
-  RNA_def_property_flag(ot->prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_bool("axis_range").label("Axis Range").skip_save();
 
-  PropertyRNA *prop;
-  prop = RNA_def_boolean(
-      ot->srna,
-      "include_handles",
-      true,
-      "Include Handles",
-      "Are handles tested individually against the selection criteria, independently from their "
-      "keys. When unchecked, handles are (de)selected in unison with their keys");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("include_handles")
+      .label("Include Handles")
+      .description(
+          "Are handles tested individually against the selection criteria, independently from "
+          "their "
+          "keys. When unchecked, handles are (de)selected in unison with their keys")
+      .default_value(true)
+      .skip_save();
 
-  prop = RNA_def_boolean(
-      ot->srna, "tweak", false, "Tweak", "Operator has been activated using a click-drag event");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("tweak")
+      .label("Tweak")
+      .description("Operator has been activated using a click-drag event")
+      .skip_save();
 
-  prop = RNA_def_boolean(
-      ot->srna,
-      "use_curve_selection",
-      true,
-      "Select Curves",
-      "Allow selecting all the keyframes of a curve by selecting the calculated F-curve");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("use_curve_selection")
+      .label("Select Curves")
+      .description(
+          "Allow selecting all the keyframes of a curve by selecting the calculated F-curve")
+      .default_value(true)
+      .skip_save();
 
   WM_operator_properties_gesture_box(ot);
   WM_operator_properties_select_operation_simple(ot);
@@ -972,7 +973,7 @@ static wmOperatorStatus graphkeys_lassoselect_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  const eSelectOp sel_op = eSelectOp(RNA_enum_get(op->ptr, "mode"));
+  const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const eEditKeyframes_Select selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     deselect_graph_keys(&ac, false, SELECT_SUBTRACT, true);
@@ -1021,23 +1022,21 @@ void GRAPH_OT_select_lasso(wmOperatorType *ot)
   WM_operator_properties_gesture_lasso(ot);
   WM_operator_properties_select_operation_simple(ot);
 
-  PropertyRNA *prop;
-  prop = RNA_def_boolean(
-      ot->srna,
-      "include_handles",
-      true,
-      "Include Handles",
-      "Are handles tested individually against the selection criteria, independently from their "
-      "keys. When unchecked, handles are (de)selected in unison with their keys");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("include_handles")
+      .label("Include Handles")
+      .description(
+          "Are handles tested individually against the selection criteria, independently from "
+          "their "
+          "keys. When unchecked, handles are (de)selected in unison with their keys")
+      .default_value(true)
+      .skip_save();
 
-  prop = RNA_def_boolean(
-      ot->srna,
-      "use_curve_selection",
-      true,
-      "Select Curves",
-      "Allow selecting all the keyframes of a curve by selecting the curve itself");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("use_curve_selection")
+      .label("Select Curves")
+      .description("Allow selecting all the keyframes of a curve by selecting the curve itself")
+      .default_value(true)
+      .skip_save();
 }
 
 /* ------------------- */
@@ -1059,7 +1058,7 @@ static wmOperatorStatus graph_circle_select_exec(bContext *C, wmOperator *op)
   }
 
   const eSelectOp sel_op = ED_select_op_modal(
-      eSelectOp(RNA_enum_get(op->ptr, "mode")),
+      RNA_enum_get<eSelectOp>(op->ptr, "mode"),
       WM_gesture_is_modal_first(static_cast<const wmGesture *>(op->customdata)));
   const eEditKeyframes_Select selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
@@ -1119,23 +1118,21 @@ void GRAPH_OT_select_circle(wmOperatorType *ot)
   WM_operator_properties_gesture_circle(ot);
   WM_operator_properties_select_operation_simple(ot);
 
-  PropertyRNA *prop;
-  prop = RNA_def_boolean(
-      ot->srna,
-      "include_handles",
-      true,
-      "Include Handles",
-      "Are handles tested individually against the selection criteria, independently from their "
-      "keys. When unchecked, handles are (de)selected in unison with their keys");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("include_handles")
+      .label("Include Handles")
+      .description(
+          "Are handles tested individually against the selection criteria, independently from "
+          "their "
+          "keys. When unchecked, handles are (de)selected in unison with their keys")
+      .default_value(true)
+      .skip_save();
 
-  prop = RNA_def_boolean(
-      ot->srna,
-      "use_curve_selection",
-      true,
-      "Select Curves",
-      "Allow selecting all the keyframes of a curve by selecting the curve itself");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("use_curve_selection")
+      .label("Select Curves")
+      .description("Allow selecting all the keyframes of a curve by selecting the curve itself")
+      .default_value(true)
+      .skip_save();
 }
 
 /** \} */
@@ -1160,7 +1157,6 @@ static const EnumPropertyItem prop_column_select_types[] = {
      0,
      "Between Min/Max Selected Markers",
      ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* ------------------- */
@@ -1327,8 +1323,8 @@ void GRAPH_OT_select_column(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  ot->prop = RNA_def_enum(ot->srna, "mode", prop_column_select_types, 0, "Mode", "");
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode").label("Mode").items(prop_column_select_types).hidden();
 }
 
 /** \} */
@@ -1521,7 +1517,6 @@ static const EnumPropertyItem prop_graphkeys_leftright_select_types[] = {
     {GRAPHKEYS_LRSEL_LEFT, "LEFT", 0, "Before Current Frame", ""},
     {GRAPHKEYS_LRSEL_RIGHT, "RIGHT", 0, "After Current Frame", ""},
     {GRAPHKEYS_LRSEL_TEST, "CHECK", 0, "Mouse Click Side", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* --------------------------------- */
@@ -1649,8 +1644,6 @@ static wmOperatorStatus graphkeys_select_leftright_invoke(bContext *C,
 
 void GRAPH_OT_select_leftright(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Select Left/Right";
   ot->idname = "GRAPH_OT_select_leftright";
@@ -1665,12 +1658,14 @@ void GRAPH_OT_select_leftright(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(
-      ot->srna, "mode", prop_graphkeys_leftright_select_types, GRAPHKEYS_LRSEL_TEST, "Mode", "");
-  RNA_def_property_flag(ot->prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Mode")
+                 .items(prop_graphkeys_leftright_select_types)
+                 .default_value(GRAPHKEYS_LRSEL_TEST)
+                 .skip_save();
 
-  prop = RNA_def_boolean(ot->srna, "extend", false, "Extend Select", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("extend").label("Extend Select").skip_save();
 }
 
 /** \} */
@@ -1709,8 +1704,8 @@ static wmOperatorStatus mouse_graph_keys(bAnimContext *ac,
     wait_to_deselect_others = false;
   }
 
-  sipo->runtime.flag &= ~(SIPO_RUNTIME_FLAG_TWEAK_HANDLES_LEFT |
-                          SIPO_RUNTIME_FLAG_TWEAK_HANDLES_RIGHT);
+  sipo->runtime->flag &= ~(SIPO_RUNTIME_FLAG_TWEAK_HANDLES_LEFT |
+                           SIPO_RUNTIME_FLAG_TWEAK_HANDLES_RIGHT);
 
   const bool already_selected =
       (nvi != nullptr) && (((nvi->hpoint == NEAREST_HANDLE_KEY) && (nvi->bezt->f2 & SELECT)) ||
@@ -1844,10 +1839,10 @@ static wmOperatorStatus mouse_graph_keys(bAnimContext *ac,
   }
 
   if (nvi->hpoint == NEAREST_HANDLE_LEFT) {
-    sipo->runtime.flag |= SIPO_RUNTIME_FLAG_TWEAK_HANDLES_LEFT;
+    sipo->runtime->flag |= SIPO_RUNTIME_FLAG_TWEAK_HANDLES_LEFT;
   }
   else if (nvi->hpoint == NEAREST_HANDLE_RIGHT) {
-    sipo->runtime.flag |= SIPO_RUNTIME_FLAG_TWEAK_HANDLES_RIGHT;
+    sipo->runtime->flag |= SIPO_RUNTIME_FLAG_TWEAK_HANDLES_RIGHT;
   }
 
   /* free temp sample data for filtering */
@@ -1993,8 +1988,6 @@ static wmOperatorStatus graphkeys_clickselect_exec(bContext *C, wmOperator *op)
 
 void GRAPH_OT_clickselect(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Select Keyframes";
   ot->idname = "GRAPH_OT_clickselect";
@@ -2013,34 +2006,32 @@ void GRAPH_OT_clickselect(wmOperatorType *ot)
   WM_operator_properties_generic_select(ot);
 
   /* Key-map: Enable with `Shift`. */
-  prop = RNA_def_boolean(ot->srna,
-                         "extend",
-                         false,
-                         "Extend Select",
-                         "Toggle keyframe selection instead of leaving newly selected "
-                         "keyframes only");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("extend")
+      .label("Extend Select")
+      .description(
+          "Toggle keyframe selection instead of leaving newly selected "
+          "keyframes only")
+      .skip_save();
 
-  prop = RNA_def_boolean(ot->srna,
-                         "deselect_all",
-                         false,
-                         "Deselect On Nothing",
-                         "Deselect all when nothing under the cursor");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("deselect_all")
+      .label("Deselect On Nothing")
+      .description("Deselect all when nothing under the cursor")
+      .skip_save();
 
   /* Key-map: Enable with `Alt`. */
-  prop = RNA_def_boolean(ot->srna,
-                         "column",
-                         false,
-                         "Column Select",
-                         "Select all keyframes that occur on the same frame as the one under "
-                         "the mouse");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("column")
+      .label("Column Select")
+      .description(
+          "Select all keyframes that occur on the same frame as the one under "
+          "the mouse")
+      .skip_save();
 
   /* Key-map: Enable with `Ctrl-Atl`. */
-  prop = RNA_def_boolean(
-      ot->srna, "curves", false, "Only Curves", "Select all the keyframes in the curve");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("curves")
+      .label("Only Curves")
+      .description("Select all the keyframes in the curve")
+      .skip_save();
 }
 
 /** \} */
@@ -2054,7 +2045,6 @@ static const EnumPropertyItem prop_graphkeys_select_key_handles_actions[] = {
     {GRAPHKEYS_KEYHANDLESSEL_SELECT, "SELECT", 0, "Select", ""},
     {GRAPHKEYS_KEYHANDLESSEL_DESELECT, "DESELECT", 0, "Deselect", ""},
     {GRAPHKEYS_KEYHANDLESSEL_KEEP, "KEEP", 0, "Keep", "Leave as is"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /**
@@ -2146,11 +2136,11 @@ static wmOperatorStatus graphkeys_select_key_handles_exec(bContext *C, wmOperato
   }
 
   const eGraphKey_SelectKeyHandles_Action left_handle_action =
-      static_cast<eGraphKey_SelectKeyHandles_Action>(RNA_enum_get(op->ptr, "left_handle_action"));
+      RNA_enum_get<eGraphKey_SelectKeyHandles_Action>(op->ptr, "left_handle_action");
   const eGraphKey_SelectKeyHandles_Action key_action =
-      static_cast<eGraphKey_SelectKeyHandles_Action>(RNA_enum_get(op->ptr, "key_action"));
+      RNA_enum_get<eGraphKey_SelectKeyHandles_Action>(op->ptr, "key_action");
   const eGraphKey_SelectKeyHandles_Action right_handle_action =
-      static_cast<eGraphKey_SelectKeyHandles_Action>(RNA_enum_get(op->ptr, "right_handle_action"));
+      RNA_enum_get<eGraphKey_SelectKeyHandles_Action>(op->ptr, "right_handle_action");
 
   graphkeys_select_key_handles(&ac, left_handle_action, key_action, right_handle_action);
 
@@ -2174,24 +2164,22 @@ void GRAPH_OT_select_key_handles(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_UNDO | OPTYPE_REGISTER;
 
-  RNA_def_enum(ot->srna,
-               "left_handle_action",
-               prop_graphkeys_select_key_handles_actions,
-               GRAPHKEYS_KEYHANDLESSEL_SELECT,
-               "Left Handle",
-               "Effect on the left handle");
-  RNA_def_enum(ot->srna,
-               "right_handle_action",
-               prop_graphkeys_select_key_handles_actions,
-               GRAPHKEYS_KEYHANDLESSEL_SELECT,
-               "Right Handle",
-               "Effect on the right handle");
-  RNA_def_enum(ot->srna,
-               "key_action",
-               prop_graphkeys_select_key_handles_actions,
-               GRAPHKEYS_KEYHANDLESSEL_KEEP,
-               "Key",
-               "Effect on the key itself");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("left_handle_action")
+      .label("Left Handle")
+      .description("Effect on the left handle")
+      .items(prop_graphkeys_select_key_handles_actions)
+      .default_value(GRAPHKEYS_KEYHANDLESSEL_SELECT);
+  srna.add_enum("right_handle_action")
+      .label("Right Handle")
+      .description("Effect on the right handle")
+      .items(prop_graphkeys_select_key_handles_actions)
+      .default_value(GRAPHKEYS_KEYHANDLESSEL_SELECT);
+  srna.add_enum("key_action")
+      .label("Key")
+      .description("Effect on the key itself")
+      .items(prop_graphkeys_select_key_handles_actions)
+      .default_value(GRAPHKEYS_KEYHANDLESSEL_KEEP);
 }
 
 /** \} */

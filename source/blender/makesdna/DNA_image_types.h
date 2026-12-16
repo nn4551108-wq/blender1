@@ -30,6 +30,7 @@ struct Scene;
 /** #ImageUser::flag */
 enum eImageUser_Flag : short {
   IMA_ANIM_ALWAYS = 1 << 0,
+  /** Versioning only, replaced by #IMA_RENDER_STAGE_SEQUENCER. */
   IMA_SHOW_SEQUENCER_SCENE = 1 << 1,
   // IMA_UNUSED_2 = 1 << 2,
   IMA_NEED_FRAME_RECALC = 1 << 3,
@@ -38,6 +39,16 @@ enum eImageUser_Flag : short {
   IMA_USER_FRAME_IN_RANGE = (1 << 10),
 };
 ENUM_OPERATORS(eImageUser_Flag)
+
+/** #ImageUser.render_stage */
+enum eImageRenderStage : char {
+  /** Output of the compositor. Without compositing, this shows render layers instead. */
+  IMA_RENDER_STAGE_COMPOSITOR = 0,
+  /** Render layers and passes, before compositing. */
+  IMA_RENDER_STAGE_LAYERS = 1,
+  /** Output of the sequencer. */
+  IMA_RENDER_STAGE_SEQUENCER = 2,
+};
 
 /** #Image.flag */
 enum eImage_Flag : int {
@@ -113,31 +124,52 @@ enum eImageAlphaMode : char {
 };
 
 /**
- * ImageUser is in Texture, in Nodes, Background Image, Image Window, ...
- * should be used in conjunction with an ID * to Image.
+ * ImageUser determines which specific image buffer to use for an Image,
+ * selecting a specific layer, pass, view, frame and tile.
+ *
+ * It is saved persistently in DNA along side Image ID pointers, for the
+ * image editor, image nodes, background image, etc.
+ *
+ * It is also used at runtime for acquiring a more specific image, for example
+ * a UDIM tile or animation frame based on context.
  */
 struct ImageUser {
-  /** To retrieve render result. */
-  struct Scene *scene = nullptr;
+  /********************************* Saved Data ******************************/
 
-  /** Movies, sequences: current to display. */
-  int framenr = 0;
-  /** Total amount of frames to use. */
-  int frames = 0;
-  /** Offset within movie, start frame in global time. */
-  int offset = 0, sfra = 0;
-  /** Cyclic flag. */
-  char cycl = 0;
-
-  /** Multiview current eye - for internal use of drawing routines. */
-  char multiview_eye = 0;
+  /** Layer and pass selection. */
+  short layer = 0;
   short pass = 0;
 
+  /** Multi-view selection. */
+  short view = 0;
+  /** Index of the selected buffer. */
+  short multi_index = 0;
+
+  /** UDIM tile selection. */
   int tile = 0;
 
-  /** Listbase indices, for menu browsing or retrieve buffer. */
-  short multi_index = 0, view = 0, layer = 0;
+  /* Animation settings. */
+
+  /** Total amount of frames of the sequence/movie to use. */
+  int frames = 0;
+  /** Frame offset, and start frame in global (scene) time. */
+  int offset = 0, sfra = 0;
+  /** Cyclic: loop the frame range. */
+  char cycl = 0;
+  /** Render Result: stage of the render pipeline to show. */
+  eImageRenderStage render_stage = IMA_RENDER_STAGE_COMPOSITOR;
+
+  /* General Settings. */
   eImageUser_Flag flag = {};
+
+  /****************************** Runtime Data ********************************/
+
+  /** Resolved frame number, computed from animation settings and scene current frame. */
+  int framenr = 0;
+
+  /** Multi-view eye to draw, for stereo drawing. */
+  char multiview_eye = 0;
+  char _pad2[7] = {};
 };
 
 struct ImageAnim {
@@ -208,8 +240,10 @@ struct Image {
   ListBaseT<ImageAnim> anims = {nullptr, nullptr};
   struct RenderResult *rr = nullptr;
 
-  ListBaseT<RenderSlot> renderslots = {nullptr, nullptr};
-  short render_slot = 0, last_render_slot = 0;
+  /** Moved to #Scene.render_slots, read for versioning only. */
+  DNA_DEPRECATED ListBaseT<RenderSlot> renderslots = {nullptr, nullptr};
+  DNA_DEPRECATED short render_slot = 0;
+  DNA_DEPRECATED short last_render_slot = 0;
 
   eImage_Flag flag = {};
   eImageSource source = {};

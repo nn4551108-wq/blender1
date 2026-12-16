@@ -96,10 +96,10 @@ void init_globals_curves(const VertOutCommon &interp,
   sd.curve_N = safe_normalize(cross(sd.curve_T, sd.curve_B));
 
   sd.is_strand = true;
-  sd.hair_diameter = curve_interp.radius * 2.0;
+  sd.hair_diameter = curve_interp.radius * 2.0f;
   sd.hair_strand_id = curve_interp.strand_id;
   sd.barycentric_coords.y = fract(curve_interp.point_id);
-  sd.barycentric_coords.x = 1.0 - sd.barycentric_coords.y;
+  sd.barycentric_coords.x = 1.0f - sd.barycentric_coords.y;
 }
 
 void init_globals_pointcloud(const VertOutPointcloud &ptcloud_interp, ShadingData &sd)
@@ -168,8 +168,8 @@ void init_interface(VertOutCommon &interp, uint resource_id_raw)
 float3 gsplat_amend_transmittance([[maybe_unused]] const VertOutGSplat &gsplat_interp,
                                   float3 transmittance)
 {
-  float alpha = draw::gsplat::evaluate_gaussian(gsplat_interp.billboard_co, gsplat_interp.opacity);
-  alpha = saturate(alpha * (256.0f / 255.0f));
+  const float alpha = draw::gsplat::evaluate_gaussian(gsplat_interp.billboard_co,
+                                                      gsplat_interp.opacity);
   return float3(1.0f) - alpha * saturate(float3(1.0f) - transmittance);
 }
 

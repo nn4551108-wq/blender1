@@ -8,11 +8,12 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "DNA_key_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
 
-#include "BLI_bitmap.hh"
+#include "BLI_bit_vector.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_vector_c.hh"
@@ -30,10 +31,40 @@
 
 namespace blender {
 
+namespace bke {
+
+/** The shape key whose block #edit_mesh_positions returns, or null when for #Mesh::position. */
+static const KeyBlock *edit_mesh_active_key_block(const Mesh &mesh)
+{
+  const EditMesh *em = mesh.runtime->edit_mesh.get();
+  if (em == nullptr || em->shapenr == 0 || mesh.key == nullptr) {
+    return nullptr;
+  }
+  const KeyBlock *key_block = static_cast<const KeyBlock *>(
+      BLI_findlink(&mesh.key->block, em->shapenr - 1));
+  if (key_block == nullptr || key_block->data == nullptr || key_block->totelem != mesh.verts_num) {
+    /* The key block no longer describes this topology. #BM_mesh_bm_from_me falls back to the
+     * basis in the same situation. */
+    return nullptr;
+  }
+  return key_block;
+}
+
+Span<float3> edit_mesh_positions(const Mesh &mesh)
+{
+  if (const KeyBlock *key_block = edit_mesh_active_key_block(mesh)) {
+    return {static_cast<const float3 *>(key_block->data), mesh.verts_num};
+  }
+  return mesh.vert_positions();
+}
+
+}  // namespace bke
+
 EditMesh *BKE_editmesh_create(BMesh *bm)
 {
   EditMesh *em = MEM_new<EditMesh>(__func__);
   em->bm = bm;
+  em->shapenr = bm->shapenr;
   return em;
 }
 
@@ -55,6 +86,7 @@ EditMesh *BKE_editmesh_copy(EditMesh *em)
   /* Copy various settings. */
   em_copy->selectmode = em->selectmode;
   em_copy->mat_nr = em->mat_nr;
+  em_copy->shapenr = em->shapenr;
 
   return em_copy;
 }
@@ -274,7 +306,7 @@ void BKE_editmesh_free_data(EditMesh *em)
 struct CageUserData {
   int totvert;
   MutableSpan<float3> positions_cage;
-  BLI_bitmap *visit_bitmap;
+  BitVector<> visit_bitmap;
 };
 
 static void cage_mapped_verts_callback(void *user_data,
@@ -284,8 +316,8 @@ static void cage_mapped_verts_callback(void *user_data,
 {
   CageUserData *data = static_cast<CageUserData *>(user_data);
 
-  if ((index >= 0 && index < data->totvert) && !BLI_BITMAP_TEST(data->visit_bitmap, index)) {
-    BLI_BITMAP_ENABLE(data->visit_bitmap, index);
+  if ((index >= 0 && index < data->totvert) && !data->visit_bitmap[index]) {
+    data->visit_bitmap[index].set();
     copy_v3_v3(data->positions_cage[index], co);
   }
 }
@@ -300,16 +332,12 @@ Array<float3> BKE_editmesh_vert_coords_alloc(Depsgraph *depsgraph,
 
   /* When initializing cage verts, we only want the first cage coordinate for each vertex,
    * so that e.g. mirror or array use original vertex coordinates and not mirrored or duplicate. */
-  BLI_bitmap *visit_bitmap = BLI_BITMAP_NEW(bm->totvert, __func__);
-
   CageUserData data;
   data.totvert = bm->totvert;
   data.positions_cage = positions_cage;
-  data.visit_bitmap = visit_bitmap;
+  data.visit_bitmap.resize(bm->totvert);
 
   BKE_mesh_foreach_mapped_vert(cage, cage_mapped_verts_callback, &data, MESH_FOREACH_NOP);
-
-  MEM_delete(visit_bitmap);
 
   return positions_cage;
 }

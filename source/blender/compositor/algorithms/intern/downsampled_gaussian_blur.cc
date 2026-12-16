@@ -246,7 +246,7 @@ static Result gaussian_axis(Context &context,
   /* Note: clamp before integer conversion; a radius coming from a socket can exceed the UI range.
    */
   int tap_count = int(std::ceil(math::min(float(max_tap_pairs), 2.0f * sigma)));
-  /* Gaussian kernel, with a smoothstep taper towards zero over the last sigma. */
+  /* Gaussian kernel, with a `smoothstep` taper towards zero over the last sigma. */
   const auto weight = [sigma](const int i) {
     const float x = i / sigma;
     const float t = math::clamp(4.0f - x, 0.0f, 1.0f);
@@ -416,8 +416,7 @@ static DownsampledImage downsample_to_level(Context &context,
     int2 next = math::min(level + int2(1), target_level);
     const int2 candidate = math::min(next + int2(1), target_level);
     const int2 delta = candidate - level;
-    const bool use_4x = candidate != next && (delta.x == 0 || delta.x == 2) &&
-                        (delta.y == 0 || delta.y == 2) &&
+    const bool use_4x = (candidate != next) && ELEM(delta.x, 0, 2) && ELEM(delta.y, 0, 2) &&
                         current.size ==
                             size_at_level(candidate) * int2(1 << delta.x, 1 << delta.y);
     if (use_4x) {

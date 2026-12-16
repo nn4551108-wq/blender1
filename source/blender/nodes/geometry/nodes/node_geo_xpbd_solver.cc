@@ -41,6 +41,9 @@
 #include "NOD_geometry_nodes_list.hh"
 #include "NOD_geometry_nodes_physics_bundles.hh"
 
+#include "RNA_access.hh"
+#include "RNA_enum_types.hh"
+
 #include "node_geometry_util.hh"
 
 namespace blender::nodes::node_geo_xpbd_solver_cc {
@@ -704,7 +707,14 @@ class XpbdSolverStep {
     /* Ensure the order is deterministic. */
     std::ranges::sort(paths);
     for (const StringRef path : paths) {
-      GeometrySet &geometry = *world_.lookup_path_for_write_ptr<GeometrySet>(path);
+      GeometrySet *geometry_ptr = world_.lookup_path_for_write_ptr<GeometrySet>(path);
+      if (!geometry_ptr) {
+        this->report(
+            NodeWarningType::Warning,
+            fmt::format(fmt::runtime(RPT_("Expected a single geometry at \"{}\"")), path));
+        continue;
+      }
+      GeometrySet &geometry = *geometry_ptr;
       Set<std::string> tags;
       if (geometry.has_bundle()) {
         const Bundle &bundle_in_geo = *geometry.bundle();
@@ -1720,19 +1730,31 @@ class XpbdSolverStep {
             constraints_.rod_stretch_shear_constraints[constraint_usage.constraint_i];
         geo_data.attributes.remove(constraint.lambda_pos_attr);
         geo_data.attributes.remove(constraint.lambda_rot_attr);
-        if (bke::SpanAttributeWriter<float3> lambda_pos_attr =
-                this->get_output_attribute_writer<float3>(
-                    data_key_i, constraint.lambda_pos_attr, geo_data.domain))
-        {
-          lambda_pos_attr.span.copy_from(constraint_usage.lambdas_pos);
-          lambda_pos_attr.finish();
+        if (!constraint.lambda_pos_attr.empty()) {
+          if (bke::SpanAttributeWriter<float3> lambda_pos_attr =
+                  this->get_output_attribute_writer<float3>(
+                      data_key_i, constraint.lambda_pos_attr, geo_data.domain))
+          {
+            lambda_pos_attr.span.copy_from(constraint_usage.lambdas_pos);
+            lambda_pos_attr.finish();
+          }
+          else {
+            this->report_attribute_write_error(
+                constraint.lambda_pos_attr, geo_data.domain, bke::AttrType::Float3);
+          }
         }
-        if (bke::SpanAttributeWriter<float3> lambda_rot_attr =
-                this->get_output_attribute_writer<float3>(
-                    data_key_i, constraint.lambda_rot_attr, geo_data.domain))
-        {
-          lambda_rot_attr.span.copy_from(constraint_usage.lambdas_rot);
-          lambda_rot_attr.finish();
+        if (!constraint.lambda_rot_attr.empty()) {
+          if (bke::SpanAttributeWriter<float3> lambda_rot_attr =
+                  this->get_output_attribute_writer<float3>(
+                      data_key_i, constraint.lambda_rot_attr, geo_data.domain))
+          {
+            lambda_rot_attr.span.copy_from(constraint_usage.lambdas_rot);
+            lambda_rot_attr.finish();
+          }
+          else {
+            this->report_attribute_write_error(
+                constraint.lambda_rot_attr, geo_data.domain, bke::AttrType::Float3);
+          }
         }
       }
     }
@@ -2255,14 +2277,21 @@ class XpbdSolverStep {
         }
         const PinPositionConstraint &constraint =
             constraints_.pin_position_constraints[constraint_usage.constraint_i];
-        if (bke::SpanAttributeWriter<float> lambda_attr = this->get_output_attribute_writer<float>(
-                data_key_i, constraint.lambda_attr, geo_data.domain))
-        {
-          for (const int pin_i : constraint_usage.points.index_range()) {
-            const int point_i = constraint_usage.points[pin_i];
-            lambda_attr.span[point_i] = constraint_usage.lambdas[pin_i];
+        if (!constraint.lambda_attr.empty()) {
+          if (bke::SpanAttributeWriter<float> lambda_attr =
+                  this->get_output_attribute_writer<float>(
+                      data_key_i, constraint.lambda_attr, geo_data.domain))
+          {
+            for (const int pin_i : constraint_usage.points.index_range()) {
+              const int point_i = constraint_usage.points[pin_i];
+              lambda_attr.span[point_i] = constraint_usage.lambdas[pin_i];
+            }
+            lambda_attr.finish();
           }
-          lambda_attr.finish();
+          else {
+            this->report_attribute_write_error(
+                constraint.lambda_attr, geo_data.domain, bke::AttrType::Float);
+          }
         }
       }
     }
@@ -3318,6 +3347,21 @@ class XpbdSolverStep {
     std::lock_guard<Mutex> lock(warnings_mutex_);
     warnings_.add({type, std::move(warning)});
   }
+
+  void report_attribute_write_error(StringRefNull attribute, AttrDomain domain, bke::AttrType type)
+  {
+    const char *domain_name = nullptr;
+    RNA_enum_name_from_value(rna_enum_attribute_domain_items, int(domain), &domain_name);
+    const char *type_name = nullptr;
+    RNA_enum_name_from_value(rna_enum_attrtype_items, int(type), &type_name);
+    this->report(
+        NodeWarningType::Error,
+        fmt::format(fmt::runtime(RPT_(
+                        "Failed to write to attribute \"{}\" with domain \"{}\" and type \"{}\"")),
+                    attribute,
+                    RPT_(domain_name),
+                    RPT_(type_name)));
+  }
 };
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -3354,7 +3398,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   if (!solver_path.empty()) {
     BundlePtr solver_data_ptr = Bundle::create();
     Bundle &solver_data = solver_data_ptr.ensure_mutable_inplace();
-    solver_data.add(Bundle::type_item_name, std::string(XPBDSolverDataBundle::name));
+    solver_data.add(Bundle::type_item_name(), std::string(XPBDSolverDataBundle::name));
     solver_data.add_path("residual_error", step.result().total_residual_error);
     world.add_path_override(solver_path, std::move(solver_data_ptr));
   }

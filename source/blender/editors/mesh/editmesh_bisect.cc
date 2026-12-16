@@ -20,12 +20,14 @@
 #include "BKE_report.hh"
 #include "BKE_workspace.hh"
 
+#include "BLI_array.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector_c.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -57,13 +59,13 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op);
 struct BisectData {
   /* modal only */
 
-  /* Aligned with objects array. */
   struct BisectDataBackup {
-    BMBackup mesh_backup;
-    bool is_valid;
-    bool is_dirty;
-  } *backup;
-  int backup_len;
+    BMBackup mesh_backup = {};
+    bool is_valid = false;
+    bool is_dirty = false;
+  };
+  /* Aligned with objects array. */
+  Array<BisectDataBackup> backup;
 };
 
 static void mesh_bisect_interactive_calc(bContext *C,
@@ -105,6 +107,19 @@ static void mesh_bisect_interactive_calc(bContext *C,
 
   /* point on plane, can use either start or endpoint */
   ED_view3d_win_to_3d(v3d, region, co_ref, co_a_ss, plane_co);
+}
+
+/** Called when the gesture that owns the data ends, including when the operator is cancelled. */
+static void bisect_data_free(void *data)
+{
+  BisectData *opdata = static_cast<BisectData *>(data);
+  G.moving = 0;
+  for (BisectData::BisectDataBackup &backup : opdata->backup) {
+    if (backup.is_valid) {
+      EDBM_redo_state_free(&backup.mesh_backup);
+    }
+  }
+  MEM_delete(opdata);
 }
 
 static wmOperatorStatus mesh_bisect_invoke(bContext *C, wmOperator *op, const wmEvent *event)
@@ -150,13 +165,11 @@ static wmOperatorStatus mesh_bisect_invoke(bContext *C, wmOperator *op, const wm
 
   if (ret & OPERATOR_RUNNING_MODAL) {
     wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-    BisectData *opdata;
-
-    opdata = MEM_new_uninitialized<BisectData>("inset_operator_data");
+    BisectData *opdata = MEM_new<BisectData>(__func__);
     gesture->user_data.data = opdata;
+    gesture->user_data.free_fn = bisect_data_free;
 
-    opdata->backup_len = objects.size();
-    opdata->backup = MEM_new_array_zeroed<BisectData::BisectDataBackup>(objects.size(), __func__);
+    opdata->backup.reinitialize(objects.size());
 
     /* Store the mesh backups. */
     for (const int ob_index : objects.index_range()) {
@@ -179,26 +192,10 @@ static wmOperatorStatus mesh_bisect_invoke(bContext *C, wmOperator *op, const wm
   return ret;
 }
 
-static void edbm_bisect_exit(BisectData *opdata)
-{
-  G.moving = 0;
-
-  for (int ob_index = 0; ob_index < opdata->backup_len; ob_index++) {
-    if (opdata->backup[ob_index].is_valid) {
-      EDBM_redo_state_free(&opdata->backup[ob_index].mesh_backup);
-    }
-  }
-  MEM_delete(opdata->backup);
-}
-
 static wmOperatorStatus mesh_bisect_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  BisectData *opdata = static_cast<BisectData *>(gesture->user_data.data);
-  BisectData opdata_back = *opdata; /* annoyance, WM_gesture_straightline_modal, frees */
-  wmOperatorStatus ret;
-
-  ret = WM_gesture_straightline_modal(C, op, event);
+  /* Frees the gesture and its #BisectData when the operator ends. */
+  const wmOperatorStatus ret = WM_gesture_straightline_modal(C, op, event);
 
   /* update or clear modal callout */
   WorkSpace *workspace = CTX_wm_workspace(C);
@@ -208,8 +205,6 @@ static wmOperatorStatus mesh_bisect_modal(bContext *C, wmOperator *op, const wmE
   }
 
   if (ret & (OPERATOR_FINISHED | OPERATOR_CANCELLED)) {
-    edbm_bisect_exit(&opdata_back);
-
 #ifdef USE_GIZMO
     /* Setup gizmos */
     {
@@ -403,8 +398,6 @@ static void MESH_GGT_bisect(wmGizmoGroupType *gzgt);
 
 void MESH_OT_bisect(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Bisect";
   ot->description = "Cut geometry along a plane (click-drag to define plane)";
@@ -420,48 +413,43 @@ void MESH_OT_bisect(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_float_vector_xyz(ot->srna,
-                                  "plane_co",
-                                  3,
-                                  nullptr,
-                                  -1e12f,
-                                  1e12f,
-                                  "Plane Point",
-                                  "A point on the plane",
-                                  -1e4f,
-                                  1e4f);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_float_vector(ot->srna,
-                              "plane_no",
-                              3,
-                              nullptr,
-                              -1.0f,
-                              1.0f,
-                              "Plane Normal",
-                              "The direction the plane points",
-                              -1.0f,
-                              1.0f);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("plane_co", 3, PROP_XYZ_LENGTH)
+      .label("Plane Point")
+      .description("A point on the plane")
+      .range(-1e12f, 1e12f)
+      .soft_range(-1e4f, 1e4f)
+      .step(1)
+      .skip_save();
+  srna.add_float_array("plane_no", 3, PROP_XYZ)
+      .label("Plane Normal")
+      .description("The direction the plane points")
+      .range(-1.0f, 1.0f)
+      .step(1)
+      .skip_save();
 
-  prop = RNA_def_boolean(ot->srna, "use_fill", false, "Fill", "Fill in the cut");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MASK);
+  srna.add_bool("use_fill")
+      .label("Fill")
+      .description("Fill in the cut")
+      .translation_context(BLT_I18NCONTEXT_ID_MASK);
 
-  RNA_def_boolean(
-      ot->srna, "clear_inner", false, "Clear Inner", "Remove geometry behind the plane");
-  RNA_def_boolean(
-      ot->srna, "clear_outer", false, "Clear Outer", "Remove geometry in front of the plane");
+  srna.add_bool("clear_inner")
+      .label("Clear Inner")
+      .description("Remove geometry behind the plane");
+  srna.add_bool("clear_outer")
+      .label("Clear Outer")
+      .description("Remove geometry in front of the plane");
 
-  prop = RNA_def_float(ot->srna,
-                       "threshold",
-                       0.0001,
-                       0.0,
-                       10.0,
-                       "Axis Threshold",
-                       "Preserves the existing geometry along the cut plane",
-                       0.00001,
-                       0.1);
-  /* Without higher precision, the default value displays as zero. */
-  RNA_def_property_ui_range(prop, 0.0, 10.0, 0.01, 5);
+  srna.add_float("threshold")
+      .label("Axis Threshold")
+      .description("Preserves the existing geometry along the cut plane")
+      .default_value(0.0001)
+      .range(0.0, 10.0)
+      .soft_range(0.00001, 0.1)
+      /* Without higher precision, the default value displays as zero. */
+      .soft_range(0.0, 10.0)
+      .step(0.01)
+      .precision(5);
 
   WM_operator_properties_gesture_straightline(ot, WM_CURSOR_EDIT);
 

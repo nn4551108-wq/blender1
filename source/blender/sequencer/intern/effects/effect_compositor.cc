@@ -95,7 +95,7 @@ class CompositorEffectContext : public CompositorContext {
     const bke::DataBlockComputeContext &compute_context =
         this->compute_context_cache().for_data_block(nullptr, this->get_scene().id);
     NodeGroupOperation node_group_operation(*this, node_group, compute_context);
-    set_output_refcount(node_group, node_group_operation);
+    set_needed_outputs(node_group, node_group_operation);
 
     node_group.ensure_topology_cache();
     PointerRNA strip_ptr = RNA_pointer_create_discrete(
@@ -108,10 +108,10 @@ class CompositorEffectContext : public CompositorContext {
     int float_counter = 0;
     int color_counter = 0;
     for (const bNodeTreeInterfaceSocket *input_socket : node_group.interface_inputs()) {
-      bke::bNodeSocketType *typeinfo = input_socket->socket_typeinfo();
-      const eNodeSocketDatatype socket_type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
-      const bool valid_socket_type = typeinfo && node_group.typeinfo->valid_socket_type(
-                                                     node_group.typeinfo, typeinfo);
+      const bke::bNodeSocketType &typeinfo = input_socket->socket_typeinfo();
+      const eNodeSocketDatatype socket_type = typeinfo.type;
+      const bool valid_socket_type = node_group.typeinfo->valid_socket_type(node_group.typeinfo,
+                                                                            &typeinfo);
       /* Fallback to ResultType::Float for invalid inputs. */
       const ResultType result_type = valid_socket_type ?
                                          compositor::get_node_interface_socket_result_type(
@@ -136,14 +136,15 @@ class CompositorEffectContext : public CompositorContext {
       }
       else if (valid_socket_type && inputs_ptr) {
         /* Remaining inputs read their value from the exposed RNA property. */
-        set_input_result_from_rna(inputs_ptr, *input_socket, socket_type, *input_result);
+        set_input_result_from_rna(
+            inputs_ptr, *input_socket, socket_type, compute_context, *input_result);
       }
       else {
         /* Unsupported sockets. */
         input_result->allocate_invalid();
       }
 
-      node_group_operation.map_input_to_result(input_socket->identifier, input_result);
+      node_group_operation.map_input_to_result(UString(input_socket->identifier), input_result);
       inputs.append(std::unique_ptr<Result>(input_result));
     }
 
@@ -299,8 +300,8 @@ void compositor_effect_nodes_input_usages(const Scene &sequencer_scene,
   }
 
   ResourceScope scope;
-  Vector<nodes::InferenceValue> input_values = nodes::get_geometry_nodes_input_inference_values(
-      tree, properties_ptr, scope);
+  Vector<nodes::InferenceValue> input_values = nodes::get_input_inference_values(
+      nodes::ValueInferenceContext::CompositorStripEffect, tree, properties_ptr, scope);
 
   /* Effect fader and first N color inputs are supplied by the strips during evaluation, so
    * treat them as unknown. Otherwise an input with usage conditional on the fader (e.g. mixed
@@ -310,8 +311,7 @@ void compositor_effect_nodes_input_usages(const Scene &sequencer_scene,
   int color_counter = 0;
   for (const int i : IndexRange(inputs_num)) {
     const bNodeTreeInterfaceSocket &socket = *tree.interface_inputs()[i];
-    const bke::bNodeSocketType *typeinfo = socket.socket_typeinfo();
-    const eNodeSocketDatatype socket_type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
+    const eNodeSocketDatatype socket_type = socket.socket_typeinfo().type;
     if (socket_type == SOCK_FLOAT && float_counter == 0) {
       input_values[i] = nodes::InferenceValue::Unknown();
       float_counter++;
