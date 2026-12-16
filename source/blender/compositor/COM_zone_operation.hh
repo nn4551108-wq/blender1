@@ -38,10 +38,6 @@ class ZoneOperation : public Operation {
                 const bke::bNodeTreeZone &zone,
                 const ComputeContext &compute_context);
 
-  /* Compute and set the initial reference counts of all the results of the operation. The node
-   * execution schedule is given as an input. */
-  void compute_results_reference_counts(const Schedule &schedule);
-
   const bke::bNodeTreeZone &zone() const;
 
  protected:
