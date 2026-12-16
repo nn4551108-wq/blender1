@@ -31,7 +31,7 @@ class DataType(enum.Enum):
 
 
 def get_image_data(image_name):
-    image = bpy.data.images[image_name]
+    return list(bpy.data.images[image_name].pixels)
 
 
 class ExperimentalBrushTests(unittest.TestCase):
