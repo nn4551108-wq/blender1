@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
-#include <sstream>
+#include <fmt/format.h>
 
 #include "MEM_guardedalloc.h"
 
@@ -4056,13 +4056,15 @@ static bool text_jump_to_file_at_point_external(bContext *C,
   const char *expr_imports[] = {"_bl_text_utils", "_bl_text_utils.external_editor", "os", nullptr};
   std::string expr;
   {
-    std::stringstream expr_stream;
-    expr_stream << "_bl_text_utils.external_editor.open_external_editor(os.fsdecode(b'";
+    fmt::memory_buffer expr_buf;
+    fmt::appender expr_stream(expr_buf);
+    fmt::format_to(expr_stream,
+                   "_bl_text_utils.external_editor.open_external_editor(os.fsdecode(b'");
     for (const char *ch = filepath; *ch; ch++) {
-      expr_stream << "\\x" << std::hex << int(*ch);
+      fmt::format_to(expr_stream, "\\x{:02x}", uchar(*ch));
     }
-    expr_stream << "'), " << std::dec << line_index << ", " << std::dec << column_index << ")";
-    expr = expr_stream.str();
+    fmt::format_to(expr_stream, "'), {}, {})", line_index, column_index);
+    expr = fmt::to_string(expr_buf);
   }
 
   char *expr_result = nullptr;
