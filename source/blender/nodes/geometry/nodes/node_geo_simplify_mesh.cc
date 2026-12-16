@@ -760,7 +760,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 {
   GeometrySet geometry_set = params.extract_input<GeometrySet>("Mesh"_ustr);
 #ifdef WITH_MESHOPTIMIZER
-  Field<bool> selection_field = params.extract_input<Field<bool>>("Selection"_ustr);
+  const Field<bool> selection_field = params.extract_input<Field<bool>>("Selection"_ustr);
   const AttributeFilter &attribute_filter = params.get_attribute_filter("Mesh"_ustr);
   const float ratio = std::clamp(params.extract_input<float>("Ratio"_ustr), 0.0f, 1.0f);
   const float error = std::max(0.0f, params.extract_input<float>("Error"_ustr));
