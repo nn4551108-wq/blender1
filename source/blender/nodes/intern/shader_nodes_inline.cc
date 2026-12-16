@@ -909,23 +909,31 @@ class ShaderNodesInliner {
   }
 
   bool is_inliner_evaluation_node(const bNode &node) const
-  {
-    const UString idname = node.typeinfo->idname;
-    return ELEM(idname,
-                "FunctionNodeFindInString"_ustr,
-                "FunctionNodeFormatString"_ustr,
-                "FunctionNodeInputSpecialCharacters"_ustr,
-                "FunctionNodeInputString"_ustr,
-                "FunctionNodeMatchString"_ustr,
-                "FunctionNodeReplaceString"_ustr,
-                "FunctionNodeReverseString"_ustr,
-                "FunctionNodeSetStringCase"_ustr,
-                "FunctionNodeSliceString"_ustr,
-                "FunctionNodeStringLength"_ustr,
-                "FunctionNodeStringToValue"_ustr,
-                "FunctionNodeTrimString"_ustr,
-                "FunctionNodeValueToString"_ustr);
+{
+  const UString idname = node.typeinfo->idname;
+
+  if (idname == "FunctionNodeCompare"_ustr) {
+    const NodeFunctionCompare &storage =
+        *static_cast<const NodeFunctionCompare *>(node.storage);
+
+    return storage.data_type == SOCK_STRING;
   }
+
+  return ELEM(idname,
+              "FunctionNodeFindInString"_ustr,
+              "FunctionNodeFormatString"_ustr,
+              "FunctionNodeInputSpecialCharacters"_ustr,
+              "FunctionNodeInputString"_ustr,
+              "FunctionNodeMatchString"_ustr,
+              "FunctionNodeReplaceString"_ustr,
+              "FunctionNodeReverseString"_ustr,
+              "FunctionNodeSetStringCase"_ustr,
+              "FunctionNodeSliceString"_ustr,
+              "FunctionNodeStringLength"_ustr,
+              "FunctionNodeStringToValue"_ustr,
+              "FunctionNodeTrimString"_ustr,
+              "FunctionNodeValueToString"_ustr);
+}
 
   void handle_output_socket__repeat_output(const SocketInContext &socket)
   {
