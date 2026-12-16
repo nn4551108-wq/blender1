@@ -902,6 +902,21 @@ static const char *gpu_shader_get_name(const eNodeSocketDatatype data_type,
           break;
       }
       break;
+    case SOCK_STRING:
+      switch (operation) {
+        case NODE_COMPARE_EQUAL:
+          return "compare_string_equal";
+        case NODE_COMPARE_NOT_EQUAL:
+          return "compare_string_not_equal";
+        case NODE_COMPARE_LESS_THAN:
+        case NODE_COMPARE_LESS_EQUAL:
+        case NODE_COMPARE_GREATER_THAN:
+        case NODE_COMPARE_GREATER_EQUAL:
+        case NODE_COMPARE_COLOR_BRIGHTER:
+        case NODE_COMPARE_COLOR_DARKER:
+          break;
+      }
+      break;
     default:
       break;
   }
