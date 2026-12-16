@@ -518,6 +518,13 @@ static Mesh *non_float_boolean_mesh(BooleanModifierData *bmd,
       result->totcol = materials.size();
       MutableSpan(result->mat, result->totcol).copy_from(materials);
     }
+    else {
+      /* The result has the materials of all joined meshes, but the remapped material indices refer
+       * to the material slots of the modified object. */
+      MEM_SAFE_DELETE(result->mat);
+      result->mat = MEM_dupalloc(mesh->mat);
+      result->totcol = mesh->totcol;
+    }
 
     geometry::debug_randomize_mesh_order(result);
   }
