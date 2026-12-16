@@ -1371,5 +1371,10 @@ void delete_datachannel_source(DataChannel &data_channel, Set<void *> &deleted_d
  */
 void tag_id_for_update(AnimationChannel &channel);
 
+void insert_key_on_data_channel(DataChannel &data_channel,
+                                Main &bmain,
+                                const AnimationEvalContext anim_eval_context,
+                                const Scene &scene);
+
 }  // namespace ed::animfilter
 }  // namespace blender

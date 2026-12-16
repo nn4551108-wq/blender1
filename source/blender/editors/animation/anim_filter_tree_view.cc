@@ -2,10 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "BKE_animsys.hh"
 #include "BLI_rect.hh"
 #include "BLI_string.hh"
 
+#include "BKE_animsys.hh"
 #include "BKE_context.hh"
 #include "BKE_global.hh"
 #include "BKE_library.hh"
@@ -38,7 +38,6 @@
 #include "ED_anim_api.hh"
 #include "ED_anim_filter.hh"
 #include "ED_keyframes_draw.hh"
-#include "ED_keyframing.hh"
 #include "ED_space_action.hh"
 #include "ED_space_graph.hh"
 #include "ED_undo.hh"
@@ -236,63 +235,6 @@ static AnimfilterSpaceRuntime *get_animfilter_runtime_from_context(bContext &C)
   return nullptr;
 }
 
-/**
- * The RNA property that a channel represents.
- */
-struct ChannelProperty {
-  PointerRNA ptr;
-  PropertyRNA *prop;
-  int array_index;
-};
-
-/**
- * Get the animatable property that a channel represents, if any.
- */
-static std::optional<ChannelProperty> get_channel_animatable_property(AnimationChannel &channel)
-{
-  /* Special case for shape key summary channels.  Resolve to the shape
-   * key's value property. */
-  if (channel.type() == AnimationChannelType::SUMMARY && channel.source_is_type(RNA_ShapeKey)) {
-    PointerRNA key_block_ptr = channel.source();
-    PointerRNA ptr;
-    PropertyRNA *prop;
-    if (!RNA_path_resolve_property(&key_block_ptr,
-                                   {
-                                       rna_path::Item(rna_path::Member("value"_ustr)),
-                                   },
-                                   &ptr,
-                                   &prop))
-    {
-      return {};
-    }
-    return ChannelProperty{ptr, prop, {}};
-  }
-
-  if (channel.type() != AnimationChannelType::DATA) {
-    return {};
-  }
-  const DataChannel &data_channel = static_cast<DataChannel &>(channel);
-  if (data_channel.data_type() != DataChannelType::FCURVE) {
-    /* For now, only F-Curves have sliders. */
-    return {};
-  }
-
-  const PointerRNA animated_id_ptr = data_channel.tags().source_of_first_tag(
-      ChannelTagType::ANIMATED_ID);
-  if (!animated_id_ptr.has_data()) {
-    return {};
-  }
-
-  FCurve *fcurve = data_channel.source().data_as<FCurve>();
-  PointerRNA ptr;
-  PropertyRNA *prop;
-  if (!RNA_path_resolve_property(&animated_id_ptr, fcurve->rna_path_parsed(), &ptr, &prop)) {
-    return {};
-  }
-
-  return ChannelProperty{ptr, prop, fcurve->array_index};
-}
-
 class ChannelTreeView;
 class ChannelItem : public ui::AbstractTreeViewItem {
   /* Keeping a reference to the short-lived AnimationChannel is fine, because the ChannelItem is
@@ -398,7 +340,12 @@ class ChannelItem : public ui::AbstractTreeViewItem {
   /* The channel row consists of a few different parts, from left to right. Not every channel type
    * supports all of these. */
   std::optional<const uchar4> get_row_channel_color();
-  std::optional<ChannelProperty> get_row_slider_property();
+  struct SliderProperty {
+    PointerRNA ptr;
+    PropertyRNA *prop;
+    int array_index;
+  };
+  std::optional<SliderProperty> get_row_slider_property();
   void build_row_settings(const ChannelTreeView &tree_view, ui::Layout &layout);
   std::optional<const uchar4> get_row_parent_color();
 };
@@ -548,19 +495,57 @@ std::optional<const uchar4> ChannelItem::get_row_channel_color()
   return get_fcurve_color(*fcurve);
 }
 
-std::optional<ChannelProperty> ChannelItem::get_row_slider_property()
+std::optional<ChannelItem::SliderProperty> ChannelItem::get_row_slider_property()
 {
   const ChannelTreeView &tree_view = static_cast<ChannelTreeView &>(this->get_tree_view());
 
-  /* Special case: no sliders for shape key summary channels outside the
-   * shape key mode of the dope sheet. */
-  if (!tree_view.is_shape_key_editor() && channel_.type() == AnimationChannelType::SUMMARY &&
+  /* Special case for shape key summary channels in shape key mode of dopesheet. */
+  if (tree_view.is_shape_key_editor() && channel_.type() == AnimationChannelType::SUMMARY &&
       channel_.source_is_type(RNA_ShapeKey))
   {
+    const SummaryChannel &summary_channel = static_cast<const SummaryChannel &>(channel_);
+    if (!summary_channel.children().is_empty() && !this->is_collapsed()) {
+      return {};
+    }
+
+    PointerRNA key_block_ptr = this->channel_.source();
+    PointerRNA ptr;
+    PropertyRNA *prop;
+    if (!RNA_path_resolve_property(&key_block_ptr,
+                                   {
+                                       rna_path::Item(rna_path::Member("value"_ustr)),
+                                   },
+                                   &ptr,
+                                   &prop))
+    {
+      return {};
+    }
+    return SliderProperty{ptr, prop, {}};
+  }
+
+  if (channel_.type() != AnimationChannelType::DATA) {
+    return {};
+  }
+  const DataChannel &data_channel = static_cast<DataChannel &>(channel_);
+  if (data_channel.data_type() != DataChannelType::FCURVE) {
+    /* For now, only F-Curves have sliders. */
     return {};
   }
 
-  return get_channel_animatable_property(this->channel_);
+  const PointerRNA animated_id_ptr = data_channel.tags().source_of_first_tag(
+      ChannelTagType::ANIMATED_ID);
+  if (!animated_id_ptr.has_data()) {
+    return {};
+  }
+
+  FCurve *fcurve = data_channel.source().data_as<FCurve>();
+  PointerRNA ptr;
+  PropertyRNA *prop;
+  if (!RNA_path_resolve_property(&animated_id_ptr, fcurve->rna_path_parsed(), &ptr, &prop)) {
+    return {};
+  }
+
+  return SliderProperty{ptr, prop, fcurve->array_index};
 }
 
 void ChannelItem::build_row_settings(const ChannelTreeView &tree_view, ui::Layout &layout)
@@ -657,33 +642,45 @@ static void channel_slider_autokey_callback(bContext *C, void *channel, void * /
 {
   AnimationChannel &anim_channel = *static_cast<AnimationChannel *>(channel);
 
-  std::optional<ChannelProperty> slider_property = get_channel_animatable_property(anim_channel);
+  if (anim_channel.type() == AnimationChannelType::SUMMARY) {
+    /* Shape key summary channel special case.
+     *
+     * This should only ever come up in the shape key editor mode of
+     * the dope sheet, since that's the only place where the shape
+     * key summary channel gets a silder.
+     *
+     * Our approach here is to simply key the shape key's `value`
+     * property directly, rather than specifying an FCurve. The rationale
+     * is that slider on the *summary channel* does not represent any
+     * particular FCurve, it only represents the property. */
 
-  if (!slider_property) {
+    // animrig::insert_keyframes(&bmain,
+    //                              &id_rna_pointer,
+    //                              channel_group,
+    //                              {{fcu->rna_path(), {}, fcu->array_index}},
+    //                              std::nullopt,
+    //                              anim_eval_context,
+    //                              eBezTriple_KeyframeType(ts->keyframe_type),
+    //                              flag);
     return;
   }
 
+  if (anim_channel.type() != AnimationChannelType::DATA) {
+    return;
+  }
+
+  DataChannel &data_channel = static_cast<DataChannel &>(anim_channel);
+
   Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
+  Main *bmain = CTX_data_main(C);
   BLI_assert(scene != nullptr);
+  BLI_assert(bmain != nullptr);
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
       CTX_data_depsgraph_pointer(C), float(scene->r.cfra));
-  const eInsertKeyFlags flags = animrig::get_keyframing_flags(scene);
-  const eBezTriple_KeyframeType keyframe_type = eBezTriple_KeyframeType(
-      scene->toolsettings->keyframe_type);
 
-  const bool keys_were_inserted = ED_insert_key_prop(C,
-                                                     slider_property->ptr,
-                                                     slider_property->prop,
-                                                     slider_property->array_index,
-                                                     /*key_entire_array=*/false,
-                                                     anim_eval_context,
-                                                     keyframe_type,
-                                                     flags,
-                                                     nullptr);
+  insert_key_on_data_channel(data_channel, *bmain, anim_eval_context, *scene);
 
-  if (keys_were_inserted) {
-    WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
-  }
+  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
 }
 
 void ChannelItem::build_row(ui::Layout &layout)
@@ -717,7 +714,7 @@ void ChannelItem::build_row(ui::Layout &layout)
 
   /* Draw the property sliders. */
   if (tree_view.show_property_sliders()) {
-    std::optional<ChannelProperty> slider_prop = get_row_slider_property();
+    std::optional<SliderProperty> slider_prop = get_row_slider_property();
     if (slider_prop) {
       ui::Block *block = layout.block();
       block_emboss_set(block, ui::EmbossType::Emboss);

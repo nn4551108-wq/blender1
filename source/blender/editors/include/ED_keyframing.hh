@@ -59,40 +59,6 @@ void update_autoflags_fcurve(FCurve *fcu, bContext *C, ReportList *reports, Poin
  */
 void ED_keyframes_add(FCurve *fcu, int num_keys_to_add);
 
-/**
- * Inserts keyframe(s) for the given property.
- *
- * The main thing that distinguishes this from `animrig::insert_keyframes()` is
- * that this additionally handles keyframing cases that don't put their keys in
- * an `Action`.  For example, NLA strip properties or properties that are
- * driven (whose keys go into those drivers' fcurves).
- *
- * NOTE: at the moment this takes a `ReportList` parameter, which ideally should
- * be factored out. When I (Nathan) split this off from `insert_key_button_exec()`
- * I tried to minimize making changes that risked accidental behavior changes,
- * and the reports are specific to branch conditions inside this function that
- * aren't represented by `CombinedKeyingResult` (e.g. whether we're dealing
- * with a driver or not). So for now I'm leaving things as-is. But it's very
- * deserving of a refactor.
- *
- * \param int array_index: For array properties, the index of the element to key.
- * \param keyframe_type: The type of keyframe to insert.
- * \param key_entire_array: For array properties, whether to key the entire array.
- * \param report: Optional report, for reporting errors to the user in an operator
- *        context.
- *
- * \returns True if any keys were inserted, false if not.
- */
-bool ED_insert_key_prop(bContext *C,
-                        PointerRNA ptr,
-                        PropertyRNA *prop,
-                        int array_index,
-                        bool key_entire_array,
-                        const AnimationEvalContext anim_eval_context,
-                        eBezTriple_KeyframeType keyframe_type,
-                        eInsertKeyFlags flag,
-                        ReportList *reports);
-
 /** \} */
 
 /* -------------------------------------------------------------------- */
