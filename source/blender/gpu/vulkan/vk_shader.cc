@@ -752,6 +752,14 @@ std::string VKShader::resources_declare(const shader::ShaderCreateInfo &info) co
   /* Group resources by info name so that each info name outputs a single #define
    * directive holding all of its resources, whatever their frequency. */
   {
+    /* Legacy shared variables carry no info name. No placeholder references them,
+     * so declare them directly in the global scope. */
+    for (const ShaderCreateInfo::SharedVariable &sv : info.shared_variables_) {
+      if (sv.info_name.is_empty()) {
+        ss << "\nshared " << to_string(sv.type) << " " << sv.name << ";\n";
+      }
+    }
+
     Vector<StringRefNull> info_names;
 
     const auto add_info_name = [&info_names](StringRefNull info_name) {
@@ -761,7 +769,9 @@ std::string VKShader::resources_declare(const shader::ShaderCreateInfo &info) co
     };
 
     for (const ShaderCreateInfo::SharedVariable &sv : info.shared_variables_) {
-      add_info_name(sv.info_name);
+      if (!sv.info_name.is_empty()) {
+        add_info_name(sv.info_name);
+      }
     }
     for (const ShaderCreateInfo::Resource &res : info.pass_resources_) {
       add_info_name(res.info_name);
