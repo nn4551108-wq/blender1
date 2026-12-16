@@ -690,6 +690,7 @@ struct v2dViewZoomData {
   float mx_2d, my_2d; /* initial mouse location in v2d coords */
   bool zoom_to_mouse_pos;
   bool own_cursor;
+  bool do_zoom_xy[2];
 };
 
 /**
@@ -709,6 +710,18 @@ static void view_zoom_axis_lock_defaults(bContext *C, bool r_do_zoom_xy[2])
 
     if (region && region->regiontype == RGN_TYPE_WINDOW) {
       r_do_zoom_xy[1] = false;
+    }
+  }
+}
+
+static void view_zoom_axis_get(bContext *C, wmOperator *op, bool r_do_zoom_xy[2])
+{
+  view_zoom_axis_lock_defaults(C, r_do_zoom_xy);
+  const char *props[2] = {"zoom_x", "zoom_y"};
+  for (int i = 0; i < 2; i++) {
+    PropertyRNA *prop = RNA_struct_find_property(op->ptr, props[i]);
+    if (RNA_property_is_set(op->ptr, prop)) {
+      r_do_zoom_xy[i] = RNA_property_boolean_get(op->ptr, prop);
     }
   }
 }
@@ -1153,6 +1166,16 @@ static void view_zoomdrag_cancel(bContext *C, wmOperator *op)
 static wmOperatorStatus view_zoomdrag_exec(bContext *C, wmOperator *op)
 {
   view_zoomdrag_init(C, op);
+
+  bool do_zoom_xy[2];
+  view_zoom_axis_get(C, op, do_zoom_xy);
+  if (!do_zoom_xy[0]) {
+    RNA_float_set(op->ptr, "deltax", 0);
+  }
+  if (!do_zoom_xy[1]) {
+    RNA_float_set(op->ptr, "deltay", 0);
+  }
+
   view_zoomdrag_apply(C, op);
   view_zoomdrag_exit(C, op);
   return OPERATOR_FINISHED;
@@ -1168,6 +1191,8 @@ static wmOperatorStatus view_zoomdrag_invoke(bContext *C, wmOperator *op, const 
 
   v2dViewZoomData *vzd = static_cast<v2dViewZoomData *>(op->customdata);
   View2D *v2d = vzd->v2d;
+
+  view_zoom_axis_get(C, op, vzd->do_zoom_xy);
 
   if (U.uiflag & USER_ZOOM_TO_MOUSEPOS) {
     ARegion *region = CTX_wm_region(C);
@@ -1226,6 +1251,13 @@ static wmOperatorStatus view_zoomdrag_invoke(bContext *C, wmOperator *op, const 
       }
     }
 
+    if (!vzd->do_zoom_xy[0]) {
+      facx = 0.0f;
+    }
+    if (!vzd->do_zoom_xy[1]) {
+      facy = 0.0f;
+    }
+
     const float dx = facx * BLI_rctf_size_x(&v2d->cur);
     const float dy = facy * BLI_rctf_size_y(&v2d->cur);
 
@@ -1247,7 +1279,13 @@ static wmOperatorStatus view_zoomdrag_invoke(bContext *C, wmOperator *op, const 
   vzd->invoke_event = event->type;
 
   if (WM_cursor_modal_is_set_ok(window)) {
-    if (v2d->keepofs & V2D_LOCKOFS_X) {
+    if (!vzd->do_zoom_xy[0]) {
+      WM_cursor_modal_set(window, WM_CURSOR_NS_SCROLL);
+    }
+    else if (!vzd->do_zoom_xy[1]) {
+      WM_cursor_modal_set(window, WM_CURSOR_EW_SCROLL);
+    }
+    else if (v2d->keepofs & V2D_LOCKOFS_X) {
       WM_cursor_modal_set(window, WM_CURSOR_NS_SCROLL);
     }
     else if (v2d->keepofs & V2D_LOCKOFS_Y) {
@@ -1353,6 +1391,13 @@ static wmOperatorStatus view_zoomdrag_modal(bContext *C, wmOperator *op, const w
       dy = facy * BLI_rctf_size_y(&v2d->cur);
     }
 
+    if (!vzd->do_zoom_xy[0]) {
+      dx = 0.0f;
+    }
+    if (!vzd->do_zoom_xy[1]) {
+      dy = 0.0f;
+    }
+
     if (U.uiflag & USER_ZOOM_INVERT) {
       dx *= -1.0f;
       dy *= -1.0f;
@@ -1431,6 +1476,16 @@ static void VIEW2D_OT_zoom(wmOperatorType *ot)
   rna::StructBuilder srna = ot->srna;
   srna.add_float("deltax").label("Delta X").range(-FLT_MAX, FLT_MAX).step(1).hidden();
   srna.add_float("deltay").label("Delta Y").range(-FLT_MAX, FLT_MAX).step(1).hidden();
+  srna.add_bool("zoom_x")
+      .label("Zoom X")
+      .description("Zoom on the horizontal axis")
+      .default_value(true)
+      .hidden();
+  srna.add_bool("zoom_y")
+      .label("Zoom Y")
+      .description("Zoom on the vertical axis")
+      .default_value(true)
+      .hidden();
 
   WM_operator_properties_use_cursor_init(ot);
 }
