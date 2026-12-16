@@ -158,6 +158,14 @@ static bool is_constrained_by_radius(const Brush *br)
   {
     return true;
   }
+
+  /* Snake hook moves the vertices that are under the brush at the start of the stroke, like grab.
+   * The elastic deformation isn't constrained by radius, it affects vertices beyond the brush. */
+  if (br->sculpt_brush_type == SCULPT_BRUSH_TYPE_SNAKE_HOOK &&
+      br->snake_hook_deform_type == BRUSH_SNAKE_HOOK_DEFORM_FALLOFF)
+  {
+    return true;
+  }
   return false;
 }
 
