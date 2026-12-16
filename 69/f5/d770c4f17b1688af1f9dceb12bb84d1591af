@@ -7,3 +7,4 @@ Referenced by issue #162811, Regression: Redoing add mesh in edit mode can chang
 Referenced by issue #151864, WIP: Sculpt & Memfile Undo Integration
 Referenced by issue #167155, Edit Mode redo (Adjust Last Operation) is slow right after opening a file and scales with file size, until an Undo is done in Object Mode
 Referenced by issue #167876, Edit Mode Transform Redo jumps in wrong direction after changing Transform Pivot Point
+Referenced by pull request #168271, Fix #167876: edit-mode redo using a cleared object matrix
