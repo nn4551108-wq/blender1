@@ -305,7 +305,7 @@ static void add_triangles(const Mesh &mesh,
                           ResultFaces &faces)
 {
   const Span<int> corner_verts = mesh.corner_verts();
-  const Span<int> corner_to_face = mesh.corner_to_face_map();
+  const RankedBitSpan corner_to_face = mesh.corner_to_face_map();
   Set<int3> added;
   for (int i = 0; i < tris.size(); i += 3) {
     const int3 corners(wedges.wedge_to_corner[tris[i]],
@@ -320,7 +320,7 @@ static void add_triangles(const Mesh &mesh,
       continue;
     }
     faces.src_corners.extend({corners[0], corners[1], corners[2]});
-    faces.src_faces.append(corner_to_face[corners[0]]);
+    faces.src_faces.append(corner_to_face.index_of(corners[0]));
     faces.offsets.append(faces.src_corners.size());
   }
 }
