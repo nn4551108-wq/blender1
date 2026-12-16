@@ -146,8 +146,7 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
 
   t->modifiers |= MOD_STRIP_SOFT_CLAMP;
 
-  /* Prevent snaps and change in `values` past `hard_clamp` for all selected
-     retiming keys. */
+  /* Calculate maximum allowed delta movement for all transformed retiming keys. */
   BLI_rcti_init(&ts->hard_clamp, INT_MIN, INT_MAX, 0, 0);
 
   /* Disable axis constraints, retiming keys can only be moved horizontally. */
@@ -234,9 +233,8 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
         /* Ensure that this key cannot pass the next key. */
         ts->hard_clamp.xmax = min_ii(key_next->strip_frame_index - key->strip_frame_index - 1,
                                      ts->hard_clamp.xmax);
-        /* TODO(john): There is an off-by-one error for the last "fake" key's
-         * `strip_frame_index`, which is 1 less than it should be. This is not an immediate issue
-         * but should be fixed.
+        /* TODO(john): There is an off-by-one error for the last "fake" key's `strip_frame_index`,
+         * which is 1 less than it should be. This is not an immediate issue but should be fixed.
          */
       }
       if (key->strip_frame_index != 0) {

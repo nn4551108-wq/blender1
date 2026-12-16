@@ -694,7 +694,7 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
     t->modifiers |= MOD_STRIP_SOFT_CLAMP;
   }
 
-  /* Prevent snaps and change in `values` past `hard_clamp` for all selected strips. */
+  /* Calculate maximum allowed delta movement for all transformed strips. */
   BLI_rcti_init(&ts->hard_clamp, INT_MIN, INT_MAX, -seq::MAX_CHANNELS, seq::MAX_CHANNELS);
 
   bool only_handles_selected = true;
