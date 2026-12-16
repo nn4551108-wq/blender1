@@ -75,6 +75,13 @@ static const char *to_token_string(TokenType tok)
   }
 }
 
+/* Only float types have an `fma` builtin registered (see `SymbolTable`). */
+static bool is_fma_type(builtin::ClassId type)
+{
+  return type == builtin::ClassId::float_t || type == builtin::ClassId::float2_t ||
+         type == builtin::ClassId::float3_t || type == builtin::ClassId::float4_t;
+}
+
 static string this_identifier_override(const SymbolClass *caller_class,
                                        const SymbolClass *callee_class,
                                        const string &base)
@@ -106,6 +113,12 @@ struct CodegenContext : NodeErrorHandler {
     bool is_this = false;
     /* Expression needs parentheses before member access (e.g. ternary). */
     bool needs_parentheses = false;
+    /* Operands of an `a * b` expression kept aside so that a `+` operand can fuse the whole
+     * expression into `fma(a, b, c)`. Set only for `float` products of matching types.
+     * `fma_type` being `Invalid` means the expression is not a fusable product. */
+    builtin::ClassId fma_type = builtin::ClassId::Invalid;
+    string fma_a;
+    string fma_b;
 
     CodegenResult(const SymbolVariable &var, const string &trivia)
         : str((var.is_constexpr ? var.value_str() : var.identifier) + trivia),
@@ -427,6 +440,33 @@ struct CodegenContext : NodeErrorHandler {
                       ")",
                   ctx.table.to_class(type)};
         }
+      }
+
+      /* FMA fusion: `a * b + c` and `c + a * b` > `fma(a, b, c)`. Operands are fused only when
+       * all types match and are float types, which is required by the `fma` builtin. Addition
+       * is commutative, so the addend is passed as the third argument in both cases. */
+      if (lhs.fma_type != ClassId::Invalid && op_type == Plus && type == lhs.fma_type &&
+          rhs.type->builtin_class == type)
+      {
+        return {"fma(" + lhs.fma_a + "," + lhs.fma_b + "," + trivia(t) + rhs.str + ")",
+                ctx.table.to_class(type)};
+      }
+      if (rhs.fma_type != ClassId::Invalid && op_type == Plus && type == rhs.fma_type &&
+          lhs.type->builtin_class == type)
+      {
+        return {"fma(" + rhs.fma_a + "," + trivia(t) + rhs.fma_b + "," + lhs.str + ")",
+                ctx.table.to_class(type)};
+      }
+      if (op_type == Multiply && is_fma_type(type) && lhs.type->builtin_class == type &&
+          rhs.type->builtin_class == type)
+      {
+        /* Remember the operands so that a following `+` can fuse them into an `fma` call. */
+        CodegenResult result = {lhs.str + string(t.str_full()) + rhs.str,
+                                ctx.table.to_class(type)};
+        result.fma_type = type;
+        result.fma_a = std::move(lhs.str);
+        result.fma_b = trivia(t) + std::move(rhs.str);
+        return result;
       }
 
 #if 0 /* Future operator overloading */
