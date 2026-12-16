@@ -2320,9 +2320,76 @@ static bool actkeys_framejump_poll(bContext *C)
   return ED_operator_action_active(C);
 }
 
+static void get_average_of_selected_keys(const FCurve &fcurve,
+                                         const TimeMapping fcurve_to_scene_time,
+                                         int &number_of_datapoints,
+                                         float &frame_sum)
+{
+  if (!fcurve.bezt) {
+    return;
+  }
+  for (int i = 0; i < fcurve.totvert; i++) {
+    BezTriple &key = fcurve.bezt[i];
+    if (!(key.f2 & SELECT)) {
+      continue;
+    }
+    frame_sum += fcurve_to_scene_time.map(key.vec[1][0]);
+    number_of_datapoints++;
+  }
+}
+
 /* snap current-frame indicator to 'average time' of selected keyframe */
 static wmOperatorStatus actkeys_framejump_exec(bContext *C, wmOperator * /*op*/)
 {
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    Scene *scene = CTX_data_scene(C);
+    int number_of_datapoints = 0;
+    float frame_sum = 0.0f;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
+    const ChannelVisitRule visit_rule = ChannelVisitRule::DATACHANNEL;
+    foreach_channel(arena, visit_rule, [&](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      switch (data_channel.data_type()) {
+        case DataChannelType::FCURVE: {
+          FCurveChannel &fcurve_channel = static_cast<FCurveChannel &>(data_channel);
+          const TimeMapping fcurve_to_scene_time = fcurve_channel.get_time_mapping();
+          FCurve *fcurve = data_channel.source().data_as<FCurve>();
+          get_average_of_selected_keys(
+              *fcurve, fcurve_to_scene_time, number_of_datapoints, frame_sum);
+          break;
+        }
+        case DataChannelType::DRIVER: {
+          FCurve *fcurve = data_channel.source().data_as<FCurve>();
+          get_average_of_selected_keys(*fcurve, {}, number_of_datapoints, frame_sum);
+          break;
+        }
+        case DataChannelType::GREASE_PENCIL: {
+          using namespace blender::bke::greasepencil;
+          Layer &layer = data_channel.source().data_as<GreasePencilLayer>()->wrap();
+          for (auto [frame_number, frame] : layer.frames().items()) {
+            if (!frame.is_selected()) {
+              continue;
+            }
+            frame_sum += frame_number;
+            number_of_datapoints++;
+          }
+          break;
+        }
+        case DataChannelType::SENTINEL: {
+          break;
+        }
+      }
+    });
+    if (number_of_datapoints > 0) {
+      scene->r.cfra = round_fl_to_int(frame_sum / number_of_datapoints);
+      scene->r.subframe = 0.0f;
+    }
+    WM_event_add_notifier(C, NC_SCENE | ND_FRAME, CTX_data_scene(C));
+    return OPERATOR_FINISHED;
+  }
+
   bAnimContext ac;
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
