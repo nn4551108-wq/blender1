@@ -744,7 +744,7 @@ static bool foreach_id_file_path_foreach_callback(BPathForeachPathData *bpath_da
   /* args[0]: */
   PyObject *py_owner_id = pyrna_struct_CreatePyObject(&id_ptr);
   /* args[1]: */
-  PyObject *py_path_src = PyUnicode_FromString(path_src);
+  PyObject *py_path_src = PyC_UnicodeFromBytes(path_src);
   /* args[2]: */
   PyObject *py_path_meta = bpy_file_path_meta_CreatePyObject(bpath_data);
   PyTuple_SET_ITEMS(args, py_owner_id, py_path_src, py_path_meta);
@@ -783,6 +783,11 @@ static bool foreach_id_file_path_foreach_callback(BPathForeachPathData *bpath_da
   PyObject *value_coerce = nullptr;
   const char *replacement_path = PyC_UnicodeAsBytesAndSize(
       result, &replacement_path_length, &value_coerce);
+  if (replacement_path == nullptr) [[unlikely]] {
+    data.seen_error = true;
+    Py_DECREF(result);
+    return false;
+  }
 
   /* Path was unchanged, treat as not edited. */
   if (STREQ(replacement_path, path_src)) {
