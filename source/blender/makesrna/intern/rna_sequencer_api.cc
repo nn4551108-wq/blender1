@@ -834,7 +834,7 @@ void RNA_api_strip_elements(BlenderRNA *brna, rna::CollectionPropertyBuilder cpr
 
   rna::FunctionBuilder func = srna.add_function("append", "rna_StripElements_append");
   func.use_self_id().description("Push an image from ImageStrip.directory");
-  func.add_string("filename")
+  func.add_string("filename", PROP_FILENAME)
       .label("")
       .description("Filepath to image")
       .default_value("File")
@@ -1030,7 +1030,7 @@ void RNA_api_strips(rna::StructBuilder srna, const bool metastrip)
       .description("Name for the new strip")
       .default_value("Name")
       .required();
-  func.add_string("filepath")
+  func.add_string("filepath", PROP_FILEPATH)
       .label("")
       .description("Filepath to image")
       .default_value("File")
@@ -1065,7 +1065,7 @@ void RNA_api_strips(rna::StructBuilder srna, const bool metastrip)
       .description("Name for the new strip")
       .default_value("Name")
       .required();
-  func.add_string("filepath")
+  func.add_string("filepath", PROP_FILEPATH)
       .label("")
       .description("Filepath to movie")
       .default_value("File")
@@ -1105,7 +1105,7 @@ void RNA_api_strips(rna::StructBuilder srna, const bool metastrip)
       .description("Name for the new strip")
       .default_value("Name")
       .required();
-  func.add_string("filepath")
+  func.add_string("filepath", PROP_FILEPATH)
       .label("")
       .description("Filepath to movie")
       .default_value("File")

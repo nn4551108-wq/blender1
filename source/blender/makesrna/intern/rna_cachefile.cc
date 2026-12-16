@@ -226,7 +226,7 @@ static void rna_def_cachefile_layers(BlenderRNA *brna, rna::CollectionPropertyBu
   /* Add a layer. */
   rna::FunctionBuilder func = srna.add_function("new", "rna_CacheFile_layer_new");
   func.use_reports().use_context().description("Add a new layer");
-  func.add_string("filepath")
+  func.add_string("filepath", PROP_FILEPATH)
       .label("")
       .description("File path to the archive used as a layer")
       .default_value("File Path")

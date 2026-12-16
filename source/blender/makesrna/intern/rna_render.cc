@@ -951,7 +951,7 @@ static void rna_def_render_engine(BlenderRNA *brna)
 
   srna.add_int("resolution_y", PROP_PIXEL).sdna("resolution_y").editable(false);
 
-  srna.add_string("temporary_directory")
+  srna.add_string("temporary_directory", PROP_DIRPATH)
       .funcs("rna_RenderEngine_tempdir_get", "rna_RenderEngine_tempdir_length")
       .editable(false);
   func.description("The temp directory used by Blender");
@@ -1177,7 +1177,7 @@ static void rna_def_render_layer(BlenderRNA *brna)
 
   rna::FunctionBuilder func = srna.add_function("load_from_file", "RE_layer_load_from_file");
   func.description("Copies the pixels of this renderlayer from an image file").use_reports();
-  func.add_string("filepath")
+  func.add_string("filepath", PROP_FILEPATH)
       .label("File Path")
       .description(
           "File path to load into this render tile, must be no smaller than the renderlayer")

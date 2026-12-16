@@ -1151,7 +1151,7 @@ void FILE_OT_select_bookmark(wmOperatorType *ot)
 
   /* properties */
   rna::StructBuilder srna = ot->srna;
-  srna.add_string("dir").label("Directory").maxlength(FILE_MAXDIR).skip_save();
+  srna.add_string("dir", PROP_DIRPATH).label("Directory").maxlength(FILE_MAXDIR).skip_save();
 }
 
 /** \} */

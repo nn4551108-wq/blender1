@@ -1182,7 +1182,7 @@ void WM_OT_usd_import(wmOperatorType *ot)
       .items(rna_enum_usd_tex_import_mode_items)
       .default_value(int(TexImportMode::Pack));
 
-  srna.add_string("import_textures_dir")
+  srna.add_string("import_textures_dir", PROP_DIRPATH)
       .label("Textures Directory")
       .description("Path to the directory where imported textures will be copied")
       .maxlength(FILE_MAXDIR)

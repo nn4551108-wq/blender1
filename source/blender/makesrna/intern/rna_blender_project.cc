@@ -947,7 +947,9 @@ static void rna_def_project_asset_library_collection(BlenderRNA *brna,
   rna::FunctionBuilder func = srna.add_function("new", "rna_BlenderProject_asset_library_new");
   func.use_context().no_self().description("Add a new Project Asset Library");
   func.add_string("name").label("Name").maxlength(sizeof(bUserAssetLibrary::name));
-  func.add_string("directory").label("Directory").maxlength(sizeof(bUserAssetLibrary::dirpath));
+  func.add_string("directory", PROP_DIRPATH)
+      .label("Directory")
+      .maxlength(sizeof(bUserAssetLibrary::dirpath));
   func.add_string("uuid").label("UUID").maxlength(sizeof(bUserAssetLibrary::uuid));
   func.add_string("remote_url")
       .label("Remote URL")

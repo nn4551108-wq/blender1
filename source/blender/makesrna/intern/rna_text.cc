@@ -201,8 +201,9 @@ static void rna_def_text(BlenderRNA *brna)
       .icon(ICON_TEXT)
       .id_refcount(false);
 
-  srna.add_string("filepath")
+  srna.add_string("filepath", PROP_FILEPATH)
       .funcs("rna_Text_filepath_get", "rna_Text_filepath_length", "rna_Text_filepath_set")
+      .path_supports_blend_relative()
       .label("File Path")
       .description("Filename of the text file");
 

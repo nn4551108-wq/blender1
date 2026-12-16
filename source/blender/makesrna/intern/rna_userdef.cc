@@ -4405,7 +4405,7 @@ static void rna_def_userdef_studiolights(BlenderRNA *brna)
 
   rna::FunctionBuilder func = srna.add_function("load", "rna_StudioLights_load");
   func.description("Load studiolight from file");
-  func.add_string("path")
+  func.add_string("path", PROP_FILEPATH)
       .label("File Path")
       .description("File path where the studio light file can be found")
       .required();
@@ -4424,7 +4424,7 @@ static void rna_def_userdef_studiolights(BlenderRNA *brna)
 
   func = srna.add_function("new", "rna_StudioLights_new");
   func.description("Create studiolight from default lighting");
-  func.add_string("path")
+  func.add_string("path", PROP_FILEPATH)
       .label("Path")
       .description("Path to the file that will contain the lighting info (without extension)")
       .required();
@@ -7010,7 +7010,9 @@ static void rna_def_userdef_asset_library_collection(BlenderRNA *brna,
   rna::FunctionBuilder func = srna.add_function("new", "rna_userdef_asset_library_new");
   func.use_context().use_reports().no_self().description("Add a new Asset Library");
   func.add_string("name").label("Name").maxlength(sizeof(bUserAssetLibrary::name));
-  func.add_string("directory").label("Directory").maxlength(sizeof(bUserAssetLibrary::dirpath));
+  func.add_string("directory", PROP_DIRPATH)
+      .label("Directory")
+      .maxlength(sizeof(bUserAssetLibrary::dirpath));
   func.add_string("remote_url")
       .label("Remote URL")
       .description("When set, add a remote asset library instead of a local directory")
@@ -7050,7 +7052,7 @@ static void rna_def_userdef_extension_repos_collection(BlenderRNA *brna,
 
   func.add_string("name").label("Name").maxlength(sizeof(bUserExtensionRepo::name));
   func.add_string("module").label("Module").maxlength(sizeof(bUserExtensionRepo::module));
-  func.add_string("custom_directory")
+  func.add_string("custom_directory", PROP_DIRPATH)
       .label("Custom Directory")
       .maxlength(sizeof(bUserExtensionRepo::custom_dirpath));
   func.add_string("remote_url")

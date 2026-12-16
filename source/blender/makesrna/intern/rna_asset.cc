@@ -847,7 +847,7 @@ static void rna_def_asset_library(BlenderRNA *brna)
   func = srna.add_function("online_assets_cache_path",
                            "rna_AssetLibrary_online_assets_cache_path");
   func.no_self();
-  func.add_string("path")
+  func.add_string("path", PROP_DIRPATH)
       .label("Path")
       .description("Local location of the Online Essentials library's disk cache")
       .function_return();

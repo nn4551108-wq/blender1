@@ -1781,7 +1781,7 @@ void RNA_api_asset_library_loading_status(rna::StructBuilder srna)
   func.description("Inform the asset system that a new preview is available and ready for display")
       .use_context()
       .no_self();
-  func.add_string("preview_full_path")
+  func.add_string("preview_full_path", PROP_FILEPATH)
       .label("URL")
       .description(
           "The full path (not URL!) pointing to the asset preview that should be available now")
@@ -1827,7 +1827,7 @@ void RNA_api_asset_library_loading_status(rna::StructBuilder srna)
       .label("URL")
       .description("The absolute URL this file was downloaded from")
       .required();
-  func.add_string("local_file_abspath")
+  func.add_string("local_file_abspath", PROP_FILEPATH)
       .label("Local Path")
       .description("The absolute path this file was downloaded to")
       .required();
@@ -1847,7 +1847,7 @@ void RNA_api_asset_library_loading_status(rna::StructBuilder srna)
       .label("URL")
       .description("The absolute URL this file was downloaded from")
       .required();
-  func.add_string("local_file_abspath")
+  func.add_string("local_file_abspath", PROP_FILEPATH)
       .label("Local Path")
       .description("The absolute path this file was supposed to be downloaded to")
       .required();
