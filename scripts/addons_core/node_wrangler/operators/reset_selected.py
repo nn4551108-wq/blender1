@@ -48,16 +48,16 @@ class NODE_OT_reset_selected(Operator):
         return node.bl_idname in cls.node_ignore
 
     def execute(self, context):
-        node_selected = context.selected_nodes
+        selection = context.selected_nodes
         active_node_name = None
 
         if active_node := context.active_node:
             active_node_name = active_node.name if active_node.select else None
 
-        valid_nodes = [n for n in node_selected if not self.ignore_node(n)]
+        valid_nodes = [n for n in selection if not self.ignore_node(n)]
 
         # Create output lists
-        selected_node_names = [n.name for n in node_selected]
+        selected_node_names = [n.name for n in selection]
         success_names = []
 
         # Check if valid nodes in selection
@@ -66,14 +66,14 @@ class NODE_OT_reset_selected(Operator):
             return {'CANCELLED'}
 
         # Report nodes that are not valid
-        if len(valid_nodes) != len(node_selected):
+        if len(valid_nodes) != len(selection):
             valid_node_names = [n.name for n in valid_nodes]
             not_valid_names = list(set(selected_node_names) - set(valid_node_names))
             message = rpt_("Ignored {}").format(", ".join(not_valid_names))
             self.report({'INFO'}, message)
 
         # Deselect all nodes
-        for i in node_selected:
+        for i in selection:
             i.select = False
 
         # Run through all valid nodes
