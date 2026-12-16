@@ -812,10 +812,13 @@ static wmOperatorStatus actkeys_copy_exec(bContext *C, wmOperator *op)
      * just handle all key types in one place. */
     const bool kf_ok = copy_action_keys(*arena, current_frame);
 
-    const bool gpf_ok = false;  // TODO: grease pencil.
-    // const bool gpf_ok = ED_gpencil_anim_copybuf_copy(&ac) ||
-    //                     ed::greasepencil::grease_pencil_copy_keyframes(
-    //                         &ac, get_grease_pencil_keyframe_clipboard());
+    /* TODO: grease pencil. */
+    const bool gpf_ok = false;
+    /* Old animfilter code:
+     * const bool gpf_ok = ED_gpencil_anim_copybuf_copy(&ac) ||
+     *                     ed::greasepencil::grease_pencil_copy_keyframes(
+     *                         &ac, get_grease_pencil_keyframe_clipboard());
+     */
 
     if (!kf_ok && !gpf_ok) {
       BKE_report(op->reports, RPT_ERROR, "No keyframes copied to the internal clipboard");

@@ -1650,18 +1650,18 @@ bool copy_animedit_keys(ed::animfilter::ChannelArena &arena,
           }
 
           /* Do time remapping, so that the copy buffer is in scene time. */
-          BezTriple bezt_remapped = *bezt;
-          bezt_remapped.vec[0][0] = fcurve_to_scene_time.map(bezt_remapped.vec[0][0]);
-          bezt_remapped.vec[1][0] = fcurve_to_scene_time.map(bezt_remapped.vec[1][0]);
-          bezt_remapped.vec[2][0] = fcurve_to_scene_time.map(bezt_remapped.vec[2][0]);
+          BezTriple bezt_scene_time = *bezt;
+          bezt_scene_time.vec[0][0] = fcurve_to_scene_time.map(bezt_scene_time.vec[0][0]);
+          bezt_scene_time.vec[1][0] = fcurve_to_scene_time.map(bezt_scene_time.vec[1][0]);
+          bezt_scene_time.vec[2][0] = fcurve_to_scene_time.map(bezt_scene_time.vec[2][0]);
 
           /* Use INSERTKEY_FAST as that avoids recalculating handles. They should
            * remain as-is in the buffer. */
           animrig::insert_bezt_fcurve(
-              &fcurve_copy, &bezt_remapped, INSERTKEY_OVERWRITE_FULL | INSERTKEY_FAST);
+              &fcurve_copy, &bezt_scene_time, INSERTKEY_OVERWRITE_FULL | INSERTKEY_FAST);
 
           /* Keep track of the extremities. */
-          const float bezt_frame = bezt_remapped.vec[1][0];
+          const float bezt_frame = bezt_scene_time.vec[1][0];
           keyframe_copy_buffer->first_frame = std::min(keyframe_copy_buffer->first_frame,
                                                        bezt_frame);
           keyframe_copy_buffer->last_frame = std::max(keyframe_copy_buffer->last_frame,
