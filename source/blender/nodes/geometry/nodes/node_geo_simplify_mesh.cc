@@ -14,6 +14,7 @@
 #include "BLI_array_utils.hh"
 #include "BLI_color_types.hh"
 #include "BLI_disjoint_set.hh"
+#include "BLI_group_values.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
 #include "BLI_math_geom_c.hh"
@@ -284,26 +285,33 @@ static float uv_length_scale(const Span<float3> positions,
   return float(std::sqrt(areas[0] / areas[1]));
 }
 
-/** Skip degenerate triangles and triangles with the same vertices as an earlier one. */
+/**
+ * Skip triangles with the same vertices as an earlier one. meshoptimizer only sees corner fans,
+ * so it can create a pair of triangles with opposite winding on different fans of the same
+ * vertices. It never creates triangles with a repeated vertex, because it removes triangles with
+ * a repeated position.
+ */
 static IndexMask find_unique_triangles(const Span<int> corner_verts,
                                        const Span<int3> new_corner_tris,
                                        IndexMaskMemory &memory)
 {
-  Set<int3> added;
-  added.reserve(new_corner_tris.size());
-  return IndexMask::from_predicate(
-      new_corner_tris.index_range(),
-      memory,
-      [&](const int tri) {
-        const int3 &corners = new_corner_tris[tri];
-        int3 verts(corner_verts[corners[0]], corner_verts[corners[1]], corner_verts[corners[2]]);
-        if (verts[0] == verts[1] || verts[1] == verts[2] || verts[2] == verts[0]) {
-          return false;
-        }
-        std::sort(&verts[0], &verts[0] + 3);
-        return added.add(verts);
-      },
-      exec_mode::serial);
+  Array<int3> sorted_verts(new_corner_tris.size());
+  threading::parallel_for(new_corner_tris.index_range(), 4096, [&](const IndexRange range) {
+    for (const int tri : range) {
+      const int3 &corners = new_corner_tris[tri];
+      int3 verts(corner_verts[corners[0]], corner_verts[corners[1]], corner_verts[corners[2]]);
+      BLI_assert(verts[0] != verts[1] && verts[1] != verts[2] && verts[2] != verts[0]);
+      std::sort(&verts[0], &verts[0] + 3);
+      sorted_verts[tri] = verts;
+    }
+  });
+  Array<int> tri_groups(new_corner_tris.size());
+  Vector<int> unique_tris;
+  array_utils::group_values_to_indices(sorted_verts.as_span(),
+                                       sorted_verts.index_range(),
+                                       tri_groups.as_mutable_span(),
+                                       &unique_tris);
+  return IndexMask::from_indices(unique_tris.as_span(), memory);
 }
 
 /** Vertices used by the result faces, and loose vertices of the input. */
