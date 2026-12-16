@@ -213,6 +213,7 @@ static bool actedit_get_context(bAnimContext *ac, SpaceAction *saction)
   /* Set the default filters. These can be overridden later. */
   ac->filters.flag = eDopeSheet_FilterFlag(ac->ads->filterflag);
   ac->filters.flag2 = eDopeSheet_FilterFlag2(ac->ads->filterflag2);
+  ac->filters.flag &= ~(ADS_FILTER_ONLYDRIVERS | ADS_FILTER_SELEDIT);
 
   ac->active_action = ANIM_active_action_from_area(
       *ac->bmain, ac->scene, ac->view_layer, ac->area, &ac->active_action_user);
@@ -317,12 +318,15 @@ static bool graphedit_get_context(bAnimContext *ac, SpaceGraph *sipo)
   ac->ads = sipo->ads;
   ac->grapheditor_mode = eGraphEdit_Mode(sipo->mode);
 
+  ac->filters.flag = eDopeSheet_FilterFlag(sipo->ads->filterflag);
+  ac->filters.flag2 = eDopeSheet_FilterFlag2(sipo->ads->filterflag2);
+
   /* set settings for Graph Editor - "Selected = Editable" */
   if (U.animation_flag & USER_ANIM_ONLY_SHOW_SELECTED_CURVE_KEYS) {
-    sipo->ads->filterflag |= ADS_FILTER_SELEDIT;
+    ac->filters.flag |= ADS_FILTER_SELEDIT;
   }
   else {
-    sipo->ads->filterflag &= ~ADS_FILTER_SELEDIT;
+    ac->filters.flag &= ~ADS_FILTER_SELEDIT;
   }
 
   bool ok;
@@ -332,7 +336,7 @@ static bool graphedit_get_context(bAnimContext *ac, SpaceGraph *sipo)
     case SIPO_MODE_ANIMATION: /* Animation F-Curve Editor */
       /* update scene-pointer (no need to check for pinning yet, as not implemented) */
       sipo->ads->source = reinterpret_cast<ID *>(ac->scene);
-      sipo->ads->filterflag &= ~ADS_FILTER_ONLYDRIVERS;
+      ac->filters.flag &= ~ADS_FILTER_ONLYDRIVERS;
 
       ac->datatype = ANIMCONT_FCURVES;
       ac->data = sipo->ads;
@@ -342,7 +346,7 @@ static bool graphedit_get_context(bAnimContext *ac, SpaceGraph *sipo)
     case SIPO_MODE_DRIVERS: /* Driver F-Curve Editor */
       /* update scene-pointer (no need to check for pinning yet, as not implemented) */
       sipo->ads->source = reinterpret_cast<ID *>(ac->scene);
-      sipo->ads->filterflag |= ADS_FILTER_ONLYDRIVERS;
+      ac->filters.flag |= ADS_FILTER_ONLYDRIVERS;
 
       ac->datatype = ANIMCONT_DRIVERS;
       ac->data = sipo->ads;
@@ -355,9 +359,6 @@ static bool graphedit_get_context(bAnimContext *ac, SpaceGraph *sipo)
       ok = false;
       break;
   }
-
-  ac->filters.flag = eDopeSheet_FilterFlag(sipo->ads->filterflag);
-  ac->filters.flag2 = eDopeSheet_FilterFlag2(sipo->ads->filterflag2);
 
   return ok;
 }
@@ -4274,7 +4275,12 @@ AnimationChannel *ChannelArena::channel_for_identifier(const ChannelIdentifier &
     }
   }
 
-  for (AnimationChannel *chan : this->data_channels) {
+  for (DataChannel *chan : this->data_channels) {
+    if (chan->data_type() == DataChannelType::SENTINEL) {
+      /* Sentinel channels should never be returned, because they're not "real" channels. */
+      continue;
+    }
+
     if (chan->identifier() == identifier) {
       return chan;
     }
@@ -4338,7 +4344,7 @@ AnimationChannel *get_channel_by_index(const SummaryChannel *root,
     return nullptr;
   }
   int current_index = 0;
-  const AnimationChannel *channel;
+  const AnimationChannel *channel = nullptr;
   if (visit_root) {
     channel = get_channel_by_index_recursive(*root, current_index, search_index);
   }

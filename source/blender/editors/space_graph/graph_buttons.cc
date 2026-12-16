@@ -204,6 +204,7 @@ static void graph_panel_fcurve_properties(const bContext *C, Panel *panel)
     fcu_ptr = active_chan->source();
     fcu = fcu_ptr.data_as<FCurve>();
     icon = active_chan->animated_property_icon();
+    fcu_label = active_chan->label();
   }
   else {
     /* Legacy code. */
@@ -661,7 +662,7 @@ static void graph_panel_key_properties(const bContext *C, Panel *panel)
 /** \name Drivers
  * \{ */
 
-static void do_graph_region_driver_buttons(bContext *C, void * /*id_p*/)
+static void do_graph_region_driver_buttons(bContext *C, void * /*id_p*/, int /*event*/)
 {
   /* default for now */
   WM_event_add_notifier(
