@@ -61,7 +61,6 @@ bool BKE_image_save_options_init(ImageSaveOptions *opts,
   if (iuser == nullptr) {
     BKE_imageuser_default(&save_iuser);
     iuser = &save_iuser;
-    iuser->scene = scene;
   }
 
   *opts = ImageSaveOptions{};
@@ -129,7 +128,17 @@ bool BKE_image_save_options_init(ImageSaveOptions *opts,
     /* sanitize all settings */
 
     /* unlikely but just in case */
-    if (!ELEM(opts->im_format.color_mode, ImColorMode::BW, ImColorMode::RGB, ImColorMode::RGBA)) {
+    if (!ELEM(opts->im_format.color_mode,
+              ImColorMode::BW,
+              ImColorMode::BW_A,
+              ImColorMode::RGB,
+              ImColorMode::RGBA))
+    {
+      opts->im_format.color_mode = ImColorMode::RGBA;
+    }
+    if ((opts->im_format.color_mode == ImColorMode::BW_A) &&
+        !(BKE_imtype_valid_channels(opts->im_format.imtype) & IMA_CHAN_FLAG_BW_A))
+    {
       opts->im_format.color_mode = ImColorMode::RGBA;
     }
 
@@ -331,6 +340,19 @@ static void imbuf_save_post(ImBuf *ibuf, ImBuf *colormanaged_ibuf)
 }
 
 /**
+ * Layer index for #BKE_image_render_write_exr, -1 for the compositor or sequencer output.
+ */
+static int image_save_exr_layer(const Image &ima, const ImageUser &iuser)
+{
+  if (ima.type == IMA_TYPE_R_RESULT &&
+      BKE_image_user_render_stage(&ima, &iuser) != IMA_RENDER_STAGE_LAYERS)
+  {
+    return -1;
+  }
+  return iuser.layer;
+}
+
+/**
  * \return success.
  * \note `ima->filepath` and `ibuf->filepath` will reference the same path
  * (although `ima->filepath` may be blend-file relative).
@@ -353,17 +375,21 @@ static bool image_save_single(ReportList *reports,
   }
 
   ImBuf *colormanaged_ibuf = nullptr;
-  const bool save_copy = opts->save_copy;
+  /* Scene render result and viewer images must keep their type, always save a copy. */
+  const bool save_copy = opts->save_copy || BKE_image_owner_scene(ima) != nullptr;
   const bool save_as_render = opts->save_as_render;
   const ImageFormatData *imf = &opts->im_format;
 
   if (ima->type == IMA_TYPE_R_RESULT) {
-    /* enforce user setting for RGB or RGBA, but skip BW */
+    /* enforce user setting for RGB, RGBA or BW_A, but skip BW */
     if (opts->im_format.color_mode == ImColorMode::RGBA) {
       ibuf->color_mode = ImColorMode::RGBA;
     }
     else if (opts->im_format.color_mode == ImColorMode::RGB) {
       ibuf->color_mode = ImColorMode::RGB;
+    }
+    else if (opts->im_format.color_mode == ImColorMode::BW_A) {
+      ibuf->color_mode = ImColorMode::BW_A;
     }
   }
   else {
@@ -378,18 +404,19 @@ static bool image_save_single(ReportList *reports,
   }
 
   /* we need renderresult for exr and rendered multiview */
-  rr = BKE_image_acquire_renderresult(opts->scene, ima);
+  rr = BKE_image_acquire_renderresult(ima);
   const bool is_mono = !(rr ? RE_ResultIsMultiView(rr) : BKE_image_is_multiview(ima));
   const bool is_exr_rr = rr && ELEM(imf->imtype, R_IMF_IMTYPE_OPENEXR, R_IMF_IMTYPE_MULTILAYER) &&
                          RE_HasFloatPixels(rr);
   const bool is_multilayer = is_exr_rr && (imf->imtype == R_IMF_IMTYPE_MULTILAYER);
-  const int layer = (iuser && !is_multilayer) ? iuser->layer : -1;
+  const int layer = (iuser && is_exr_rr && !is_multilayer) ? image_save_exr_layer(*ima, *iuser) :
+                                                             -1;
 
   /* error handling */
   if (rr == nullptr) {
     if (imf->imtype == R_IMF_IMTYPE_MULTILAYER) {
       BKE_report(reports, RPT_ERROR, "Did not write, no Multilayer Image");
-      BKE_image_release_renderresult(opts->scene, ima, rr);
+      BKE_image_release_renderresult(ima, rr);
       BKE_image_release_ibuf(ima, ibuf, lock);
       return ok;
     }
@@ -402,7 +429,7 @@ static bool image_save_single(ReportList *reports,
                     R"(Did not write, the image doesn't have a "%s" and "%s" views)",
                     STEREO_LEFT_NAME,
                     STEREO_RIGHT_NAME);
-        BKE_image_release_renderresult(opts->scene, ima, rr);
+        BKE_image_release_renderresult(ima, rr);
         BKE_image_release_ibuf(ima, ibuf, lock);
         return ok;
       }
@@ -416,7 +443,7 @@ static bool image_save_single(ReportList *reports,
                     R"(Did not write, the image doesn't have a "%s" and "%s" views)",
                     STEREO_LEFT_NAME,
                     STEREO_RIGHT_NAME);
-        BKE_image_release_renderresult(opts->scene, ima, rr);
+        BKE_image_release_renderresult(ima, rr);
         BKE_image_release_ibuf(ima, ibuf, lock);
         return ok;
       }
@@ -455,7 +482,7 @@ static bool image_save_single(ReportList *reports,
         reports, rr, opts->filepath, imf, save_as_render, nullptr, layer);
 
     render_result_restore_ppm();
-    BKE_image_release_renderresult(opts->scene, ima, rr);
+    BKE_image_release_renderresult(ima, rr);
     image_save_post(reports, ima, ibuf, ok, opts, true, opts->filepath, r_colorspace_changed);
     BKE_image_release_ibuf(ima, ibuf, lock);
   }
@@ -472,7 +499,7 @@ static bool image_save_single(ReportList *reports,
     }
 
     render_result_restore_ppm();
-    BKE_image_release_renderresult(opts->scene, ima, rr);
+    BKE_image_release_renderresult(ima, rr);
     image_save_post(reports,
                     ima,
                     ibuf,
@@ -541,7 +568,7 @@ static bool image_save_single(ReportList *reports,
     }
 
     render_result_restore_ppm();
-    BKE_image_release_renderresult(opts->scene, ima, rr);
+    BKE_image_release_renderresult(ima, rr);
 
     if (is_exr_rr) {
       BKE_image_release_ibuf(ima, ibuf, lock);
@@ -554,7 +581,7 @@ static bool image_save_single(ReportList *reports,
           reports, rr, opts->filepath, imf, save_as_render, nullptr, layer);
 
       render_result_restore_ppm();
-      BKE_image_release_renderresult(opts->scene, ima, rr);
+      BKE_image_release_renderresult(ima, rr);
       image_save_post(reports, ima, ibuf, ok, opts, true, opts->filepath, r_colorspace_changed);
       BKE_image_release_ibuf(ima, ibuf, lock);
     }
@@ -631,12 +658,12 @@ static bool image_save_single(ReportList *reports,
       }
 
       render_result_restore_ppm();
-      BKE_image_release_renderresult(opts->scene, ima, rr);
+      BKE_image_release_renderresult(ima, rr);
     }
   }
   else {
     render_result_restore_ppm();
-    BKE_image_release_renderresult(opts->scene, ima, rr);
+    BKE_image_release_renderresult(ima, rr);
     BKE_image_release_ibuf(ima, ibuf, lock);
   }
 
@@ -651,7 +678,6 @@ bool BKE_image_save(
   if (iuser == nullptr) {
     BKE_imageuser_default(&save_iuser);
     iuser = &save_iuser;
-    iuser->scene = opts->scene;
   }
 
   bool colorspace_changed = false;
@@ -802,10 +828,9 @@ static void add_exr_compositing_result(ExrWriteHandle *exr_handle,
     return;
   }
 
-  /* Skip compositing result if we are saving a single layer EXR that is not the compositing
-   * layer, which always has the layer index of 0. */
+  /* Skip compositing result if we are saving a single layer EXR of a render layer. */
   const bool is_multi_layer = !(imf && imf->imtype == R_IMF_IMTYPE_OPENEXR);
-  if (!is_multi_layer && layer != 0) {
+  if (!is_multi_layer && layer != -1) {
     return;
   }
 
@@ -908,11 +933,6 @@ bool BKE_image_render_write_exr(ReportList *reports,
   ExrWriteHandle *exrhandle = IMB_exr_write_begin(write_multipart);
   const bool multi_layer = !(imf && imf->imtype == R_IMF_IMTYPE_OPENEXR);
 
-  /* Write first layer if not multilayer and no layer was specified. */
-  if (!multi_layer && layer == -1) {
-    layer = 0;
-  }
-
   /* First add views since IMB_exr_add_channels checks number of views. */
   const RenderView *first_rview = rr->views.first();
   if (first_rview && (first_rview->next || first_rview->name[0])) {
@@ -926,8 +946,13 @@ bool BKE_image_render_write_exr(ReportList *reports,
   Vector<float *> tmp_output_rects;
   add_exr_compositing_result(exrhandle, rr, imf, save_as_render, view, layer, tmp_output_rects);
 
+  /* Without compositing result, single layer EXR writes the first render layer instead. */
+  if (!multi_layer && layer == -1 && !rr->have_combined) {
+    layer = 0;
+  }
+
   /* Other render layers. */
-  int nr = (rr->have_combined) ? 1 : 0;
+  int nr = 0;
   const bool has_multiple_layers = BLI_listbase_count_at_most(&rr->layers, 2) > 1;
   for (RenderLayer &rl : rr->layers) {
     /* Skip other render layers if requested. */
