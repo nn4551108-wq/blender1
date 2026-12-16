@@ -22,6 +22,7 @@
 #include "BLT_translation.hh"
 
 #include "UI_interface_c.hh"
+#include "UI_interface_layout.hh"
 #include "UI_tree_view.hh"
 
 namespace blender {
@@ -31,6 +32,9 @@ enum class ProjectVariablesListItemKind {
   BUILT_IN_PROJECT_ROOT,
   CUSTOM,
 };
+
+#define PROJECT_NAME_VAR_DESCRIPTION "The project's name."
+#define PROJECT_ROOT_VAR_DESCRIPTION "Filepath to the project's root directory."
 
 struct ProjectVariablesListItem : public ui::AbstractTreeViewItem {
   /** Index in the UI list. */
@@ -142,13 +146,13 @@ struct ProjectVariablesListItem : public ui::AbstractTreeViewItem {
           switch (var_item->kind) {
             case ProjectVariablesListItemKind::BUILT_IN_PROJECT_NAME: {
               name_tip = TIP_("Name: ") + StringRef("project_name");
-              description_tip = TIP_("Built-in: the project's name.");
+              description_tip = TIP_(PROJECT_NAME_VAR_DESCRIPTION);
               break;
             }
 
             case ProjectVariablesListItemKind::BUILT_IN_PROJECT_ROOT: {
               name_tip = TIP_("Name: ") + StringRef("project_root");
-              description_tip = TIP_("Built-in: filepath to the project's root directory.");
+              description_tip = TIP_(PROJECT_ROOT_VAR_DESCRIPTION);
               break;
             }
 
@@ -273,6 +277,90 @@ struct ProjectVariablesList : ui::AbstractTreeView {
   }
 };
 
+/* NOTE: the visual layout of this should be kept in sync with `custom_variable_details_draw()`
+ * below. */
+static void built_in_variable_details_draw(ui::Layout &details_column,
+                                           PointerRNA *value_field_owner_ptr,
+                                           const char *value_field_name,
+                                           const char *fake_type_label,
+                                           const char *fake_subtype_label,
+                                           const char *name,
+                                           const char *description)
+{
+  auto enum_row_draw = [&](StringRef label, StringRef value) {
+    ui::Layout &row = details_column.row(true);
+    ui::Layout *decorate_column = ui::uiItemL_respect_property_split(&row, label, ICON_NONE);
+
+    ui::uiDefBut(row.block(),
+                 ui::ButtonType::Menu,
+                 value,
+                 0,
+                 0,
+                 UI_UNIT_X * 10,
+                 UI_UNIT_Y,
+                 nullptr,
+                 0,
+                 0,
+                 std::nullopt);
+
+    /* Create the same right "margin" as the real property fields in the
+     * custom variable details. */
+    if (decorate_column != nullptr) {
+      decorate_column->label(nullptr, ICON_BLANK1);
+    }
+  };
+
+  auto text_row_draw = [&](StringRef label, StringRefNull value) {
+    ui::Layout &row = details_column.row(true);
+    ui::Layout *decorate_column = ui::uiItemL_respect_property_split(&row, label, ICON_NONE);
+
+    ui::uiDefBut(row.block(),
+                 ui::ButtonType::Text,
+                 "",
+                 0,
+                 0,
+                 UI_UNIT_X * 10,
+                 UI_UNIT_Y,
+                 /* NOTE: This is supposed to be a pointer to mutable data, but this
+                  * button is *always* disabled/read-only, so this should(?) be fine. */
+                 static_cast<void *>(const_cast<char *>(value.data())),
+                 0,
+                 value.size() + 1,
+                 std::nullopt);
+
+    /* Create the same right "margin" as the real property fields in the
+     * custom variable details. */
+    if (decorate_column != nullptr) {
+      decorate_column->label(nullptr, ICON_BLANK1);
+    }
+  };
+
+  details_column.enabled_set(false);
+
+  enum_row_draw(IFACE_("Type"), fake_type_label);
+  enum_row_draw(IFACE_("Subtype"), fake_subtype_label);
+  text_row_draw(IFACE_("Name"), name);
+  details_column.prop(
+      value_field_owner_ptr, value_field_name, UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
+  text_row_draw(IFACE_("Description"), description);
+}
+
+/* NOTE: the visual details_column of this should be kept in sync with
+ * `built_in_variable_details_draw()` above. */
+static void custom_variable_details_draw(ui::Layout &details_column,
+                                         bke::ProjectVariable &variable,
+                                         PointerRNA &variable_ptr)
+{
+
+  details_column.prop(&variable_ptr, "type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  if (variable.type_get() == bke::ProjectVariableType::STRING) {
+    details_column.prop(&variable_ptr, "subtype", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+  details_column.prop(&variable_ptr, "name", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  details_column.prop(&variable_ptr, "value", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  details_column.prop(&variable_ptr, "description", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+}
+
 static void project_variables_panel_draw(const bContext *C, Panel *panel)
 {
   /* We unfortunately can't use `BKE_blender_project_write_callback()` here,
@@ -317,22 +405,43 @@ static void project_variables_panel_draw(const bContext *C, Panel *panel)
 
   /* Active variable properties/info. */
   if (active_variable_index < 0) {
-    /* Built-in variable. */
-    details_column.label(IFACE_("Built-in Variable"), ICON_NONE);
-    return;
+    /* Built-in variable, so we have to fake its properties. */
+    PointerRNA project_ptr = RNA_pointer_create_discrete(nullptr, RNA_BlenderProject, project);
+    switch (active_variable_index) {
+      case -2: {
+        /* Project name. */
+        built_in_variable_details_draw(details_column,
+                                       &project_ptr,
+                                       "name",
+                                       IFACE_("String"),
+                                       IFACE_("None"),
+                                       "project_name",
+                                       TIP_(PROJECT_NAME_VAR_DESCRIPTION));
+        break;
+      }
+      case -1: {
+        /* Project root. */
+        built_in_variable_details_draw(details_column,
+                                       &project_ptr,
+                                       "root_path",
+                                       IFACE_("String"),
+                                       IFACE_("Filepath"),
+                                       "project_root",
+                                       TIP_(PROJECT_ROOT_VAR_DESCRIPTION));
+        break;
+      }
+      default:
+        BLI_assert_unreachable();
+        break;
+    }
   }
-  bke::ProjectVariable *variable = project->variables[active_variable_index].get();
-  PointerRNA project_ptr = RNA_pointer_create_discrete(nullptr, RNA_BlenderProject, project);
-  PointerRNA variable_ptr = RNA_pointer_create_with_parent(
-      project_ptr, RNA_ProjectVariable, variable);
-
-  details_column.prop(&variable_ptr, "type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  if (variable->type_get() == bke::ProjectVariableType::STRING) {
-    details_column.prop(&variable_ptr, "subtype", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  else {
+    bke::ProjectVariable *variable = project->variables[active_variable_index].get();
+    PointerRNA project_ptr = RNA_pointer_create_discrete(nullptr, RNA_BlenderProject, project);
+    PointerRNA variable_ptr = RNA_pointer_create_with_parent(
+        project_ptr, RNA_ProjectVariable, variable);
+    custom_variable_details_draw(details_column, *variable, variable_ptr);
   }
-  details_column.prop(&variable_ptr, "name", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  details_column.prop(&variable_ptr, "value", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  details_column.prop(&variable_ptr, "description", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
 void project_variables_panel_register(ARegionType &region_type)
