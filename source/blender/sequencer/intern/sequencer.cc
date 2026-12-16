@@ -868,17 +868,18 @@ static bool strip_write_data_cb(Strip *strip, void *userdata)
   BlendWriter *writer = data->writer;
   const Scene &scene = *data->scene;
 
-  /* Keep legacy offset fields in sync for forward compatibility. */
-  strip->startofs = float(strip->left_handle_frame) - strip->start;
-  if (strip->type == STRIP_TYPE_SCENE) {
-    /* Older versions compute the right handle from `len` and `endofs`. */
-    strip->len = strip->source_duration();
-  }
-  strip->endofs = strip->content_end(&scene) - float(strip->right_handle_frame);
-  strip->startdisp = strip->left_handle_frame;
-  strip->enddisp = strip->right_handle_frame;
-
-  writer->write_struct(strip);
+  /* Keep legacy offset fields in sync for forward compatibility without modifying live data. */
+  writer->write_struct(strip, [&](BlendStructWriter<Strip> &struct_writer) {
+    Strip &legacy = struct_writer.shallow_data;
+    legacy.startofs = float(strip->left_handle_frame) - strip->start;
+    if (strip->type == STRIP_TYPE_SCENE) {
+      /* Older versions compute the right handle from `len` and `endofs`. */
+      legacy.len = strip->source_duration();
+    }
+    legacy.endofs = strip->content_end(&scene) - float(strip->right_handle_frame);
+    legacy.startdisp = strip->left_handle_frame;
+    legacy.enddisp = strip->right_handle_frame;
+  });
   writer->write_string(strip->scene_view_layer_name);
   if (strip->data) {
     /* TODO this doesn't depend on the `Strip` data to be present? */
