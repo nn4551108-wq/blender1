@@ -464,6 +464,11 @@ BLI_NOINLINE static void paint_blend_pixels_color_managed(
     processors.buffer_to_linear_processor.apply(
         reinterpret_cast<float *>(scene_linear_pixels.data()), size, 1, 4, false);
   }
+  if constexpr (!is_float) {
+    for (float4 &pixel : scene_linear_pixels) {
+      straight_to_premul_v4(pixel);
+    }
+  }
 
   /* Blend. */
   const bool is_mix = settings.blend_mode == IMB_BLEND_MIX;
@@ -482,6 +487,11 @@ BLI_NOINLINE static void paint_blend_pixels_color_managed(
   }
 
   /* Convert from scene linear to image colorspace. */
+  if constexpr (!is_float) {
+    for (float4 &pixel : scene_linear_pixels) {
+      premul_to_straight_v4(pixel);
+    }
+  }
   if (!processors.is_noop) {
     processors.linear_to_buffer_processor.apply(
         reinterpret_cast<float *>(scene_linear_pixels.data()), size, 1, 4, false);
@@ -526,6 +536,7 @@ inline static float4 scene_linear_pixel_get(
     float4 scene;
     rgba_uchar_to_float(scene, image_pixels[img_index]);
     processor.buffer_to_linear_processor.apply_v4(scene);
+    straight_to_premul_v4(scene);
     return scene;
   }
 
@@ -741,6 +752,11 @@ static void orig_pixels_to_scene_linear(const ImBuf &orig_buffer,
   if (!processors.is_noop && !processors.is_srgb_byte) {
     processors.buffer_to_linear_processor.apply(
         reinterpret_cast<float *>(r_pixels.data()), SCRATCH_TILE_SIZE, size.y, 4, false);
+  }
+  if (orig_buffer.byte_data() && !processors.is_srgb_byte) {
+    for (float4 &pixel : r_pixels) {
+      straight_to_premul_v4(pixel);
+    }
   }
 }
 
@@ -1459,6 +1475,11 @@ static void scene_linear_to_buffer(const TileColorspaceProcessor &processors,
     }
   }
 
+  if constexpr (!is_float) {
+    for (float4 &pixel : scene_linear_pixels) {
+      premul_to_straight_v4(pixel);
+    }
+  }
   if (!processors.is_noop) {
     processors.linear_to_buffer_processor.apply(
         reinterpret_cast<float *>(scene_linear_pixels.data()), size, 1, 4, false);
