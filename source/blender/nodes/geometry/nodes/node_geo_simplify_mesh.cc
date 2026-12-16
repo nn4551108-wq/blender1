@@ -20,6 +20,7 @@
 #include "BLI_math_vector.hh"
 #include "BLI_ordered_edge.hh"
 #include "BLI_set.hh"
+#include "BLI_task.hh"
 #include "DNA_mesh_types.h"
 #include "DNA_meshdata_types.h"
 
@@ -258,22 +259,29 @@ static Vector<VArraySpan<float2>> uv_maps(const Mesh &mesh,
 }
 
 /** The length on the surface of one unit of the UV map, from the areas of all triangles. */
-static float uv_length_scale(const Mesh &mesh, const Span<float2> uv)
+static float uv_length_scale(const Span<float3> positions,
+                             const Span<int> corner_verts,
+                             const Span<int3> corner_tris,
+                             const Span<float2> uv)
 {
-  const Span<float3> positions = mesh.vert_positions();
-  const Span<int> corner_verts = mesh.corner_verts();
-  double area_3d = 0.0;
-  double area_uv = 0.0;
-  for (const int3 &tri : mesh.corner_tris()) {
-    area_3d += area_tri_v3(positions[corner_verts[tri[0]]],
-                           positions[corner_verts[tri[1]]],
-                           positions[corner_verts[tri[2]]]);
-    area_uv += area_tri_v2(uv[tri[0]], uv[tri[1]], uv[tri[2]]);
-  }
-  if (area_uv < 1e-30) {
+  const double2 areas = threading::parallel_deterministic_reduce(
+      corner_tris.index_range(),
+      4096,
+      double2(0.0),
+      [&](const IndexRange range, double2 sum) {
+        for (const int3 &tri : corner_tris.slice(range)) {
+          sum[0] += area_tri_v3(positions[corner_verts[tri[0]]],
+                                positions[corner_verts[tri[1]]],
+                                positions[corner_verts[tri[2]]]);
+          sum[1] += area_tri_v2(uv[tri[0]], uv[tri[1]], uv[tri[2]]);
+        }
+        return sum;
+      },
+      [](const double2 &a, const double2 &b) { return a + b; });
+  if (areas[1] < 1e-30) {
     return 0.0f;
   }
-  return float(std::sqrt(area_3d / area_uv));
+  return float(std::sqrt(areas[0] / areas[1]));
 }
 
 /** Skip degenerate triangles and triangles with the same vertices as an earlier one. */
@@ -687,7 +695,9 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
     for (const int map : maps.index_range()) {
       const float map_weight = map == 0 ? 1.0f : 0.25f;
       uv_weights.append_n_times(
-          map_weight * uv_weight * uv_length_scale(src_mesh, maps[map]) / extent, 2);
+          map_weight * uv_weight *
+              uv_length_scale(positions, corner_verts, corner_tris, maps[map]) / extent,
+          2);
     }
     fan_uvs.reinitialize(int64_t(fans_num) * uv_weights.size());
     for (const int fan : IndexRange(fans_num)) {
