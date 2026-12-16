@@ -753,6 +753,98 @@ def view3d_mesh_edit_mode_object_mix():
         t.assertEqual(state_get(), steps[i])
 
 
+def _redo_last_popup_button_highlight(e, index):
+    """
+    Open the "Adjust Last Operation" popup (F9),
+    using the keyboard to highlight the button at `index`.
+
+    NOTE: the index depends on the popup's layout, callers should note the button that gets highlighted.
+    """
+    yield e.f9().home().down_arrow(index)
+
+
+def view3d_mesh_edit_transform_redo_after_scene_changed_without_undo():
+    """
+    Ensure redo of an edit-mode transform uses the object's matrix
+    after the scene is changed without an undo push in edit-mode, see #167876.
+    """
+    import bpy
+    e, t, window = ui.test_window()
+    yield from ui.set_and_maximize_view3d_area(e)
+    yield from ui.delete_all(e)
+
+    yield from ui.call_menu(e, "Add -> Mesh -> Cube")
+    yield e.r().x().text("30").ret()    # Rotate X 30.
+    yield e.r().y().text("45").ret()    # Rotate Y 45.
+
+    yield e.tab()                       # Edit mode.
+    yield e.a()                         # Select all.
+
+    def verts_co_get():
+        # Re-read the object, `memfile` undo steps re-allocate ID's.
+        ob = window.view_layer.objects.active
+        t.assertEqual(ob.mode, 'EDIT')
+        return [v.co.copy() for v in _bmesh_from_object(ob).verts]
+
+    verts_co_init = verts_co_get()
+
+    def verts_check_local_z_offset(z_offset):
+        # A local Z translation must leave the local X & Y coordinates untouched.
+        for co_init, co_curr in zip(verts_co_init, verts_co_get(), strict=True):
+            t.assertEqual((co_curr - co_init).to_tuple(5), (0.0, 0.0, z_offset))
+
+    def op_last_get():
+        return bpy.data.window_managers[0].operators[-1]
+
+    def translate_z(orient_type):
+        # Pressing Z twice constrains to local Z (the scene orientation is global).
+        if orient_type == 'LOCAL':
+            yield e.g().z().z().text("1").ret()
+        else:
+            yield e.g().z().text("1").ret()
+        op = op_last_get()
+        t.assertEqual(op.bl_idname, "TRANSFORM_OT_translate")
+        t.assertEqual(op.properties.orient_type, orient_type)
+
+    def redo_move_z(value):
+        # Highlight "Move Z" (the third button), then edit it as text.
+        yield from _redo_last_popup_button_highlight(e, 2)
+        yield e.ctrl.ret().text(str(value)).ret().esc()
+        # Ensure "Move Z" was edited (the button index depends on the popup's layout).
+        t.assertAlmostEqual(op_last_get().properties.value[2], value, places=5)
+
+    def redo_orient_type_local():
+        # Highlight "Orientation" (the fourth button), then step it from global to local.
+        yield from _redo_last_popup_button_highlight(e, 3)
+        yield e.ctrl.wheeldownmouse().esc()
+        # Ensure "Orientation" was changed (the button index depends on the popup's layout).
+        t.assertEqual(op_last_get().properties.orient_type, 'LOCAL')
+
+    # Move in local Z, then adjust the last operation.
+    yield from translate_z('LOCAL')
+    verts_check_local_z_offset(1.0)
+    yield from redo_move_z(2.0)
+    verts_check_local_z_offset(2.0)
+
+    # Change the scene without an undo push, so the next undo step also stores a `memfile` step.
+    # The change itself isn't important, resetting the 3D cursor (view all & center) is convenient.
+    yield e.shift.c()
+
+    # Move in local Z again, then adjust the last operation.
+    # Redo used to move in the wrong direction here.
+    yield from translate_z('LOCAL')
+    verts_check_local_z_offset(3.0)
+    yield from redo_move_z(2.0)
+    verts_check_local_z_offset(4.0)
+
+    # Change the scene again, move in global Z, then adjust the last operation to use local Z.
+    # Changing the orientation calculates it from the object instead of reusing the stored matrix.
+    yield e.shift.c()
+    yield from translate_z('GLOBAL')
+    yield from redo_orient_type_local()
+    verts_check_local_z_offset(5.0)
+
+
 def view3d_mesh_edit_separate():
     e, t, window = ui.test_window()
     yield from ui.set_and_maximize_view3d_area(e)

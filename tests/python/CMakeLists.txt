@@ -1874,6 +1874,7 @@ if(WITH_UI_TESTS)
     test_undo.view3d_mesh_edit_mode_object_mix
     test_undo.view3d_mesh_edit_shape_key
     test_undo.view3d_mesh_edit_separate
+    test_undo.view3d_mesh_edit_transform_redo_after_scene_changed_without_undo
     test_undo.view3d_mesh_particle_edit_mode_simple
     test_undo.view3d_multi_mode_undo_history
     test_undo.view3d_multi_mode_multi_window

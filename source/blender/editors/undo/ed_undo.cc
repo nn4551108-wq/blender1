@@ -60,6 +60,17 @@ namespace blender {
 /** We only need this locally. */
 static CLG_LogRef LOG = {"undo"};
 
+/**
+ * Reading a `memfile` step before a mode-specific step (edit-mode for e.g.)
+ * re-reads changed ID's, clearing run-time data such as the object matrix, see #167876.
+ * Evaluate the depsgraph after undo so redo doesn't run the operator using cleared data.
+ *
+ * Ideally transform would evaluate the depsgraph itself (before calculating orientations),
+ * however this needs to be done carefully as some macros (such as extrude + transform)
+ * rely on pre-evaluated values.
+ */
+#define USE_MEMFILE_EVAL_HACK
+
 /* -------------------------------------------------------------------- */
 /** \name Generic Undo System Access
  *
@@ -197,15 +208,33 @@ static void ed_undo_step_pre(bContext *C,
 /**
  * Common post management of undo/redo (calling post handlers, adding notifiers etc.).
  *
+ * \param us_memfile_init: The active `memfile` step before the undo/redo
+ * (for #USE_MEMFILE_EVAL_HACK).
+ *
  * \note Also check #undo_history_exec in bottom if you change notifiers.
  */
 static void ed_undo_step_post(bContext *C,
                               wmWindowManager *wm,
                               const enum eUndoStepDir undo_dir,
+                              const UndoStep *us_memfile_init,
                               ReportList *reports)
 {
   using namespace blender::ed;
   BLI_assert(ELEM(undo_dir, STEP_UNDO, STEP_REDO));
+
+#ifdef USE_MEMFILE_EVAL_HACK
+  /* Global undo is left as-is: object-mode redo always reads a `memfile` step,
+   * so evaluating here would add a second evaluation to each redo
+   * (the event loop evaluates again after the operator runs). */
+  const UndoStack *ustack = wm->runtime->undo_stack;
+  if ((ustack->step_active_memfile != us_memfile_init) &&
+      (ustack->step_active->type != BKE_UNDOSYS_TYPE_MEMFILE))
+  {
+    CTX_data_ensure_evaluated_depsgraph(C);
+  }
+#else
+  UNUSED_VARS(us_memfile_init);
+#endif
 
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
@@ -257,6 +286,7 @@ static wmOperatorStatus ed_undo_step_direction(bContext *C,
 
   wmWindowManager *wm = CTX_wm_manager(C);
 
+  const UndoStep *us_memfile_init = wm->runtime->undo_stack->step_active_memfile;
   ed_undo_step_pre(C, wm, step, reports);
 
   if (step == STEP_UNDO) {
@@ -266,7 +296,7 @@ static wmOperatorStatus ed_undo_step_direction(bContext *C,
     BKE_undosys_step_redo(wm->runtime->undo_stack, C);
   }
 
-  ed_undo_step_post(C, wm, step, reports);
+  ed_undo_step_post(C, wm, step, us_memfile_init, reports);
 
   return OPERATOR_FINISHED;
 }
@@ -306,11 +336,12 @@ static int ed_undo_step_by_name(bContext *C, const char *undo_name, ReportList *
             undo_name,
             (undo_dir == STEP_UNDO) ? "STEP_UNDO" : "STEP_REDO");
 
+  const UndoStep *us_memfile_init = wm->runtime->undo_stack->step_active_memfile;
   ed_undo_step_pre(C, wm, undo_dir, reports);
 
   BKE_undosys_step_load_data_ex(wm->runtime->undo_stack, C, undo_step_target, nullptr, true);
 
-  ed_undo_step_post(C, wm, undo_dir, reports);
+  ed_undo_step_post(C, wm, undo_dir, us_memfile_init, reports);
 
   return OPERATOR_FINISHED;
 }
@@ -337,11 +368,12 @@ static int ed_undo_step_by_index(bContext *C, const int undo_index, ReportList *
             undo_index,
             (undo_dir == STEP_UNDO) ? "STEP_UNDO" : "STEP_REDO");
 
+  const UndoStep *us_memfile_init = wm->runtime->undo_stack->step_active_memfile;
   ed_undo_step_pre(C, wm, undo_dir, reports);
 
   BKE_undosys_step_load_from_index(wm->runtime->undo_stack, C, undo_index);
 
-  ed_undo_step_post(C, wm, undo_dir, reports);
+  ed_undo_step_post(C, wm, undo_dir, us_memfile_init, reports);
 
   return OPERATOR_FINISHED;
 }

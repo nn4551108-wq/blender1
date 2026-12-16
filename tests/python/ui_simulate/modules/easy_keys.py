@@ -21,6 +21,17 @@ event_types_alias = {
     "delete": "del",
 }
 
+# Events without a release (matching events from the window-manager),
+# so tapping these only sends a press.
+event_types_press_only = {
+    'WHEELUPMOUSE',
+    'WHEELDOWNMOUSE',
+    'WHEELINMOUSE',
+    'WHEELOUTMOUSE',
+    'WHEELLEFTMOUSE',
+    'WHEELRIGHTMOUSE',
+}
+
 
 # Note, we could add support for other keys using control characters,
 # for example: `\xF12` could be used for the F12 key.
@@ -139,6 +150,8 @@ class _EventBuilder:
                 if (not do_press) and value == 'PRESS':
                     continue
                 if (not do_release) and value == 'RELEASE':
+                    continue
+                if value == 'RELEASE' and event_type in event_types_press_only:
                     continue
 
                 shift = 'LEFT_SHIFT' in keys_held or 'RIGHT_SHIFT' in keys_held
