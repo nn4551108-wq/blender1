@@ -367,7 +367,8 @@ static void seq_edit_split_handle_strip_offsets(Main *bmain,
                                                 const eSplitMethod method)
 {
   if (edit_frame_splits_strip(scene, right_strip, timeline_frame)) {
-    switch (method) {
+    const eSplitMethod strip_method = right_strip->has_content_end() ? method : SPLIT_SOFT;
+    switch (strip_method) {
       case SPLIT_SOFT:
         right_strip->left_handle_set(scene, timeline_frame);
         break;
@@ -378,7 +379,8 @@ static void seq_edit_split_handle_strip_offsets(Main *bmain,
   }
 
   if (edit_frame_splits_strip(scene, left_strip, timeline_frame)) {
-    switch (method) {
+    const eSplitMethod strip_method = left_strip->has_content_end() ? method : SPLIT_SOFT;
+    switch (strip_method) {
       case SPLIT_SOFT:
         left_strip->right_handle_set(scene, timeline_frame);
         break;

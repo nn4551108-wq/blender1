@@ -231,6 +231,12 @@ static StripDrawContext strip_draw_context_get(const TimelineDrawContext &ctx, S
   strip_ctx.right_handle = strip->right_handle(scene);
   strip_ctx.content_start = strip->content_start();
   strip_ctx.content_end = strip->content_end(scene);
+  if (!strip->has_content_end()) {
+    /* Content without an end has no unused content outside of the handles, only holds on the
+     * left. */
+    strip_ctx.content_start = max_ff(strip_ctx.content_start, strip_ctx.left_handle);
+    strip_ctx.content_end = strip_ctx.right_handle;
+  }
 
   if (strip->type == STRIP_TYPE_SOUND && strip->sound != nullptr) {
     /* Visualize sub-frame sound offsets. */
@@ -1210,6 +1216,58 @@ static void draw_strip_offsets(const TimelineDrawContext &ctx, const StripDrawCo
 }
 
 /**
+ * Darken the parts of a scene strip that are outside of the referenced scene's frame range, and
+ * draw lines at the range boundaries.
+ */
+static void draw_scene_strip_scene_range_overlay(const TimelineDrawContext &ctx,
+                                                 const StripDrawContext &strip_ctx)
+{
+  const Strip *strip = strip_ctx.strip;
+  if (strip->type != STRIP_TYPE_SCENE || strip->scene == nullptr || strip_ctx.has_retiming ||
+      (ctx.sseq->flag & SEQ_SHOW_OVERLAY) == 0 || !strip_ctx.can_draw_strip_content)
+  {
+    return;
+  }
+
+  const float bottom = strip_ctx.bottom;
+  const float top = strip_ctx.strip_content_top;
+  const float left = strip_ctx.left_handle;
+  const float right = strip_ctx.right_handle;
+  const float content_start = strip->content_start();
+  const float rate = strip->source_playback_rate_factor(float(ctx.scene->frames_per_second()));
+
+  const float scene_start = float(strip->scene->r.sfra);
+  const float scene_end = float(strip->scene->r.efra + 1);
+  float range_start;
+  float range_end;
+  if (strip->flag & SEQ_REVERSE_FRAMES) {
+    const float mirror = right + (left - content_start);
+    range_start = mirror - scene_end / rate;
+    range_end = mirror - scene_start / rate;
+  }
+  else {
+    range_start = content_start + scene_start / rate;
+    range_end = content_start + scene_end / rate;
+  }
+
+  uchar color[4];
+  ui::theme::get_color_shade_alpha_4ubv(TH_BACK, -10, -100, color);
+  if (left < range_start) {
+    ctx.quads->add_quad(left, bottom, min_ff(range_start, right), top, color);
+  }
+  if (range_end < right) {
+    ctx.quads->add_quad(max_ff(range_end, left), bottom, right, top, color);
+  }
+
+  ui::theme::get_color_shade_4ubv(TH_BACK, -60, color);
+  for (const float x : {range_start, range_end}) {
+    if (x > left && x < right) {
+      ctx.quads->add_line(x, bottom, x, top, color);
+    }
+  }
+}
+
+/**
  * Draw f-curves as darkened regions of the strip:
  * - Volume for sound strips.
  * - Opacity for the other types.
@@ -1737,6 +1795,7 @@ static void draw_seq_strips(const TimelineDrawContext &ctx,
   for (const StripDrawContext &strip_ctx : strips) {
     draw_seq_fcurve_overlay(ctx, strip_ctx);
     draw_seq_waveform_overlay(ctx, strip_ctx);
+    draw_scene_strip_scene_range_overlay(ctx, strip_ctx);
     draw_multicam_highlight(ctx, strip_ctx);
     draw_handle_transform_text(ctx, strip_ctx, STRIP_HANDLE_LEFT);
     draw_handle_transform_text(ctx, strip_ctx, STRIP_HANDLE_RIGHT);

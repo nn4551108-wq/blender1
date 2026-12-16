@@ -46,10 +46,20 @@ namespace seq {
 float give_frame_index(const Scene *scene, const Strip *strip, float timeline_frame)
 {
   float frame_index;
+  const bool has_content_end = strip->has_content_end();
   float sta = strip->content_start();
-  float end = strip->is_effect() ? strip->right_handle(scene) : strip->content_end(scene) - 1;
+  float end;
+  if (strip->is_effect()) {
+    end = strip->right_handle(scene);
+  }
+  else if (!has_content_end) {
+    end = strip->right_handle(scene) - 1;
+  }
+  else {
+    end = strip->content_end(scene) - 1;
+  }
 
-  if (end < sta) {
+  if (has_content_end && end < sta) {
     return -1;
   }
 
@@ -58,7 +68,13 @@ float give_frame_index(const Scene *scene, const Strip *strip, float timeline_fr
   }
 
   if (strip->flag & SEQ_REVERSE_FRAMES) {
-    frame_index = end - timeline_frame;
+    if (has_content_end) {
+      frame_index = end - timeline_frame;
+    }
+    else {
+      /* Without a content end, mirror the frames shown between the handles. */
+      frame_index = (strip->left_handle() - sta) + (end - timeline_frame);
+    }
   }
   else {
     frame_index = timeline_frame - sta;
@@ -75,9 +91,11 @@ float give_frame_index(const Scene *scene, const Strip *strip, float timeline_fr
      * last frame. Otherwise the last frame could not be retimed. */
     frame_index = retiming_factor * strip->source_duration();
   }
-  /* Clamp frame index to strip content frame range. */
-  float frame_index_max = strip->is_effect() ? end - sta : strip->source_duration() - 1;
-  frame_index = clamp_f(frame_index, 0, frame_index_max);
+  if (has_content_end) {
+    /* Clamp frame index to strip content frame range. */
+    const float frame_index_max = strip->is_effect() ? end - sta : strip->source_duration() - 1;
+    frame_index = clamp_f(frame_index, 0, frame_index_max);
+  }
 
   if (strip->strobe > 1.0f) {
     frame_index -= fmodf(double(frame_index), double(strip->strobe));
@@ -106,8 +124,11 @@ static Bounds<int> strip_sound_bounds_in_meta(const Scene *scene,
                                               const int end,
                                               int &r_startofs)
 {
-  const int left_handle = strip.left_handle();
   const int right_handle = strip.right_handle(scene);
+  /* Scene strips have no audio before scene frame 0. */
+  const int left_handle = strip.type == STRIP_TYPE_SCENE ?
+                              std::min(scene_strip_sound_start_get(&strip), right_handle) :
+                              strip.left_handle();
   int startofs = int(float(left_handle) - strip.content_start());
   if (left_handle < start) {
     startofs = int(float(start) - strip.content_start());
@@ -141,10 +162,9 @@ static void strip_update_sound_bounds_recursive_impl(const Scene *scene,
           offset_time = strip.sound->offset_time + strip.sound_offset;
         }
 
-        int frameskip = startofs + strip.anim_startofs;
-        if (strip.type == STRIP_TYPE_SCENE && strip.scene != nullptr) {
-          frameskip = int(scene_strip_scene_frame_get(&strip, startofs));
-        }
+        /* Content without an end doesn't use `anim_startofs`. */
+        const int frameskip = strip.has_content_end() ? startofs + strip.anim_startofs :
+                                                        startofs;
 
         BKE_sound_move_scene_sound(scene,
                                    strip.runtime->scene_sound,
@@ -657,12 +677,12 @@ bool Strip::intersects_frame(const Scene *scene, const int timeline_frame) const
 
 int Strip::source_duration() const
 {
-  if (this->scene && this->type == STRIP_TYPE_SCENE) {
-    float new_length = this->scene->r.efra - this->scene->r.sfra + 1 - this->anim_startofs -
-                       this->anim_endofs;
-    return max_ff(new_length, 0);
-  }
   return this->len;
+}
+
+bool Strip::has_content_end() const
+{
+  return this->type != STRIP_TYPE_SCENE;
 }
 
 void Strip::source_duration_set(int new_source_duration)

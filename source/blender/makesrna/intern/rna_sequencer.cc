@@ -810,7 +810,9 @@ static void rna_Strip_right_handle_range(
 
   *min = strip->left_handle() + 1;
   *max = INT_MAX;
-  *softmax = (seq::transform_single_image_check(strip)) ? *max : int(strip->content_end(scene));
+  *softmax = (seq::transform_single_image_check(strip) || !strip->has_content_end()) ?
+                 *max :
+                 int(strip->content_end(scene));
 }
 
 static void rna_Strip_duration_range(
@@ -819,10 +821,12 @@ static void rna_Strip_duration_range(
   Strip *strip = static_cast<Strip *>(ptr->data);
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
 
-  *softmax = strip->content_duration(scene) -
-             (float(strip->left_handle()) - strip->content_start());
   *min = 1;
   *max = INT_MAX;
+  *softmax = strip->has_content_end() ?
+                 int(strip->content_duration(scene) -
+                     (float(strip->left_handle()) - strip->content_start())) :
+                 *max;
 }
 
 static void rna_Strip_left_handle_offset_range(
@@ -901,6 +905,13 @@ static int rna_Strip_time_editable(const PointerRNA *ptr, const char ** /*r_info
   Strip *strip = static_cast<Strip *>(ptr->data);
   /* Effect strips' start frame and length must be readonly! */
   return strip->is_effect_with_inputs() ? PropertyFlag(0) : PROP_EDITABLE;
+}
+
+static int rna_Strip_content_trim_editable(const PointerRNA *ptr, const char ** /*r_info*/)
+{
+  const Strip *strip = static_cast<const Strip *>(ptr->data);
+  /* Content without an end cannot be trimmed. */
+  return strip->has_content_end() ? PROP_EDITABLE : PropertyFlag(0);
 }
 
 static int rna_Strip_retimable(const PointerRNA *ptr, const char ** /*r_info*/)
@@ -3317,6 +3328,7 @@ static void rna_def_input(rna::StructBuilder srna)
   srna.add_int("animation_offset_start", PROP_UNSIGNED)
       .sdna("anim_startofs")
       .animatable(false)
+      .editable_func("rna_Strip_content_trim_editable")
       .funcs(nullptr,
              "rna_Strip_content_trim_start_set",
              "rna_Strip_content_trim_start_range") /* overlap tests */
@@ -3328,6 +3340,7 @@ static void rna_def_input(rna::StructBuilder srna)
   srna.add_int("content_trim_start", PROP_UNSIGNED)
       .sdna("anim_startofs")
       .animatable(false)
+      .editable_func("rna_Strip_content_trim_editable")
       .funcs(nullptr,
              "rna_Strip_content_trim_start_set",
              "rna_Strip_content_trim_start_range") /* overlap tests */
@@ -3341,6 +3354,7 @@ static void rna_def_input(rna::StructBuilder srna)
   srna.add_int("animation_offset_end", PROP_UNSIGNED)
       .sdna("anim_endofs")
       .animatable(false)
+      .editable_func("rna_Strip_content_trim_editable")
       .funcs(nullptr,
              "rna_Strip_content_trim_end_set",
              "rna_Strip_content_trim_end_range") /* overlap tests */
@@ -3352,6 +3366,7 @@ static void rna_def_input(rna::StructBuilder srna)
   srna.add_int("content_trim_end", PROP_UNSIGNED)
       .sdna("anim_endofs")
       .animatable(false)
+      .editable_func("rna_Strip_content_trim_editable")
       .funcs(nullptr,
              "rna_Strip_content_trim_end_set",
              "rna_Strip_content_trim_end_range") /* overlap tests */

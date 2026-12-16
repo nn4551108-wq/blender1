@@ -11,6 +11,7 @@
 
 #include "BLI_assert.hh"
 #include "BLI_listbase.hh"
+#include "BLI_math_base_c.hh"
 #include "BLI_vector.hh"
 #include "BLI_vector_set.hh"
 
@@ -28,18 +29,10 @@
 
 namespace blender::seq {
 
-float scene_strip_scene_frame_get(const Strip *strip, const float frame_index)
+int scene_strip_sound_start_get(const Strip *strip)
 {
   BLI_assert(strip->type == STRIP_TYPE_SCENE);
-  BLI_assert(strip->scene != nullptr);
-  return float(strip->scene->r.sfra) + float(strip->anim_startofs) + frame_index;
-}
-
-float scene_strip_frame_index_get(const Strip *strip, const float scene_frame)
-{
-  BLI_assert(strip->type == STRIP_TYPE_SCENE);
-  BLI_assert(strip->scene != nullptr);
-  return scene_frame - float(strip->scene->r.sfra) - float(strip->anim_startofs);
+  return std::max(strip->left_handle(), round_fl_to_int(strip->content_start()));
 }
 
 const Strip *scene_strip_for_time_sync_get(const Scene *sequencer_scene)
@@ -82,10 +75,8 @@ std::optional<ScenePlaybackRange> scene_strip_frame_range_get(const Scene *seque
    * (right_handle-1), hence the -1 when computing the end_frame. */
   const float left_handle = scene_strip->left_handle();
   const float right_handle = scene_strip->right_handle(sequencer_scene);
-  float start_frame = scene_strip_scene_frame_get(
-      scene_strip, give_frame_index(sequencer_scene, scene_strip, left_handle));
-  float end_frame = scene_strip_scene_frame_get(
-      scene_strip, give_frame_index(sequencer_scene, scene_strip, right_handle - 1));
+  float start_frame = give_frame_index(sequencer_scene, scene_strip, left_handle);
+  float end_frame = give_frame_index(sequencer_scene, scene_strip, right_handle - 1);
 
   /* This can happen when the strip time is reversed. */
   if (start_frame > end_frame) {

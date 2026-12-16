@@ -127,16 +127,13 @@ void sound_update_bounds(Scene *scene, Strip *strip)
 {
   if (strip->type == STRIP_TYPE_SCENE) {
     if (strip->scene && strip->runtime->scene_sound) {
-      /* We have to take into account start frame of the sequence's scene! */
-      int startofs = int(scene_strip_scene_frame_get(
-          strip, float(strip->left_handle()) - strip->content_start()));
+      const int endframe = strip->right_handle(scene);
+      /* No audio before scene frame 0, where the first frame is held. */
+      const int startframe = std::min(scene_strip_sound_start_get(strip), endframe);
+      const int startofs = int(float(startframe) - strip->content_start());
 
-      BKE_sound_move_scene_sound(scene,
-                                 strip->runtime->scene_sound,
-                                 strip->left_handle(),
-                                 strip->right_handle(scene),
-                                 startofs,
-                                 0.0);
+      BKE_sound_move_scene_sound(
+          scene, strip->runtime->scene_sound, startframe, endframe, startofs, 0.0);
     }
   }
   else {

@@ -20,17 +20,10 @@ struct Strip;
 namespace seq {
 
 /**
- * Return the scene frame shown by a scene strip for the given frame index.
- * The frame index is relative to the start of the strip's content, see #seq::give_frame_index.
+ * Timeline frame where the audio of a scene strip starts. Before scene frame 0 the strip holds the
+ * first frame, so there is no audio there.
  */
-float scene_strip_scene_frame_get(const Strip *strip, float frame_index);
-
-/**
- * Convert a scene frame to the frame index of a scene strip.
- *
- * This is the inverse of #scene_strip_scene_frame_get.
- */
-float scene_strip_frame_index_get(const Strip *strip, float scene_frame);
+int scene_strip_sound_start_get(const Strip *strip);
 
 /**
  * Return the strip that is currently used for time synchronization in the given sequencer scene.

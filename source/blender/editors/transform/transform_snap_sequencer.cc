@@ -309,7 +309,7 @@ static void build_targets_timeline(const Scene *scene,
       if (strip->content_start() > strip->left_handle()) {
         snap_data->targets.append(float2(strip->content_start(), channel));
       }
-      if (strip->content_end(scene) < strip->right_handle(scene)) {
+      if (strip->has_content_end() && strip->content_end(scene) < strip->right_handle(scene)) {
         snap_data->targets.append(float2(strip->content_end(scene), channel));
       }
     }

@@ -3717,10 +3717,10 @@ AUD_SequenceEntry BKE_sound_scene_add_scene_sound(Scene *scene, Strip *strip)
 {
   sound_verify_evaluated_id(&scene->id);
   if (strip->scene && scene != strip->scene) {
-    int startframe = strip->left_handle();
-    int endframe = strip->right_handle(scene);
-    int frameskip = int(seq::scene_strip_scene_frame_get(
-        strip, float(strip->left_handle()) - strip->content_start()));
+    const int endframe = strip->right_handle(scene);
+    /* No audio before scene frame 0, where the first frame is held. */
+    const int startframe = std::min(seq::scene_strip_sound_start_get(strip), endframe);
+    const int frameskip = int(float(startframe) - strip->content_start());
     const double fps = scene->frames_per_second();
     return sound_entry_add(scene,
                            strip->scene->runtime->audio.sound_scene,

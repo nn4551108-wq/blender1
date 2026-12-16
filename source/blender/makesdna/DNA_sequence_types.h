@@ -366,11 +366,13 @@ struct Strip {
   eStripFlag flag = SEQ_FLAG_NONE;
   StripType type = STRIP_TYPE_IMAGE;
   /** The length of the contents of this strip before handles are applied. To be used with
-   * #source_duration() and #source_duration_set(). */
+   * #source_duration() and #source_duration_set().
+   * For scene strips this is only the retiming range, starting at scene frame 0. */
   int len = 0;
   /**
    * Start frame of contents of strip in absolute frame coordinates.
    * For meta-strips start of first strip left handle.
+   * For scene strips the timeline frame where scene frame 0 is shown.
    */
   float start = 0;
   /**
@@ -455,7 +457,10 @@ struct Strip {
   /** Struct pointer for effect settings. */
   void *effectdata = nullptr;
 
-  /** Frame offset from start/end of video file content to be ignored and invisible to the VSE. */
+  /**
+   * Frame offset from start/end of video file content to be ignored and invisible to the VSE.
+   * Unused for scene strips.
+   */
   int anim_startofs = 0, anim_endofs = 0;
 
   StripBlendMode blend_mode = STRIP_BLEND_ALPHAOVER;
@@ -507,6 +512,12 @@ struct Strip {
 
   /** Timeline frame where the underlying content ends. */
   float content_end(const Scene *scene) const;
+
+  /**
+   * False if the content has no end, so handles can extend beyond #content_end without showing
+   * hold frames. This is the case for scene strips.
+   */
+  bool has_content_end() const;
 
   /** Timeline frames spanned by the content after frame rate adjustment and retiming. */
   int content_duration(const Scene *scene) const;

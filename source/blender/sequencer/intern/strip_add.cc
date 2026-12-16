@@ -145,7 +145,14 @@ Strip *add_scene_strip(Scene *scene, ListBaseT<Strip> *seqbase, LoadData *load_d
       seqbase, load_data->start_frame, load_data->channel, STRIP_TYPE_SCENE);
   strip->scene = load_data->scene;
   strip->scene_view_layer_name = BLI_strdup(BKE_view_layer_default_render(strip->scene)->name);
-  strip->source_duration_set(load_data->scene->r.efra - load_data->scene->r.sfra + 1);
+  /* Scene frame 0 is shown at `start`. Place it so that the handles cover the scene range. The
+   * retiming range spans from scene frame 0 to the scene end. */
+  const Scene *strip_scene = load_data->scene;
+  strip->start = load_data->start_frame - strip_scene->r.sfra;
+  strip->source_duration_set(strip_scene->r.efra + 1);
+  strip->left_handle_frame = load_data->start_frame;
+  strip->right_handle_frame = load_data->start_frame + strip_scene->r.efra - strip_scene->r.sfra +
+                              1;
   id_us_ensure_real(id_cast<ID *>(load_data->scene));
   strip_add_set_name(scene, strip, load_data);
   strip_add_generic_update(scene, strip);
@@ -623,11 +630,7 @@ static void add_reload_new_file_impl(
       break;
     }
     case STRIP_TYPE_SCENE: {
-      int new_len = (strip->scene) ? strip->scene->r.efra - strip->scene->r.sfra + 1 : 0;
-      new_len -= strip->anim_startofs;
-      new_len -= strip->anim_endofs;
-      new_len = std::max(new_len, 0);
-      strip->source_duration_set(new_len);
+      /* The length is the retiming range and doesn't depend on the scene range. */
       break;
     }
     case STRIP_TYPE_META: {

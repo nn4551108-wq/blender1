@@ -515,10 +515,9 @@ void sync_active_scene_and_time_with_scene_strip(bContext &C)
     }
   }
 
-  /* Compute the scene time based on the scene strip. */
-  const float frame_index = seq::scene_strip_scene_frame_get(
-      scene_strip,
-      seq::give_frame_index(sequencer_scene, scene_strip, sequencer_scene->r.cfra));
+  /* Compute the scene time based on the scene strip. The frame index is the scene frame. */
+  const float frame_index = seq::give_frame_index(
+      sequencer_scene, scene_strip, sequencer_scene->r.cfra);
   if (active_scene->r.flag & SCER_SHOW_SUBFRAME) {
     active_scene->r.cfra = int(frame_index);
     active_scene->r.subframe = frame_index - int(frame_index);
@@ -981,13 +980,15 @@ static SlipData *slip_data_init(bContext *C, const wmOperator *op, const wmEvent
     /* If any strips start out with hold offsets visible, disable clamping on initialization. */
     if (clamp_default &&
         (strip->left_handle() < strip->content_start() ||
-         strip->right_handle(scene) > strip->content_end(scene)))
+         (strip->has_content_end() && strip->right_handle(scene) > strip->content_end(scene))))
     {
       data->clamp = false;
     }
     /* If any strips do not have enough underlying content to
      * fill their bounds, show a warning. */
-    if (strip->source_duration() < strip->right_handle(scene) - strip->left_handle()) {
+    if (strip->has_content_end() &&
+        strip->source_duration() < strip->right_handle(scene) - strip->left_handle())
+    {
       data->clamp_warning = true;
     }
     /* Strip exists with enough content, we can clamp. */
@@ -1065,7 +1066,7 @@ static void slip_strips_delta(
       if (strip->left_handle() == strip->content_start()) {
         strip->runtime->flag |= seq::StripRuntimeFlag::ClampedLH;
       }
-      if (strip->right_handle(scene) == strip->content_end(scene)) {
+      if (strip->has_content_end() && strip->right_handle(scene) == strip->content_end(scene)) {
         strip->runtime->flag |= seq::StripRuntimeFlag::ClampedRH;
       }
     }
@@ -1116,11 +1117,13 @@ static float slip_apply_clamp(const Scene *scene, const SlipData *data, float *r
 
       /* Clamp hold offsets if the option is currently enabled
        * and if there are enough frames to fill the strip. */
-      if (data->clamp && strip->source_duration() >= right_handle - left_handle) {
+      if (data->clamp &&
+          (!strip->has_content_end() || strip->source_duration() >= right_handle - left_handle))
+      {
         if (unclamped_start > left_handle) {
           diff = left_handle - unclamped_start;
         }
-        else if (unclamped_end < right_handle) {
+        else if (strip->has_content_end() && unclamped_end < right_handle) {
           diff = right_handle - unclamped_end;
         }
       }
@@ -1131,7 +1134,7 @@ static float slip_apply_clamp(const Scene *scene, const SlipData *data, float *r
           diff = right_handle - 1 - unclamped_start;
         }
 
-        if (unclamped_end < left_handle + 1) {
+        if (strip->has_content_end() && unclamped_end < left_handle + 1) {
           diff = left_handle + 1 - unclamped_end;
         }
       }
@@ -3138,7 +3141,17 @@ static wmOperatorStatus sequencer_offset_clear_exec(bContext *C, wmOperator * /*
       continue;
     }
 
-    if (!strip.is_effect() && (strip.flag & SEQ_SELECT)) {
+    if (strip.is_effect() || (strip.flag & SEQ_SELECT) == 0) {
+      continue;
+    }
+    if (strip.type == STRIP_TYPE_SCENE && strip.scene != nullptr) {
+      /* Scene strip content has no end, fit the handles to the scene range instead. */
+      const float rate = strip.source_playback_rate_factor(float(scene->frames_per_second()));
+      const int left = round_fl_to_int(strip.content_start() + strip.scene->r.sfra / rate);
+      const int right = round_fl_to_int(strip.content_start() + (strip.scene->r.efra + 1) / rate);
+      strip.handles_set(scene, left, std::max(right, left + 1));
+    }
+    else {
       strip.handles_set(scene, strip.content_start(), strip.content_end(scene));
     }
   }

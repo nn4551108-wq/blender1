@@ -490,14 +490,14 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
     /* If any strips start out with hold offsets visible, disable handle clamping on init. */
     if (clamp_default &&
         (strip->left_handle() < strip->content_start() ||
-         strip->right_handle(scene) > strip->content_end(scene)) &&
+         (strip->has_content_end() && strip->right_handle(scene) > strip->content_end(scene))) &&
         !seq::transform_single_image_check(strip))
     {
       t->modifiers &= ~MOD_STRIP_SOFT_CLAMP;
     }
 
     /* If both handles are selected, there must be enough underlying content to clamp holds. */
-    bool can_clamp_holds = !(left_sel && right_sel) ||
+    bool can_clamp_holds = !(left_sel && right_sel) || !strip->has_content_end() ||
                            (strip->source_duration() >=
                             strip->right_handle(scene) - strip->left_handle());
     can_clamp_holds &= !seq::transform_single_image_check(strip);
@@ -524,7 +524,7 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
           ts->hard_clamp.xmin = max_ii(ts->hard_clamp.xmin, offset);
         }
 
-        if (can_clamp_holds) {
+        if (can_clamp_holds && strip->has_content_end()) {
           /* Ensure that the right handle's frame is less than or equal to the content end. */
           ts->soft_clamp_max = min_ii(
               ts->soft_clamp_max,
@@ -710,7 +710,9 @@ static void flushTransSeq(TransInfo *t)
       if (offset_clamped[0] > offset[0] && new_frame == strip->content_start()) {
         strip->runtime->flag |= seq::StripRuntimeFlag::ClampedLH;
       }
-      else if (offset_clamped[0] < offset[0] && new_frame == strip->content_end(scene)) {
+      else if (offset_clamped[0] < offset[0] && strip->has_content_end() &&
+               new_frame == strip->content_end(scene))
+      {
         strip->runtime->flag |= seq::StripRuntimeFlag::ClampedRH;
       }
     }

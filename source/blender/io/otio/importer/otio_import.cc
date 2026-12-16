@@ -279,6 +279,9 @@ static Strip *clip_to_strip(StripImportContext &ctx,
                                        ctx.bmain, ID_SCE, scene_name->c_str())) :
                                    nullptr;
     if (load_data.scene) {
+      /* The start frame is where scene frame 0 is shown, but adding a scene strip expects the
+       * frame where the scene range starts. */
+      load_data.start_frame += load_data.scene->r.sfra;
       return seq::add_scene_strip(ctx.scene, &seqbase, &load_data);
     }
   }
