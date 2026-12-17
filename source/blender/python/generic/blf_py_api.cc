@@ -815,13 +815,14 @@ static PyObject *py_blf_bind_imbuf_enter(BPyBLFImBufContext *self)
     return nullptr;
   }
 
-  ImBuf *ibuf = BPy_ImBuf_FromPyObject(self->py_imbuf);
-  if (ibuf == nullptr) {
-    /* The error will have been set. */
-    return nullptr;
-  }
   if (!BLF_is_loaded_id(py_blf_font_id(self->fontid))) {
     PyErr_Format(PyExc_ValueError, "bind_imbuf: unknown fontid %d", self->fontid);
+    return nullptr;
+  }
+
+  /* Pixel pointers are used for writing until exit, inform implicit sharing. */
+  ImBuf *ibuf = BPy_ImBuf_write_export_begin(self->py_imbuf);
+  if (ibuf == nullptr) {
     return nullptr;
   }
 
@@ -849,6 +850,7 @@ static PyObject *py_blf_bind_imbuf_exit(BPyBLFImBufContext *self, PyObject * /*a
   py_font_state(self->fontid).buffer = *self->buffer_prev;
   MEM_delete(self->buffer_prev);
   self->buffer_prev = nullptr;
+  BPy_ImBuf_write_export_end(self->py_imbuf);
 
   Py_RETURN_NONE;
 }
@@ -861,6 +863,10 @@ static void py_blf_bind_imbuf_dealloc(BPyBLFImBufContext *self)
      * Do this mainly for correctness:
      * if the process somehow exits before exiting the context manager. */
     MEM_delete(self->buffer_prev);
+    /* Null when already ended by clear. */
+    if (self->py_imbuf) {
+      BPy_ImBuf_write_export_end(self->py_imbuf);
+    }
   }
 
   PyObject_GC_UnTrack(self);
@@ -876,6 +882,10 @@ static int py_blf_bind_imbuf_traverse(BPyBLFImBufContext *self, visitproc visit,
 
 static int py_blf_bind_imbuf_clear(BPyBLFImBufContext *self)
 {
+  /* End the export, dealloc can't once the reference is cleared. */
+  if (self->buffer_prev && self->py_imbuf) {
+    BPy_ImBuf_write_export_end(self->py_imbuf);
+  }
   Py_CLEAR(self->py_imbuf);
   return 0;
 }
