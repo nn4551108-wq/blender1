@@ -5,3 +5,4 @@ Referenced by issue #72967, Unexpected viewport redraws occur when hovering/mous
 Referenced by issue #72969, Pose Brush causing Blender to crash in the latest build
 Referenced by issue #72562, Mantaflow: Same particles for Spray, Foam and Bubble
 Referenced by issue #72251, Topology automasking doesn't work with any brush instead of grab brush
+Referenced by issue #167612, Sculpt Mode: Topology Automasking geodesic behavior inconsistent across anchored brushes
