@@ -6,6 +6,7 @@
 
 #include "DNA_image_types.h"
 
+#include "IMB_colormanagement.hh"
 #include "IMB_imbuf_types.hh"
 
 #include "BKE_image.hh"
@@ -49,6 +50,7 @@ bool BlenderImageLoader::load_metadata(ImageMetaData &metadata,
 {
   bool is_float = false;
   bool is_data = false;
+  ustring byte_colorspace;
 
   {
     void *lock;
@@ -56,6 +58,7 @@ bool BlenderImageLoader::load_metadata(ImageMetaData &metadata,
     if (ibuf) {
       is_float = ibuf->float_data() != nullptr;
       is_data = ibuf->colorspace_is_data();
+      byte_colorspace = ustring(blender::IMB_colormanagement_get_byte_colorspace(ibuf));
       metadata.width = ibuf->x;
       metadata.height = ibuf->y;
       metadata.channels = (is_float) ? ibuf->channels : 4;
@@ -83,10 +86,9 @@ bool BlenderImageLoader::load_metadata(ImageMetaData &metadata,
     metadata.colorspace = (is_data) ? u_colorspace_data : u_colorspace_scene_linear;
   }
   else {
-    /* In some cases (e.g. #94135), the colorspace setting in Blender gets updated as part of the
-     * metadata queries in this function, so update the colorspace setting here. */
-    metadata.colorspace = (is_data) ? u_colorspace_data :
-                                      ustring(b_image->colorspace_settings.name);
+    /* Use the color space of the buffer rather than the image setting, which can differ for
+     * buffers not loaded from the file. Loading may also update the setting (e.g. #94135). */
+    metadata.colorspace = (is_data) ? u_colorspace_data : byte_colorspace;
     metadata.type = IMAGE_DATA_TYPE_BYTE4;
   }
 
