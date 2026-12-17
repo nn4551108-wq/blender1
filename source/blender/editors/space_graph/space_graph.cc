@@ -233,6 +233,7 @@ static void draw_normalization_borders(Scene *scene, View2D *v2d)
 
 static void graph_main_region_draw(const bContext *C, ARegion *region)
 {
+  PRF_scope_with_name("blender::graph_main_region_draw", ProfileCategory::Editor);
   /* draw entirely, view changes should be handled here */
   SpaceGraph *sipo = CTX_wm_space_graph(C);
   Scene *scene = CTX_data_scene(C);
@@ -482,6 +483,7 @@ static void graph_on_show(ScrArea *area)
 
 static void graph_channel_region_draw(const bContext *C, ARegion *region)
 {
+  PRF_scope_with_name("blender::graph_channel_region_draw", ProfileCategory::Editor);
   View2D *v2d = &region->v2d;
 
   /* clear and setup matrix */

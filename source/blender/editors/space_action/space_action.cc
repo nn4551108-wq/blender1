@@ -218,6 +218,7 @@ static void action_draw_pre(const bContext *C, ScrArea * /*area*/)
   if (!USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     return;
   }
+  PRF_scope_with_name("ed::action::action_draw_pre", ProfileCategory::Editor);
   /* Construct a summary tree and cache it on the space data. This way the region-specific draw
    * functions can all just use the cached summary tree without having to check that it's fresh
    * (which takes time). */
@@ -270,6 +271,7 @@ static void set_v2d_height(View2D *v2d, const size_t item_count, const bool add_
 
 static void action_main_region_draw(const bContext *C, ARegion *region)
 {
+  PRF_scope_with_name("blender::action_main_region_draw", ProfileCategory::Editor);
   /* draw entirely, view changes should be handled here */
   SpaceAction *saction = CTX_wm_space_action(C);
   Scene *scene = CTX_data_scene(C);
@@ -458,6 +460,7 @@ static void action_channel_region_init(wmWindowManager *wm, ARegion *region)
 
 static void action_channel_region_draw(const bContext *C, ARegion *region)
 {
+  PRF_scope_with_name("blender::action_channel_region_draw", ProfileCategory::Editor);
   /* clear and setup matrix */
   ui::theme::frame_buffer_clear(TH_BACK);
   View2D *v2d = &region->v2d;

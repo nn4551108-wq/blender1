@@ -102,6 +102,8 @@
 #include "ANIM_action.hh"
 #include "ANIM_armature.hh"
 
+#include "PRF_profile.hh"
+
 #include "anim_intern.hh"
 
 #include <xxhash.h>
@@ -4164,6 +4166,7 @@ namespace ed::animfilter {
 
 ChannelArena::~ChannelArena()
 {
+  PRF_scope_with_name("ed::animfilter::~ChannelArena", ProfileCategory::Editor);
   /* Call all the destructors of the channels. */
   for (DataChannel *channel : this->data_channels) {
     channel->~DataChannel();
@@ -4221,6 +4224,8 @@ void ChannelArena::mark_channel_data_dirty()
 
 void ChannelArena::compute_datachannel_hash()
 {
+  PRF_scope_with_name("ed::animfilter::ChannelArena::compute_datachannel_hash",
+                      ProfileCategory::Editor);
   /* Grouping re-orders the data channels, which changes the resulting hash, so this should be
    * called before grouping happens, and only then. */
   BLI_assert_msg(this->datachannel_hash == UniqueHash{},

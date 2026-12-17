@@ -180,6 +180,7 @@ static void collect_channels_for_channelbag(const PointerRNA &channelbag_ptr,
 {
   assert_tag_count(tags);
 
+  PRF_scope_with_name("ed::animfilter::collect_channels_for_channelbag", ProfileCategory::Editor);
   BLI_assert(channelbag_ptr.type == RNA_ActionChannelbag);
   animrig::Channelbag &channelbag = *channelbag_ptr.data_as<animrig::Channelbag>();
   BLI_assert(channelbag.slot_handle != animrig::Slot::unassigned);
@@ -304,6 +305,7 @@ static void collect_channels_for_action_slot(animrig::Action &action,
 {
   using namespace animrig;
   assert_tag_count(tags);
+  PRF_scope_with_name("ed::animfilter::collect_channels_for_action_slot", ProfileCategory::Editor);
 
   if (!arena.filters.is_data_channel_allowed(DataChannelType::FCURVE)) {
     /* Below this point we only deal with FCurve Data. With different strip types this could change
@@ -1223,6 +1225,8 @@ bool ChannelArenaMaybeOwner::is_borrowed() const
 
 ChannelArenaMaybeOwner get_summary_tree_for_context(const bContext &C)
 {
+  PRF_scope_with_name("ed::animfilter::get_summary_tree_for_context", ProfileCategory::Editor);
+
   ScrArea *area = CTX_wm_area(&C);
   if (!area) {
     // TODO: maybe this should just return the default/global view of the animation data
