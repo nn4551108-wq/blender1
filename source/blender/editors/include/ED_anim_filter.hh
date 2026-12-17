@@ -1371,6 +1371,14 @@ void delete_datachannel_source(DataChannel &data_channel, Set<void *> &deleted_d
  */
 void tag_id_for_update(AnimationChannel &channel);
 
+/**
+ * Inserts a keyframe into the animation data of the given data channel.
+ *
+ * Inserts the key at the current scene frame.
+ *
+ * This handles not only FCurve channels, but also the other types of data channels
+ * (e.g. GreasePencil).
+ */
 void insert_key_on_data_channel(DataChannel &data_channel,
                                 Main &bmain,
                                 const AnimationEvalContext anim_eval_context,
