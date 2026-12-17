@@ -3336,8 +3336,8 @@ static void rna_def_constraint_spline_ik(BlenderRNA *brna)
       /* Changing the IK chain length requires a rebuild of depsgraph relations. This makes it
        * unsuitable for animation. */
       .animatable(false)
-      /* Bone selection beyond 8192 is broken (issue #106542) and bone chains approaching this length
-       * may crash Blender (issue #149202), so a higher limit is unnecessary. */
+      /* Bone selection beyond 8192 is broken (issue #106542) and bone chains approaching this
+       * length may crash Blender (issue #149202), so a higher limit is unnecessary. */
       .range(1, 8192)
       .soft_range(1, 100)
       .step(1)
