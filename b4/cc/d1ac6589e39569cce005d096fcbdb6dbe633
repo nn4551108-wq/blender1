@@ -1,0 +1,1 @@
+Referenced by issue #168307, Cycles: segfault when a legacy MixRGB node with a geometry-driven factor feeds a volume shader input
