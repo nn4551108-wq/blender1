@@ -84,30 +84,22 @@ static void node_declare(NodeDeclarationBuilder &b)
       .evaluated_geometry_field()
       .hide_value()
       .description(
-          "Edges that keep their place, like UV seams, sharp edges or creases. They are only "
-          "simplified along their own lines, and the ends of the lines do not move");
+          "Edges that keep their place, like UV seams (see Is UV Split), material borders (see "
+          "Face Group Boundaries), sharp edges or creases. They are only simplified along their "
+          "own lines, and the ends of the lines do not move");
   b.add_input<decl::Bool>("Regularize"_ustr)
       .description(
           "Prefer triangles of even size and shape, at the cost of a slightly less accurate "
           "shape and UV maps");
-  b.add_input<decl::Bool>("Keep UV Islands"_ustr)
-      .default_value(true)
-      .description(
-          "Do not merge faces across the borders of UV islands, materials and other face corner "
-          "data. When disabled, the mesh can be simplified further, but the UV maps can stretch "
-          "where islands are merged. Protected Edges are kept either way");
 }
 
 #ifdef WITH_MESHOPTIMIZER
 
 /**
- * Corners of a vertex that have the same values in all corner attributes (floats within
- * #fan_float_tolerance), the same material and the same fan (see #calc_corner_fans) share a
- * corner fan: a fan that may be split further at attribute discontinuities. meshoptimizer gets
- * one vertex per corner fan.
- * It treats vertices with the same position as one vertex with an attribute discontinuity, so UV
- * seams, material borders and protected edges are kept, and every result corner can copy its
- * values from an input corner.
+ * Corners of a vertex that are in the same fan (see #calc_corner_fans) share a corner fan.
+ * meshoptimizer gets one vertex per corner fan.
+ * It treats vertices with the same position as one vertex with an attribute discontinuity, so
+ * protected edges are kept, and every result corner can copy its values from an input corner.
  */
 struct CornerFans {
   /** The corner fan of every corner. */
@@ -118,8 +110,8 @@ struct CornerFans {
 
 /**
  * For every corner, an identifier of its fan: the corners of a vertex between two protected
- * edges. Corners in different fans get different corner fans, so meshoptimizer treats protected
- * edges like UV seams.
+ * edges. Corners in different fans get different corner fans, so meshoptimizer keeps protected
+ * edges like borders.
  */
 static Array<int> calc_corner_fans(const Mesh &mesh, const Span<bool> edge_protected)
 {
@@ -155,76 +147,19 @@ static Array<int> calc_corner_fans(const Mesh &mesh, const Span<bool> edge_prote
   return corner_fans;
 }
 
-static Vector<GVArraySpan> corner_fan_values(const Mesh &mesh,
-                                             const bke::AttributeFilter &attribute_filter,
-                                             const Span<int> corner_fans)
-{
-  const bke::AttributeAccessor attributes = mesh.attributes();
-  Vector<GVArraySpan> values;
-  attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
-    if (iter.domain != bke::AttrDomain::Corner) {
-      return;
-    }
-    /* Skip the topology, but not anonymous attributes, which are user data. */
-    if (iter.name.startswith(".") && !bke::attribute_name_is_anonymous(iter.name)) {
-      return;
-    }
-    if (attribute_filter.allow_skip(iter.name)) {
-      return;
-    }
-    values.append(*iter.get());
-  });
-  if (GVArray material = *attributes.lookup("material_index", bke::AttrDomain::Corner)) {
-    values.append(std::move(material));
-  }
-  if (!corner_fans.is_empty()) {
-    values.append(GVArraySpan(VArray<int>::from_span(corner_fans)));
-  }
-  return values;
-}
-
-/**
- * Float values that differ by at most this are the same corner fan. Imported meshes often have UVs
- * that differ only by rounding noise at a vertex, which would count as seams and prevent most of
- * the simplification. Every corner of a corner fan gets the values of its first corner.
- */
-static constexpr float fan_float_tolerance = 1e-5f;
-
-static bool values_match(const GVArraySpan &values, const int a, const int b)
-{
-  const CPPType &type = values.type();
-  if (type.is_equal_or_false(values[a], values[b])) {
-    return true;
-  }
-  if (!type.is_any<float, float2, float3, ColorGeometry4f>()) {
-    return false;
-  }
-  const float *value_a = static_cast<const float *>(values[a]);
-  const float *value_b = static_cast<const float *>(values[b]);
-  for (const int i : IndexRange(type.size / sizeof(float))) {
-    /* Written so that NaN never matches. */
-    if (!(std::abs(value_a[i] - value_b[i]) <= fan_float_tolerance)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-static CornerFans build_corner_fans(const Mesh &mesh, const Span<GVArraySpan> values)
+/** Without protected edges, all corners of a vertex share a corner fan. */
+static CornerFans build_corner_fans(const Mesh &mesh, const Span<int> protected_fans)
 {
   const GroupedSpan<int> vert_to_corner = mesh.vert_to_corner_map();
-  auto corners_match = [&](const int a, const int b) {
-    return std::all_of(values.begin(), values.end(), [&](const GVArraySpan &attribute) {
-      return values_match(attribute, a, b);
-    });
-  };
   CornerFans fans;
   fans.corner_to_fan.reinitialize(mesh.corners_num);
   for (const int vert : IndexRange(mesh.verts_num)) {
     const int first_fan = fans.fan_to_corner.size();
     for (const int corner : vert_to_corner[vert]) {
       int fan = first_fan;
-      while (fan < fans.fan_to_corner.size() && !corners_match(corner, fans.fan_to_corner[fan])) {
+      while (fan < fans.fan_to_corner.size() && !protected_fans.is_empty() &&
+             protected_fans[corner] != protected_fans[fans.fan_to_corner[fan]])
+      {
         fan++;
       }
       if (fan == fans.fan_to_corner.size()) {
@@ -391,8 +326,7 @@ static Array<int> calc_dst_to_src_corner(const OffsetIndices<int> src_faces,
 
 /**
  * Edges that meshoptimizer keeps as lines and only simplifies along their own direction: borders,
- * non-manifold edges and edges between different corner fans (UV seams, material borders and
- * protected edges).
+ * non-manifold edges and edges between different corner fans (protected edges).
  */
 static IndexMask calc_line_edges(const Mesh &mesh,
                                  const Span<int> corner_to_fan,
@@ -652,17 +586,15 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
                            const float uv_weight,
                            const IndexMask &locked_vertices,
                            const IndexMask &protected_edges,
-                           const bool regularize,
-                           const bool keep_uv_islands)
+                           const bool regularize)
 {
   const Span<float3> positions = src_mesh.vert_positions();
   const OffsetIndices<int> src_faces = src_mesh.faces();
   const Span<int> corner_verts = src_mesh.corner_verts();
   const Span<int3> corner_tris = src_mesh.corner_tris();
 
-  /* Protected edges split corner fans like UV seams. Their vertices keep that split with
-   * #meshopt_SimplifyPermissive (Keep UV Islands disabled), and the ends of their lines are locked
-   * so the lines do not get shorter. */
+  /* Protected edges split corner fans like borders, and the ends of their lines are locked so
+   * the lines do not get shorter. */
   Array<int> corner_fans;
   Array<int> vert_protected_edges(src_mesh.verts_num, 0);
   if (!protected_edges.is_empty()) {
@@ -675,8 +607,7 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
       vert_protected_edges[edges[edge][1]]++;
     });
   }
-  const CornerFans fans = build_corner_fans(
-      src_mesh, corner_fan_values(src_mesh, attribute_filter, corner_fans));
+  const CornerFans fans = build_corner_fans(src_mesh, corner_fans);
   const int fans_num = fans.fan_to_corner.size();
 
   Array<float3> fan_positions(fans_num);
@@ -744,9 +675,6 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
   if (regularize) {
     options |= meshopt_SimplifyRegularize;
   }
-  if (!keep_uv_islands) {
-    options |= meshopt_SimplifyPermissive;
-  }
 
   Array<int3> new_fan_tris(fan_tris.size());
   const int new_indices_num = meshopt_simplifyWithAttributes(
@@ -789,7 +717,6 @@ static void node_geo_exec(GeoNodeExecParams params)
   const Field<bool> protected_edges_field = params.extract_input<Field<bool>>(
       "Protected Edge"_ustr);
   const bool regularize = params.extract_input<bool>("Regularize"_ustr);
-  const bool keep_uv_islands = params.extract_input<bool>("Keep UV Islands"_ustr);
 
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
     const Mesh *src_mesh = geometry_set.get_mesh();
@@ -829,8 +756,7 @@ static void node_geo_exec(GeoNodeExecParams params)
                                uv_weight,
                                locked_vertices,
                                protected_edges,
-                               regularize,
-                               keep_uv_islands);
+                               regularize);
     geometry::debug_randomize_mesh_order(mesh);
 
     geometry_set.replace_mesh(mesh);
