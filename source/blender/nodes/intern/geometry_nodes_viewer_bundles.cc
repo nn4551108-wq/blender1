@@ -74,4 +74,16 @@ const FlatBundleTypePtr &View3DPointsOverlayBundle::get_bundle_type()
   return bundle_type;
 }
 
+const FlatBundleTypePtr &View3DTextOverlayBundle::get_bundle_type()
+{
+  static const FlatBundleTypePtr bundle_type = []() {
+    FlatBundleTypeBuilder b(View3DTextOverlayBundle::name);
+    b.add<decl::String>("text"_ustr).description("Text to draw in the corner of the 3D view");
+    const FlatBundleTypePtr bundle_type = b.build();
+    BundleTypeRegistry::register_type(bundle_type);
+    return bundle_type;
+  }();
+  return bundle_type;
+}
+
 }  // namespace blender::nodes::viewer_bundles

@@ -47,4 +47,10 @@ class View3DPointsOverlayBundle {
   static const FlatBundleTypePtr &get_bundle_type();
 };
 
+class View3DTextOverlayBundle {
+ public:
+  static constexpr StringRefNull name = "Blender.Overlay.View3D.Text";
+  static const FlatBundleTypePtr &get_bundle_type();
+};
+
 }  // namespace blender::nodes::viewer_bundles

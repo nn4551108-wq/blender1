@@ -720,6 +720,44 @@ const bke::GeometrySet *ViewerNodeLog::overlay_geometry() const
   return overlay_geometry_cache_ ? &*overlay_geometry_cache_ : nullptr;
 }
 
+static void add_3d_view_text(const Bundle &bundle, Vector<StringRefNull> &r_texts)
+{
+  if (const std::string *text = bundle.lookup_ptr<std::string>(*BundleKey::from_ustr("text"_ustr)))
+  {
+    r_texts.append(*text);
+  }
+}
+
+static void gather_3d_view_texts(const Bundle &bundle, Vector<StringRefNull> &r_texts)
+{
+  if (bundle.type() == viewer_bundles::View3DTextOverlayBundle::name) {
+    add_3d_view_text(bundle, r_texts);
+    return;
+  }
+  for (const StringRef path : gather_bundle_paths_by_bundle_type(
+           bundle,
+           [&](const StringRef type) {
+             return type == viewer_bundles::View3DTextOverlayBundle::name;
+           }))
+  {
+    const Bundle &typed_bundle = **bundle.lookup_path_ptr<BundlePtr>(path);
+    add_3d_view_text(typed_bundle, r_texts);
+  }
+}
+
+Vector<StringRefNull> ViewerNodeLog::overlay_texts_3d_view() const
+{
+  Vector<StringRefNull> texts;
+  for (const Item &item : this->items) {
+    if (const BundlePtr *bundle = item.value.get_if<BundlePtr>()) {
+      if (*bundle) {
+        gather_3d_view_texts(**bundle, texts);
+      }
+    }
+  }
+  return texts;
+}
+
 void NodeTreeLog::ensure_node_warnings(const NodesModifierData &nmd)
 {
   if (reduced_node_warnings_) {

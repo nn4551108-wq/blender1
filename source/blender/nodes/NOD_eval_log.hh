@@ -266,6 +266,11 @@ class ViewerNodeLog {
    * by the overlay engine. Each bundle's geometry is stored as a separate instance.
    */
   const bke::GeometrySet *overlay_geometry() const;
+
+  /**
+   * Return texts to be drawn in the 3D view.
+   */
+  Vector<StringRefNull> overlay_texts_3d_view() const;
 };
 
 /* Compositor image result. */

@@ -547,6 +547,7 @@ static void node_register()
   viewer_bundles::View3DFacesOverlayBundle::get_bundle_type();
   viewer_bundles::View3DLinesOverlayBundle::get_bundle_type();
   viewer_bundles::View3DPointsOverlayBundle::get_bundle_type();
+  viewer_bundles::View3DTextOverlayBundle::get_bundle_type();
 }
 NOD_REGISTER_NODE(node_register)
 
