@@ -649,20 +649,22 @@ class AnimationChannel {
 
   /**
    * Change the selection of datapoints in the given range.
-   * Range is inclusive/inclusive.
+   * \param range is expected to be in scene time.
    */
   virtual void change_datapoint_selection(SelectionMode mode,
-                                          TimeRange = {-INFINITY, INFINITY}) = 0;
+                                          TimeRange range = {-INFINITY, INFINITY}) = 0;
 
   /**
    * Return the closest datapoint or a nullptr if no datapoint is in the given
    * range.
+   * \param range is expected to be in scene time.
    */
-  const KeyPoint *closest_datapoint(float frame, Bounds<float> range = {-INFINITY, INFINITY});
+  const KeyPoint *closest_datapoint(float frame, TimeRange range = {-INFINITY, INFINITY});
 
  protected:
   /**
    * Collects all datapoints across time to build up the `datapoints_` vector.
+   * The vector is expected to be sorted for ascending frame numbers.
    */
   virtual void gather_channel_data() = 0;
   /**
@@ -850,10 +852,6 @@ class FCurveChannel : public DataChannel {
   std::optional<ParsedSourcePath> sorting_rna_path() const override;
 
   void set_setting(ChannelSettingKey setting, bool value) override;
-  /**
-   * Change the selection state of datapoints in the given range.
-   * \param range is in scene time
-   */
   void change_datapoint_selection(SelectionMode mode,
                                   TimeRange range = {-INFINITY, INFINITY}) override;
 

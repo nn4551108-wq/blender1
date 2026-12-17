@@ -360,7 +360,7 @@ std::pair<AnimationChannel *, const KeyPoint *> dopesheet_key_area_closest_to_po
   const float key_size = ANIM_UI_get_key_size();
   /* The range in which to look for keyframes. Calculated from the v2d so it depends on the zoom
    * level. */
-  const Bounds<float> select_range = {
+  const TimeRange select_range = {
       ui::view2d_region_to_view_x(&v2d, region_position.x - int(key_size / 2.0)),
       ui::view2d_region_to_view_x(&v2d, region_position.x + int(key_size / 2.0)),
   };

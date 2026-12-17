@@ -819,7 +819,7 @@ static bool point_less_than(const KeyPoint &p, const float frame)
   return p.frame < frame;
 }
 
-const KeyPoint *AnimationChannel::closest_datapoint(const float frame, Bounds<float> range)
+const KeyPoint *AnimationChannel::closest_datapoint(const float frame, const TimeRange range)
 {
   Span<KeyPoint> datapoints = this->datapoints();
   if (datapoints.is_empty()) {
@@ -828,7 +828,7 @@ const KeyPoint *AnimationChannel::closest_datapoint(const float frame, Bounds<fl
   const KeyPoint *closest = std::lower_bound(
       datapoints.begin(), datapoints.end(), frame, point_less_than);
   if (closest == datapoints.end()) {
-    if (closest != datapoints.begin() && (closest - 1)->frame >= range.min) {
+    if (closest != datapoints.begin() && (closest - 1)->frame >= range.start()) {
       return closest - 1;
     }
     return nullptr;
@@ -843,7 +843,7 @@ const KeyPoint *AnimationChannel::closest_datapoint(const float frame, Bounds<fl
       closest = closest - 1;
     }
   }
-  if (closest->frame < range.min || closest->frame > range.max) {
+  if (!range.contains(closest->frame)) {
     return nullptr;
   }
   return closest;

@@ -1225,7 +1225,7 @@ class TimeRange {
   float end_;
 
  public:
-  TimeRange(const float s, const float e) : start_(s), end_(e)
+  TimeRange(const float start, const float end) : start_(start), end_(end)
   {
     if (end_ < start_) {
       std::swap(start_, end_);
@@ -1254,6 +1254,11 @@ class TimeRange {
     const float new_start = mapping.unmap(start_);
     const float new_end = mapping.unmap(end_);
     return {new_start, new_end};
+  }
+
+  bool contains(const float value) const
+  {
+    return value >= start_ && value <= end_;
   }
 };
 
