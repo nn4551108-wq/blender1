@@ -200,6 +200,16 @@ ParsedRNAPathRef FCurve::rna_path_parsed() const
   return *this->runtime->parsed_rna_path;
 }
 
+Span<BezTriple> FCurve::bezt_span() const
+{
+  return Span(this->bezt, this->totvert);
+}
+
+MutableSpan<BezTriple> FCurve::bezt_span()
+{
+  return MutableSpan(this->bezt, this->totvert);
+}
+
 void BKE_fmodifier_name_set(FModifier *fcm, const char *name)
 {
   /* Copy new Modifier name. */
