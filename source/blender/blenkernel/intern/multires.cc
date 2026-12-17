@@ -391,6 +391,12 @@ void multiresModifier_set_levels_from_disps(MultiresModifierData *mmd, Object *o
   Mesh *mesh = id_cast<Mesh *>(ob->data);
   const MDisps *mdisp;
 
+  if (mesh->faces_num == 0) {
+    /* Preserve multires levels on empty geometry, needed for Separate By Loose parts (since that
+     * calls #ED_mesh_geometry_clear() prior), see #140453. */
+    return;
+  }
+
   if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
     mdisp = static_cast<const MDisps *>(CustomData_get_layer(&bm->ldata, CD_MDISPS));
   }
