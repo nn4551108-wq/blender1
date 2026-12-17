@@ -55,7 +55,8 @@ static int node_shader_gpu_tex_image(GPUMaterial *mat,
   ImageUser *iuser = &tex_original->iuser;
 
   if (!ima) {
-    return GPU_stack_link(mat, node, "node_tex_image_empty", in, out);
+    return GPU_node_graph_stack_link(
+        GPU_material_node_graph(*mat), node, "node_tex_image_empty", in, out);
   }
 
   GPUNodeLink **texco = &in[0].link;
