@@ -357,100 +357,38 @@ static void raycast_add_output_attribute_sockets(RaycastNode *raycast,
   }
 }
 
-#ifdef WITH_OSL
-/* The shader inliner has already evaluated constant inputs, including string comparisons. */
-static ShaderNode *add_compare_osl_node(Scene *scene,
-                                        ShaderGraph *graph,
-                                        const blender::NodeFunctionCompare &storage)
+static ShaderNode *add_compare_node(ShaderGraph *graph, const blender::NodeFunctionCompare &storage)
 {
-  if (!scene->shader_manager->use_osl()) {
-    return nullptr;
-  }
-
-  const char *data_type;
+  NodeCompareDataType data_type;
   switch (storage.data_type) {
     case blender::SOCK_FLOAT:
-      data_type = "FLOAT";
+      data_type = NODE_COMPARE_TYPE_FLOAT;
       break;
     case blender::SOCK_INT:
-      data_type = "INT";
+      data_type = NODE_COMPARE_TYPE_INT;
       break;
     case blender::SOCK_VECTOR:
-      data_type = "VECTOR";
+      data_type = NODE_COMPARE_TYPE_VECTOR;
       break;
     case blender::SOCK_RGBA:
-      data_type = "RGBA";
+      data_type = NODE_COMPARE_TYPE_COLOR;
       break;
     default:
+      /* String comparisons are evaluated by the shader inliner. */
       return nullptr;
   }
 
-  const char *mode;
-  switch (storage.mode) {
-    case blender::NODE_COMPARE_MODE_ELEMENT:
-      mode = "ELEMENT";
-      break;
-    case blender::NODE_COMPARE_MODE_LENGTH:
-      mode = "LENGTH";
-      break;
-    case blender::NODE_COMPARE_MODE_AVERAGE:
-      mode = "AVERAGE";
-      break;
-    case blender::NODE_COMPARE_MODE_DOT_PRODUCT:
-      mode = "DOT_PRODUCT";
-      break;
-    case blender::NODE_COMPARE_MODE_DIRECTION:
-      mode = "DIRECTION";
-      break;
-    default:
-      return nullptr;
-  }
-
-  const char *operation;
-  switch (storage.operation) {
-    case blender::NODE_COMPARE_LESS_THAN:
-      operation = "LESS_THAN";
-      break;
-    case blender::NODE_COMPARE_LESS_EQUAL:
-      operation = "LESS_EQUAL";
-      break;
-    case blender::NODE_COMPARE_GREATER_THAN:
-      operation = "GREATER_THAN";
-      break;
-    case blender::NODE_COMPARE_GREATER_EQUAL:
-      operation = "GREATER_EQUAL";
-      break;
-    case blender::NODE_COMPARE_EQUAL:
-      operation = "EQUAL";
-      break;
-    case blender::NODE_COMPARE_NOT_EQUAL:
-      operation = "NOT_EQUAL";
-      break;
-    case blender::NODE_COMPARE_COLOR_BRIGHTER:
-      operation = "BRIGHTER";
-      break;
-    case blender::NODE_COMPARE_COLOR_DARKER:
-      operation = "DARKER";
-      break;
-    default:
-      return nullptr;
-  }
-
-  ShaderNode *node = OSLShaderManager::osl_node(graph, scene, path_get("shader/node_compare.oso"));
-  if (!node) {
-    return nullptr;
-  }
-  node->set(node->input("data_type")->socket_type, ustring(data_type));
-  node->set(node->input("mode")->socket_type, ustring(mode));
-  node->set(node->input("operation")->socket_type, ustring(operation));
-  if (storage.data_type == blender::SOCK_RGBA) {
+  CompareNode *compare = graph->create_node<CompareNode>();
+  compare->set_data_type(data_type);
+  compare->set_mode(static_cast<NodeCompareMode>(storage.mode));
+  compare->set_operation(static_cast<NodeCompareOperation>(storage.operation));
+  if (data_type == NODE_COMPARE_TYPE_COLOR) {
     float weights[3];
     blender::IMB_colormanagement_get_luminance_coefficients(weights);
-    node->input("LuminanceCoefficients")->set(make_float3(weights[0], weights[1], weights[2]));
+    compare->set_luminance_coefficients(make_float3(weights[0], weights[1], weights[2]));
   }
-  return node;
+  return compare;
 }
-#endif
 
 static ShaderNode *add_node(Scene *scene,
                             blender::RenderEngine &b_engine,
@@ -647,6 +585,10 @@ static ShaderNode *add_node(Scene *scene,
     BooleanMathNode *boolean_math_node = graph->create_node<BooleanMathNode>();
     boolean_math_node->set_math_type((NodeBooleanMathType)b_node.custom1);
     node = boolean_math_node;
+  }
+  else if (b_node.is_type("FunctionNodeCompare"_ustr)) {
+    const auto &storage = *static_cast<const blender::NodeFunctionCompare *>(b_node.storage);
+    node = add_compare_node(graph, storage);
   }
   else if (b_node.is_type("FunctionNodeIntegerMath"_ustr)) {
     IntegerMathNode *integer_math_node = graph->create_node<IntegerMathNode>();
@@ -1330,6 +1272,25 @@ static ShaderInput *node_find_input_by_name(const blender::bNode &b_node,
 {
   using blender::operator""_ustr;
   string name = b_socket.identifier;
+  /* Blender reuses A and B across types. Cycles uses statically typed inputs. */
+  if (b_node.is_type("FunctionNodeCompare"_ustr) && (name == "A" || name == "B")) {
+    switch (b_socket.type) {
+      case blender::SOCK_FLOAT:
+        name += "_FLOAT";
+        break;
+      case blender::SOCK_INT:
+        name += "_INT";
+        break;
+      case blender::SOCK_VECTOR:
+        name += "_VEC";
+        break;
+      case blender::SOCK_RGBA:
+        name += "_COLOR";
+        break;
+      default:
+        return nullptr;
+    }
+  }
   ShaderInput *input = node->input(name.c_str());
 
   if (!input && node_use_modified_socket_name(node)) {
