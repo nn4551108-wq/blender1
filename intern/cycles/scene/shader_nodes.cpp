@@ -7548,6 +7548,115 @@ void BooleanMathNode::compile(OSLCompiler &compiler)
   compiler.add(this, "node_boolean_math");
 }
 
+/* Compare */
+
+NODE_DEFINE(CompareNode)
+{
+  NodeType *type = NodeType::add("compare", create, NodeType::SHADER);
+
+  static NodeEnum data_type_enum;
+  data_type_enum.insert("FLOAT", NODE_COMPARE_TYPE_FLOAT);
+  data_type_enum.insert("INT", NODE_COMPARE_TYPE_INT);
+  data_type_enum.insert("VECTOR", NODE_COMPARE_TYPE_VECTOR);
+  data_type_enum.insert("RGBA", NODE_COMPARE_TYPE_COLOR);
+  SOCKET_ENUM(data_type, "Data Type", data_type_enum, NODE_COMPARE_TYPE_FLOAT);
+
+  static NodeEnum mode_enum;
+  mode_enum.insert("ELEMENT", NODE_COMPARE_MODE_ELEMENT);
+  mode_enum.insert("LENGTH", NODE_COMPARE_MODE_LENGTH);
+  mode_enum.insert("AVERAGE", NODE_COMPARE_MODE_AVERAGE);
+  mode_enum.insert("DOT_PRODUCT", NODE_COMPARE_MODE_DOT_PRODUCT);
+  mode_enum.insert("DIRECTION", NODE_COMPARE_MODE_DIRECTION);
+  SOCKET_ENUM(mode, "Mode", mode_enum, NODE_COMPARE_MODE_ELEMENT);
+
+  static NodeEnum operation_enum;
+  operation_enum.insert("LESS_THAN", NODE_COMPARE_LESS_THAN);
+  operation_enum.insert("LESS_EQUAL", NODE_COMPARE_LESS_EQUAL);
+  operation_enum.insert("GREATER_THAN", NODE_COMPARE_GREATER_THAN);
+  operation_enum.insert("GREATER_EQUAL", NODE_COMPARE_GREATER_EQUAL);
+  operation_enum.insert("EQUAL", NODE_COMPARE_EQUAL);
+  operation_enum.insert("NOT_EQUAL", NODE_COMPARE_NOT_EQUAL);
+  operation_enum.insert("BRIGHTER", NODE_COMPARE_COLOR_BRIGHTER);
+  operation_enum.insert("DARKER", NODE_COMPARE_COLOR_DARKER);
+  SOCKET_ENUM(operation, "Operation", operation_enum, NODE_COMPARE_GREATER_THAN);
+
+  SOCKET_IN_FLOAT(a_float, "A_FLOAT", 0.0f);
+  SOCKET_IN_FLOAT(b_float, "B_FLOAT", 0.0f);
+  SOCKET_IN_INT(a_int, "A_INT", 0);
+  SOCKET_IN_INT(b_int, "B_INT", 0);
+  SOCKET_IN_VECTOR(a_vector, "A_VEC", zero_float3());
+  SOCKET_IN_VECTOR(b_vector, "B_VEC", zero_float3());
+  SOCKET_IN_COLOR(a_color, "A_COLOR", make_float3(0.8f));
+  SOCKET_IN_COLOR(b_color, "B_COLOR", make_float3(0.8f));
+  SOCKET_IN_FLOAT(c, "C", 0.9f);
+  SOCKET_IN_FLOAT(angle, "Angle", 0.0872665f);
+  SOCKET_IN_FLOAT(epsilon, "Epsilon", 0.001f);
+  SOCKET_VECTOR(
+      luminance_coefficients, "Luminance Coefficients", make_float3(0.2126f, 0.7152f, 0.0722f));
+
+  SOCKET_OUT_INT(result, "Result");
+  return type;
+}
+
+CompareNode::CompareNode() : ShaderNode(get_node_type()) {}
+
+void CompareNode::compile(SVMCompiler &compiler)
+{
+  if (data_type == NODE_COMPARE_TYPE_INT) {
+    compiler.add_node(this,
+                      NODE_COMPARE_INT,
+                      SVMNodeCompareInt{
+                          .operation = operation,
+                          .a = compiler.input_int("A_INT"),
+                          .b = compiler.input_int("B_INT"),
+                          .result_offset = compiler.output("Result"),
+                      });
+    return;
+  }
+  if (data_type == NODE_COMPARE_TYPE_FLOAT) {
+    compiler.add_node(this,
+                      NODE_COMPARE_FLOAT,
+                      SVMNodeCompareFloat{
+                          .operation = operation,
+                          .a = compiler.input_float("A_FLOAT"),
+                          .b = compiler.input_float("B_FLOAT"),
+                          .epsilon = compiler.input_float("Epsilon"),
+                          .result_offset = compiler.output("Result"),
+                      });
+    return;
+  }
+
+  /* RGB equality uses the element-wise mode regardless of the previous vector mode. */
+  const bool is_color = data_type == NODE_COMPARE_TYPE_COLOR;
+  SVMInputFloat threshold = {};
+  if (!is_color && mode == NODE_COMPARE_MODE_DOT_PRODUCT) {
+    threshold = compiler.input_float("C");
+  }
+  else if (!is_color && mode == NODE_COMPARE_MODE_DIRECTION) {
+    threshold = compiler.input_float("Angle");
+  }
+  compiler.add_node(this,
+                    NODE_COMPARE_VECTOR,
+                    SVMNodeCompareVector{
+                        .operation = operation,
+                        .mode = is_color ? NODE_COMPARE_MODE_ELEMENT : mode,
+                        .a = compiler.input_float3(is_color ? "A_COLOR" : "A_VEC"),
+                        .b = compiler.input_float3(is_color ? "B_COLOR" : "B_VEC"),
+                        .threshold = threshold,
+                        .epsilon = compiler.input_float("Epsilon"),
+                        .result_offset = compiler.output("Result"),
+                    });
+}
+
+void CompareNode::compile(OSLCompiler &compiler)
+{
+  compiler.parameter(this, "data_type");
+  compiler.parameter(this, "mode");
+  compiler.parameter(this, "operation");
+  compiler.parameter_vector("LuminanceCoefficients", luminance_coefficients);
+  compiler.add(this, "node_compare");
+}
+
 /* Integer Math */
 
 NODE_DEFINE(IntegerMathNode)
