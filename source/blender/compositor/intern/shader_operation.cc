@@ -688,21 +688,31 @@ static GPUNodeLink *get_default_input_value_link(const ResultType type)
   const void *value = Result::cpp_type(type).default_value();
   switch (type) {
     case ResultType::Float:
+      return GPU_constant(*static_cast<const float *>(value));
     case ResultType::Float2:
+      return GPU_constant(*static_cast<const float2 *>(value));
     case ResultType::Float3:
+      return GPU_constant(*static_cast<const float3 *>(value));
     case ResultType::Float4:
+      return GPU_constant(*static_cast<const float4 *>(value));
     case ResultType::Color:
+      return GPU_constant(float4(*static_cast<const Color *>(value)));
     case ResultType::Float4x4:
+      return GPU_constant(*static_cast<const float4x4 *>(value));
     case ResultType::Quaternion:
-      return GPU_constant(static_cast<const float *>(value));
+      return GPU_constant(float4(*static_cast<const math::Quaternion *>(value)));
     case ResultType::Int:
+      return GPU_constant(*static_cast<const int32_t *>(value));
     case ResultType::Int2:
+      return GPU_constant(*static_cast<const int2 *>(value));
     case ResultType::Int3:
+      return GPU_constant(*static_cast<const int3 *>(value));
     case ResultType::Int4:
+      return GPU_constant(*static_cast<const int4 *>(value));
     case ResultType::Menu:
-      return GPU_constant(static_cast<const int *>(value));
+      return GPU_constant(static_cast<const nodes::MenuValue *>(value)->value);
     case ResultType::Bool:
-      return GPU_constant(static_cast<const bool *>(value));
+      return GPU_constant(*static_cast<const bool *>(value));
     case ResultType::String:
     case ResultType::Object:
     case ResultType::Image:
