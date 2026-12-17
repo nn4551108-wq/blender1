@@ -333,6 +333,70 @@ class TestGpuTextureUpdate(unittest.TestCase):
                     tex.update(data, format="UBYTE")
 
 
+class TestGpuTextureFromImage(unittest.TestCase):
+    def setUp(self):
+        gpu.init()
+
+        # See test_update_rgba8_ubyte_buffer: a texture read requires a render boundary on Metal.
+        if gpu.platform.backend_type_get() == "METAL":
+            self.skipTest("Texture read requires a render boundary on Metal")
+
+    def tearDown(self):
+        import bpy
+        for image in bpy.data.images:
+            bpy.data.images.remove(image)
+
+    @staticmethod
+    def _generated_image(name, color, tiled=False):
+        import bpy
+        image = bpy.data.images.new(name, 4, 2, float_buffer=True, tiled=tiled)
+        image.generated_color = color
+        return image
+
+    @staticmethod
+    def _texture_pixel(tex):
+        return tuple(tex.read().to_list()[0][0])
+
+    def test_tiles(self):
+        import bpy
+        image = self._generated_image("tiled", (1.0, 0.0, 0.0, 1.0), tiled=True)
+        image.tiles.new(tile_number=1002)
+        image.tiles.active_index = 1
+        with bpy.context.temp_override(edit_image=image):
+            bpy.ops.image.tile_fill(color=(0.0, 1.0, 0.0, 1.0), width=4, height=2, float=True)
+
+        self.assertEqual(self._texture_pixel(gpu.texture.from_image(image)), (1.0, 0.0, 0.0, 1.0))
+        self.assertEqual(self._texture_pixel(gpu.texture.from_image(image, tile=1002)),
+                         (0.0, 1.0, 0.0, 1.0))
+
+        with self.assertRaises(ValueError):
+            gpu.texture.from_image(image, tile=1003)
+
+    def test_frame(self):
+        image = self._generated_image("generated", (1.0, 0.5, 0.25, 1.0))
+        tex = gpu.texture.from_image(image, frame=1)
+        with image.imbuf_get(frame=1).with_buffer() as buf:
+            expected = tuple(buf[0, 0, c] for c in range(4))
+        for value, expected_value in zip(self._texture_pixel(tex), expected):
+            self.assertAlmostEqual(value, expected_value, places=3)
+
+    def test_names_not_found(self):
+        image = self._generated_image("generated", (1.0, 0.5, 0.25, 1.0))
+        with self.assertRaises(ValueError):
+            gpu.texture.from_image(image, view_name="left")
+        with self.assertRaises(ValueError):
+            gpu.texture.from_image(image, pass_name="Combined")
+
+    def test_keyword_only(self):
+        image = self._generated_image("generated", (1.0, 0.5, 0.25, 1.0))
+        with self.assertRaises(TypeError):
+            gpu.texture.from_image(image, None)
+
+    def test_not_image(self):
+        with self.assertRaises(TypeError):
+            gpu.texture.from_image(None)
+
+
 if __name__ == "__main__":
     import sys
 
