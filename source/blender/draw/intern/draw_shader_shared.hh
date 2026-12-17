@@ -64,14 +64,14 @@ using namespace math;
 
 #define DRW_SHADER_SHARED_H
 
-#define DRW_RESOURCE_CHUNK_LEN 512
+[[maybe_unused]] static constexpr int DRW_RESOURCE_CHUNK_LEN = 512;
 
 /* Define the maximum number of grid we allow in a volume UBO. */
-#define DRW_GRID_PER_VOLUME_MAX 16
+[[maybe_unused]] static constexpr int DRW_GRID_PER_VOLUME_MAX = 16;
 
 /* Define the maximum number of attribute we allow in a curves UBO.
  * This should be kept in sync with `GPU_ATTR_MAX` */
-#define DRW_ATTRIBUTE_PER_CURVES_MAX 15
+[[maybe_unused]] static constexpr int DRW_ATTRIBUTE_PER_CURVES_MAX = 15;
 
 /* -------------------------------------------------------------------- */
 /** \name Views
@@ -108,11 +108,11 @@ using namespace math;
 #  define DRW_VIEW_FROM_RESOURCE_ID drw_view_id = (drw_resource_id_raw() & DRW_VIEW_MASK)
 #endif
 
-struct [[host_shared]] FrustumCorners {
+struct FrustumCorners {
   float4 corners[8];
 };
 
-struct [[host_shared]] FrustumPlanes {
+struct FrustumPlanes {
   /* [0] left
    * [1] right
    * [2] bottom
@@ -122,15 +122,15 @@ struct [[host_shared]] FrustumPlanes {
   float4 planes[6];
 };
 
-struct [[host_shared]] ViewCullingData {
+struct ViewCullingData {
   /** \note float3 array padded to float4. */
   /** Frustum corners. */
-  struct FrustumCorners frustum_corners;
-  struct FrustumPlanes frustum_planes;
+  FrustumCorners frustum_corners;
+  FrustumPlanes frustum_planes;
   float4 bound_sphere;
 };
 
-struct [[host_shared]] ViewMatrices {
+struct ViewMatrices {
   float4x4 viewmat;
   float4x4 viewinv;
   float4x4 winmat;
@@ -152,6 +152,12 @@ struct [[host_shared]] ViewMatrices {
   float3 up() const
   {
     return viewinv[1].xyz();
+  }
+
+  /* Returns the view right vector. */
+  float3 right() const
+  {
+    return viewinv[0].xyz();
   }
 
   /* Returns the view origin. */
@@ -347,7 +353,7 @@ template float3 ViewMatrices::ndc_to_screen<float3>(float3 ss_P) const;
 /** \name Debug draw shapes
  * \{ */
 
-struct [[host_shared]] ObjectMatrices {
+struct ObjectMatrices {
   float4x4 model;
   float4x4 model_inverse;
 
@@ -448,7 +454,7 @@ struct [[host_shared]] ObjectMatrices {
   /** \} */
 };
 
-enum [[host_shared]] eObjectInfoFlag : uint32_t {
+enum eObjectInfoFlag : uint32_t {
   OBJECT_SELECTED = (1u << 0u),
   OBJECT_FROM_DUPLI = (1u << 1u),
   OBJECT_FROM_SET = (1u << 2u),
@@ -466,7 +472,7 @@ enum [[host_shared]] eObjectInfoFlag : uint32_t {
 ENUM_OPERATORS(eObjectInfoFlag);
 #endif
 
-struct [[host_shared]] ObjectInfos {
+struct ObjectInfos {
   /** Uploaded as center + size. Converted to mul+bias to local coord. */
   packed_float3 orco_add;
   uint object_attrs_offset;
@@ -478,7 +484,7 @@ struct [[host_shared]] ObjectInfos {
   /** Used for Light Linking in EEVEE */
   uint light_and_shadow_set_membership;
   float random;
-  enum eObjectInfoFlag flag;
+  eObjectInfoFlag flag;
   float shadow_terminator_normal_offset;
   float shadow_terminator_geometry_offset;
   float _pad1;
@@ -500,7 +506,7 @@ inline uint blocker_shadow_set_get(ObjectInfos object_infos)
   return (object_infos.light_and_shadow_set_membership >> 8u) & 0xFFu;
 }
 
-struct [[host_shared]] ObjectBounds {
+struct ObjectBounds {
   /**
    * Uploaded as vertex (0, 4, 3, 1) of the bbox in local space, matching XYZ axis order.
    * Then processed by GPU and stored as (0, 4-0, 3-0, 1-0) in world space for faster culling.
@@ -509,7 +515,14 @@ struct [[host_shared]] ObjectBounds {
   /** Bounding sphere derived from the bounding corner. Computed on GPU. */
   float4 bounding_sphere;
   /** Radius of the inscribed sphere derived from the bounding corner. Computed on GPU. */
-#define _inner_sphere_radius bounding_corners[3].w
+  float inner_sphere_radius() const
+  {
+    return bounding_corners[3].w;
+  }
+  void inner_sphere_radius_set(float value)
+  {
+    bounding_corners[3].w = value;
+  }
 
 #ifndef GPU_SHADER
   void sync();
@@ -543,7 +556,7 @@ inline bool drw_bounds_are_valid(ObjectBounds bounds)
 
 /* Struct to scale a value from [0, 1] to a range [M, N]. Can be used for
  * quantized packing if the value's boundaries are known. */
-struct [[host_shared]] ScalingRange {
+struct ScalingRange {
   packed_float3 range_add;
   float _pad0;
   packed_float3 range_mul;
@@ -574,15 +587,15 @@ struct [[host_shared]] ScalingRange {
 /** \name Object attributes
  * \{ */
 
-struct [[host_shared]] GSplatInfos {
+struct GSplatInfos {
   /* Data ranges for unpacking. */
-  struct ScalingRange splat_mean_range;
-  struct ScalingRange splat_scale_range;
-  struct ScalingRange radiance_base_range;
-  struct ScalingRange radiance_sh_range;
+  ScalingRange splat_mean_range;
+  ScalingRange splat_scale_range;
+  ScalingRange radiance_base_range;
+  ScalingRange radiance_sh_range;
 };
 
-struct [[host_shared]] VolumeInfos {
+struct VolumeInfos {
   /** Object to grid-space. */
   float4x4 grids_xform[16 /*DRW_GRID_PER_VOLUME_MAX*/];
   /** \note float4 for alignment. Only float3 needed. */
@@ -593,7 +606,7 @@ struct [[host_shared]] VolumeInfos {
   float _pad;
 };
 
-struct [[host_shared]] CurvesInfos {
+struct CurvesInfos {
   /* Attribute domain. One bit per attribute. */
   uint is_point_attribute;
   /* Number of vertex in a segment (including restart vertex for cylinder). */
@@ -604,7 +617,7 @@ struct [[host_shared]] CurvesInfos {
 };
 
 #pragma pack(push, 4)
-struct [[host_shared]] ObjectAttribute {
+struct ObjectAttribute {
   /* Workaround the padding cost from alignment requirements.
    * (see GL spec : 7.6.2.2 Standard Uniform Block Layout) */
   float data_x;
@@ -634,7 +647,7 @@ struct [[host_shared]] ObjectAttribute {
 BLI_STATIC_ASSERT_ALIGN(ObjectAttribute, 20)
 #endif
 
-struct [[host_shared]] LayerAttribute {
+struct LayerAttribute {
   float4 data;
   uint hash_code;
   uint buffer_length; /* Only in the first record. */
@@ -645,124 +658,6 @@ struct [[host_shared]] LayerAttribute {
   bool sync(const Scene *scene, const ViewLayer *layer, const GPULayerAttr &attr);
 #endif
 };
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Indirect commands structures.
- * \{ */
-
-/* Regular draw commands (no index buffer). */
-struct [[host_shared]] DrawCommandArray {
-  uint vertex_len;
-  uint instance_len;
-  uint vertex_first;
-  uint instance_first;
-
-  uint _pad0;
-  uint _pad1;
-  uint _pad2;
-  uint _pad3;
-};
-
-/* Indexed draw commands (with index buffer). */
-struct [[host_shared]] DrawCommandIndexed {
-  uint vertex_len;
-  uint instance_len;
-  uint vertex_first;
-  uint base_index;
-
-  uint instance_first;
-  uint _pad0;
-  uint _pad1;
-  uint _pad2;
-};
-
-struct [[host_shared]] DrawCommand {
-  union {
-    union_t<DrawCommandArray> array;
-    union_t<DrawCommandIndexed> indexed;
-  };
-};
-
-struct [[host_shared]] DispatchCommand {
-  uint num_groups_x;
-  uint num_groups_y;
-  uint num_groups_z;
-  uint _pad0;
-};
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Debug draw shapes
- * \{ */
-
-struct [[host_shared]] DRWDebugVertPair {
-  /* This is a weird layout, but needed to be able to use DRWDebugVertPair as
-   * a DrawCommand and avoid alignment issues. See drw_debug_lines_buf[] definition. */
-  uint pos1_x;
-  uint pos1_y;
-  uint pos1_z;
-  /* Named vert_color to avoid global namespace collision with uniform color. */
-  uint vert_color;
-
-  uint pos2_x;
-  uint pos2_y;
-  uint pos2_z;
-  /* Number of time this line is supposed to be displayed. Decremented by one on display. */
-  uint lifetime;
-};
-
-inline DRWDebugVertPair debug_line_make(uint in_pos1_x,
-                                        uint in_pos1_y,
-                                        uint in_pos1_z,
-                                        uint in_pos2_x,
-                                        uint in_pos2_y,
-                                        uint in_pos2_z,
-                                        uint in_vert_color,
-                                        uint in_lifetime)
-{
-  DRWDebugVertPair debug_vert;
-  debug_vert.pos1_x = in_pos1_x;
-  debug_vert.pos1_y = in_pos1_y;
-  debug_vert.pos1_z = in_pos1_z;
-  debug_vert.pos2_x = in_pos2_x;
-  debug_vert.pos2_y = in_pos2_y;
-  debug_vert.pos2_z = in_pos2_z;
-  debug_vert.vert_color = in_vert_color;
-  debug_vert.lifetime = in_lifetime;
-  return debug_vert;
-}
-
-inline uint debug_color_pack(float4 v_color)
-{
-  v_color = clamp(v_color, 0.0f, 1.0f);
-  uint result = 0;
-  result |= uint(v_color.x * 255.0) << 0u;
-  result |= uint(v_color.y * 255.0) << 8u;
-  result |= uint(v_color.z * 255.0) << 16u;
-  result |= uint(v_color.w * 255.0) << 24u;
-  return result;
-}
-
-/* Take the header (DrawCommand) into account. */
-#define DRW_DEBUG_DRAW_VERT_MAX (2 * 1024) - 1
-
-/* The debug draw buffer is laid-out as the following struct.
- * But we use plain array in shader code instead because of driver issues. */
-struct [[host_shared]] DRWDebugDrawBuffer {
-  struct DrawCommand command;
-  struct DRWDebugVertPair verts[DRW_DEBUG_DRAW_VERT_MAX];
-};
-
-/* Equivalent to `DRWDebugDrawBuffer.command.v_count`. */
-#define drw_debug_draw_v_count(buf) buf[0].pos1_x
-/**
- * Offset to the first data. Equal to: `sizeof(DrawCommand) / sizeof(DRWDebugVertPair)`.
- * This is needed because we bind the whole buffer as a `DRWDebugVertPair` array.
- */
-#define drw_debug_draw_offset 1
 
 /** \} */
 

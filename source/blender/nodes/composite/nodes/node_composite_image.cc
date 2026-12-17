@@ -4,6 +4,8 @@
 
 #include "BLI_assert.hh"
 #include "BLI_listbase.hh"
+#include "BLI_math_matrix.hh"
+#include "BLI_math_matrix_types.hh"
 #include "BLI_memory_utils.hh"
 #include "BLI_set.hh"
 #include "BLI_string.hh"
@@ -100,8 +102,8 @@ static void node_declare_multi_layer(NodeDeclarationBuilder &b,
                                      Image *image,
                                      const ImageUser *image_user)
 {
-  RenderResult *render_result = BKE_image_acquire_renderresult(nullptr, image);
-  BLI_SCOPED_DEFER([&]() { BKE_image_release_renderresult(nullptr, image, render_result); });
+  RenderResult *render_result = BKE_image_acquire_renderresult(image);
+  BLI_SCOPED_DEFER([&]() { BKE_image_release_renderresult(image, render_result); });
 
   if (!render_result) {
     declare_existing(b);
@@ -268,24 +270,26 @@ class ImageOperation : public NodeOperation {
         continue;
       }
 
-      this->compute_output(output->identifier);
+      this->compute_output(output->identifier_ustr());
     }
   }
 
-  void compute_output(StringRef identifier)
+  void compute_output(const UString identifier)
   {
-    Result &result = this->get_result(identifier);
-    if (!result.should_compute()) {
+    if (!this->is_result_needed(identifier)) {
       return;
     }
 
+    Result &result = this->get_result(identifier);
+
     if (identifier == "Alpha") {
       this->compute_alpha();
+      this->set_output_pixel_size(result);
       return;
     }
 
     const Result &cached_image = this->context().cache_manager().cached_images.get(
-        this->context(), *this->get_image(), *this->get_image_user(), identifier.data());
+        this->context(), *this->get_image(), *this->get_image_user(), identifier.c_str());
     if (!cached_image.is_allocated()) {
       result.allocate_invalid();
       return;
@@ -294,11 +298,12 @@ class ImageOperation : public NodeOperation {
     result.set_type(cached_image.type());
     result.set_precision(cached_image.precision());
     result.share_data(cached_image);
+    this->set_output_pixel_size(result);
   }
 
   void compute_alpha()
   {
-    Result &result = this->get_result("Alpha");
+    Result &result = this->get_result("Alpha"_ustr);
     const Result &cached_alpha = this->context().cache_manager().cached_images.get(
         this->context(), *this->get_image(), *this->get_image_user(), "Alpha");
 
@@ -333,6 +338,18 @@ class ImageOperation : public NodeOperation {
     extract_alpha(this->context(), cached_combined_image, result);
   }
 
+  void set_output_pixel_size(Result &output)
+  {
+    if (!output.is_allocated() || output.is_single_value()) {
+      return;
+    }
+
+    const float2 pixel_size = this->context().get_compositing_domain().pixel_size;
+    output.domain().transformation = math::from_scale<float3x3>(pixel_size) *
+                                     output.domain().transformation;
+    output.domain().pixel_size = pixel_size;
+  }
+
   Image *get_image()
   {
     return reinterpret_cast<Image *>(node().id);
@@ -341,6 +358,15 @@ class ImageOperation : public NodeOperation {
   ImageUser *get_image_user()
   {
     return static_cast<ImageUser *>(node().storage);
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    const bNodeSocket *alpha_output = this->node().output_by_identifier("Alpha"_ustr);
+    if (!alpha_output || !is_socket_available(alpha_output)) {
+      return false;
+    }
+    return this->is_result_needed(alpha_output->identifier_ustr());
   }
 };
 
@@ -360,8 +386,10 @@ static void node_register()
   ntype.nclass = NODE_CLASS_INPUT;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "ImageUser", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "ImageUser",
+                         node_free_standard_storage<ImageUser>,
+                         node_copy_standard_storage<ImageUser>);
   ntype.get_compositor_operation = get_compositor_operation;
   ntype.labelfunc = node_image_label;
   ntype.flag |= NODE_PREVIEW;

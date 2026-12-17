@@ -127,8 +127,7 @@ static void camera_foreach_path(ID *id, BPathForeachPathData *bpath_data)
   Camera *camera = reinterpret_cast<Camera *>(id);
 
   if (camera->custom_filepath[0]) {
-    BKE_bpath_foreach_path_fixed_process(
-        bpath_data, camera->custom_filepath, sizeof(camera->custom_filepath));
+    BKE_bpath_foreach_path_fixed_process(bpath_data, camera->custom_filepath);
   }
 }
 
@@ -242,8 +241,6 @@ static void camera_blend_read_data(BlendDataReader *reader, ID *id)
   BLO_read_struct_list(reader, CameraBGImage, &ca->bg_images);
 
   for (CameraBGImage &bgpic : ca->bg_images) {
-    bgpic.iuser.scene = nullptr;
-
     /* If linking from a library, clear 'local' library override flag. */
     if (ID_IS_LINKED(ca)) {
       bgpic.flag &= ~CAM_BGIMG_FLAG_OVERRIDE_LIBRARY_LOCAL;
@@ -268,6 +265,7 @@ IDTypeInfo IDType_ID_CA = {
     .init_data = camera_init_data,
     .copy_data = camera_copy_data,
     .free_data = camera_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = camera_foreach_id,
     .foreach_cache = nullptr,
@@ -275,6 +273,7 @@ IDTypeInfo IDType_ID_CA = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = camera_blend_write,
     .blend_read_data = camera_blend_read_data,

@@ -6,12 +6,6 @@
  * \ingroup bke
  */
 
-#include <fcntl.h>
-#ifndef WIN32
-#  include <unistd.h>
-#else
-#  include <io.h>
-#endif
 #include <fmt/format.h>
 #include <mutex>
 #include <xxhash.h>
@@ -29,65 +23,18 @@
 
 namespace blender::bke::id_hash {
 
-static std::optional<Vector<char>> read_file(const StringRefNull path)
+static std::optional<XXH128_hash_t> compute_file_hash(const StringRefNull path)
 {
-  fstream stream{path.c_str(), std::ios_base::in | std::ios_base::binary};
-  stream.seekg(0, std::ios_base::end);
-  const int64_t size = stream.tellg();
-  stream.seekg(0, std::ios_base::beg);
-
-  Vector<char> buffer(size);
-  stream.read(buffer.data(), size);
-  if (stream.bad()) {
+  const std::optional<FileContents> contents = FileContents::from_path(path);
+  if (!contents) {
     return std::nullopt;
   }
-
-  return buffer;
-}
-
-static std::optional<XXH128_hash_t> compute_file_hash_with_file_read(const StringRefNull path)
-{
-  const std::optional<Vector<char>> buffer = read_file(path);
-  if (!buffer) {
-    return std::nullopt;
-  }
-  return XXH3_128bits(buffer->data(), buffer->size());
-}
-
-static std::optional<XXH128_hash_t> compute_file_hash_with_memory_map(const StringRefNull path)
-{
-  const int file = BLI_open(path.c_str(), O_BINARY | O_RDONLY, 0);
-  if (file == -1) {
-    return std::nullopt;
-  }
-  BLI_SCOPED_DEFER([&]() { close(file); });
-
-  BLI_mmap_file *mmap_file = BLI_mmap_open(file);
-  if (!mmap_file) {
-    return std::nullopt;
-  }
-  BLI_SCOPED_DEFER([&]() { BLI_mmap_free(mmap_file); });
-  const size_t size = BLI_mmap_get_length(mmap_file);
-  const void *data = BLI_mmap_get_pointer(mmap_file);
-  const XXH128_hash_t hash = XXH3_128bits(data, size);
-  if (BLI_mmap_any_io_error(mmap_file)) {
+  const Span<char> data = contents->data();
+  const XXH128_hash_t hash = XXH3_128bits(data.data(), data.size());
+  if (contents->any_io_error()) {
     return std::nullopt;
   }
   return hash;
-}
-
-static std::optional<XXH128_hash_t> compute_file_hash(const StringRefNull path)
-{
-  /* First try the memory map the file, because it avoids an extra copy. */
-  if (const std::optional<XXH128_hash_t> hash = compute_file_hash_with_memory_map(path)) {
-    /* Make sure both code paths are tested even if memory mapping should almost always work. */
-    BLI_assert(hash->low64 == compute_file_hash_with_file_read(path)->low64);
-    return hash;
-  }
-  if (const std::optional<XXH128_hash_t> hash = compute_file_hash_with_file_read(path)) {
-    return hash;
-  }
-  return std::nullopt;
 }
 
 struct CachedFileHash {
@@ -107,6 +54,10 @@ static std::optional<XXH128_hash_t> get_source_file_hash(const ID &id, DeepHashE
     r_errors.missing_files.add_as(path);
     return std::nullopt;
   }
+  else if ((id.tag & ID_TAG_MISSING) != 0) {
+    r_errors.missing_from_files.add_as(path);
+    return std::nullopt;
+  }
 
   std::lock_guard lock(mutex);
   if (const CachedFileHash *cached_hash = cache.lookup_ptr_as(path)) {
@@ -117,8 +68,8 @@ static std::optional<XXH128_hash_t> get_source_file_hash(const ID &id, DeepHashE
 
   /* The modification time may not be set if the data-block is added as linked data as part of
    * versioning (e.g. in #do_versions_after_setup). */
-  if (id.runtime->src_blend_modifification_time != 0) {
-    if (stat.st_mtime != id.runtime->src_blend_modifification_time) {
+  if (id.runtime->src_blend_modification_time != 0) {
+    if (stat.st_mtime != id.runtime->src_blend_modification_time) {
       r_errors.updated_files.add_as(path);
       return std::nullopt;
     }
@@ -252,7 +203,9 @@ IDHashResult compute_linked_id_deep_hashes(const Main &bmain, Span<const ID *> i
   for (const ID *id : ids) {
     compute_deep_hash_recursive(bmain, *id, current_stack, hashes, errors);
   }
-  if (!errors.missing_files.is_empty() || !errors.updated_files.is_empty()) {
+  if (!errors.missing_files.is_empty() || !errors.missing_from_files.is_empty() ||
+      !errors.updated_files.is_empty())
+  {
     return errors;
   }
   return ValidDeepHashes{hashes};

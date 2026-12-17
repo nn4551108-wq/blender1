@@ -10,7 +10,7 @@
 #include "eevee_sampling_lib.bsl.hh"
 #include "eevee_subsurface_lib.bsl.hh"
 #include "eevee_thickness_lib.bsl.hh"
-#include "gpu_shader_codegen_lib.glsl"
+#include "gpu_shader_codegen_lib.bsl.hh"
 #include "gpu_shader_math_spherical_harmonics.bsl.hh"
 
 namespace eevee {
@@ -26,7 +26,7 @@ struct LightprobeRenderData {
    */
   LightProbeSample load(float2 screen_texel, float3 P, float3 Ng, float3 V) const
   {
-    float noise = interleaved_gradient_noise(screen_texel, 0.0f, 0.0f);
+    float noise = random::interleaved_gradient(screen_texel, 0.0f, 0.0f);
     noise = fract(noise + sampling.rng_1D_get(SAMPLING_LIGHTPROBE));
 
     LightProbeSample result;
@@ -61,10 +61,14 @@ struct LightprobeRenderData {
     return radiance_sh;
   }
 
-  float3 eval(
-      LightProbeSample samp, ClosureUndetermined cl, float3 P, float3 V, Thickness thickness) const
+  float3 eval(const UtilityTexture &util_tx,
+              LightProbeSample samp,
+              BsdfClosure cl,
+              float3 P,
+              float3 V,
+              Thickness thickness) const
   {
-    LightProbeRay ray = bxdf_lightprobe_ray(cl, P, V, thickness);
+    LightProbeRay ray = bxdf_lightprobe_ray(util_tx, cl, P, V, thickness);
 
     float lod = lightprobe::sphere::roughness_to_lod(ray.perceptual_roughness);
     float fac = lightprobe::sphere::roughness_to_mix_fac(ray.perceptual_roughness);

@@ -39,13 +39,18 @@ class RGBOperation : public NodeOperation {
 
   void execute() override
   {
-    Result &result = get_result("Color");
+    Result &result = get_result("Color"_ustr);
     result.allocate_single_value();
 
     const bNodeSocket *socket = node().outputs.first();
     Color color = Color(static_cast<const bNodeSocketValueRGBA *>(socket->default_value)->value);
 
     result.set_single_value(color);
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
   }
 };
 

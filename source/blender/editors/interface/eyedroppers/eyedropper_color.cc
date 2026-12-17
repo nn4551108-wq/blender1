@@ -36,6 +36,7 @@
 #include "NOD_composite.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_path.hh"
 #include "RNA_prototypes.hh"
@@ -378,9 +379,9 @@ static bool eyedropper_cryptomatte_sample_fl(bContext *C,
       break;
     }
     case SPACE_NODE: {
-      Main *bmain = CTX_data_main(C);
+      Scene *scene = WM_window_get_active_scene(win);
       SpaceNode *snode = area->spacedata.first_as<SpaceNode>();
-      ED_space_node_get_position(bmain, snode, region, mval, fpos);
+      ED_space_node_get_position(scene, snode, region, mval, fpos);
       break;
     }
     case SPACE_CLIP: {
@@ -409,7 +410,7 @@ static bool eyedropper_cryptomatte_sample_fl(bContext *C,
 
   /* TODO(jbakker): Migrate this file to cc and use std::string as return param. */
   char prefix[MAX_NAME + 1];
-  ntreeCompositCryptomatteLayerPrefix(node, prefix, sizeof(prefix) - 1);
+  ntreeCompositCryptomatteLayerPrefix(node, MutableCStr(prefix, sizeof(prefix) - 1));
   prefix[MAX_NAME] = '\0';
 
   if (area->spacetype == SPACE_VIEW3D) {
@@ -467,8 +468,8 @@ bool eyedropper_color_sample_fl(bContext *C,
       }
       else if (area->spacetype == SPACE_NODE) {
         SpaceNode *snode = area->spacedata.first_as<SpaceNode>();
-        Main *bmain = CTX_data_main(C);
-        if (ED_space_node_color_sample(bmain, snode, region, mval, r_col)) {
+        Scene *scene = WM_window_get_active_scene(win);
+        if (ED_space_node_color_sample(scene, snode, region, mval, r_col)) {
           return true;
         }
       }
@@ -583,8 +584,7 @@ static void eyedropper_color_sample_text_update(bContext *C,
 
   if (eye->cryptomatte_session) {
     if (eyedropper_cryptomatte_sample_fl(C, eye, event_xy, col)) {
-      BKE_cryptomatte_find_name(
-          eye->cryptomatte_session, col[0], eye->sample_text, sizeof(eye->sample_text));
+      BKE_cryptomatte_find_name(eye->cryptomatte_session, col[0], eye->sample_text);
       eye->sample_text[sizeof(eye->sample_text) - 1] = '\0';
     }
   }
@@ -714,14 +714,12 @@ void UI_OT_eyedropper_color(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_INTERNAL;
 
   /* Paths relative to the context. */
-  PropertyRNA *prop;
-  prop = RNA_def_string(ot->srna,
-                        "prop_data_path",
-                        nullptr,
-                        0,
-                        "Data Path",
-                        "Path of property to be set with the depth");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("prop_data_path")
+      .label("Data Path")
+      .description("Path of property to be set with the depth")
+      .hidden()
+      .skip_save();
 }
 
 }  // namespace blender::ui

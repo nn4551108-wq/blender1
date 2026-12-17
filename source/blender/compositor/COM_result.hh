@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <variant>
@@ -31,6 +32,7 @@
 #include "NOD_geometry_nodes_bundle.hh"
 #include "NOD_menu_value.hh"
 
+#include "COM_closure.hh"
 #include "COM_domain.hh"
 #include "COM_meta_data.hh"
 
@@ -73,6 +75,7 @@ enum class ResultType : uint8_t {
   Text,
   Mask,
   Bundle,
+  Closure,
 };
 
 /* The precision of the data. CPU data is always stored using full precision at the moment. */
@@ -147,9 +150,7 @@ class Result {
    * data allocation, it gains new users through calls to share_data, and its users get removed
    * and its data potentially deleted in the free method. Notice that implicit sharing in Blender
    * allows copying shared data to make it mutable, this is not allowed in the compositor, and it
-   * does not implement a copy-on-write mechanism, so copying needs to be done explicitly. The
-   * result may contain data with a nullptr sharing info, this is a special case where the data is
-   * considered external and needn't be managed/freed by the result. */
+   * does not implement a copy-on-write mechanism, so copying needs to be done explicitly. */
   ImplicitSharingPtr<> sharing_info_ = nullptr;
   /* The number of users that currently needs this result. Operations initializes this by calling
    * the set_reference_count method before evaluation. Once each operation that needs the result no
@@ -179,20 +180,20 @@ class Result {
                Scene *,
                Text *,
                Mask *,
-               nodes::BundlePtr>
+               nodes::BundlePtr,
+               ClosurePtr>
       single_value_ = std::monostate{};
   /* The domain of the result. This only matters if the result was not a single value. See the
    * discussion in COM_domain.hh for more information. */
   Domain domain_ = Domain::identity();
   /* Stores resources that are derived from this result. Lazily allocated if needed. See the class
    * description for more information. */
-  DerivedResources *derived_resources_ = nullptr;
+  std::shared_ptr<DerivedResources> derived_resources_ = nullptr;
+  /* Stores extra information about the result such as image meta data that can eventually be
+   * written to file. Lazily allocated if needed. Uses implicit sharing mechanism. */
+  MetaDataPtr meta_data_ = nullptr;
 
  public:
-  /* Stores extra information about the result such as image meta data that can eventually be
-   * written to file. */
-  MetaData meta_data;
-
   /* Construct a result within the given context. */
   Result(Context &context);
 
@@ -319,19 +320,15 @@ class Result {
    * and precision as this result. */
   void share_data(const Result &source);
 
-  /* Share the data of a GPU texture that is managed by the given implicit sharing info. If no
-   * implicit sharing info is provided, the texture is assumed to be external, has a lifetime that
-   * covers the entire evaluation of the compositor, and will thus not be freed. The domain will be
-   * set to have the data and display size as the texture size. The given texture should have a
-   * format that is compatible with the result. */
-  void share_data(gpu::Texture *texture, ImplicitSharingPtr<> sharing_info = nullptr);
+  /* Share the data of a GPU texture that is managed by the given implicit sharing info. The domain
+   * will be set to have the data and display size as the texture size. The given texture should
+   * have a format that is compatible with the result. */
+  void share_data(gpu::Texture *texture, ImplicitSharingPtr<> sharing_info);
 
-  /* Share the data of a GPU buffer that is managed by the given implicit sharing info. If no
-   * implicit sharing info is provided, the buffer is assumed to be external, has a lifetime that
-   * covers the entire evaluation of the compositor, and will thus not be freed. The domain will be
-   * set to have the data and display size as the given size. The given buffer should have a format
-   * that is compatible with the result. */
-  void share_data(const void *data, int2 size, ImplicitSharingPtr<> sharing_info = nullptr);
+  /* Share the data of a GPU buffer that is managed by the given implicit sharing info. The domain
+   * will be set to have the data and display size as the given size. The given buffer should have
+   * a format that is compatible with the result. */
+  void share_data(const void *data, int2 size, ImplicitSharingPtr<> sharing_info);
 
   /* Sets the transformation of the domain of the result to the given transformation. */
   void set_transformation(const float3x3 &transformation);
@@ -349,9 +346,6 @@ class Result {
    * after constructing the result to declare the number of operations that needs it. */
   void set_reference_count(int count);
 
-  /* Decrement the reference count of the result by the given count. */
-  void decrement_reference_count(int count = 1);
-
   /* Decrement the reference count of the result and free its data if it reaches zero. */
   void release();
 
@@ -359,14 +353,16 @@ class Result {
    * result is not allocated, this will do nothing. */
   void free();
 
-  /* Returns true if this result should be computed and false otherwise. The result should be
-   * computed if its reference count is not zero, that is, its result is used by at least one
-   * operation. */
-  bool should_compute() const;
-
   /* Returns a reference to the derived resources of the result, which is allocated if it was not
    * allocated already. */
   DerivedResources &derived_resources();
+
+  /* Returns a reference to the meta data of the result to write to. Allocated if it was not
+   * allocated already. */
+  MetaData &meta_data_for_write();
+
+  /* Returns a reference to the meta data of the result. */
+  const MetaData &meta_data() const;
 
   /* Returns the type of the result. */
   ResultType type() const;

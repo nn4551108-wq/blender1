@@ -246,7 +246,8 @@ static int node_shader_gpu_hair_principled(GPUMaterial *mat,
 {
   GPU_material_flag_set(mat, GPU_MATFLAG_DIFFUSE);
 
-  return GPU_stack_link(mat, node, "node_bsdf_hair_principled", in, out, GPU_shading_data());
+  return GPU_stack_link(
+      mat, node, "node_bsdf_hair_principled", in, out, GPU_kernel_globals(), GPU_shading_data());
 }
 
 }  // namespace nodes::node_shader_bsdf_hair_principled_cc
@@ -271,8 +272,10 @@ void register_node_type_sh_bsdf_hair_principled()
   ntype.initfunc = file_ns::node_shader_init_hair_principled;
   ntype.updatefunc = file_ns::node_shader_update_hair_principled;
   ntype.gpu_fn = file_ns::node_shader_gpu_hair_principled;
-  bke::node_type_storage(
-      ntype, "NodeShaderHairPrincipled", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeShaderHairPrincipled",
+                         node_free_standard_storage<NodeShaderHairPrincipled>,
+                         node_copy_standard_storage<NodeShaderHairPrincipled>);
 
   bke::node_register_type(ntype);
 }

@@ -34,6 +34,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "ED_screen.hh"
@@ -129,8 +130,8 @@ static bool eyedropper_grease_pencil_init(bContext *C, wmOperator *op)
   eye->display = IMB_colormanagement_display_get_named(display_device);
 
   eye->accum_start = true;
-  eye->mode = EyeMode(RNA_enum_get(op->ptr, "mode"));
-  eye->mat_mode = MaterialMode(RNA_enum_get(op->ptr, "material_mode"));
+  eye->mode = RNA_enum_get<EyeMode>(op->ptr, "mode");
+  eye->mat_mode = RNA_enum_get<MaterialMode>(op->ptr, "material_mode");
   return true;
 }
 
@@ -441,14 +442,12 @@ void UI_OT_eyedropper_grease_pencil_color(wmOperatorType *ot)
       {int(greasepencil::EyeMode::Material), "MATERIAL", 0, "Material", ""},
       {int(greasepencil::EyeMode::Palette), "PALETTE", 0, "Palette", ""},
       {int(greasepencil::EyeMode::Brush), "BRUSH", 0, "Brush", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem items_material_mode[] = {
       {int(greasepencil::MaterialMode::Stroke), "STROKE", 0, "Stroke", ""},
       {int(greasepencil::MaterialMode::Fill), "FILL", 0, "Fill", ""},
       {int(greasepencil::MaterialMode::Both), "BOTH", 0, "Both", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* Identifiers. */
@@ -467,15 +466,16 @@ void UI_OT_eyedropper_grease_pencil_color(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* Properties. */
-  ot->prop = RNA_def_enum(
-      ot->srna, "mode", items_mode, int(greasepencil::EyeMode::Material), "Mode", "");
-  ot->prop = RNA_def_enum(ot->srna,
-                          "material_mode",
-                          items_material_mode,
-                          int(greasepencil::MaterialMode::Stroke),
-                          "Material Mode",
-                          "");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_GPENCIL);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Mode")
+                 .items(items_mode)
+                 .default_value(int(greasepencil::EyeMode::Material));
+  ot->prop = srna.add_enum("material_mode")
+                 .label("Material Mode")
+                 .items(items_material_mode)
+                 .default_value(int(greasepencil::MaterialMode::Stroke))
+                 .translation_context(BLT_I18NCONTEXT_ID_GPENCIL);
 }
 
 }  // namespace blender::ui

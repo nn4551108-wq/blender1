@@ -100,12 +100,12 @@ struct GeomPointCloud {
   /* Compute Original Coordinate (ORCO). */
   float3 lP_orco = ls_pt.P * ob_infos.orco_mul + ob_infos.orco_add;
 
-  ShadingData sd = init_globals(uni, interp, view, true, float4(0));
+  ShadingData sd = init_globals(pipe, uni, interp, view, true, float4(0));
   init_globals_pointcloud(pointcloud_interp, sd);
 
   attrib_load(PointCloudPoint{ls_pt.P, ws_pt.point_id, lP_orco});
 
-  interp.P += nodetree_displacement(kg, sd);
+  interp.P += nodetree_displacement_vert(kg, sd);
 
   if (pipe.use_clip_plane) [[static_branch]] {
     clip_interp.clip_distance = dot(clip_srt.clip_plane.plane, float4(interp.P, 1.0f));

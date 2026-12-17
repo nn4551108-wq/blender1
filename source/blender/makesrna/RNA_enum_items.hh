@@ -40,7 +40,8 @@ DEF_ENUM(rna_enum_space_graph_mode_items)
 DEF_ENUM(rna_enum_space_file_browse_mode_items)
 DEF_ENUM(rna_enum_space_sequencer_view_type_items)
 DEF_ENUM(rna_enum_space_type_items)
-DEF_ENUM(rna_enum_space_image_mode_items)
+DEF_ENUM(rna_enum_space_image_subtype_items)
+DEF_ENUM(rna_enum_space_image_render_stage_items)
 DEF_ENUM(rna_enum_space_image_mode_all_items)
 DEF_ENUM(rna_enum_space_action_mode_items)
 DEF_ENUM(rna_enum_fileselect_params_sort_items)
@@ -54,6 +55,7 @@ DEF_ENUM(rna_enum_strip_modifier_type_items)
 DEF_ENUM(rna_enum_strip_video_modifier_type_items)
 DEF_ENUM(rna_enum_strip_sound_modifier_type_items)
 DEF_ENUM(rna_enum_strip_scale_method_items)
+DEF_ENUM(rna_enum_strip_overlap_mode_items)
 DEF_ENUM(rna_enum_object_shaderfx_type_items)
 
 DEF_ENUM(rna_enum_modifier_triangulate_quad_method_items)
@@ -181,6 +183,7 @@ DEF_ENUM(rna_enum_navigation_mode_items)
 
 DEF_ENUM(rna_enum_node_socket_in_out_items)
 DEF_ENUM(rna_enum_node_socket_type_items)
+DEF_ENUM(rna_enum_socket_closure_type_items)
 
 DEF_ENUM(rna_enum_node_tree_interface_item_type_items)
 DEF_ENUM(rna_enum_node_socket_structure_type_items)
@@ -273,6 +276,9 @@ DEF_ENUM(rna_enum_geometry_nodes_linear_gizmo_draw_style_items)
 DEF_ENUM(rna_enum_asset_import_method_items)
 
 DEF_ENUM(rna_enum_pointcloud_type_items)
+
+DEF_ENUM(rna_enum_project_variable_type_items)
+DEF_ENUM(rna_enum_project_variable_string_subtype_items)
 
 /* Not available to RNA pre-processing (`makesrna`).
  * Defined in editors for example. */

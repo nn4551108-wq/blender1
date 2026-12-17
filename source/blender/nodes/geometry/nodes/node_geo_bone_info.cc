@@ -25,12 +25,8 @@ namespace blender::nodes::node_geo_bone_info_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Object>("Armature"_ustr)
-      .optional_label()
-      .description("Armature object to retrieve the bone information from");
-  b.add_input<decl::String>("Bone Name"_ustr)
-      .optional_label()
-      .description("Name of the bone to retrieve");
+  b.use_custom_socket_order();
+  b.allow_any_socket_order();
 
   b.add_output<decl::Matrix>("Pose"_ustr)
       .description("Evaluated final transform of the bone in armature space");
@@ -41,7 +37,25 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Matrix>("Rest Pose"_ustr)
       .description("Original transform of the bone in armature space, defined in edit mode");
   b.add_output<decl::Float>("Rest Length"_ustr).description("Original length of the bone");
+  b.add_output<decl::String>("Parent Name"_ustr).description("Name of the parent bone");
   b.add_output<decl::Bool>("Exists"_ustr).description("Whether the bone exists in the armature");
+
+  {
+    auto &p = b.add_panel("Envelope"_ustr).default_closed(true);
+    p.add_output<decl::Float>("Envelope Distance"_ustr)
+        .description("Original envelope distance to the bone");
+    p.add_output<decl::Float>("Radius Head"_ustr)
+        .description("Original radius of the head of the bone");
+    p.add_output<decl::Float>("Radius Tail"_ustr)
+        .description("Original radius of the tail of the bone");
+  }
+
+  b.add_input<decl::Object>("Armature"_ustr)
+      .optional_label()
+      .description("Armature object to retrieve the bone information from");
+  b.add_input<decl::String>("Bone Name"_ustr)
+      .optional_label()
+      .description("Name of the bone to retrieve");
 }
 
 static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -80,6 +94,24 @@ static void node_gather_link_search_ops(GatherLinkSearchOpParams &params)
         bNode &node = params.add_node("GeometryNodeBoneInfo"_ustr);
         params.update_and_connect_available_socket(node, "Rest Length"_ustr);
       });
+      params.add_item(IFACE_("Envelope Distance"), [](LinkSearchOpParams &params) {
+        bNode &node = params.add_node("GeometryNodeBoneInfo"_ustr);
+        params.update_and_connect_available_socket(node, "Envelope Distance"_ustr);
+      });
+      params.add_item(IFACE_("Radius Head"), [](LinkSearchOpParams &params) {
+        bNode &node = params.add_node("GeometryNodeBoneInfo"_ustr);
+        params.update_and_connect_available_socket(node, "Radius Head"_ustr);
+      });
+      params.add_item(IFACE_("Radius Tail"), [](LinkSearchOpParams &params) {
+        bNode &node = params.add_node("GeometryNodeBoneInfo"_ustr);
+        params.update_and_connect_available_socket(node, "Radius Tail"_ustr);
+      });
+    }
+    if (params.node_tree().typeinfo->validate_link(other_type, SOCK_STRING)) {
+      params.add_item(IFACE_("Parent Name"), [](LinkSearchOpParams &params) {
+        bNode &node = params.add_node("GeometryNodeBoneInfo"_ustr);
+        params.update_and_connect_available_socket(node, "Parent Name"_ustr);
+      });
     }
   }
   else {
@@ -109,6 +141,10 @@ struct BoneInfo {
   float4x4 transform_pose;
   float4x4 rest_pose;
   float rest_length;
+  float envelope;
+  float radius_head;
+  float radius_tail;
+  std::string parent_name;
 };
 
 /* Computes the bone info of the bone with the given pose channel in the given armature object.
@@ -131,7 +167,19 @@ static BoneInfo compute_bone_info(const Object &object,
   float4x4 transform_pose;
   BKE_pchan_to_mat4({&pchan, bone}, transform_pose.ptr());
 
-  return {pose, local_pose, transform_pose, rest_pose, bone->length};
+  const StringRef parent_name = bone->parent ? bone->parent->name : "";
+
+  return {
+      pose,
+      local_pose,
+      transform_pose,
+      rest_pose,
+      bone->length,
+      bone->dist,
+      bone->rad_head,
+      bone->rad_tail,
+      parent_name,
+  };
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -193,6 +241,10 @@ static void node_geo_exec(GeoNodeExecParams params)
   params.set_output("Rest Pose"_ustr, values.rest_pose);
   params.set_output("Rest Length"_ustr, values.rest_length);
   params.set_output("Exists"_ustr, true);
+  params.set_output("Envelope Distance"_ustr, values.envelope);
+  params.set_output("Radius Head"_ustr, values.radius_head);
+  params.set_output("Radius Tail"_ustr, values.radius_tail);
+  params.set_output("Parent Name"_ustr, values.parent_name);
 }
 
 class BoneInfoOperation : public compositor::NodeOperation {
@@ -201,7 +253,7 @@ class BoneInfoOperation : public compositor::NodeOperation {
 
   void execute() override
   {
-    const Object *object = this->get_input("Armature").get_single_value<Object *>();
+    const Object *object = this->get_input("Armature"_ustr).get_single_value<Object *>();
     if (!object) {
       this->allocate_default_remaining_outputs();
       return;
@@ -213,7 +265,8 @@ class BoneInfoOperation : public compositor::NodeOperation {
       return;
     }
 
-    const std::string bone_name = this->get_input("Bone Name").get_single_value<std::string>();
+    const std::string bone_name =
+        this->get_input("Bone Name"_ustr).get_single_value<std::string>();
     if (bone_name.empty()) {
       this->allocate_default_remaining_outputs();
       return;
@@ -228,7 +281,7 @@ class BoneInfoOperation : public compositor::NodeOperation {
     const bPoseChannel *pchan = BKE_pose_channel_find_name(object->pose, bone_name.c_str());
     if (!pchan) {
       this->allocate_default_remaining_outputs();
-      if (!this->get_result("Exists").should_compute()) {
+      if (!this->is_result_needed("Exists"_ustr)) {
         this->add_warning(NodeWarningType::Error,
                           fmt::format(fmt::runtime(TIP_("Bone \"{}\" not found")), bone_name));
       }
@@ -237,41 +290,70 @@ class BoneInfoOperation : public compositor::NodeOperation {
 
     const BoneInfo values = compute_bone_info(*object, *pchan);
 
-    compositor::Result &pose_result = this->get_result("Pose");
-    if (pose_result.should_compute()) {
+    if (this->is_result_needed("Pose"_ustr)) {
+      compositor::Result &pose_result = this->get_result("Pose"_ustr);
       pose_result.allocate_single_value();
       pose_result.set_single_value(values.pose);
     }
 
-    compositor::Result &local_pose_result = this->get_result("Local Pose");
-    if (local_pose_result.should_compute()) {
+    if (this->is_result_needed("Local Pose"_ustr)) {
+      compositor::Result &local_pose_result = this->get_result("Local Pose"_ustr);
       local_pose_result.allocate_single_value();
       local_pose_result.set_single_value(values.local_pose);
     }
 
-    compositor::Result &transform_pose_result = this->get_result("Transform Pose");
-    if (transform_pose_result.should_compute()) {
+    if (this->is_result_needed("Transform Pose"_ustr)) {
+      compositor::Result &transform_pose_result = this->get_result("Transform Pose"_ustr);
       transform_pose_result.allocate_single_value();
       transform_pose_result.set_single_value(values.transform_pose);
     }
 
-    compositor::Result &rest_pose_result = this->get_result("Rest Pose");
-    if (rest_pose_result.should_compute()) {
+    if (this->is_result_needed("Rest Pose"_ustr)) {
+      compositor::Result &rest_pose_result = this->get_result("Rest Pose"_ustr);
       rest_pose_result.allocate_single_value();
       rest_pose_result.set_single_value(values.rest_pose);
     }
 
-    compositor::Result &rest_length_result = this->get_result("Rest Length");
-    if (rest_length_result.should_compute()) {
+    if (this->is_result_needed("Rest Length"_ustr)) {
+      compositor::Result &rest_length_result = this->get_result("Rest Length"_ustr);
       rest_length_result.allocate_single_value();
       rest_length_result.set_single_value(values.rest_length);
     }
 
-    compositor::Result &exists_result = this->get_result("Exists");
-    if (exists_result.should_compute()) {
+    if (this->is_result_needed("Parent Name"_ustr)) {
+      compositor::Result &parent_name_result = this->get_result("Parent Name"_ustr);
+      parent_name_result.allocate_single_value();
+      parent_name_result.set_single_value(values.parent_name);
+    }
+
+    if (this->is_result_needed("Exists"_ustr)) {
+      compositor::Result &exists_result = this->get_result("Exists"_ustr);
       exists_result.allocate_single_value();
       exists_result.set_single_value(true);
     }
+
+    if (this->is_result_needed("Envelope Distance"_ustr)) {
+      compositor::Result &envelope_result = this->get_result("Envelope Distance"_ustr);
+      envelope_result.allocate_single_value();
+      envelope_result.set_single_value(values.envelope);
+    }
+
+    if (this->is_result_needed("Radius Head"_ustr)) {
+      compositor::Result &radius_head_result = this->get_result("Radius Head"_ustr);
+      radius_head_result.allocate_single_value();
+      radius_head_result.set_single_value(values.radius_head);
+    }
+
+    if (this->is_result_needed("Radius Tail"_ustr)) {
+      compositor::Result &radius_tail_result = this->get_result("Radius Tail"_ustr);
+      radius_tail_result.allocate_single_value();
+      radius_tail_result.set_single_value(values.radius_tail);
+    }
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
   }
 };
 
@@ -294,17 +376,16 @@ static void node_rna(StructRNA *srna)
        0,
        "Relative",
        "Bring the bone pose into the modified object"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  PropertyRNA *prop = RNA_def_node_enum(srna,
-                                        "transform_space",
-                                        "Transform Space",
-                                        "The transformation of the vector and geometry outputs",
-                                        rna_node_geometry_object_info_transform_space_items,
-                                        NOD_inline_enum_accessors(custom1),
-                                        GEO_NODE_TRANSFORM_SPACE_ORIGINAL);
-  RNA_def_property_update_runtime(prop, rna_Node_update_relations);
+  RNA_def_node_enum(srna,
+                    "transform_space",
+                    "Transform Space",
+                    "The transformation of the vector and geometry outputs",
+                    rna_node_geometry_object_info_transform_space_items,
+                    NOD_inline_enum_accessors(custom1),
+                    GEO_NODE_TRANSFORM_SPACE_ORIGINAL)
+      .update(rna_Node_update_relations);
 }
 
 static void node_register()

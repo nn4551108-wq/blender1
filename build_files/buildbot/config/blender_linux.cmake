@@ -23,7 +23,13 @@ set(WITH_LINUX_OFFICIAL_RELEASE_TESTS   ON CACHE BOOL "" FORCE)
 # Validate that some python scripts in our `build_files` and `docs` directories
 # can be used with the builder's system python.
 set(WITH_SYSTEM_PYTHON_TESTS ON CACHE BOOL "" FORCE)
+# Ensure we test Python 3.6 on Rocky, regardless of possible other ways of how the default
+# python3 executable is potentially altered by alternates.
 set(TEST_SYSTEM_PYTHON_EXE "/usr/bin/python3.6" CACHE PATH "" FORCE)
+if(NOT EXISTS "${TEST_SYSTEM_PYTHON_EXE}")
+  # If the specific Python version does not exist, fallback to the default system-wide python3.
+  set(TEST_SYSTEM_PYTHON_EXE "/usr/bin/python3" CACHE PATH "" FORCE)
+endif()
 
 # Paths to CUDA tookits with explicit versioning (CUDA<version>_) variables.
 function(buildbot_set_cuda_toolkit_major_version_paths_checked major_version)
@@ -49,8 +55,10 @@ set(DLSS_SDK_ROOT "${BUILDBOT_DLSS_TOOLKITS_ROOT_DIR}/dlss-sdk-${DLSS_VERSION}" 
 buildbot_assert_path_exists("${DLSS_SDK_ROOT}" "DLSS root directory")
 
 # HIP configuration.
-set(HIP_ROOT_DIR "${BUILDBOT_HIP_TOOLKITS_ROOT_DIR}/rocm-${HIP_VERSION}" CACHE PATH "" FORCE)
-buildbot_assert_path_exists("${HIP_ROOT_DIR}" "HIP root directory")
+if(NOT BUILDBOT_HOST_ARCH STREQUAL "aarch64")
+  set(HIP_ROOT_DIR "${BUILDBOT_HIP_TOOLKITS_ROOT_DIR}/rocm-${HIP_VERSION}" CACHE PATH "" FORCE)
+  buildbot_assert_path_exists("${HIP_ROOT_DIR}" "HIP root directory")
+endif()
 
 # OptiX configuration.
 if(EXISTS "${BUILDBOT_OPTIX_TOOLKITS_ROOT_DIR}/optix-sdk-${OPTIX_VERSION}")

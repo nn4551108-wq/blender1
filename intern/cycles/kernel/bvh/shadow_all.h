@@ -26,10 +26,9 @@ ccl_device
 #else
 ccl_device_inline
 #endif
-    void
-    BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
-                                const ccl_private Ray *ccl_restrict ray,
-                                ccl_private BVHShadowAllPayload &ccl_restrict payload)
+    void BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
+                                     const ccl_private Ray *ccl_restrict ray,
+                                     ccl_private BVHShadowAllPayload &ccl_restrict payload)
 {
   /* todo:
    * - likely and unlikely for if() statements
@@ -201,9 +200,10 @@ ccl_device_inline
                   }
                 }
 
-                const int point_type = kernel_data_fetch(prim_type, prim_addr);
+                kernel_assert((kernel_data_fetch(prim_type, prim_addr) & PRIMITIVE_ALL) ==
+                              (type & PRIMITIVE_ALL));
                 hit = point_intersect(
-                    kg, &isect, P, dir, tmin, tmax, prim_object, prim, ray->time, point_type);
+                    kg, &isect, P, dir, tmin, tmax, prim_object, prim, ray->time, type);
                 break;
               }
 #  endif
@@ -219,9 +219,10 @@ ccl_device_inline
                 }
 
                 /* TODO(sergey): Accumulate throughput instead of recording intersection. */
-                const int point_type = kernel_data_fetch(prim_type, prim_addr);
+                kernel_assert((kernel_data_fetch(prim_type, prim_addr) & PRIMITIVE_ALL) ==
+                              (type & PRIMITIVE_ALL));
                 hit = gsplat_intersect(
-                    kg, &isect, P, dir, tmin, tmax, prim_object, prim, ray->time, point_type);
+                    kg, &isect, P, dir, tmin, tmax, prim_object, prim, ray->time, type);
                 break;
               }
 #  endif

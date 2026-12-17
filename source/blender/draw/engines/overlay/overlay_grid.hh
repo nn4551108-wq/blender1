@@ -15,10 +15,10 @@
 #include "DNA_space_types.h"
 
 #include "BLI_math_color_c.hh"
+#include "BLI_math_vector.hh"
 
 #include "ED_image.hh"
 #include "ED_view3d.hh"
-#include "GPU_texture.hh"
 
 #include "draw_shader_shared.hh"
 #include "overlay_base.hh"
@@ -30,16 +30,17 @@ namespace blender::draw::overlay {
  */
 class Grid : Overlay {
  private:
-  /* Shader data */
   PassSimple grid_ps_ = {"grid_ps_"};
-  UniformBuffer<OVERLAY_GridData> grid_ubo_;
-  StorageVectorBuffer<float4> tile_pos_buf_;
 
-  /* Config data */
-  float2 grid_offs_ = float2(0.0f);
-  int grid_flag_ = 0;
-  int axis_flag_ = 0;
-  uint num_iters_ = 0;
+  /* Grid level step sizes. */
+  UniformArrayBuffer<float4, OVERLAY_GRID_STEPS_LEN> grid_steps_buf_;
+  /* Push constants. */
+  int flags_ = 0;
+  int num_iters_ = 0;
+  int num_lines_ = 0;
+  float grid_level_ = 0.0f;
+  float3 grid_offset_ = float3(0);
+  float3 grid_clip_dist_ = float3(0);
 
  public:
   void begin_sync(Resources &res, const State &state) final
@@ -59,63 +60,70 @@ class Grid : Overlay {
 
     /* Background quad draw in UV/Image editor. */
     if (state.is_space_image()) {
-      float3 tile_scale(grid_ubo_.clip_rect.x, grid_ubo_.clip_rect.y, 0.0f);
+      float3 tile_scale(grid_clip_dist_.x, grid_clip_dist_.y, 0.0f);
       const float4 color_back = math::interpolate(
           res.theme.colors.background, res.theme.colors.grid, 0.5f);
 
       auto &sub = grid_ps_.sub("grid_background");
-      sub.shader_set(res.shaders->grid_background.get());
+      sub.shader_set(res.shaders->uv_image_borders.get());
       sub.state_set(ps_draw_state | DRW_STATE_DEPTH_LESS_EQUAL);
-      sub.push_constant("ucolor", color_back);
+      sub.push_constant("color", color_back);
       sub.push_constant("tile_scale", tile_scale);
+      sub.push_constant("tile_pos", float3(0.0f, 0.0f, 1.0f)); /* Background is placed at z=1. */
       sub.draw(res.shapes.quad_solid.get());
     }
 
     /* Grid and axis line draws. */
-    {
-      const uint axis_vertex_count = 6;
-      const uint grid_vertex_count = 4 * OVERLAY_GRID_STEPS_DRAW * grid_ubo_.num_lines;
-      const auto grid_draw_state = ps_draw_state | DRW_STATE_DEPTH_LESS_EQUAL |
-                                   DRW_STATE_BLEND_ADD;
+    if (flags_) {
+      /* Floor lines, plus 3 axis lines. */
+      const uint num_verts_grid = 4 * OVERLAY_GRID_STEPS_DRAW * num_lines_;
+      const uint num_verts_axis = 6;
+      const auto draw_state = ps_draw_state | DRW_STATE_DEPTH_LESS_EQUAL | DRW_STATE_BLEND_ADD;
 
       auto &sub = grid_ps_.sub("grid");
       sub.shader_set(res.shaders->grid.get());
-      sub.state_set(grid_draw_state);
-      sub.bind_ubo("grid_buf", &grid_ubo_);
-
+      sub.bind_ubo("steps", &grid_steps_buf_);
+      sub.push_constant("flags", &flags_);
+      sub.push_constant("num_lines", &num_lines_);
+      sub.push_constant("camera_level", &grid_level_);
+      sub.push_constant("camera_offset", &grid_offset_);
+      sub.push_constant("clip_dist", &grid_clip_dist_);
       for (int grid_iter = 0; grid_iter < num_iters_; grid_iter++) {
         /* NOTE(not_mark): Only the first iteration draws to depth as a workaround for
          * clipping with the mesh edit overlay while it's drawn after (See #154540). */
-        if (grid_iter == 0) {
-          sub.state_set(grid_draw_state | DRW_STATE_WRITE_DEPTH);
-        }
-        else {
-          sub.state_set(grid_draw_state);
-        }
-
+        sub.state_set(draw_state | (grid_iter == 0 ? DRW_STATE_WRITE_DEPTH : DRWState(0)));
         sub.push_constant("grid_iter", grid_iter);
-        if (axis_flag_) {
-          sub.push_constant("grid_flag", &axis_flag_);
-          sub.draw_procedural(GPUPrimType::GPU_PRIM_LINES, -1, axis_vertex_count, 0);
+        if (bool(flags_ & SHOW_GRID)) {
+          sub.push_constant("is_major_axis_draw", false);
+          sub.draw_procedural(GPUPrimType::GPU_PRIM_LINES, -1, num_verts_grid, 0);
         }
-        if (grid_flag_) {
-          sub.push_constant("grid_flag", &grid_flag_);
-          sub.draw_procedural(GPUPrimType::GPU_PRIM_LINES, -1, grid_vertex_count, 0);
+        if (bool(flags_ & (SHOW_AXIS_X | SHOW_AXIS_Y | SHOW_AXIS_Z))) {
+          sub.push_constant("is_major_axis_draw", true);
+          sub.draw_procedural(GPUPrimType::GPU_PRIM_LINES, -1, num_verts_axis, 0);
         }
       }
     }
 
     /* Outline draw in UV/Image editors. */
     if (state.is_space_image()) {
+      const SpaceImage *sima = (const SpaceImage *)state.space_data;
+
       float4 theme_color;
       ui::theme::get_color_shade_4fv(TH_BACK, 60, theme_color);
       srgb_to_linearrgb_v4(theme_color, theme_color);
 
       auto &sub = grid_ps_.sub("wire_border");
-      sub.shader_set(res.shaders->grid_image.get());
-      sub.push_constant("ucolor", theme_color);
-      sub.bind_ssbo("tile_pos_buf", &tile_pos_buf_);
-      sub.draw(res.shapes.quad_wire.get(), tile_pos_buf_.size());
+      sub.shader_set(res.shaders->uv_image_borders.get());
+      sub.push_constant("color", theme_color);
+      sub.push_constant("tile_scale", float3(1.0f));
+      /* Outline draws lines around tile grid */
+      for (const int x : IndexRange(sima->tile_grid_shape[0])) {
+        for (const int y : IndexRange(sima->tile_grid_shape[1])) {
+          sub.push_constant("tile_pos", float3(x, y, 0.0f));
+          /* Tile position is passed through push constants, draw a single instance. */
+          sub.draw(res.shapes.quad_wire.get());
+        }
+      }
     }
   }
 
@@ -125,7 +133,7 @@ class Grid : Overlay {
       return;
     }
 
-    grid_ubo_.push_update();
+    grid_steps_buf_.push_update();
     GPU_framebuffer_bind(framebuffer);
     manager.submit(grid_ps_, view);
   }
@@ -134,12 +142,10 @@ class Grid : Overlay {
   bool init(const State &state)
   {
     /* Set config flags to default values. */
-    grid_flag_ = axis_flag_ = 0;
-
+    flags_ = 0;
     if (state.hide_overlays) {
       return false;
     }
-
     if (state.is_space_v3d()) {
       return init_v3d(state);
     }
@@ -162,55 +168,57 @@ class Grid : Overlay {
     }
 
     /* Configure grid flags s.t. GRID_OVER_IMAGE is taken into account. */
-    grid_flag_ = SHOW_GRID | GRID_SIMA;
+    flags_ = SHOW_GRID | GRID_SIMA;
     if (sima->flag & SI_GRID_OVER_IMAGE) {
-      grid_flag_ |= GRID_OVER_IMAGE;
+      flags_ |= GRID_OVER_IMAGE;
     }
 
     /* Query grid step/level scaling; these can differ per axis. */
     std::array<float, SI_GRID_STEPS_LEN> steps_x, steps_y;
     ED_space_image_grid_steps(sima, steps_x.data(), steps_y.data(), SI_GRID_STEPS_LEN);
     for (int i : IndexRange(SI_GRID_STEPS_LEN)) {
-      /* If the current level is not specified, or the same size as the previous level,
-       * we apply a 10x scale to the previous level and use that. */
-      float step_mult = (i > 0 && (steps_x[i] == 0.0f || steps_x[i] == steps_x[i - 1])) ? 20.0f :
-                                                                                          2.0f;
-      grid_ubo_.steps[i].x = steps_x[i] * step_mult;
-      grid_ubo_.steps[i].z = grid_ubo_.steps[i].x;
-      grid_ubo_.steps[i].y = steps_y[i] * step_mult;
-    }
+      /* NOTE(not_mark): grid steps data appears to be flipped on X/Y. */
+      grid_steps_buf_[i].x = steps_y[i];
+      grid_steps_buf_[i].y = grid_steps_buf_[i].z = steps_x[i];
+    } /* Clip rectangle can be specified in UV editor view. */
+    grid_clip_dist_.x = float(sima->tile_grid_shape[0]);
+    grid_clip_dist_.y = float(sima->tile_grid_shape[1]);
+    grid_clip_dist_.z = FLT_MAX;
 
-    /* Align the grid to the tile origin */
-    grid_ubo_.offset = float2(-1.0f);
+    /* Align the grid to the camera center. */
+    grid_offset_.x = 0.5f * (v2d->cur.xmax + v2d->cur.xmin);
+    grid_offset_.y = 0.5f * (v2d->cur.ymax + v2d->cur.ymin);
+    grid_offset_.z = 0.0f;
+
+    /* Restrict center to clip. Otherwise, user moving away from image will see grid vanish. */
+    grid_offset_ = math::clamp(grid_offset_, float3(0.0f), grid_clip_dist_);
 
     /* Query grid image zoom level. Then find the lowest relevant grid level + fractional. */
     float dist = ED_space_image_zoom_level(v2d, SI_GRID_STEPS_LEN) * 4.0f;
     for (int i : IndexRange(SI_GRID_STEPS_LEN + 1)) {
-      float prev = (i > 0) ? std::min(grid_ubo_.steps[i - 1].x, grid_ubo_.steps[i - 1].y) : 0.0f;
+      float prev = (i > 0) ? std::min(grid_steps_buf_[i - 1].x, grid_steps_buf_[i - 1].y) : 0.0f;
       float curr = (i < OVERLAY_GRID_STEPS_LEN) ?
-                       std::min(grid_ubo_.steps[i].x, grid_ubo_.steps[i].y) :
+                       std::min(grid_steps_buf_[i].x, grid_steps_buf_[i].y) :
                        std::numeric_limits<float>::infinity();
       if (curr >= dist || i == OVERLAY_GRID_STEPS_LEN) {
-        grid_ubo_.level = static_cast<float>(i) + safe_divide(dist - prev, curr - prev);
+        grid_level_ = static_cast<float>(i) + safe_divide(dist - prev, curr - prev);
         break;
       }
     }
 
-    /* Clip rectangle can be specified in UV editor view. */
-    grid_ubo_.clip_rect.x = float(sima->tile_grid_shape[0]);
-    grid_ubo_.clip_rect.y = float(sima->tile_grid_shape[1]);
+    /* Determine the practical size of the viewport in line steps. */
+    const uint lowest_level = std::min(uint(grid_level_), uint(OVERLAY_GRID_STEPS_LEN - 1));
+    const float2 lowest_step = grid_steps_buf_[lowest_level].xy();
+    float2 viewport_size = float2((v2d->cur.xmax - v2d->cur.xmin),
+                                  (v2d->cur.ymax - v2d->cur.ymin));
+    viewport_size = math::min(viewport_size, grid_clip_dist_.xy());
 
-    /* Outline draws lines around tile grid */
-    tile_pos_buf_.clear();
-    for (const int x : IndexRange(sima->tile_grid_shape[0])) {
-      for (const int y : IndexRange(sima->tile_grid_shape[1])) {
-        tile_pos_buf_.append(float4(x, y, 0.0f, 0.0f));
-      }
-    }
-    tile_pos_buf_.push_update();
-
-    /* This suffices for most cases, and in others we fade to hide it. */
-    grid_ubo_.num_lines = 601u;
+    /* We limit to 8192 lines per axis. This hits the current maximum framebuffer size on
+     * the VK roadmap. In addition, lines are faded when they are 2-4 pixels apart. */
+    const float viewport_extent = math::reduce_max(viewport_size);
+    uint max_lines_x = 2u * uint(ceilf(viewport_extent / lowest_step.x)) + 1u;
+    uint max_lines_y = 2u * uint(ceilf(viewport_extent / lowest_step.y)) + 1u;
+    num_lines_ = std::min(std::max(max_lines_x, max_lines_y), 8192u);
     num_iters_ = 1u;
 
     return true;
@@ -234,58 +242,43 @@ class Grid : Overlay {
 
     /* Set `grid_flag_` dependent on view configuration. */
     if (rv3d->is_persp || rv3d->view == RV3D_VIEW_USER) {
-      /* Perspective/orthographic; set selected axes and plane (floor = XY) bits. */
-      axis_flag_ |= (show_axis_x ? AXIS_X : OVERLAY_GridBits(0));
-      axis_flag_ |= (show_axis_y ? AXIS_Y : OVERLAY_GridBits(0));
-      axis_flag_ |= (show_axis_z ? AXIS_Z : OVERLAY_GridBits(0));
-      grid_flag_ |= (show_persp ? PLANE_XY : OVERLAY_GridBits(0));
-
-      /* If any options were set, set SHOW_AXES/SHOW_GRID. */
-      axis_flag_ |= (axis_flag_ ? SHOW_AXES : OVERLAY_GridBits(0));
-      grid_flag_ |= (grid_flag_ ? SHOW_GRID : OVERLAY_GridBits(0));
-
-      /* Axes are passed to the grid flag for correct occlusion. */
-      if (grid_flag_) {
-        grid_flag_ |= (show_axis_x ? AXIS_X : OVERLAY_GridBits(0));
-        grid_flag_ |= (show_axis_y ? AXIS_Y : OVERLAY_GridBits(0));
-        grid_flag_ |= (show_axis_z ? AXIS_Z : OVERLAY_GridBits(0));
-      }
+      /* Perspective/orthographic; set selected axes and floor bit. */
+      int plane_flag = PLANE_XY;
+      flags_ |= (show_axis_x ? (SHOW_AXIS_X | plane_flag) : 0) |
+                (show_axis_y ? (SHOW_AXIS_Y | plane_flag) : 0) |
+                (show_axis_z ? (SHOW_AXIS_Z | plane_flag) : 0) |
+                (show_persp ? (SHOW_GRID | plane_flag) : 0);
     }
     else {
       /* Fixed plane orthographic: set axis/plane bits dependent on the view
        * (top, right, left, etc.) that is selected. */
       if (ELEM(rv3d->view, RV3D_VIEW_RIGHT, RV3D_VIEW_LEFT)) {
-        axis_flag_ = (show_axis_y ? (AXIS_Y | GRID_ALIGNED) : OVERLAY_GridBits(0)) |
-                     (show_axis_z ? (AXIS_Z | GRID_ALIGNED) : OVERLAY_GridBits(0));
-        grid_flag_ = (show_ortho ? (PLANE_YZ | GRID_ALIGNED) : OVERLAY_GridBits(0));
+        int plane_flag = PLANE_YZ | GRID_ALIGNED;
+        flags_ |= (show_axis_y ? (SHOW_AXIS_Y | plane_flag) : 0) |
+                  (show_axis_z ? (SHOW_AXIS_Z | plane_flag) : 0) |
+                  (show_ortho ? (SHOW_GRID | plane_flag) : 0);
       }
       else if (ELEM(rv3d->view, RV3D_VIEW_TOP, RV3D_VIEW_BOTTOM)) {
-        axis_flag_ = (show_axis_x ? (AXIS_X | GRID_ALIGNED) : OVERLAY_GridBits(0)) |
-                     (show_axis_y ? (AXIS_Y | GRID_ALIGNED) : OVERLAY_GridBits(0));
-        grid_flag_ = (show_ortho ? (PLANE_XY | GRID_ALIGNED) : OVERLAY_GridBits(0));
+        int plane_flag = PLANE_XY | GRID_ALIGNED;
+        flags_ |= (show_axis_x ? (SHOW_AXIS_X | plane_flag) : 0) |
+                  (show_axis_y ? (SHOW_AXIS_Y | plane_flag) : 0) |
+                  (show_ortho ? (SHOW_GRID | plane_flag) : 0);
       }
       else if (ELEM(rv3d->view, RV3D_VIEW_FRONT, RV3D_VIEW_BACK)) {
-        axis_flag_ = (show_axis_x ? (AXIS_X | GRID_ALIGNED) : OVERLAY_GridBits(0)) |
-                     (show_axis_z ? (AXIS_Z | GRID_ALIGNED) : OVERLAY_GridBits(0));
-        grid_flag_ = (show_ortho ? (PLANE_XZ | GRID_ALIGNED) : OVERLAY_GridBits(0));
+        int plane_flag = PLANE_XZ | GRID_ALIGNED;
+        flags_ |= (show_axis_x ? (SHOW_AXIS_X | plane_flag) : 0) |
+                  (show_axis_z ? (SHOW_AXIS_Z | plane_flag) : 0) |
+                  (show_ortho ? (SHOW_GRID | plane_flag) : 0);
       }
 
-      /* If any axes are set, set SHOW_AXES. If `grid` is toggled, set SHOW_GRID.
-       * We also set `GRID_BEHIND_GEOMETRY` for fixed plane views, to place it on
-       * the far plane. */
-      axis_flag_ |= (axis_flag_ ? (SHOW_AXES | GRID_BEHIND_GEOMETRY) : OVERLAY_GridBits(0));
-      grid_flag_ |= (grid_flag_ ? (SHOW_GRID | GRID_BEHIND_GEOMETRY) : OVERLAY_GridBits(0));
-
-      /* Axes are passed to the grid flag for correct occlusion. */
-      if (grid_flag_) {
-        grid_flag_ |= (show_axis_x ? AXIS_X : OVERLAY_GridBits(0));
-        grid_flag_ |= (show_axis_y ? AXIS_Y : OVERLAY_GridBits(0));
-        grid_flag_ |= (show_axis_z ? AXIS_Z : OVERLAY_GridBits(0));
+      /* Force `GRID_BEHIND_GEOMETRY` for fixed plane views, to place it on the far plane. */
+      if (flags_) {
+        flags_ |= GRID_BEHIND_GEOMETRY;
       }
     }
 
-    /* Disable grid rendering when no axis or grid is enabled. */
-    if (grid_flag_ == 0 && axis_flag_ == 0) {
+    if (flags_ == 0) {
+      /* Skip draw when no flag is set. */
       return false;
     }
 
@@ -296,10 +289,10 @@ class Grid : Overlay {
       /* If the current level is not specified, or the same size as the previous level,
        * we apply a 10x scale to the previous level and use that. */
       if (i > 0 && (steps[i] == 0.0f || steps[i] == steps[i - 1])) {
-        grid_ubo_.steps[i] = grid_ubo_.steps[i - 1] * 10.0f;
+        grid_steps_buf_[i] = grid_steps_buf_[i - 1] * 10.0f;
       }
       else {
-        grid_ubo_.steps[i] = float4(steps[i]);
+        grid_steps_buf_[i] = float4(steps[i]);
       }
     }
 
@@ -316,12 +309,12 @@ class Grid : Overlay {
                          abs(drw_view_position.z),
                          1.0f - abs(drw_view_forward.z));
     }
-    else if (bool(grid_flag_ & GRID_ALIGNED) || bool(axis_flag_ & GRID_ALIGNED)) {
+    else if (bool(flags_ & GRID_ALIGNED)) {
       /* #155497: use the same zoom-derived distance as `ED_view3d_grid_view_scale()` for
        * axis-aligned orthographic views. */
       dist = 10.0f * 12.0f / (state.region->sizex * rv3d->winmat[0][0]);
       /* Keep the selected level from going below the smallest available grid step. */
-      const float min_step = std::min(grid_ubo_.steps[0].x, grid_ubo_.steps[0].y);
+      const float min_step = std::min(grid_steps_buf_[0].x, grid_steps_buf_[0].y);
       dist = std::max(dist, min_step);
     }
     else {
@@ -329,19 +322,21 @@ class Grid : Overlay {
       dist = rv3d->dist;
     }
 
-    /* Extract 2D grid offset for moving grid "with the camera" on the floor plane. */
+    /* Extract grid offset for moving grid "with the camera". */
+    grid_offset_ = packed_float3(0.0f);
     if (ELEM(rv3d->view, RV3D_VIEW_RIGHT, RV3D_VIEW_LEFT)) {
-      grid_ubo_.offset = drw_view_position.yz();
+      grid_offset_.yz() = drw_view_position.yz();
     }
     else if (ELEM(rv3d->view, RV3D_VIEW_TOP, RV3D_VIEW_BOTTOM)) {
-      grid_ubo_.offset = drw_view_position.xy();
+      grid_offset_.xy() = drw_view_position.xy();
     }
     else if (ELEM(rv3d->view, RV3D_VIEW_FRONT, RV3D_VIEW_BACK)) {
-      grid_ubo_.offset = float2(drw_view_position.x, drw_view_position.z);
+      grid_offset_.x = drw_view_position.x;
+      grid_offset_.z = drw_view_position.z;
     }
     else if (rv3d->is_persp) {
       float3 camera_offs = drw_view_position - dist * drw_view_forward;
-      grid_ubo_.offset = camera_offs.xy();
+      grid_offset_.xy() = camera_offs.xy();
     }
     else { /* Orthographic. */
       const float forward_z = drw_view_forward.z;
@@ -350,21 +345,21 @@ class Grid : Overlay {
         /* Center the grid on the intersection of the orthographic view ray with the XY plane. */
         float3 camera_offs = drw_view_position -
                              drw_view_forward * safe_divide(drw_view_position.z, forward_z);
-        grid_ubo_.offset = camera_offs.xy();
+        grid_offset_.xy() = camera_offs.xy();
       }
       else {
-        grid_ubo_.offset = drw_view_position.xy();
+        grid_offset_.xy() = drw_view_position.xy();
       }
     }
 
     /* Find the lowest relevant grid level for the above distance. */
     for (int i : IndexRange(SI_GRID_STEPS_LEN)) {
-      float curr = std::min(grid_ubo_.steps[i].x, grid_ubo_.steps[i].y);
+      float curr = std::min(grid_steps_buf_[i].x, grid_steps_buf_[i].y);
       float next = (i < SI_GRID_STEPS_LEN - 1) ?
-                       std::min(grid_ubo_.steps[i + 1].x, grid_ubo_.steps[i + 1].y) :
+                       std::min(grid_steps_buf_[i + 1].x, grid_steps_buf_[i + 1].y) :
                        curr * 10.0f;
       if (next >= dist || i == OVERLAY_GRID_STEPS_LEN - 1) {
-        grid_ubo_.level = static_cast<float>(i) + safe_divide(dist - curr, next - curr);
+        grid_level_ = static_cast<float>(i) + safe_divide(dist - curr, next - curr);
         break;
       }
     }
@@ -375,32 +370,46 @@ class Grid : Overlay {
       Object *camera_object = DEG_get_evaluated(state.depsgraph, v3d->camera);
       /* Only set the GRID_CAMERA flag when the grid/axis is being drawn. Otherwise this could lead
        * to an out of bound access in the shader. */
-      if (grid_flag_) {
-        grid_flag_ |= GRID_CAMERA;
-      }
-      if (axis_flag_) {
-        axis_flag_ |= GRID_CAMERA;
+      if (flags_) {
+        flags_ |= GRID_CAMERA;
       }
 
-      float clip_dist = ((Camera *)(camera_object->data))->clip_end;
-      grid_ubo_.clip_rect = float2(clip_dist);
+      float clip_dist = ((Camera *)camera_object->data)->clip_end;
+      grid_clip_dist_ = float3(clip_dist);
     }
     else {
-      /* WATCH(not_mark): This appears to function in ortho/VR, but I'm not convinced. */
       bool use_clip_end = rv3d->is_persp ||
                           ((v3d->flag & (V3D_XR_SESSION_SURFACE | V3D_XR_SESSION_MIRROR)) != 0);
-      if (use_clip_end) {
-        grid_ubo_.clip_rect = float2(v3d->clip_end);
-      }
-      else {
-        grid_ubo_.clip_rect = float2(4.0f / rv3d->winmat[0][0], 4.0f / rv3d->winmat[1][1]);
-      }
+      grid_clip_dist_ = use_clip_end ?
+                            float3(v3d->clip_end) :
+                            float3(std::max(4.0f / rv3d->winmat[0][0], 4.0f / rv3d->winmat[1][1]));
     }
 
     /* This suffices for most cases, and in others we fade to hide it. */
-    /* TODO (not_mark): make this view-dependent in orthographic to have full coverage */
-    grid_ubo_.num_lines = rv3d->is_persp ? 151u : 301u;
-    num_iters_ = rv3d->is_persp ? OVERLAY_GRID_ITER_LEN : 1u;
+    if (rv3d->is_persp) {
+      /* In perspective views, we draw a fixed number of lines, but draw them N times
+       * at different Z to mitigate flickering. */
+      num_lines_ = 151u;
+      num_iters_ = OVERLAY_GRID_ITER_LEN;
+    }
+    else if ((flags_ & GRID_ALIGNED) != 0) {
+      /* Determine the practical size of the viewport in line steps. */
+
+      const uint lowest_level = std::min(uint(grid_level_), uint(OVERLAY_GRID_STEPS_LEN - 1));
+      const float2 lowest_step = grid_steps_buf_[lowest_level].xy();
+      const float2 viewport_size = float2(1.0f / rv3d->winmat[0][0], 1.0f / rv3d->winmat[1][1]);
+      /* We limit to 8192 lines per axis. This hits the current maximum framebuffer size on
+       * the VK roadmap. In addition, lines are faded when they are 2-4 pixels apart. */
+      const uint max_lines_x = 2u * uint(ceilf(viewport_size.x / lowest_step.x)) + 1u;
+      const uint max_lines_y = 2u * uint(ceilf(viewport_size.y / lowest_step.y)) + 1u;
+      num_lines_ = std::min(std::max(max_lines_x, max_lines_y), 8192u);
+      num_iters_ = 1u;
+    }
+    else {
+      /* In other orthographic views, we draw a fixed number of lines. */
+      num_lines_ = 301u;
+      num_iters_ = 1;
+    }
 
     return true;
   }

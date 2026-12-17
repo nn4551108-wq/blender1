@@ -17,20 +17,21 @@ namespace blender::eevee {
 #endif
 
 static constexpr int FILM_PRECOMP_SAMPLE_MAX = 16;
+static constexpr int FILM_PANORAMIC_SAMPLE_LEN = 4;
 
-enum [[host_shared]] eFilmWeightLayerIndex : uint32_t {
+enum eFilmWeightLayerIndex : uint32_t {
   FILM_WEIGHT_LAYER_ACCUMULATION,
   FILM_WEIGHT_LAYER_DISTANCE,
 };
 
-enum [[host_shared]] ePassStorageType : uint32_t {
+enum ePassStorageType : uint32_t {
   PASS_STORAGE_COLOR,
   PASS_STORAGE_VALUE,
   PASS_STORAGE_CRYPTOMATTE,
   PASS_STORAGE_DENOISING_DEPTH
 };
 
-enum [[host_shared]] PassCategory : uint32_t {
+enum PassCategory : uint32_t {
   PASS_CATEGORY_DATA = 1u << 0,
   PASS_CATEGORY_COLOR_1 = 1u << 1,
   PASS_CATEGORY_COLOR_2 = 1u << 2,
@@ -43,14 +44,14 @@ enum [[host_shared]] PassCategory : uint32_t {
 ENUM_OPERATORS(PassCategory)
 #endif
 
-struct [[host_shared]] FilmSample {
+struct FilmSample {
   int2 texel;
   float weight;
   /** Used for accumulation. */
   float weight_sum_inv;
 };
 
-struct [[host_shared]] FilmData {
+struct FilmData {
   /** Size of the film in pixels. */
   int2 extent;
   /** Offset to convert from Display space to Film space, in pixels. */
@@ -88,6 +89,8 @@ struct [[host_shared]] FilmData {
   int diffuse_color_id;
   int specular_light_id;
   int specular_color_id;
+  int transmission_light_id;
+  int transmission_color_id;
   int volume_light_id;
   int emission_id;
   int environment_id;
@@ -105,7 +108,7 @@ struct [[host_shared]] FilmData {
   /** Id of the render-pass to be displayed. -1 for combined. */
   int display_id;
   /** Storage type of the render-pass to be displayed. */
-  enum ePassStorageType display_storage_type;
+  ePassStorageType display_storage_type;
   /** Start of AOVs and number of aov. */
   int aov_color_id;
   int aov_color_len;
@@ -134,7 +137,9 @@ struct [[host_shared]] FilmData {
   /** Sum of the weights of all samples in the sample table. */
   float samples_weight_total;
   int _pad0;
-  struct FilmSample samples[FILM_PRECOMP_SAMPLE_MAX];
+  int _pad1;
+  int _pad2;
+  FilmSample samples[FILM_PRECOMP_SAMPLE_MAX];
 };
 
 static inline float film_filter_weight(float filter_radius, float sample_distance_sqr)

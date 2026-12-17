@@ -224,6 +224,8 @@ if(WITH_BLENDER)
       axis_side
       axis_top
       back
+      backdrop_pan
+      backdrop_zoom
       blank1
       blender
       blender_logo_large
@@ -332,6 +334,7 @@ if(WITH_BLENDER)
       driver_rotational_difference
       driver_transform
       duplicate
+      dynamic_override_data
       edgesel
       edge_bevel
       edge_crease
@@ -345,6 +348,7 @@ if(WITH_BLENDER)
       error
       experimental
       export
+      extension
       external_drive
       external_drive_large
       eyedropper
@@ -829,6 +833,9 @@ if(WITH_BLENDER)
       seq_chroma_scope
       seq_histogram
       seq_luma_waveform
+      seq_overlap_overwrite
+      seq_overlap_ripple
+      seq_overlap_shuffle
       seq_preview
       seq_sequencer
       seq_splitview

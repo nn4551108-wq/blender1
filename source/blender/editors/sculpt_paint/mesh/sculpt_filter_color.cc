@@ -42,6 +42,7 @@
 #include "sculpt_undo.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "UI_interface_layout.hh"
@@ -64,7 +65,7 @@ enum class FilterType {
   Smooth,
 };
 
-static const float fill_filter_default_color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+static const float fill_filter_default_color[3] = {1.0f, 1.0f, 1.0f};
 
 static float3 fill_color_resolve_from_paint(const bContext *C, const bool use_secondary_color)
 {
@@ -105,7 +106,7 @@ static void fill_color_store_current(const bContext *C, wmOperator *op)
   RNA_float_set_array(op->ptr, "fill_color", fill_color);
 }
 
-static EnumPropertyItem prop_color_filter_types[] = {
+static const EnumPropertyItem prop_color_filter_types[] = {
     {int(FilterType::Fill), "FILL", 0, "Fill", "Fill with a specific color"},
     {int(FilterType::Hue), "HUE", 0, "Hue", "Change hue"},
     {int(FilterType::Saturation), "SATURATION", 0, "Saturation", "Change saturation"},
@@ -116,7 +117,6 @@ static EnumPropertyItem prop_color_filter_types[] = {
     {int(FilterType::Red), "RED", 0, "Red", "Change red channel"},
     {int(FilterType::Green), "GREEN", 0, "Green", "Change green channel"},
     {int(FilterType::Blue), "BLUE", 0, "Blue", "Change blue channel"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 struct LocalData {
@@ -326,7 +326,7 @@ static void color_filter_task(const Depsgraph &depsgraph,
           madd_v4_v4fl(new_colors[i], delta_color, factors[i]);
         }
         else {
-          blend_color_interpolate_float(new_colors[i], colors[i], average_colors[i], factors[i]);
+          new_colors[i] = math::interpolate(colors[i], average_colors[i], factors[i]);
         }
 
         new_colors[i] = math::clamp(new_colors[i], 0.0f, 1.0f);
@@ -418,7 +418,7 @@ static void sculpt_color_filter_apply(bContext *C, wmOperator *op, Object &ob)
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
 
-  const FilterType mode = FilterType(RNA_enum_get(op->ptr, "type"));
+  const FilterType mode = RNA_enum_get<FilterType>(op->ptr, "type");
   float filter_strength = RNA_float_get(op->ptr, "strength");
   const bool use_secondary_color = RNA_boolean_get(op->ptr, "use_secondary_color");
   const float3 fill_color = fill_color_resolve(C, op, use_secondary_color);
@@ -468,7 +468,7 @@ static void sculpt_color_filter_end(bContext *C, wmOperator *op, Object &ob)
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
 
-  if (FilterType(RNA_enum_get(op->ptr, "type")) == FilterType::Fill &&
+  if (RNA_enum_get<FilterType>(op->ptr, "type") == FilterType::Fill &&
       !RNA_struct_property_is_set(op->ptr, "fill_color"))
   {
     fill_color_store_current(C, op);
@@ -489,7 +489,7 @@ static wmOperatorStatus sculpt_color_filter_modal(bContext *C,
 
   if (event->type == LEFTMOUSE && event->val == KM_RELEASE) {
     /* For Fill: if this was a click (not a drag), apply once at the tool's configured strength */
-    if (FilterType(RNA_enum_get(op->ptr, "type")) == FilterType::Fill &&
+    if (RNA_enum_get<FilterType>(op->ptr, "type") == FilterType::Fill &&
         !ss.filter_cache->has_dragged)
     {
       RNA_float_set(op->ptr, "strength", ss.filter_cache->start_filter_strength);
@@ -647,7 +647,7 @@ static void sculpt_color_filter_ui(bContext * /*C*/, wmOperator *op)
 
   layout.prop(op->ptr, "strength", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  if (FilterType(RNA_enum_get(op->ptr, "type")) == FilterType::Fill) {
+  if (RNA_enum_get<FilterType>(op->ptr, "type") == FilterType::Fill) {
     layout.prop(op->ptr, "fill_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 }
@@ -672,31 +672,28 @@ void SCULPT_OT_color_filter(wmOperatorType *ot)
   /* rna */
   filter::register_operator_props(ot);
 
-  RNA_def_enum(
-      ot->srna, "type", prop_color_filter_types, int(FilterType::Fill), "Filter Type", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Filter Type")
+      .items(prop_color_filter_types)
+      .default_value(int(FilterType::Fill));
 
-  PropertyRNA *prop = RNA_def_float_color(ot->srna,
-                                          "fill_color",
-                                          3,
-                                          fill_filter_default_color,
-                                          0.0f,
-                                          FLT_MAX,
-                                          "Fill Color",
-                                          "",
-                                          0.0f,
-                                          1.0f);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MESH);
-  RNA_def_property_subtype(prop, PROP_COLOR);
+  srna.add_float_array("fill_color", 3, PROP_COLOR)
+      .label("Fill Color")
+      .default_value(fill_filter_default_color)
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.0f, 1.0f)
+      .step(1)
+      .translation_context(BLT_I18NCONTEXT_ID_MESH)
+      .subtype(PROP_COLOR);
 
-  prop = RNA_def_boolean(ot->srna,
-                         "use_immediate",
-                         false,
-                         "Immediate Apply",
-                         "Apply once without entering modal interaction");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("use_immediate")
+      .label("Immediate Apply")
+      .description("Apply once without entering modal interaction")
+      .hidden()
+      .skip_save();
 
-  prop = RNA_def_boolean(ot->srna, "use_secondary_color", false, "Use Secondary Color", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("use_secondary_color").label("Use Secondary Color").hidden().skip_save();
 }
 
 }  // namespace blender::ed::sculpt_paint::color

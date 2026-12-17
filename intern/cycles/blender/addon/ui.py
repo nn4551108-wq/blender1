@@ -229,12 +229,11 @@ class CYCLES_RENDER_PT_sampling_viewport(CyclesButtonsPanel, Panel):
         scene = context.scene
         cscene = scene.cycles
 
-        layout.active = not show_preview_dlss_active(context)
-
         layout.use_property_split = True
         layout.use_property_decorate = False
 
         heading = layout.column(align=True, heading="Noise Threshold")
+        heading.active = not show_preview_dlss_active(context)
         row = heading.row(align=True)
         row.prop(cscene, "use_preview_adaptive_sampling", text="")
         sub = row.row()
@@ -282,10 +281,9 @@ class CYCLES_RENDER_PT_sampling_viewport_denoise(CyclesButtonsPanel, Panel):
             if has_dlss_gpu_devices(context):
                 col.prop(cscene, "preview_denoising_upscale_quality", text="Upscale Mode")
             else:
-                col.label(text=rpt_("Requires NVIDIA GPU with compute capability %s") % "7.5",
-                          icon='INFO', translate=False)
-                col.label(text=rpt_("and NVIDIA driver version %s or newer") % "590",
-                          icon='BLANK1', translate=False)
+                col.label_multiline(
+                    text=rpt_("Requires NVIDIA GPU with compute capability %s and NVIDIA driver version %s or newer.") %
+                    ("7.5", "620"), icon='STATUS_INFO', translate=False)
             return
 
         col.prop(cscene, "preview_denoising_input_passes", text="Passes")
@@ -547,6 +545,10 @@ class CYCLES_RENDER_PT_sampling_lights(CyclesButtonsPanel, Panel):
         sub = col.row()
         sub.prop(cscene, "light_sampling_threshold", text="Light Threshold")
         sub.active = not cscene.use_light_tree
+
+        prefs = context.preferences
+        if prefs.experimental.use_cycles_debug and prefs.view.show_developer_ui:
+            col.prop(cscene, "direct_light_sampling_type")
 
 
 class CYCLES_RENDER_PT_subdivision(CyclesButtonsPanel, Panel):
@@ -1099,6 +1101,7 @@ class CYCLES_RENDER_PT_passes_data(CyclesButtonsPanel, Panel):
             col.prop(cycles_view_layer, "denoising_store_passes", text="Data Passes")
             sub = col.column()
             sub.active = cycles_view_layer.denoising_store_passes
+            sub.prop(cycles_view_layer, "denoising_store_motion_passes", text="Motion")
             sub.prop(cycles_view_layer, "denoising_pass_follow_reflections", text="Follow Reflections")
             sub.prop(
                 cycles_view_layer,
@@ -2336,10 +2339,6 @@ class CYCLES_RENDER_PT_debug(CyclesDebugButtonsPanel, Panel):
         col.prop(cscene, "debug_bvh_type", text="Viewport BVH")
 
         col.separator()
-
-        import _cycles
-        if _cycles.with_debug:
-            col.prop(cscene, "direct_light_sampling_type")
 
 
 class CYCLES_RENDER_PT_simplify(CyclesButtonsPanel, Panel):

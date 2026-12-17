@@ -28,12 +28,12 @@ set(SRC_DNA_INC
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_customdata_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_defs.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_documentation.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_dynamic_override_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_dynamicpaint_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_effect_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_fileglobal_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_fluid_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_freestyle_types.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_genfile.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_gpencil_legacy_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_gpu_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_grease_pencil_modifier_types.h
@@ -123,6 +123,7 @@ add_subdirectory(draw)
 add_subdirectory(draw/intern/shaders)
 add_subdirectory(draw/engines/eevee/shaders)
 add_subdirectory(draw/engines/gpencil/shaders)
+add_subdirectory(draw/engines/image/shaders)
 add_subdirectory(draw/engines/overlay/shaders)
 add_subdirectory(draw/engines/workbench/shaders)
 add_subdirectory(draw/engines/select/shaders)

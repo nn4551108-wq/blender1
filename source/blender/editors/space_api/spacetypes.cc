@@ -34,6 +34,7 @@
 #include "ED_gizmo_library.hh"
 #include "ED_gpencil_legacy.hh"
 #include "ED_grease_pencil.hh"
+#include "ED_id_management.hh"
 #include "ED_lattice.hh"
 #include "ED_markers.hh"
 #include "ED_mask.hh"
@@ -123,6 +124,9 @@ void ED_spacetypes_init()
 
   ui::ED_operatortypes_view2d();
   ui::operatortypes_ui();
+  ui::menutypes_ui();
+
+  ui::operatortypes_dynamic_override();
 
   ED_screen_user_menu_register();
 
@@ -221,15 +225,6 @@ void ED_spacetypes_keymap(wmKeyConfig *keyconf)
 }
 
 /* ********************** Custom Draw Call API ***************** */
-
-struct RegionDrawCB {
-  RegionDrawCB *next, *prev;
-
-  void (*draw)(const bContext *, ARegion *, void *);
-  void *customdata;
-
-  int type;
-};
 
 void *ED_region_draw_cb_activate(ARegionType *art,
                                  void (*draw)(const bContext *, ARegion *, void *),

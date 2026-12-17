@@ -15,10 +15,9 @@
  */
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
-
-#include "atomic_ops.h"
 
 #include "BLI_utildefines.hh"
 
@@ -28,7 +27,7 @@
 #include "BLI_mempool_private.h" /* own include */
 
 #ifdef WITH_ASAN
-#  include "BLI_threads.hh"
+#  include "BLI_mutex.hh"
 #endif
 
 #include "MEM_guardedalloc.h"
@@ -102,30 +101,30 @@ struct BLI_mempool_chunk {
 struct BLI_mempool {
 #ifdef WITH_ASAN
   /** Serialize access to memory-pools when debugging with ASAN. */
-  ThreadMutex mutex;
+  Mutex mutex;
 #endif
   /** Single linked list of allocated chunks. */
-  BLI_mempool_chunk *chunks;
+  BLI_mempool_chunk *chunks = nullptr;
   /**
    * Keep a pointer to the last, so we can append new chunks there
    * this is needed for iteration so we can loop over chunks in the order added.
    */
-  BLI_mempool_chunk *chunk_tail;
+  BLI_mempool_chunk *chunk_tail = nullptr;
 
   /** Element size in bytes. */
-  uint esize;
+  uint esize = 0;
   /** Chunk size in bytes. */
-  uint csize;
+  uint csize = 0;
   /** Number of elements per chunk. */
-  uint pchunk;
-  uint flag;
+  uint pchunk = 0;
+  uint flag = 0;
 
   /** Free element list. Interleaved into chunk data. */
-  BLI_freenode *free;
+  BLI_freenode *free = nullptr;
   /** Use to know how many chunks to keep for #BLI_mempool_clear. */
-  uint maxchunks;
+  uint maxchunks = 0;
   /** Number of elements currently in use. */
-  uint totused;
+  uint totused = 0;
 };
 
 #define MEMPOOL_ELEM_SIZE_MIN (sizeof(void *) * 2)
@@ -142,7 +141,7 @@ struct BLI_mempool {
 static void mempool_asan_unlock(BLI_mempool *pool)
 {
 #ifdef WITH_ASAN
-  BLI_mutex_unlock(&pool->mutex);
+  pool->mutex.unlock();
 #else
   UNUSED_VARS(pool);
 #endif
@@ -151,7 +150,7 @@ static void mempool_asan_unlock(BLI_mempool *pool)
 static void mempool_asan_lock(BLI_mempool *pool)
 {
 #ifdef WITH_ASAN
-  BLI_mutex_lock(&pool->mutex);
+  pool->mutex.lock();
 #else
   UNUSED_VARS(pool);
 #endif
@@ -324,11 +323,7 @@ BLI_mempool *BLI_mempool_create(uint esize, uint elem_num, uint pchunk, uint fla
   uint i, maxchunks;
 
   /* allocate the pool structure */
-  pool = MEM_new_zeroed<BLI_mempool>("memory pool");
-
-#ifdef WITH_ASAN
-  BLI_mutex_init(&pool->mutex);
-#endif
+  pool = MEM_new<BLI_mempool>("memory pool");
 
   /* set the elem size */
   esize = std::max(esize, uint(MEMPOOL_ELEM_SIZE_MIN));
@@ -733,9 +728,8 @@ void *mempool_iter_threadsafe_step(BLI_mempool_threadsafe_iter *ts_iter)
       /* Begin unique to the `threadsafe` version of this function. */
       for (iter->curchunk = *ts_iter->curchunk_threaded_shared;
            (iter->curchunk != nullptr) &&
-           (atomic_cas_ptr(reinterpret_cast<void **>(ts_iter->curchunk_threaded_shared),
-                           iter->curchunk,
-                           iter->curchunk->next) != iter->curchunk);
+           !std::atomic_ref(*ts_iter->curchunk_threaded_shared)
+                .compare_exchange_strong(iter->curchunk, iter->curchunk->next);
            iter->curchunk = *ts_iter->curchunk_threaded_shared)
       {
         /* pass. */

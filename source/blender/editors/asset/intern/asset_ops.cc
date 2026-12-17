@@ -28,6 +28,7 @@
 #include "BKE_report.hh"
 #include "BKE_screen.hh"
 
+#include "BLI_assert.hh"
 #include "BLI_fnmatch.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_rect.hh"
@@ -35,6 +36,7 @@
 #include "BLI_string.hh"
 
 #include "ED_asset.hh"
+#include "ED_asset_list.hh"
 #include "ED_screen.hh"
 /* XXX needs access to the file list, should all be done via the asset system in future. */
 #include "ED_asset_menu_utils.hh"
@@ -46,6 +48,7 @@
 #include "BLT_translation.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -397,11 +400,10 @@ static void ASSET_OT_clear(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "set_fake_user",
-                  false,
-                  "Set Fake User",
-                  "Ensure the data-block is saved, even when it is no longer marked as asset");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("set_fake_user")
+      .label("Set Fake User")
+      .description("Ensure the data-block is saved, even when it is no longer marked as asset");
 }
 
 static void ASSET_OT_clear_single(wmOperatorType *ot)
@@ -421,11 +423,10 @@ static void ASSET_OT_clear_single(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "set_fake_user",
-                  false,
-                  "Set Fake User",
-                  "Ensure the data-block is saved, even when it is no longer marked as asset");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("set_fake_user")
+      .label("Set Fake User")
+      .description("Ensure the data-block is saved, even when it is no longer marked as asset");
 }
 
 /* -------------------------------------------------------------------- */
@@ -613,23 +614,22 @@ static void ASSET_OT_library_refresh(wmOperatorType *ot)
   ot->poll = asset_library_refresh_poll;
   ot->get_description = asset_library_refresh_get_description;
 
-  PropertyRNA *prop;
-  prop = RNA_def_boolean(
-      ot->srna,
-      "use_remote_listing",
-      false,
-      "Remote Listing",
-      "Re-download the asset listing of a remote library. Only supported when the active asset "
-      "library is remote or has a remote component (the Essentials library)");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_remote_listing")
+      .label("Remote Listing")
+      .description(
+          "Re-download the asset listing of a remote library. Only supported when the active "
+          "asset "
+          "library is remote or has a remote component (the Essentials library)")
+      .skip_save();
 
-  prop = RNA_def_boolean(ot->srna,
-                         "use_shift_for_remote_listing",
-                         false,
-                         "Use Shift for Remote Listing",
-                         "When this operator is invoked and the Shift key is pressed, download "
-                         "the remote asset library listing");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN);
+  srna.add_bool("use_shift_for_remote_listing")
+      .label("Use Shift for Remote Listing")
+      .description(
+          "When this operator is invoked and the Shift key is pressed, download "
+          "the remote asset library listing")
+      .hidden()
+      .skip_save();
 }
 
 /* -------------------------------------------------------------------- */
@@ -681,12 +681,10 @@ static void ASSET_OT_catalog_new(wmOperatorType *ot)
   ot->exec = asset_catalog_new_exec;
   ot->poll = asset_catalog_operator_poll;
 
-  RNA_def_string(ot->srna,
-                 "parent_path",
-                 nullptr,
-                 0,
-                 "Parent Path",
-                 "Optional path defining the location to put the new catalog under");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("parent_path")
+      .label("Parent Path")
+      .description("Optional path defining the location to put the new catalog under");
 }
 
 static wmOperatorStatus asset_catalog_delete_exec(bContext *C, wmOperator *op)
@@ -720,7 +718,8 @@ static void ASSET_OT_catalog_delete(wmOperatorType *ot)
   ot->exec = asset_catalog_delete_exec;
   ot->poll = asset_catalog_operator_poll;
 
-  RNA_def_string(ot->srna, "catalog_id", nullptr, 0, "Catalog ID", "ID of the catalog to delete");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("catalog_id").label("Catalog ID").description("ID of the catalog to delete");
 }
 
 static asset_system::AssetCatalogService *get_catalog_service(bContext *C)
@@ -985,19 +984,12 @@ static wmOperatorStatus asset_bundle_install_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static const EnumPropertyItem *rna_asset_library_reference_itemf(bContext * /*C*/,
-                                                                 PointerRNA * /*ptr*/,
-                                                                 PropertyRNA * /*prop*/,
-                                                                 bool *r_free)
+static Span<EnumPropertyItem> rna_asset_library_reference_itemf(bContext * /*C*/,
+                                                                PointerRNA * /*ptr*/,
+                                                                PropertyRNA * /*prop*/,
+                                                                Vector<EnumPropertyItem> &r_items)
 {
-  const EnumPropertyItem *items = custom_libraries_rna_enum_itemf();
-  if (!items) {
-    *r_free = false;
-    return nullptr;
-  }
-
-  *r_free = true;
-  return items;
+  return custom_libraries_rna_enum_itemf(r_items);
 }
 
 static void ASSET_OT_bundle_install(wmOperatorType *ot)
@@ -1014,10 +1006,11 @@ static void ASSET_OT_bundle_install(wmOperatorType *ot)
   ot->invoke = asset_bundle_install_invoke;
   ot->poll = asset_bundle_install_poll;
 
-  ot->prop = RNA_def_property(ot->srna, "asset_library_reference", PROP_ENUM, PROP_NONE);
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN);
-  RNA_def_property_enum_default(ot->prop, ASSET_LIBRARY_LOCAL);
-  RNA_def_enum_funcs(ot->prop, rna_asset_library_reference_itemf);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("asset_library_reference")
+                 .hidden()
+                 .default_value(ASSET_LIBRARY_LOCAL)
+                 .items_func(rna_asset_library_reference_itemf);
 
   WM_operator_properties_filesel(ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_BLENDER,
@@ -1073,7 +1066,7 @@ static bool set_filepath_for_asset_lib(const Main *bmain, wmOperator *op)
   }
 
   char file_path[FILE_MAX];
-  BLI_path_join(file_path, sizeof(file_path), lib->resolved_dirpath, blend_filename);
+  BLI_path_join(file_path, lib->resolved_dirpath, blend_filename);
   RNA_string_set(op->ptr, "filepath", file_path);
 
   return true;
@@ -1085,8 +1078,7 @@ struct FileCheckCallbackInfo {
 };
 
 static bool external_file_check_callback(BPathForeachPathData *bpath_data,
-                                         char * /*path_dst*/,
-                                         size_t /*path_dst_maxncpy*/,
+                                         MutableCStr /*path_dst*/,
                                          const char *path_src)
 {
   FileCheckCallbackInfo *callback_info = static_cast<FileCheckCallbackInfo *>(
@@ -1394,7 +1386,11 @@ static wmOperatorStatus screenshot_preview_exec(bContext *C, wmOperator *op)
   Main *bmain = CTX_data_main(C);
   ID *id = bke::asset_edit_id_from_weak_reference(
       *bmain, asset_handle->get_id_type(), asset_reference);
-  BLI_assert(id != nullptr);
+  if (id == nullptr) {
+    BKE_report(op->reports, RPT_ERROR, "Failed to load asset");
+    IMB_freeImBuf(image_buffer);
+    return OPERATOR_CANCELLED;
+  }
 
   ED_preview_kill_jobs_for_id(CTX_wm_manager(C), id);
 
@@ -1666,31 +1662,21 @@ static void ASSET_OT_screenshot_preview(wmOperatorType *ot)
   ot->modal = screenshot_preview_modal;
   ot->exec = screenshot_preview_exec;
 
-  RNA_def_int_array(ot->srna,
-                    "p1",
-                    2,
-                    nullptr,
-                    0,
-                    INT_MAX,
-                    "Point 1",
-                    "First point of the screenshot in screenspace",
-                    0,
-                    3840);
-  RNA_def_int_array(ot->srna,
-                    "p2",
-                    2,
-                    nullptr,
-                    0,
-                    INT_MAX,
-                    "Point 2",
-                    "Second point of the screenshot in screenspace",
-                    0,
-                    3840);
-  RNA_def_boolean(ot->srna,
-                  "force_square",
-                  true,
-                  "Force Square",
-                  "If enabled, the screenshot will have the same height as width");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int_array("p1", 2)
+      .label("Point 1")
+      .description("First point of the screenshot in screenspace")
+      .range(0, INT_MAX)
+      .soft_range(0, 3840);
+  srna.add_int_array("p2", 2)
+      .label("Point 2")
+      .description("Second point of the screenshot in screenspace")
+      .range(0, INT_MAX)
+      .soft_range(0, 3840);
+  srna.add_bool("force_square")
+      .label("Force Square")
+      .description("If enabled, the screenshot will have the same height as width")
+      .default_value(true);
 }
 
 /* -------------------------------------------------------------------- */
@@ -1791,10 +1777,30 @@ static void ASSET_OT_assets_download(wmOperatorType *ot)
 
 /* -------------------------------------------------------------------- */
 
+/**
+ * Prefer the asset passed via context (e.g. set by the Asset Browser's download button), since
+ * the global asset list may not contain it. It filters online assets based on the Preferences,
+ * while an Asset Browser has its own online/offline access setting. Only use the context asset if
+ * it matches the asset referenced in the operator properties though, since in the File Browser
+ * the "asset" context member otherwise falls back to the active asset.
+ */
+static const asset_system::AssetRepresentation *asset_download_asset_get(bContext *C,
+                                                                         wmOperator *op)
+{
+  if (const asset_system::AssetRepresentation *context_asset = CTX_wm_asset(C)) {
+    if (context_asset->make_weak_reference() ==
+        operator_asset_reference_props_get_weak_ref(*op->ptr))
+    {
+      return context_asset;
+    }
+  }
+
+  return operator_asset_reference_props_get_asset_from_all_library(*C, *op->ptr, op->reports);
+}
+
 static wmOperatorStatus asset_download_exec(bContext *C, wmOperator *op)
 {
-  const asset_system::AssetRepresentation *asset =
-      operator_asset_reference_props_get_asset_from_all_library(*C, *op->ptr, op->reports);
+  const asset_system::AssetRepresentation *asset = asset_download_asset_get(C, op);
 
   if (!asset) {
     const std::string asset_relpath = RNA_string_get(op->ptr, "relative_asset_identifier");
@@ -1830,7 +1836,98 @@ static void ASSET_OT_asset_download(wmOperatorType *ot)
   ot->exec = asset_download_exec;
   ot->poll = assets_download_any_poll;
 
-  operator_asset_reference_props_register(*ot->srna);
+  operator_asset_reference_props_register(ot->srna);
+}
+
+/* -------------------------------------------------------------------- */
+
+static bool external_asset_rename_poll(bContext *C)
+{
+  const asset_system::AssetRepresentation *asset_handle = CTX_wm_asset(C);
+  if (!asset_handle) {
+    CTX_wm_operator_poll_msg_set(C, "No selected asset.");
+    return false;
+  }
+  if (asset_handle->is_local_id()) {
+    CTX_wm_operator_poll_msg_set(C, "Asset is local to this file and can be renamed directly.");
+    return false;
+  }
+  if (!asset_handle->is_potentially_editable_asset_blend()) {
+    CTX_wm_operator_poll_msg_set(C, "Asset cannot be modified from this file.");
+    return false;
+  }
+
+  return true;
+}
+
+static wmOperatorStatus external_asset_rename_exec(bContext *C, wmOperator *op)
+{
+  Main *bmain = CTX_data_main(C);
+
+  /* Get the asset. */
+  const asset_system::AssetRepresentation *asset = CTX_wm_asset(C);
+  BLI_assert(asset);
+  const AssetWeakReference asset_reference = asset->make_weak_reference();
+
+  ID *asset_id = bke::asset_edit_id_from_weak_reference(
+      *bmain, asset->get_id_type(), asset_reference);
+  if (asset_id == nullptr) {
+    BKE_report(op->reports, RPT_ERROR, "Failed to load asset");
+    return OPERATOR_CANCELLED;
+  }
+
+  const bUserAssetLibrary *user_asset_lib = asset->owner_asset_library().user_asset_library();
+  if (!user_asset_lib) {
+    /* Editable .asset.blend files can only come from an asset library with a bUserAssetLibrary. */
+    BLI_assert_unreachable();
+    return OPERATOR_CANCELLED;
+  }
+
+  /* Rename the asset. */
+  const std::string new_name = RNA_string_get(op->ptr, "new_name");
+  if (!bke::asset_edit_id_rename(*bmain, *asset_id, new_name, *user_asset_lib, *op->reports)) {
+    return OPERATOR_CANCELLED;
+  }
+
+  std::optional<AssetLibraryReference> asset_lib_ref =
+      asset->owner_asset_library().library_reference();
+  if (asset_lib_ref) {
+    asset::list::clear(&*asset_lib_ref, C);
+  }
+  WM_main_add_notifier(NC_ASSET | NA_EDITED, nullptr);
+  return OPERATOR_FINISHED;
+}
+
+static wmOperatorStatus external_asset_rename_invoke(bContext *C,
+                                                     wmOperator *op,
+                                                     const wmEvent * /*event*/)
+{
+  const asset_system::AssetRepresentation *asset = CTX_wm_asset(C);
+  RNA_string_set(op->ptr, "new_name", asset->get_name().c_str());
+  return WM_operator_props_dialog_popup(C, op, 400, std::nullopt, IFACE_("Rename Asset"));
+}
+
+/**
+ * Rename operator for external assets (in .asset.blend files).
+ */
+static void ASSET_OT_external_asset_rename(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Rename Asset";
+  ot->description =
+      "Change the name of this asset. Note that this cannot be un-done via the undo system";
+  ot->idname = "ASSET_OT_external_asset_rename";
+
+  /* No UNDO possible, as it may rename an external file. */
+  ot->flag = OPTYPE_REGISTER;
+
+  /* API callbacks. */
+  ot->invoke = external_asset_rename_invoke;
+  ot->exec = external_asset_rename_exec;
+  ot->poll = external_asset_rename_poll;
+
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("new_name").label("New Name");
 }
 
 /* -------------------------------------------------------------------- */
@@ -1857,6 +1954,8 @@ void operatortypes_asset()
 
   WM_operatortype_append(ASSET_OT_assets_download);
   WM_operatortype_append(ASSET_OT_asset_download);
+
+  WM_operatortype_append(ASSET_OT_external_asset_rename);
 }
 
 }  // namespace blender::ed::asset

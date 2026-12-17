@@ -203,12 +203,16 @@ static int wm_xr_viewfinder_get_active_action_idx(const wmXrSessionState *state)
 bool wm_xr_viewfinder_operator_event_match_hand(bContext *C, const wmEvent *event)
 {
   XrSessionSettings *settings = &CTX_wm_manager(C)->xr.session_settings;
-  wmXrActionData *actiondata = static_cast<wmXrActionData *>(event->customdata);
 
   if (!settings->viewfinder_enabled) {
     return false;
   }
 
+  if (event->custom != EVT_DATA_XR) {
+    return false;
+  }
+
+  wmXrActionData *actiondata = static_cast<wmXrActionData *>(event->customdata);
   return STREQ(actiondata->user_path, wm_xr_viewfinder_get_hand_user_path(settings));
 }
 
@@ -953,6 +957,9 @@ static void wm_xr_viewfinder_ui_draw_backside_logo_texture(const wmXrSessionStat
                                                            const rctf &viewfinder_rect)
 {
   gpu::Texture *logo_tex = state->viewfinder.backside_logo_texture;
+  if (logo_tex == nullptr) {
+    return;
+  }
 
   /* Fit logo within viewfinder while maintaining aspect ratio. */
   const float logo_aspect = GPU_texture_width(logo_tex) / GPU_texture_height(logo_tex);
@@ -1060,7 +1067,7 @@ static void wm_xr_viewfinder_ui_draw_capture_flash(wmXrSessionState *state,
 
   if (last_flash_delta < flash_duration_sec) {
     const float flash_progress = last_flash_delta / flash_duration_sec;
-    const float flash_alpha = interpf(0.0f, full_flash_alpha, flash_progress);
+    const float flash_alpha = math::interpolate(full_flash_alpha, 0.0f, flash_progress);
 
     GPUVertFormat *flash_format = immVertexFormat();
     uint flash_pos = GPU_vertformat_attr_add(flash_format, "pos", gpu::VertAttrType::SFLOAT_32_32);

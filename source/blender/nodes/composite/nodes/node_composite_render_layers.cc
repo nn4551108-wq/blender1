@@ -299,10 +299,11 @@ class RenderLayerOperation : public NodeOperation {
         continue;
       }
 
-      Result &result = this->get_result(output->identifier);
-      if (!result.should_compute()) {
+      if (!this->is_result_needed(output->identifier_ustr())) {
         continue;
       }
+
+      Result &result = this->get_result(output->identifier_ustr());
 
       if (StringRef(output->identifier) == "Alpha") {
         Result combined_pass = this->context().get_pass(scene, view_layer, RE_PASSNAME_COMBINED);
@@ -327,6 +328,15 @@ class RenderLayerOperation : public NodeOperation {
   const Scene *get_scene()
   {
     return reinterpret_cast<const Scene *>(this->node().id);
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    const bNodeSocket *alpha_output = this->node().output_by_identifier("Alpha"_ustr);
+    if (!alpha_output || !is_socket_available(alpha_output)) {
+      return false;
+    }
+    return this->is_result_needed(alpha_output->identifier_ustr());
   }
 };
 

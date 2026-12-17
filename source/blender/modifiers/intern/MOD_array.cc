@@ -51,14 +51,14 @@
 
 namespace blender {
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  ArrayModifierData *amd = reinterpret_cast<ArrayModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(amd, modifier);
+  ArrayModifierData *amd = MEM_new<ArrayModifierData>(__func__);
 
   /* Open the first sub-panel by default,
    * it corresponds to Relative offset which is enabled too. */
-  md->ui_expand_flag = UI_PANEL_DATA_EXPAND_ROOT | UI_SUBPANEL_DATA_EXPAND_1;
+  amd->modifier.ui_expand_flag = UI_PANEL_DATA_EXPAND_ROOT | UI_SUBPANEL_DATA_EXPAND_1;
+  return &amd->modifier;
 }
 
 static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
@@ -341,8 +341,7 @@ static void mesh_merge_transform(Mesh *result,
                                                                       bke::AttrDomain::Face))
   {
     bke::SpanAttributeWriter<int> result_material_indices =
-        result_attributes.lookup_or_add_for_write_span<int>("material_index",
-                                                            bke::AttrDomain::Face);
+        result_attributes.ensure_for_write_span<int>("material_index", bke::AttrDomain::Face);
     cap_material_indices.materialize(
         result_material_indices.span.slice(cap_faces_index, cap_nfaces));
     result_material_indices.finish();
@@ -1081,7 +1080,9 @@ ModifierTypeInfo modifierType_Array = {
         eModifierTypeFlag_AcceptsCVs,
     /*icon*/ ICON_MOD_ARRAY,
 
-    /*copy_data*/ BKE_modifier_copydata_generic,
+    /*new_data*/ new_data,
+    /*copy_data*/ BKE_modifier_copy_data_default<ArrayModifierData>,
+    /*free_data*/ BKE_modifier_free_data_default<ArrayModifierData>,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
@@ -1090,9 +1091,7 @@ ModifierTypeInfo modifierType_Array = {
     /*modify_mesh*/ modify_mesh,
     /*modify_geometry_set*/ nullptr,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ nullptr,
-    /*free_data*/ nullptr,
     /*is_disabled*/ is_disabled,
     /*update_depsgraph*/ update_depsgraph,
     /*depends_on_time*/ nullptr,

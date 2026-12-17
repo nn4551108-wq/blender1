@@ -57,6 +57,7 @@ struct SpaceNode;
 struct NodesModifierData;
 struct Report;
 struct ImBuf;
+struct bContext;
 
 namespace fn {
 class GField;
@@ -239,6 +240,8 @@ class ListInfoLog : public ValueLog {
 class ViewerNodeLog {
   mutable CacheMutex main_geometry_cache_mutex_;
   mutable std::optional<bke::GeometrySet> main_geometry_cache_;
+  mutable CacheMutex overlay_geometry_cache_mutex_;
+  mutable std::optional<bke::GeometrySet> overlay_geometry_cache_;
 
  public:
   struct Item {
@@ -257,6 +260,12 @@ class ViewerNodeLog {
   CustomIDVectorSet<Item, ItemIdentifierGetter> items;
 
   const bke::GeometrySet *main_geometry() const;
+
+  /**
+   * Geometry from all viewer overlay bundles (e.g. #View3DFacesOverlayBundle) that should be drawn
+   * by the overlay engine. Each bundle's geometry is stored as a separate instance.
+   */
+  const bke::GeometrySet *overlay_geometry() const;
 };
 
 /* Compositor image result. */
@@ -266,6 +275,7 @@ class ImageInfoLog : public ValueLog {
   const int2 data_size;
   const int2 display_size;
   const int2 data_offset;
+  const float2 pixel_size;
   const float3x3 transformation;
 
   /* Stores compositor::RealizationOptions information in a textual representation. */
@@ -279,6 +289,7 @@ class ImageInfoLog : public ValueLog {
   ImageInfoLog(int2 data_size,
                int2 display_size,
                int2 data_offset,
+               float2 pixel_size,
                float3x3 transformation,
                StringRefNull interpolation,
                StringRefNull extension_x,
@@ -535,7 +546,7 @@ class NodesEvalLog {
   get_context_hash_by_zone_for_node_editor(const SpaceNode &snode,
                                            bke::ComputeContextCache &compute_context_cache);
 
-  static ContextualNodeTreeLogs get_contextual_tree_logs(const SpaceNode &snode);
+  static ContextualNodeTreeLogs get_contextual_tree_logs(const bContext &C);
   static const ViewerNodeLog *find_viewer_node_log_for_path(const ViewerPath &viewer_path);
 };
 

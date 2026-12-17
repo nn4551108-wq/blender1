@@ -34,9 +34,14 @@ class IsViewportOperation : public NodeOperation {
   {
     const bool is_viewport = this->context().is_viewport();
 
-    Result &result = this->get_result("Is Viewport");
+    Result &result = this->get_result("Is Viewport"_ustr);
     result.allocate_single_value();
     result.set_single_value(is_viewport);
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
   }
 };
 

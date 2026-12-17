@@ -21,6 +21,7 @@
 #include "BKE_action.hh"
 #include "BKE_armature.hh"
 #include "BKE_deform.hh"
+#include "BKE_editmesh.hh"
 #include "BKE_lib_query.hh"
 #include "BKE_mesh.hh"
 #include "BKE_modifier.hh"
@@ -38,21 +39,17 @@
 
 namespace blender {
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(amd, modifier);
+  return &MEM_new<ArmatureModifierData>(__func__)->modifier;
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static ModifierData *copy_data(const ModifierData *md, const int /*flag*/)
 {
-#if 0
-  const ArmatureModifierData *amd = (const ArmatureModifierData *)md;
-#endif
-  ArmatureModifierData *tamd = reinterpret_cast<ArmatureModifierData *>(target);
-
-  BKE_modifier_copydata_generic(md, target, flag);
+  ArmatureModifierData *tamd = MEM_new<ArmatureModifierData>(
+      __func__, *reinterpret_cast<const ArmatureModifierData *>(md));
   tamd->vert_coords_prev = nullptr;
+  return &tamd->modifier;
 }
 
 static void required_data_mask(ModifierData * /*md*/, CustomData_MeshMasks *r_cddata_masks)
@@ -141,11 +138,11 @@ static void deform_verts(ModifierData *md,
 
 static void deform_verts_EM(ModifierData *md,
                             const ModifierEvalContext *ctx,
-                            const BMEditMesh * /*em*/,
                             Mesh *mesh,
                             MutableSpan<float3> positions)
 {
-  if (mesh->runtime->wrapper_type == ME_WRAPPER_TYPE_MDATA) {
+  const BMesh *bm = BKE_editmesh_bmesh_get(mesh);
+  if (!bm) {
     deform_verts(md, ctx, mesh, positions);
     return;
   }
@@ -165,7 +162,8 @@ static void deform_verts_EM(ModifierData *md,
                                            vert_coords_prev,
                                            std::nullopt,
                                            amd->deformflag,
-                                           amd->defgrp_name);
+                                           amd->defgrp_name,
+                                           *bm);
 
   /* free cache */
   MEM_SAFE_DELETE(amd->vert_coords_prev);
@@ -173,8 +171,7 @@ static void deform_verts_EM(ModifierData *md,
 
 static void deform_matrices_EM(ModifierData *md,
                                const ModifierEvalContext *ctx,
-                               const BMEditMesh * /*em*/,
-                               Mesh * /*mesh*/,
+                               Mesh *mesh,
                                MutableSpan<float3> positions,
                                MutableSpan<float3x3> matrices)
 {
@@ -185,7 +182,8 @@ static void deform_matrices_EM(ModifierData *md,
                                            std::nullopt,
                                            matrices,
                                            amd->deformflag,
-                                           amd->defgrp_name);
+                                           amd->defgrp_name,
+                                           *BKE_editmesh_bmesh_get(mesh));
 }
 
 static void deform_matrices(ModifierData *md,
@@ -251,7 +249,9 @@ ModifierTypeInfo modifierType_Armature = {
         eModifierTypeFlag_SupportsEditmode,
     /*icon*/ ICON_MOD_ARMATURE,
 
+    /*new_data*/ new_data,
     /*copy_data*/ copy_data,
+    /*free_data*/ BKE_modifier_free_data_default<ArmatureModifierData>,
 
     /*deform_verts*/ deform_verts,
     /*deform_matrices*/ deform_matrices,
@@ -260,9 +260,7 @@ ModifierTypeInfo modifierType_Armature = {
     /*modify_mesh*/ nullptr,
     /*modify_geometry_set*/ nullptr,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ required_data_mask,
-    /*free_data*/ nullptr,
     /*is_disabled*/ is_disabled,
     /*update_depsgraph*/ update_depsgraph,
     /*depends_on_time*/ nullptr,

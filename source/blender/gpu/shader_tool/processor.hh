@@ -129,9 +129,11 @@ class SourceProcessor {
 
   /* Lightweight parsing. Only Source::dependencies and Source::symbol_table are populated. */
   metadata::Source parse_include_and_symbols();
-  metadata::Source parse_include_and_symbols(SourceManager &sources,
-                                             bsl::SymbolTable &symbols,
-                                             std::vector<std::string> &visited_files);
+  metadata::Source parse_include_and_symbols(
+      SourceManager &sources,
+      bsl::SymbolTable &symbols,
+      std::vector<std::string> &visited_files,
+      std::unordered_map<std::string, std::string> *external_defines = nullptr);
 
   /* Return the input string with comments removed. */
   std::string remove_comments()
@@ -193,14 +195,17 @@ class SourceProcessor {
    * points. */
   void parse_builtins(const std::string &str, const std::string &filename, bool pure_glsl = false);
   void parse_builtins(Parser &parser, const std::string &filename);
+  void parse_draw_debug(Parser &parser, const std::string &filename);
 
   /* Legacy shared variable support. */
   std::string threadgroup_variables_parse_and_remove(const std::string &str);
   void threadgroup_variables_parse_and_remove(Parser &parser);
 
-  void scan_external_symbols(SourceManager &sources,
-                             bsl::SymbolTable &symbols,
-                             std::vector<std::string> &visited_files);
+  void scan_external_symbols(
+      SourceManager &sources,
+      bsl::SymbolTable &symbols,
+      std::vector<std::string> &visited_files,
+      std::unordered_map<std::string, std::string> *external_defines = nullptr);
 
   /* --- Linting --- */
 
@@ -268,8 +273,10 @@ class SourceProcessor {
   void lower_scope_resolution_operators(Parser &parser);
   /* Remove preprocessor directives unsupported by target shading languages.
    * Examples `#includes`, `#pragma once`. */
-  void lower_preprocessor(Parser &parser);
-  void lower_preprocessor_ast(Parser &parser);
+  void lower_preprocessor(
+      Parser &parser, std::unordered_map<std::string, std::string> *external_defines = nullptr);
+  void lower_preprocessor_ast(
+      Parser &parser, std::unordered_map<std::string, std::string> *external_defines = nullptr);
   /* Support for BLI swizzle syntax.
    * Examples `a.xy()` --> `a.xy`. */
   void lower_swizzle_methods(Parser &parser);

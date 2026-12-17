@@ -96,7 +96,7 @@ static void freeSeqData(TransInfo *t, TransDataContainer *tc, TransCustomData *c
     const bool use_sync_markers = ((t->area->spacedata.first_as<SpaceSeq>())->flag &
                                    SEQ_MARKER_TRANS) != 0;
     seq::transform_handle_overlap(
-        scene, seqbasep, transformed_strips, dependant, use_sync_markers);
+        scene, seqbasep, transformed_strips, use_sync_markers, dependant);
   }
 
   if ((custom_data->data != nullptr) && custom_data->use_free) {
@@ -114,8 +114,8 @@ static void create_trans_seq_clamp_data(TransInfo *t,
   TransSeq *ts = static_cast<TransSeq *>(TRANS_DATA_CONTAINER_FIRST_SINGLE(t)->custom.type.data);
   const Editing *ed = seq::editing_get(scene);
 
-  /* Prevent snaps and change in `values` past `offset_clamp` for all transformed retiming keys. */
-  BLI_rcti_init(&ts->offset_clamp, INT_MIN, INT_MAX, 0, 0);
+  /* Calculate maximum allowed delta movement for all transformed retiming keys. */
+  BLI_rcti_init(&ts->hard_clamp, INT_MIN, INT_MAX, 0, 0);
 
   /* Disable axis constraints, retiming keys can only be moved horizontally. */
   t->flag |= T_NO_CONSTRAINT;
@@ -142,15 +142,14 @@ static void create_trans_seq_clamp_data(TransInfo *t,
 
       if (key_start->flag & SEQ_KEY_SELECTED) {
         /* Ensure start transition key cannot pass the midpoint. */
-        ts->offset_clamp.xmax = min_ii(midpoint - key_start->strip_frame_index,
-                                       ts->offset_clamp.xmax);
-        ts->offset_clamp.xmin = max_ii(-max_offset, ts->offset_clamp.xmin);
+        ts->hard_clamp.xmax = min_ii(midpoint - key_start->strip_frame_index, ts->hard_clamp.xmax);
+        ts->hard_clamp.xmin = max_ii(-max_offset, ts->hard_clamp.xmin);
       }
       else {
         /* Ensure end transition key cannot pass the midpoint. */
-        ts->offset_clamp.xmin = max_ii(-(key_end->strip_frame_index - midpoint - 1),
-                                       ts->offset_clamp.xmin);
-        ts->offset_clamp.xmax = min_ii(max_offset, ts->offset_clamp.xmax);
+        ts->hard_clamp.xmin = max_ii(-(key_end->strip_frame_index - midpoint - 1),
+                                     ts->hard_clamp.xmin);
+        ts->hard_clamp.xmax = min_ii(max_offset, ts->hard_clamp.xmax);
       }
     }
     /* Non-transition retiming key. */
@@ -159,16 +158,16 @@ static void create_trans_seq_clamp_data(TransInfo *t,
       SeqRetimingKey *key_prev = key - 1, *key_next = key + 1;
       if (!seq::retiming_is_last_key(strip, key)) {
         /* Ensure that this key cannot pass the next key. */
-        ts->offset_clamp.xmax = min_ii(key_next->strip_frame_index - key->strip_frame_index - 1,
-                                       ts->offset_clamp.xmax);
+        ts->hard_clamp.xmax = min_ii(key_next->strip_frame_index - key->strip_frame_index - 1,
+                                     ts->hard_clamp.xmax);
         /* TODO(john): There is an off-by-one error for the last "fake" key's `strip_frame_index`,
          * which is 1 less than it should be. This is not an immediate issue but should be fixed.
          */
       }
       if (key->strip_frame_index != 0) {
         /* Ensure that this key cannot pass the previous key. */
-        ts->offset_clamp.xmin = max_ii(-(key->strip_frame_index - key_prev->strip_frame_index - 1),
-                                       ts->offset_clamp.xmin);
+        ts->hard_clamp.xmin = max_ii(-(key->strip_frame_index - key_prev->strip_frame_index - 1),
+                                     ts->hard_clamp.xmin);
       }
     }
   }

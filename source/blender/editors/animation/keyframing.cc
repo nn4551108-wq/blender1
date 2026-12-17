@@ -6,6 +6,7 @@
  * \ingroup edanimation
  */
 
+#include <algorithm>
 #include <cstdio>
 
 #include <fmt/format.h>
@@ -35,6 +36,7 @@
 #include "BKE_nla.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
+#include "BKE_scene_context.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
@@ -66,6 +68,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_path.hh"
@@ -127,8 +130,12 @@ void ED_keyframes_add(FCurve *fcu, int num_keys_to_add)
     return;
   }
 
-  fcu->bezt = static_cast<BezTriple *>(
-      MEM_realloc_zeroed(fcu->bezt, sizeof(BezTriple) * (fcu->totvert + num_keys_to_add)));
+  BezTriple *new_bezt = MEM_new_array_uninitialized<BezTriple>(fcu->totvert + num_keys_to_add,
+                                                               __func__);
+  std::copy_n(fcu->bezt, fcu->totvert, new_bezt);
+  std::fill_n(new_bezt + fcu->totvert, num_keys_to_add, BezTriple{});
+  MEM_delete(fcu->bezt);
+  fcu->bezt = new_bezt;
   BezTriple *bezt = fcu->bezt + fcu->totvert; /* Pointer to the first new one. */
 
   fcu->totvert += num_keys_to_add;
@@ -216,8 +223,7 @@ static bool get_selection(bContext *C, Vector<PointerRNA> *r_selection)
 
 static wmOperatorStatus insert_key_with_keyingset(bContext *C, wmOperator *op, KeyingSet *ks)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -359,8 +365,7 @@ static wmOperatorStatus insert_key(bContext *C, wmOperator *op)
   }
 
   Main *bmain = CTX_data_main(C);
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   const float scene_frame = BKE_scene_frame_get(scene);
 
   const eInsertKeyFlags insert_key_flags = animrig::get_keyframing_flags(scene);
@@ -417,8 +422,7 @@ static wmOperatorStatus insert_key_exec(bContext *C, wmOperator *op)
 {
   ANIM_deselect_keys_in_animation_editors(C);
 
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -459,10 +463,13 @@ void ANIM_OT_keyframe_insert(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* Allows passing in a keying set when using the Python operator. */
-  PropertyRNA *prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_dummy_DEFAULT_items, 0, "Keying Set", "The Keying Set to use");
-  RNA_def_enum_funcs(prop, ANIM_keying_sets_enum_itemf);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  PropertyRNA *prop = srna.add_enum("type")
+                          .label("Keying Set")
+                          .description("The Keying Set to use")
+                          .items(rna_enum_dummy_DEFAULT_items)
+                          .items_func(ANIM_keying_sets_enum_itemf)
+                          .hidden();
   ot->prop = prop;
 }
 
@@ -470,8 +477,7 @@ static wmOperatorStatus keyframe_insert_with_keyingset_exec(bContext *C, wmOpera
 {
   ANIM_deselect_keys_in_animation_editors(C);
 
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -499,11 +505,13 @@ void ANIM_OT_keyframe_insert_by_name(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* keyingset to use (idname) */
-  prop = RNA_def_string(
-      ot->srna, "type", nullptr, MAX_ID_NAME - 2, "Keying Set", "The Keying Set to use");
-  RNA_def_property_string_search_func_runtime(
-      prop, ANIM_keyingset_visit_for_search_no_poll, PROP_STRING_SEARCH_SUGGESTION);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_string("type")
+             .label("Keying Set")
+             .description("The Keying Set to use")
+             .maxlength(MAX_ID_NAME - 2)
+             .search_func(ANIM_keyingset_visit_for_search_no_poll, PROP_STRING_SEARCH_SUGGESTION)
+             .hidden();
   ot->prop = prop;
 }
 
@@ -520,8 +528,7 @@ static wmOperatorStatus insert_key_menu_invoke(bContext *C,
                                                wmOperator *op,
                                                const wmEvent * /*event*/)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -546,14 +553,12 @@ static wmOperatorStatus insert_key_menu_invoke(bContext *C,
    * prefer `ANIM_OT_keyframe_insert_by_name` so users can bind keys to specific
    * keying sets by name in the key-map instead of the index which isn't stable. */
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "type");
-  const EnumPropertyItem *item_array = nullptr;
-  int totitem;
-  bool free;
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> item_array = RNA_property_enum_items_gettexted(
+      C, op->ptr, prop, items_buffer);
 
-  RNA_property_enum_items_gettexted(C, op->ptr, prop, &item_array, &totitem, &free);
-
-  for (int i = 0; i < totitem; i++) {
-    const EnumPropertyItem *item = &item_array[i];
+  for (const EnumPropertyItem &item_ref : item_array) {
+    const EnumPropertyItem *item = &item_ref;
     if (item->identifier[0] != '\0') {
       PointerRNA op_ptr = layout.op("ANIM_OT_keyframe_insert_by_name", item->name, item->icon);
       RNA_string_set(&op_ptr, "type", item->identifier);
@@ -565,10 +570,6 @@ static wmOperatorStatus insert_key_menu_invoke(bContext *C,
       BLI_assert(item->name == nullptr);
       layout.separator();
     }
-  }
-
-  if (free) {
-    MEM_delete(item_array);
   }
 
   popup_menu_end(C, pup);
@@ -595,18 +596,20 @@ void ANIM_OT_keyframe_insert_menu(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* keyingset to use (dynamic enum) */
-  prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_dummy_DEFAULT_items, 0, "Keying Set", "The Keying Set to use");
-  RNA_def_enum_funcs(prop, ANIM_keying_sets_enum_itemf);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("type")
+             .label("Keying Set")
+             .description("The Keying Set to use")
+             .items(rna_enum_dummy_DEFAULT_items)
+             .items_func(ANIM_keying_sets_enum_itemf)
+             .hidden();
   ot->prop = prop;
 
   /* whether the menu should always be shown
    * - by default, the menu should only be shown when there is no active Keying Set (2.5 behavior),
    *   although in some cases it might be useful to always shown (pre 2.5 behavior)
    */
-  prop = RNA_def_boolean(ot->srna, "always_prompt", false, "Always Show Menu", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_bool("always_prompt").label("Always Show Menu").hidden();
 }
 
 /** \} */
@@ -617,8 +620,7 @@ void ANIM_OT_keyframe_insert_menu(wmOperatorType *ot)
 
 static wmOperatorStatus delete_key_exec(bContext *C, wmOperator *op)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -632,8 +634,7 @@ static wmOperatorStatus delete_key_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus delete_key_using_keying_set(bContext *C, wmOperator *op, KeyingSet *ks)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -696,10 +697,13 @@ void ANIM_OT_keyframe_delete(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* keyingset to use (dynamic enum) */
-  prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_dummy_DEFAULT_items, 0, "Keying Set", "The Keying Set to use");
-  RNA_def_enum_funcs(prop, ANIM_keying_sets_enum_itemf);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("type")
+             .label("Keying Set")
+             .description("The Keying Set to use")
+             .items(rna_enum_dummy_DEFAULT_items)
+             .items_func(ANIM_keying_sets_enum_itemf)
+             .hidden();
   ot->prop = prop;
 }
 
@@ -720,11 +724,13 @@ void ANIM_OT_keyframe_delete_by_name(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* keyingset to use (idname) */
-  prop = RNA_def_string(
-      ot->srna, "type", nullptr, MAX_ID_NAME - 2, "Keying Set", "The Keying Set to use");
-  RNA_def_property_string_search_func_runtime(
-      prop, ANIM_keyingset_visit_for_search_no_poll, PROP_STRING_SEARCH_SUGGESTION);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_string("type")
+             .label("Keying Set")
+             .description("The Keying Set to use")
+             .maxlength(MAX_ID_NAME - 2)
+             .search_func(ANIM_keyingset_visit_for_search_no_poll, PROP_STRING_SEARCH_SUGGESTION)
+             .hidden();
   ot->prop = prop;
 }
 
@@ -744,7 +750,7 @@ static bool can_delete_fcurve(FCurve *fcu, Object *ob)
     /* Get bone-name, and check if this bone is selected. */
     bPoseChannel *pchan = nullptr;
     char bone_name[sizeof(pchan->name)];
-    if (BLI_str_quoted_substr(rna_path.c_str(), "pose.bones[", bone_name, sizeof(bone_name))) {
+    if (BLI_str_quoted_substr(rna_path.c_str(), "pose.bones[", bone_name)) {
       pchan = BKE_pose_channel_find_name(ob->pose, bone_name);
       /* Delete if bone is selected. */
       if ((pchan) && (pchan->bone_get(*ob))) {
@@ -992,9 +998,7 @@ static bool can_delete_key(FCurve *fcu, Object *ob, ReportList *reports)
 
     /* Get bone-name, and check if this bone is selected. */
     char bone_name[sizeof(pchan->name)];
-    if (!BLI_str_quoted_substr(
-            fcu->rna_path().c_str(), "pose.bones[", bone_name, sizeof(bone_name)))
-    {
+    if (!BLI_str_quoted_substr(fcu->rna_path().c_str(), "pose.bones[", bone_name)) {
       return false;
     }
     pchan = BKE_pose_channel_find_name(ob->pose, bone_name);
@@ -1312,8 +1316,7 @@ static wmOperatorStatus insert_key_button_exec(bContext *C, wmOperator *op)
 {
   using namespace blender::animrig;
   Main *bmain = CTX_data_main(C);
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -1471,7 +1474,11 @@ void ANIM_OT_keyframe_insert_button(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_INTERNAL;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "all", true, "All", "Insert a keyframe for all element of the array");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all")
+      .label("All")
+      .description("Insert a keyframe for all element of the array")
+      .default_value(true);
 }
 
 /** \} */
@@ -1482,8 +1489,7 @@ void ANIM_OT_keyframe_insert_button(wmOperatorType *ot)
 
 static wmOperatorStatus delete_key_button_exec(bContext *C, wmOperator *op)
 {
-  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
-  Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
@@ -1585,7 +1591,11 @@ void ANIM_OT_keyframe_delete_button(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_INTERNAL;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "all", true, "All", "Delete keyframes from all elements of the array");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all")
+      .label("All")
+      .description("Delete keyframes from all elements of the array")
+      .default_value(true);
 }
 
 /** \} */
@@ -1652,7 +1662,11 @@ void ANIM_OT_keyframe_clear_button(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_INTERNAL;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "all", true, "All", "Clear keyframes from all elements of the array");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all")
+      .label("All")
+      .description("Clear keyframes from all elements of the array")
+      .default_value(true);
 }
 
 /** \} */

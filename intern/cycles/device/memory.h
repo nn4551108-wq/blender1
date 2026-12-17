@@ -38,6 +38,9 @@ enum MemoryFlag {
    * GPU memory is essential for performance. Scene data will then be moved to
    * the host instead. */
   MEM_FLAG_NO_HOST_FALLBACK = (1 << 0),
+  /* Allocate a copy on every device instead of distributing across peer devices,
+   * for memory that devices write to during rendering. */
+  MEM_FLAG_PER_DEVICE = (1 << 1),
 };
 
 /* Supported Data Types */
@@ -666,7 +669,8 @@ class device_image : public device_memory {
                const uint image_info_id,
                ImageDataType image_data_type,
                InterpolationType interpolation,
-               ExtensionType extension);
+               ExtensionType extension_s,
+               ExtensionType extension_t);
   ~device_image() override;
 
   string log_name() const override;

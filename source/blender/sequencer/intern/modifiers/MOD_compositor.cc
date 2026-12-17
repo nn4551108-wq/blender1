@@ -18,6 +18,7 @@
 #include "BKE_anim_data.hh"
 #include "BKE_animsys.hh"
 #include "BKE_compositor.hh"
+#include "BKE_compute_context_cache.hh"
 #include "BKE_compute_contexts.hh"
 #include "BKE_context.hh"
 #include "BKE_idprop.hh"
@@ -83,8 +84,8 @@ class CompositorModifierContext : public CompositorContext {
   ImBuf *mask_buffer_ = nullptr;
   int timeline_frame_;
 
-  /* The hash of the compute context of the active viewer if one exists. */
-  const std::optional<ComputeContextHash> viewer_compute_context_hash_;
+  /* The compute context of the active viewer if one exists. */
+  const ComputeContext *viewer_compute_context_;
 
   bool owns_mask_ = false;
   PointerRNA properties_ptr_;
@@ -92,15 +93,17 @@ class CompositorModifierContext : public CompositorContext {
  public:
   CompositorModifierContext(const ModifierApplyContext &mod_context,
                             compositor::StaticCacheManager &cache_manager,
+                            bke::ComputeContextCache &compute_context_cache,
                             SequencerCompositorModifierData *modifier_data)
-      : CompositorContext(cache_manager, mod_context.render_data, mod_context.strip),
+      : CompositorContext(
+            cache_manager, compute_context_cache, mod_context.render_data, mod_context.strip),
         mod_context_(mod_context),
         modifier_data_(modifier_data),
         image_buffer_(mod_context.result.image),
         mask_(*this, compositor::ResultType::Color, compositor::ResultPrecision::Full),
         timeline_frame_(mod_context.timeline_frame),
-        viewer_compute_context_hash_(bke::compositor::compute_viewer_compute_context_hash(
-            *render_data_.scene, *modifier_data_->node_group))
+        viewer_compute_context_(bke::compositor::compute_viewer_compute_context(
+            *render_data_.scene, *modifier_data_->node_group, compute_context_cache))
   {
     PointerRNA ptr = RNA_pointer_create_discrete(
         &mod_context.render_data.scene->id, RNA_SequencerCompositorModifierData, modifier_data);
@@ -118,9 +121,9 @@ class CompositorModifierContext : public CompositorContext {
     }
   }
 
-  const std::optional<ComputeContextHash> &get_viewer_compute_context_hash() const override
+  const ComputeContext *viewer_compute_context() const override
   {
-    return viewer_compute_context_hash_;
+    return viewer_compute_context_;
   }
 
   compositor::Domain get_compositing_domain() const override
@@ -143,9 +146,10 @@ class CompositorModifierContext : public CompositorContext {
 
     const bNodeTree &node_group = *DEG_get_evaluated<bNodeTree>(render_data_.depsgraph,
                                                                 modifier_data_->node_group);
-    const bke::DataBlockComputeContext compute_context(nullptr, this->get_scene().id);
+    const bke::DataBlockComputeContext &compute_context =
+        this->compute_context_cache().for_data_block(nullptr, this->get_scene().id);
     NodeGroupOperation node_group_operation(*this, node_group, compute_context);
-    set_output_refcount(node_group, node_group_operation);
+    set_needed_outputs(node_group, node_group_operation);
 
     node_group.ensure_topology_cache();
     PointerRNA inputs_ptr = RNA_pointer_get(&properties_ptr_, "inputs");
@@ -155,10 +159,10 @@ class CompositorModifierContext : public CompositorContext {
     Vector<std::unique_ptr<Result>> inputs;
     const Span<const bNodeTreeInterfaceSocket *> interface_inputs = node_group.interface_inputs();
     for (const bNodeTreeInterfaceSocket *input_socket : interface_inputs) {
-      bke::bNodeSocketType *typeinfo = input_socket->socket_typeinfo();
-      const eNodeSocketDatatype socket_type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
-      const bool valid_socket_type = typeinfo && node_group.typeinfo->valid_socket_type(
-                                                     node_group.typeinfo, typeinfo);
+      const bke::bNodeSocketType &typeinfo = input_socket->socket_typeinfo();
+      const eNodeSocketDatatype socket_type = typeinfo.type;
+      const bool valid_socket_type = node_group.typeinfo->valid_socket_type(node_group.typeinfo,
+                                                                            &typeinfo);
       /* Fallback to ResultType::Float for invalid inputs. */
       const ResultType result_type = valid_socket_type ?
                                          compositor::get_node_interface_socket_result_type(
@@ -194,14 +198,15 @@ class CompositorModifierContext : public CompositorContext {
       }
       else if (valid_socket_type) {
         /* Remaining inputs read their value from the exposed RNA property. */
-        set_input_result_from_rna(inputs_ptr, *input_socket, socket_type, *input_result);
+        set_input_result_from_rna(
+            inputs_ptr, *input_socket, socket_type, compute_context, *input_result);
       }
       else {
         /* Unsupported sockets. */
         input_result->allocate_invalid();
       }
 
-      node_group_operation.map_input_to_result(input_socket->identifier, input_result);
+      node_group_operation.map_input_to_result(UString(input_socket->identifier), input_result);
       inputs.append(std::unique_ptr<Result>(input_result));
     }
 
@@ -264,13 +269,6 @@ class CompositorModifierContext : public CompositorContext {
   }
 };
 
-static void compositor_modifier_init_data(StripModifierData *strip_modifier_data)
-{
-  SequencerCompositorModifierData *modifier_data =
-      reinterpret_cast<SequencerCompositorModifierData *>(strip_modifier_data);
-  modifier_data->node_group = nullptr;
-}
-
 static void compositor_modifier_apply(ModifierApplyContext &context,
                                       StripModifierData *strip_modifier_data)
 {
@@ -282,7 +280,9 @@ static void compositor_modifier_apply(ModifierApplyContext &context,
   }
 
   CompositorCache &com_cache = context.render_data.scene->ed->runtime->ensure_compositor_cache();
-  CompositorModifierContext com_mod_context(context, com_cache.get_cache_manager(), modifier_data);
+  bke::ComputeContextCache compute_context_cache;
+  CompositorModifierContext com_mod_context(
+      context, com_cache.get_cache_manager(), compute_context_cache, modifier_data);
 
   GpuContextState gpu_state = GpuContextState::Unsupported;
   if (com_mod_context.use_gpu()) {
@@ -327,9 +327,9 @@ StripModifierTypeInfo seqModifierType_Compositor = {
     /*name*/ CTX_N_(BLT_I18NCONTEXT_ID_SEQUENCE, "Compositor"),
     /*struct_name*/ "SequencerCompositorModifierData",
     /*struct_size*/ sizeof(SequencerCompositorModifierData),
-    /*init_data*/ compositor_modifier_init_data,
+    /*new_data*/ modifier_new_data_default<SequencerCompositorModifierData>,
     /*free_data*/ nullptr,
-    /*copy_data*/ nullptr,
+    /*copy_data*/ modifier_copy_data_default<SequencerCompositorModifierData>,
     /*apply*/ compositor_modifier_apply,
     /*panel_register*/ compositor_modifier_register,
     /*blend_write*/ nullptr,

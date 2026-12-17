@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "BKE_compute_context_cache_fwd.hh"
+
 #include "COM_context.hh"
 #include "COM_node_group_operation.hh"
 #include "SEQ_render.hh"
@@ -24,6 +26,7 @@ namespace blender::seq {
 void set_input_result_from_rna(PointerRNA &inputs_ptr,
                                const bNodeTreeInterfaceSocket &socket,
                                eNodeSocketDatatype socket_type,
+                               const ComputeContext &compute_context,
                                compositor::Result &result);
 
 class CompositorContext : public compositor::Context {
@@ -37,9 +40,12 @@ class CompositorContext : public compositor::Context {
 
  public:
   CompositorContext(compositor::StaticCacheManager &cache_manager,
+                    bke::ComputeContextCache &compute_context_cache,
                     const RenderData &render_data,
                     const Strip &strip)
-      : compositor::Context(cache_manager), render_data_(render_data), strip_(&strip)
+      : compositor::Context(cache_manager, compute_context_cache),
+        render_data_(render_data),
+        strip_(&strip)
   {
   }
   const Main &get_main() const override
@@ -74,6 +80,8 @@ class CompositorContext : public compositor::Context {
     return compositor::SideEffectOutputTypes::None;
   }
 
+  StringRef get_view_name() const override;
+
   compositor::ResultPrecision get_precision() const override;
 
   float2 get_result_translation() const
@@ -88,8 +96,8 @@ class CompositorContext : public compositor::Context {
   void write_outputs(const bNodeTree &node_group,
                      compositor::NodeGroupOperation &node_group_operation,
                      ImBuf &output_image);
-  void set_output_refcount(const bNodeTree &node_group,
-                           compositor::NodeGroupOperation &node_group_operation);
+  void set_needed_outputs(const bNodeTree &node_group,
+                          compositor::NodeGroupOperation &node_group_operation);
 };
 
 }  // namespace blender::seq

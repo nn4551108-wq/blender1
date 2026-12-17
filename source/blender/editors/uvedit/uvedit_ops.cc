@@ -20,9 +20,10 @@
 #include "DNA_scene_types.h"
 #include "DNA_space_types.h"
 
+#include "BLI_array.hh"
 #include "BLI_bounds.hh"
 #include "BLI_enum_flags.hh"
-#include "BLI_kdtree.hh"
+#include "BLI_kdtree_new.hh"
 #include "BLI_math_base.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_vector.hh"
@@ -51,6 +52,7 @@
 #include "ED_uvedit.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -218,7 +220,7 @@ void ED_uvedit_foreach_uv_multi(const Scene *scene,
                                 FunctionRef<void(float[2])> user_fn)
 {
   for (Object *obedit : objects_edit) {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     ED_uvedit_foreach_uv(scene, bm, skip_invisible, skip_nonselected, user_fn);
   }
 }
@@ -344,8 +346,8 @@ static wmOperatorStatus uv_move_on_axis_exec(bContext *C, wmOperator *op)
   SpaceImage *sima = CTX_wm_space_image(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data_with_uvs(
       *bmain, scene, view_layer, nullptr);
-  UVMoveType type = UVMoveType(RNA_enum_get(op->ptr, "type"));
-  UVMoveDirection axis = UVMoveDirection(RNA_enum_get(op->ptr, "axis"));
+  UVMoveType type = RNA_enum_get<UVMoveType>(op->ptr, "type");
+  UVMoveDirection axis = RNA_enum_get<UVMoveDirection>(op->ptr, "axis");
   int distance = RNA_int_get(op->ptr, "distance");
 
   int size[2];
@@ -361,7 +363,7 @@ static wmOperatorStatus uv_move_on_axis_exec(bContext *C, wmOperator *op)
     distance_final = distance;
   }
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     bool changed = false;
     if (bm->totvertsel == 0) {
       continue;
@@ -387,13 +389,11 @@ static void UV_OT_move_on_axis(wmOperatorType *ot)
       {int(UVMoveType::Dynamic), "DYNAMIC", 0, "Dynamic", "Move by dynamic grid"},
       {int(UVMoveType::Pixel), "PIXEL", 0, "Pixel", "Move by pixel"},
       {int(UVMoveType::Udim), "UDIM", 0, "UDIM", "Move by UDIM"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem axis_items[] = {
       {int(UVMoveDirection::X), "X", 0, "X axis", "Move vertices on the X axis"},
       {int(UVMoveDirection::Y), "Y", 0, "Y axis", "Move vertices on the Y axis"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -407,18 +407,22 @@ static void UV_OT_move_on_axis(wmOperatorType *ot)
   ot->poll = ED_operator_uvedit_space_image;
 
   /* properties */
-  RNA_def_enum(ot->srna, "type", shift_items, int(UVMoveType::Udim), "Type", "Move Type");
-  RNA_def_enum(
-      ot->srna, "axis", axis_items, int(UVMoveDirection::X), "Axis", "Axis to move UVs on");
-  RNA_def_int(ot->srna,
-              "distance",
-              1,
-              INT_MIN,
-              INT_MAX,
-              "Distance",
-              "Distance to move UVs",
-              INT_MIN,
-              INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Move Type")
+      .items(shift_items)
+      .default_value(int(UVMoveType::Udim));
+  srna.add_enum("axis")
+      .label("Axis")
+      .description("Axis to move UVs on")
+      .items(axis_items)
+      .default_value(int(UVMoveDirection::X));
+  srna.add_int("distance")
+      .label("Distance")
+      .description("Distance to move UVs")
+      .default_value(1)
+      .range(INT_MIN, INT_MAX);
 }
 /** \} */
 
@@ -684,7 +688,7 @@ static bool uvedit_uv_islands_arrange(const Scene *scene,
                      }
                      const float area_a = (a.bounds.size()[0] * a.bounds.size()[1]);
                      const float area_b = (b.bounds.size()[0] * b.bounds.size()[1]);
-                     return (order == UVAlignIslandOrder::LargeToSmall) ? (area_a >= area_b) :
+                     return (order == UVAlignIslandOrder::LargeToSmall) ? (area_a > area_b) :
                                                                           (area_a < area_b);
                    });
 
@@ -720,11 +724,11 @@ static wmOperatorStatus uv_arrange_islands_exec(bContext *C, wmOperator *op)
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data_with_uvs(
       *bmain, scene, view_layer, nullptr);
 
-  const UVAlignInitialPosition initial_position = UVAlignInitialPosition(
-      RNA_enum_get(op->ptr, "initial_position"));
-  const UVAlignIslandAxis axis = UVAlignIslandAxis(RNA_enum_get(op->ptr, "axis"));
-  const UVAlignIslandMode align = UVAlignIslandMode(RNA_enum_get(op->ptr, "align"));
-  const UVAlignIslandOrder order = UVAlignIslandOrder(RNA_enum_get(op->ptr, "order"));
+  const UVAlignInitialPosition initial_position = RNA_enum_get<UVAlignInitialPosition>(
+      op->ptr, "initial_position");
+  const UVAlignIslandAxis axis = RNA_enum_get<UVAlignIslandAxis>(op->ptr, "axis");
+  const UVAlignIslandMode align = RNA_enum_get<UVAlignIslandMode>(op->ptr, "align");
+  const UVAlignIslandOrder order = RNA_enum_get<UVAlignIslandOrder>(op->ptr, "order");
   const float margin = RNA_float_get(op->ptr, "margin");
   const uint other_axis = (uint(axis) + 1) % 2;
 
@@ -733,16 +737,17 @@ static wmOperatorStatus uv_arrange_islands_exec(bContext *C, wmOperator *op)
   if (initial_position == UVAlignInitialPosition::BoundingBox) {
     INIT_MINMAX2(bounds.min, bounds.max);
     for (Object *obedit : objects) {
-      BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
       ED_uvedit_foreach_uv(scene, bm, true, true, [&](float luv[2]) {
         minmax_v2v2_v2(bounds.min, bounds.max, luv);
       });
     }
   }
   else if (initial_position == UVAlignInitialPosition::ActiveUDIM) {
-    if (sima && sima->image && (sima->image->source == IMA_SRC_TILED)) {
-      const int tile_x = sima->image->active_tile_index % 10;
-      const int tile_y = sima->image->active_tile_index / 10;
+    const Image *image = (sima) ? ED_space_image(sima) : nullptr;
+    if (image && (image->source == IMA_SRC_TILED)) {
+      const int tile_x = image->active_tile_index % 10;
+      const int tile_y = image->active_tile_index / 10;
       bounds.min[0] = tile_x;
       bounds.min[1] = tile_y;
       bounds.max[0] = tile_x + 1.0f;
@@ -778,7 +783,7 @@ static wmOperatorStatus uv_arrange_islands_exec(bContext *C, wmOperator *op)
     position[int(axis)] = bounds.min[int(axis)];
   }
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     if (bm->totvertsel == 0) {
       continue;
     }
@@ -814,13 +819,11 @@ static void UV_OT_arrange_islands(wmOperatorType *ot)
        0,
        "2D Cursor",
        "Initial alignment based on 2D cursor"},
-      {0, nullptr, 0, nullptr, nullptr},
 
   };
   static const EnumPropertyItem axis_items[] = {
       {int(UVAlignIslandAxis::X), "X", 0, "X", "Align UV islands along the X axis"},
       {int(UVAlignIslandAxis::Y), "Y", 0, "Y", "Align UV islands along the Y axis"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
   static const EnumPropertyItem align_items[] = {
       {int(UVAlignIslandMode::Min), "MIN", 0, "Min", "Align the islands to the min of the island"},
@@ -835,7 +838,6 @@ static void UV_OT_arrange_islands(wmOperatorType *ot)
        "Center",
        "Align the islands to the center of the largest island"},
       {int(UVAlignIslandMode::None), "NONE", 0, "None", "Preserve island alignment"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem sort_items[] = {
@@ -850,7 +852,6 @@ static void UV_OT_arrange_islands(wmOperatorType *ot)
        "Smallest to Largest",
        "Sort islands from smallest to largest"},
       {int(UVAlignIslandOrder::Fixed), "Fixed", 0, "Fixed", "Preserve island order"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
   /* identifiers */
   ot->name = "Arrange/Align Islands";
@@ -863,33 +864,34 @@ static void UV_OT_arrange_islands(wmOperatorType *ot)
   ot->poll = ED_operator_uvedit;
 
   /* properties */
-  RNA_def_enum(ot->srna,
-               "initial_position",
-               initial_position_items,
-               int(UVAlignInitialPosition::BoundingBox),
-               "Initial Position",
-               "Initial position to arrange islands from");
-  RNA_def_enum(ot->srna,
-               "axis",
-               axis_items,
-               int(UVAlignIslandAxis::Y),
-               "Axis",
-               "Axis to arrange UV islands on");
-  RNA_def_enum(ot->srna,
-               "align",
-               align_items,
-               int(UVAlignIslandMode::Min),
-               "Align",
-               "Location to align islands on");
-  RNA_def_enum(ot->srna,
-               "order",
-               sort_items,
-               int(UVAlignIslandOrder::LargeToSmall),
-               "Order",
-               "Order of islands");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("initial_position")
+      .label("Initial Position")
+      .description("Initial position to arrange islands from")
+      .items(initial_position_items)
+      .default_value(int(UVAlignInitialPosition::BoundingBox));
+  srna.add_enum("axis")
+      .label("Axis")
+      .description("Axis to arrange UV islands on")
+      .items(axis_items)
+      .default_value(int(UVAlignIslandAxis::Y));
+  srna.add_enum("align")
+      .label("Align")
+      .description("Location to align islands on")
+      .items(align_items)
+      .default_value(int(UVAlignIslandMode::Min));
+  srna.add_enum("order")
+      .label("Order")
+      .description("Order of islands")
+      .items(sort_items)
+      .default_value(int(UVAlignIslandOrder::LargeToSmall));
 
-  RNA_def_float(
-      ot->srna, "margin", 0.05f, 0.0f, 1.0f, "Margin", "Space between islands", 0.0f, 1.0f);
+  srna.add_float("margin")
+      .label("Margin")
+      .description("Space between islands")
+      .default_value(0.05f)
+      .range(0.0f, 1.0f)
+      .step(1);
 }
 
 static void uv_weld(bContext *C)
@@ -906,7 +908,7 @@ static void uv_weld(bContext *C)
   ED_uvedit_center_multi(scene, objects, cent, 0);
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     bool changed = false;
 
     if (bm->totvertsel == 0) {
@@ -960,7 +962,7 @@ static void uv_align(bContext *C, eUVWeldAlign tool, UVAlignPositionMode positio
   }
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     bool changed = false;
 
     if (bm->totvertsel == 0) {
@@ -985,8 +987,8 @@ static void uv_align(bContext *C, eUVWeldAlign tool, UVAlignPositionMode positio
 static wmOperatorStatus uv_align_exec(bContext *C, wmOperator *op)
 {
   uv_align(C,
-           eUVWeldAlign(RNA_enum_get(op->ptr, "axis")),
-           UVAlignPositionMode(RNA_enum_get(op->ptr, "position_mode")));
+           RNA_enum_get<eUVWeldAlign>(op->ptr, "axis"),
+           RNA_enum_get<UVAlignPositionMode>(op->ptr, "position_mode"));
 
   return OPERATOR_FINISHED;
 }
@@ -1028,14 +1030,12 @@ static void UV_OT_align(wmOperatorType *ot)
        "Automatically choose the direction on which there is most alignment already"},
       {UV_ALIGN_X, "ALIGN_X", 0, "Align Vertically", "Align UV vertices on a vertical line"},
       {UV_ALIGN_Y, "ALIGN_Y", 0, "Align Horizontally", "Align UV vertices on a horizontal line"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem position_mode_items[] = {
       {int(UVAlignPositionMode::Mean), "MEAN", 0, "Mean", "Align UVs along the mean position"},
       {int(UVAlignPositionMode::Min), "MIN", 0, "Minimum", "Align UVs along the minimum position"},
       {int(UVAlignPositionMode::Max), "MAX", 0, "Maximum", "Align UVs along the maximum position"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -1052,14 +1052,17 @@ static void UV_OT_align(wmOperatorType *ot)
   ot->poll_property = uv_align_poll_property;
 
   /* properties */
-  RNA_def_enum(
-      ot->srna, "axis", axis_items, UV_ALIGN_AUTO, "Axis", "Axis to align UV locations on");
-  RNA_def_enum(ot->srna,
-               "position_mode",
-               position_mode_items,
-               int(UVAlignPositionMode::Mean),
-               "Position Mode",
-               "Method of calculating the alignment position");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("axis")
+      .label("Axis")
+      .description("Axis to align UV locations on")
+      .items(axis_items)
+      .default_value(UV_ALIGN_AUTO);
+  srna.add_enum("position_mode")
+      .label("Position Mode")
+      .description("Method of calculating the alignment position")
+      .items(position_mode_items)
+      .default_value(int(UVAlignPositionMode::Mean));
 }
 
 /** \} */
@@ -1086,30 +1089,16 @@ static wmOperatorStatus uv_remove_doubles_to_selected(bContext *C, wmOperator *o
    * It helps find which UV in *uv_map_arr belongs to which object. */
   uint *ob_uv_map_max_idx = MEM_new_array_zeroed<uint>(objects.size(), __func__);
 
-  /* Calculate max possible number of kdtree nodes. */
-  int uv_maxlen = 0;
-  for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
-    if (bm->totvertsel == 0) {
-      continue;
-    }
-
-    uv_maxlen += bm->totloop;
-  }
-
-  KDTree<float2> *tree = kdtree_new<float2>(uv_maxlen);
-
-  Vector<int> duplicates;
+  Vector<float2> uv_positions;
   Vector<float *> uv_map_arr;
 
   int uv_map_count = 0; /* Also used for *duplicates count. */
 
   for (const int ob_index : objects.index_range()) {
     Object *obedit = objects[ob_index];
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     ED_uvedit_foreach_uv(scene, bm, true, true, [&](float luv[2]) {
-      kdtree_insert<float2>(tree, uv_map_count, luv);
-      duplicates.append(-1);
+      uv_positions.append(luv);
       uv_map_arr.append(luv);
       uv_map_count++;
     });
@@ -1117,9 +1106,9 @@ static wmOperatorStatus uv_remove_doubles_to_selected(bContext *C, wmOperator *o
     ob_uv_map_max_idx[ob_index] = uv_map_count - 1;
   }
 
-  kdtree_balance<float2>(tree);
-  int found_duplicates = kdtree_calc_duplicates_fast<float2>(
-      tree, threshold, false, duplicates.data());
+  const KDTree<float2> tree(uv_positions);
+  Array<int> duplicates(uv_map_count, -1);
+  const int found_duplicates = kdtree::calc_duplicates(tree, threshold, duplicates);
 
   if (found_duplicates > 0) {
     /* Calculate average uv for duplicates. */
@@ -1175,7 +1164,6 @@ static wmOperatorStatus uv_remove_doubles_to_selected(bContext *C, wmOperator *o
     }
   }
 
-  kdtree_free<float2>(tree);
   MEM_delete(changed);
   MEM_delete(ob_uv_map_max_idx);
 
@@ -1193,38 +1181,23 @@ static wmOperatorStatus uv_remove_doubles_to_unselected(bContext *C, wmOperator 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data_with_uvs(
       *bmain, scene, view_layer, nullptr);
 
-  /* Calculate max possible number of kdtree nodes. */
-  int uv_maxlen = 0;
-  for (Object *obedit : objects) {
-    const BMesh *bm = BKE_editmesh_bmesh_get(obedit);
-    uv_maxlen += bm->totloop;
-  }
-
-  KDTree<float2> *tree = kdtree_new<float2>(uv_maxlen);
-
-  Vector<float *> uv_map_arr;
-
-  int uv_map_count = 0;
-
   /* Add visible non-selected uvs to tree */
-  ED_uvedit_foreach_uv_multi(scene, objects, true, false, [&](float luv[2]) {
-    kdtree_insert<float2>(tree, uv_map_count, luv);
-    uv_map_arr.append(luv);
-    uv_map_count++;
-  });
+  Vector<float2> uv_positions;
+  ED_uvedit_foreach_uv_multi(
+      scene, objects, true, false, [&](float luv[2]) { uv_positions.append(luv); });
 
-  kdtree_balance<float2>(tree);
+  const KDTree<float2> tree(uv_positions);
 
   /* For each selected uv, find duplicate non selected uv. */
   for (Object *obedit : objects) {
     bool changed = false;
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     ED_uvedit_foreach_uv(scene, bm, true, true, [&](float luv[2]) {
-      KDTreeNearest<float2> nearest;
-      const int i = kdtree_find_nearest<float2>(tree, luv, &nearest);
+      float distance_sq;
+      const int i = tree.find_nearest(luv, std::numeric_limits<float>::max(), &distance_sq);
 
-      if (i != -1 && nearest.dist < threshold) {
-        copy_v2_v2(luv, uv_map_arr[i]);
+      if (i != -1 && distance_sq < math::square(threshold)) {
+        copy_v2_v2(luv, uv_positions[i]);
         changed = true;
       }
     });
@@ -1235,8 +1208,6 @@ static wmOperatorStatus uv_remove_doubles_to_unselected(bContext *C, wmOperator 
       WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
     }
   }
-
-  kdtree_free<float2>(tree);
 
   return OPERATOR_FINISHED;
 }
@@ -1257,7 +1228,7 @@ static wmOperatorStatus uv_remove_doubles_to_selected_shared_vertex(bContext *C,
   const float threshold_sq = math::square(RNA_float_get(op->ptr, "threshold"));
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
     BMVert *v;
     BMLoop *l;
@@ -1376,22 +1347,20 @@ static void UV_OT_remove_doubles(wmOperatorType *ot)
   ot->exec = uv_remove_doubles_exec;
   ot->poll = ED_operator_uvedit;
 
-  RNA_def_float(ot->srna,
-                "threshold",
-                0.02f,
-                0.0f,
-                10.0f,
-                "Merge Distance",
-                "Maximum distance between welded vertices",
-                0.0f,
-                1.0f);
-  RNA_def_boolean(ot->srna,
-                  "use_unselected",
-                  false,
-                  "Unselected",
-                  "Merge selected to other unselected vertices");
-  RNA_def_boolean(
-      ot->srna, "use_shared_vertex", false, "Shared Vertex", "Weld UVs based on shared vertices");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("threshold")
+      .label("Merge Distance")
+      .description("Maximum distance between welded vertices")
+      .default_value(0.02f)
+      .range(0.0f, 10.0f)
+      .soft_range(0.0f, 1.0f)
+      .step(1);
+  srna.add_bool("use_unselected")
+      .label("Unselected")
+      .description("Merge selected to other unselected vertices");
+  srna.add_bool("use_shared_vertex")
+      .label("Shared Vertex")
+      .description("Weld UVs based on shared vertices");
 }
 
 /** \} */
@@ -1496,7 +1465,6 @@ static void UV_OT_snap_cursor(wmOperatorType *ot)
       {0, "PIXELS", 0, "Pixels", ""},
       {1, "SELECTED", 0, "Selected", ""},
       {2, "ORIGIN", 0, "Origin", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -1510,8 +1478,11 @@ static void UV_OT_snap_cursor(wmOperatorType *ot)
   ot->poll = ED_operator_uvedit_space_image; /* requires space image */
 
   /* properties */
-  RNA_def_enum(
-      ot->srna, "target", target_items, 0, "Target", "Target to snap the selected UVs to");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("target")
+      .label("Target")
+      .description("Target to snap the selected UVs to")
+      .items(target_items);
 }
 
 /** \} */
@@ -1522,7 +1493,7 @@ static void UV_OT_snap_cursor(wmOperatorType *ot)
 
 static bool uv_snap_uvs_to_cursor(Scene *scene, Object *obedit, const float cursor[2])
 {
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   bool changed = false;
 
   ED_uvedit_foreach_uv(scene, bm, true, true, [&](float luv[2]) {
@@ -1535,7 +1506,7 @@ static bool uv_snap_uvs_to_cursor(Scene *scene, Object *obedit, const float curs
 
 static bool uv_snap_uvs_offset(Scene *scene, Object *obedit, const float offset[2])
 {
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   bool changed = false;
 
   ED_uvedit_foreach_uv(scene, bm, true, true, [&](float luv[2]) {
@@ -1548,7 +1519,7 @@ static bool uv_snap_uvs_offset(Scene *scene, Object *obedit, const float offset[
 
 static bool uv_snap_uvs_to_adjacent_unselected(Scene *scene, Object *obedit)
 {
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   BMFace *f;
   BMLoop *l, *lsub;
   BMIter iter, liter, lsubiter;
@@ -1602,7 +1573,7 @@ static bool uv_snap_uvs_to_adjacent_unselected(Scene *scene, Object *obedit)
 
 static bool uv_snap_uvs_to_pixels(SpaceImage *sima, Scene *scene, Object *obedit)
 {
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   int width = 0, height = 0;
   float w, h;
   bool changed = false;
@@ -1641,7 +1612,7 @@ static wmOperatorStatus uv_snap_selection_exec(bContext *C, wmOperator *op)
 
   bool changed_multi = false;
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     if (bm->totvertsel == 0) {
       continue;
     }
@@ -1680,7 +1651,6 @@ static void UV_OT_snap_selected(wmOperatorType *ot)
       {1, "CURSOR", 0, "Cursor", ""},
       {2, "CURSOR_OFFSET", 0, "Cursor (Offset)", ""},
       {3, "ADJACENT_UNSELECTED", 0, "Adjacent Unselected", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -1694,8 +1664,11 @@ static void UV_OT_snap_selected(wmOperatorType *ot)
   ot->poll = ED_operator_uvedit_space_image;
 
   /* properties */
-  RNA_def_enum(
-      ot->srna, "target", target_items, 0, "Target", "Target to snap the selected UVs to");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("target")
+      .label("Target")
+      .description("Target to snap the selected UVs to")
+      .items(target_items);
 }
 
 /** \} */
@@ -1720,7 +1693,7 @@ static wmOperatorStatus uv_pin_exec(bContext *C, wmOperator *op)
 
   for (Object *obedit : objects) {
     Mesh &mesh = *id_cast<Mesh *>(obedit->data);
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(&mesh);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(&mesh);
 
     bool changed = false;
 
@@ -1766,8 +1739,6 @@ static wmOperatorStatus uv_pin_exec(bContext *C, wmOperator *op)
 
 static void UV_OT_pin(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Pin";
   ot->description =
@@ -1780,15 +1751,15 @@ static void UV_OT_pin(wmOperatorType *ot)
   ot->poll = ED_operator_uvedit;
 
   /* properties */
-  prop = RNA_def_boolean(
-      ot->srna, "clear", false, "Clear", "Clear pinning for the selection instead of setting it");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna,
-                         "invert",
-                         false,
-                         "Invert",
-                         "Invert pinning for the selection instead of setting it");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("clear")
+      .label("Clear")
+      .description("Clear pinning for the selection instead of setting it")
+      .skip_save();
+  srna.add_bool("invert")
+      .label("Invert")
+      .description("Invert pinning for the selection instead of setting it")
+      .skip_save();
 }
 
 /** \} */
@@ -1869,10 +1840,10 @@ static bool bm_face_is_all_uv_sel(const ToolSettings *ts,
   return true;
 }
 
-static bool uv_mesh_hide_select_sync(const ToolSettings *ts, Object *ob, BMEditMesh *em, bool swap)
+static bool uv_mesh_hide_select_sync(const ToolSettings *ts, Object *ob, EditMesh *em, bool swap)
 {
   const bool select_to_hide = !swap;
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(ob);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
   bool changed = false;
 
   if (bm->uv_select_sync_valid == false || ED_uvedit_sync_uvselect_ignore(ts)) {
@@ -1993,11 +1964,11 @@ static bool uv_mesh_hide_select_sync(const ToolSettings *ts, Object *ob, BMEditM
 /**
  * \return true when a change was made to the geometry or UV selection.
  */
-static bool uv_mesh_hide_no_sync(const Scene *scene, Object *ob, BMEditMesh *em, bool swap)
+static bool uv_mesh_hide_no_sync(const Scene *scene, Object *ob, EditMesh *em, bool swap)
 {
   const ToolSettings *ts = scene->toolsettings;
   BLI_assert(!(ts->uv_flag & UV_FLAG_SELECT_SYNC));
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(ob);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
 
   BMFace *efa;
   BMLoop *l;
@@ -2223,7 +2194,10 @@ static bool uv_mesh_hide_no_sync(const Scene *scene, Object *ob, BMEditMesh *em,
 
   if (changed) {
     BM_select_history_validate(bm);
+  }
 
+  /* The UV selection may change without changing the mesh selection, tag for either. */
+  if (changed || changed_uv) {
     DEG_id_tag_update(ob->data, ID_RECALC_SELECT);
     WM_main_add_notifier(NC_GEOM | ND_SELECT, ob->data);
   }
@@ -2243,7 +2217,7 @@ static wmOperatorStatus uv_hide_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, nullptr);
 
   for (Object *ob : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
+    EditMesh *em = BKE_editmesh_from_object(ob);
 
     if (ts->uv_flag & UV_FLAG_SELECT_SYNC) {
       uv_mesh_hide_select_sync(ts, ob, em, swap);
@@ -2272,8 +2246,10 @@ static void UV_OT_hide(wmOperatorType *ot)
   ot->poll = ED_operator_uvedit;
 
   /* props */
-  RNA_def_boolean(
-      ot->srna, "unselected", false, "Unselected", "Hide unselected rather than selected");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("unselected")
+      .label("Unselected")
+      .description("Hide unselected rather than selected");
 }
 
 /** \} */
@@ -2296,8 +2272,8 @@ static wmOperatorStatus uv_reveal_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, nullptr);
 
   for (Object *ob : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(ob);
+    EditMesh *em = BKE_editmesh_from_object(ob);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
     BMFace *efa;
     BMLoop *l;
     BMIter iter, liter;
@@ -2418,7 +2394,8 @@ static void UV_OT_reveal(wmOperatorType *ot)
   ot->exec = uv_reveal_exec;
   ot->poll = ED_operator_uvedit;
 
-  RNA_def_boolean(ot->srna, "select", true, "Select", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("select").label("Select").default_value(true);
 }
 
 /** \} */
@@ -2481,16 +2458,13 @@ static void UV_OT_cursor_set(wmOperatorType *ot)
   ot->poll = ED_space_image_cursor_poll;
 
   /* properties */
-  RNA_def_float_vector(ot->srna,
-                       "location",
-                       2,
-                       nullptr,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Location",
-                       "Cursor location in normalized (0.0 to 1.0) coordinates",
-                       -10.0f,
-                       10.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("location", 2, PROP_XYZ)
+      .label("Location")
+      .description("Cursor location in normalized (0.0 to 1.0) coordinates")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-10.0f, 10.0f)
+      .step(1);
 }
 
 /** \} */
@@ -2513,7 +2487,7 @@ static wmOperatorStatus uv_seams_from_islands_exec(bContext *C, wmOperator *op)
 
   for (Object *ob : objects) {
     Mesh *mesh = id_cast<Mesh *>(ob->data);
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
     BMIter iter;
 
     if (!EDBM_uv_check(mesh)) {
@@ -2586,8 +2560,12 @@ static void UV_OT_seams_from_islands(wmOperatorType *ot)
   ot->exec = uv_seams_from_islands_exec;
   ot->poll = ED_operator_uvedit;
 
-  RNA_def_boolean(ot->srna, "mark_seams", true, "Mark Seams", "Mark boundary edges as seams");
-  RNA_def_boolean(ot->srna, "mark_sharp", false, "Mark Sharp", "Mark boundary edges as sharp");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("mark_seams")
+      .label("Mark Seams")
+      .description("Mark boundary edges as seams")
+      .default_value(true);
+  srna.add_bool("mark_sharp").label("Mark Sharp").description("Mark boundary edges as sharp");
 }
 
 /** \} */
@@ -2617,7 +2595,7 @@ static wmOperatorStatus uv_mark_seam_exec(bContext *C, wmOperator *op)
 
   for (Object *ob : objects) {
     Mesh *mesh = id_cast<Mesh *>(ob->data);
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
 
     if (synced_selection && (bm->totedgesel == 0)) {
       continue;
@@ -2686,7 +2664,8 @@ static void UV_OT_mark_seam(wmOperatorType *ot)
   ot->invoke = uv_mark_seam_invoke;
   ot->poll = ED_operator_uvedit;
 
-  RNA_def_boolean(ot->srna, "clear", false, "Clear Seams", "Clear instead of marking seams");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("clear").label("Clear Seams").description("Clear instead of marking seams");
 }
 
 static bool uv_copy_mirrored_faces(const Scene *scene,
@@ -2698,7 +2677,6 @@ static bool uv_copy_mirrored_faces(const Scene *scene,
 {
   *r_double_warn = 0;
   const float precision_scale = powf(10.0f, precision);
-  /* TODO: replace mirror look-ups with #EditMeshSymmetryHelper. */
   Map<float3, BMVert *> mirror_gt, mirror_lt;
   Map<BMVert *, BMVert *> vmap;
 
@@ -2843,7 +2821,7 @@ static wmOperatorStatus uv_copy_mirrored_faces_exec(bContext *C, wmOperator *op)
   int meshes_with_duplicates = 0;
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     int double_warn = 0;
 
@@ -2881,23 +2859,21 @@ void UV_OT_copy_mirrored_faces(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_enum(ot->srna,
-               "mesh_axis",
-               rna_enum_object_axis_flip_items,
-               OB_POSX,
-               "Mesh Axis",
-               "Mirror vertices based on mesh axis");
-  RNA_def_enum(
-      ot->srna, "uv_axis", rna_enum_axis_xy_items, 0, "UV Axis", "Axis to mirror UV coordinates");
-  RNA_def_int(ot->srna,
-              "precision",
-              3,
-              1,
-              16,
-              "Precision",
-              "Tolerance for finding vertex duplicates",
-              1,
-              16);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("mesh_axis")
+      .label("Mesh Axis")
+      .description("Mirror vertices based on mesh axis")
+      .items(rna_enum_object_axis_flip_items)
+      .default_value(OB_POSX);
+  srna.add_enum("uv_axis")
+      .label("UV Axis")
+      .description("Axis to mirror UV coordinates")
+      .items(rna_enum_axis_xy_items);
+  srna.add_int("precision")
+      .label("Precision")
+      .description("Tolerance for finding vertex duplicates")
+      .default_value(3)
+      .range(1, 16);
 }
 
 /** \} */
@@ -2977,6 +2953,7 @@ void ED_operatormacros_uvedit()
                                     "Rip Move UVs",
                                     "Unstitch UVs and move the result",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
+  ot->cursor_pending = WM_CURSOR_CROSS;
   WM_operatortype_macro_define(ot, "UV_OT_rip");
   otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);

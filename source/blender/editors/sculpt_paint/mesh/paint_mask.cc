@@ -31,6 +31,7 @@
 #include "BKE_subdiv_ccg.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -205,11 +206,8 @@ void update_mask_mesh(const Depsgraph &depsgraph,
   Mesh &mesh = *id_cast<Mesh *>(object.data);
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   const VArraySpan hide_vert = *attributes.lookup<bool>(".hide_vert", bke::AttrDomain::Point);
-  bke::SpanAttributeWriter<float> mask = attributes.lookup_or_add_for_write_span<float>(
+  bke::SpanAttributeWriter<float> mask = attributes.ensure_for_write_span<float>(
       ".sculpt_mask", bke::AttrDomain::Point);
-  if (!mask) {
-    return;
-  }
 
   struct LocalData {
     Vector<int> visible_verts;
@@ -331,8 +329,7 @@ static const EnumPropertyItem mode_items[] = {
      0,
      "Value Inverted",
      "Set mask to the level specified by the inverted 'value' property"},
-    {int(FloodFillMode::InverseMeshValue), "INVERT", 0, "Invert", "Invert the mask"},
-    {0}};
+    {int(FloodFillMode::InverseMeshValue), "INVERT", 0, "Invert", "Invert the mask"}};
 
 static Span<int> get_hidden_verts(const bke::pbvh::MeshNode &node,
                                   const Span<bool> hide_vert,
@@ -435,7 +432,7 @@ static void fill_mask_mesh(const Depsgraph &depsgraph,
     }
   }
 
-  bke::SpanAttributeWriter<float> mask = attributes.lookup_or_add_for_write_span<float>(
+  bke::SpanAttributeWriter<float> mask = attributes.ensure_for_write_span<float>(
       ".sculpt_mask", bke::AttrDomain::Point);
 
   Array<bool> node_changed(node_mask.min_array_size(), false);
@@ -444,8 +441,8 @@ static void fill_mask_mesh(const Depsgraph &depsgraph,
       [&](const int i) {
         Vector<int, bke::pbvh::MESH_LEAF_LIMIT> index_data;
         const Span<int> verts = hide::node_visible_verts(nodes[i], hide_vert, index_data);
-        if (std::all_of(verts.begin(), verts.end(), [&](int i) { return mask.span[i] == value; }))
-        {
+        if (std::all_of(
+                verts.begin(), verts.end(), [&](int i) { return mask.span[i] == value; })) {
           return;
         }
         undo::push_node(depsgraph, object, &nodes[i], undo::Type::Mask);
@@ -495,12 +492,15 @@ static void fill_mask_grids(Main &bmain,
   node_mask.foreach_index(
       [&](const int i) {
         const Span<int> grid_indices = nodes[i].grids();
-        if (std::all_of(grid_indices.begin(), grid_indices.end(), [&](const int grid) {
-              const Span<float> grid_masks = masks.slice(bke::ccg::grid_range(key, grid));
-              return std::all_of(grid_masks.begin(), grid_masks.end(), [&](const float mask) {
-                return mask == value;
-              });
-            }))
+        if (std::all_of(
+                grid_indices.begin(),
+                grid_indices.end(),
+                [&](const int grid) {
+                  const Span<float> grid_masks = masks.slice(bke::ccg::grid_range(key, grid));
+                  return std::all_of(grid_masks.begin(), grid_masks.end(), [&](const float mask) {
+                    return mask == value;
+                  });
+                }))
         {
           return;
         }
@@ -706,7 +706,7 @@ static wmOperatorStatus mask_flood_fill_exec(bContext *C, wmOperator *op)
   Object &object = *CTX_data_active_object(C);
   Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
 
-  const FloodFillMode mode = FloodFillMode(RNA_enum_get(op->ptr, "mode"));
+  const FloodFillMode mode = RNA_enum_get<FloodFillMode>(op->ptr, "mode");
   const float value = RNA_float_get(op->ptr, "value");
 
   BKE_sculptsession_update_for_edit(&depsgraph, &object, false);
@@ -747,17 +747,18 @@ void PAINT_OT_mask_flood_fill(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER;
 
   /* RNA. */
-  RNA_def_enum(ot->srna, "mode", mode_items, int(FloodFillMode::Value), "Mode", nullptr);
-  RNA_def_float(
-      ot->srna,
-      "value",
-      0.0f,
-      0.0f,
-      1.0f,
-      "Value",
-      "Mask level to use when mode is 'Value'; zero means no masking and one is fully masked",
-      0.0f,
-      1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("mode")
+      .label("Mode")
+      .description(nullptr)
+      .items(mode_items)
+      .default_value(int(FloodFillMode::Value));
+  srna.add_float("value")
+      .label("Value")
+      .description(
+          "Mask level to use when mode is 'Value'; zero means no masking and one is fully masked")
+      .range(0.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */
@@ -935,23 +936,25 @@ static void init_operation(bContext &C, gesture::GestureData &gesture_data, wmOp
   mask_operation->op.apply_for_symmetry_pass = gesture_apply_for_symmetry_pass;
   mask_operation->op.end = gesture_end;
 
-  mask_operation->mode = FloodFillMode(RNA_enum_get(op.ptr, "mode"));
+  mask_operation->mode = RNA_enum_get<FloodFillMode>(op.ptr, "mode");
   mask_operation->value = RNA_float_get(op.ptr, "value");
 }
 
 static void gesture_operator_properties(wmOperatorType *ot)
 {
-  RNA_def_enum(ot->srna, "mode", mode_items, int(FloodFillMode::Value), "Mode", nullptr);
-  RNA_def_float(
-      ot->srna,
-      "value",
-      1.0f,
-      0.0f,
-      1.0f,
-      "Value",
-      "Mask level to use when mode is 'Value'; zero means no masking and one is fully masked",
-      0.0f,
-      1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("mode")
+      .label("Mode")
+      .description(nullptr)
+      .items(mode_items)
+      .default_value(int(FloodFillMode::Value));
+  srna.add_float("value")
+      .label("Value")
+      .description(
+          "Mask level to use when mode is 'Value'; zero means no masking and one is fully masked")
+      .default_value(1.0f)
+      .range(0.0f, 1.0f)
+      .step(1);
 }
 
 static wmOperatorStatus gesture_box_exec(bContext *C, wmOperator *op)

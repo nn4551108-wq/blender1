@@ -21,7 +21,7 @@ namespace blender::eevee {
  * If we can find a way to avoid this we can bump this number up. */
 static constexpr int AOV_MAX = 128;
 
-struct [[host_shared]] AOVsInfoData {
+struct AOVsInfoData {
   /* Pack 4 hashes per uint4, using std140 packing rules.
    * Color AOV hashes are placed before value AOV hashes. */
   uint4 hash[AOV_MAX / 4];
@@ -34,8 +34,8 @@ struct [[host_shared]] AOVsInfoData {
   bool32_t display_is_value;
 };
 
-struct [[host_shared]] RenderBuffersInfoData {
-  struct AOVsInfoData aovs;
+struct RenderBuffersInfoData {
+  AOVsInfoData aovs;
   /* Color. */
   int color_len;
   int normal_id;
@@ -44,6 +44,8 @@ struct [[host_shared]] RenderBuffersInfoData {
   int diffuse_color_id;
   int specular_light_id;
   int specular_color_id;
+  int transmission_light_id;
+  int transmission_color_id;
   int volume_light_id;
   int emission_id;
   int environment_id;
@@ -58,6 +60,8 @@ struct [[host_shared]] RenderBuffersInfoData {
   int denoising_depth_id;
   int denoising_roughness_id;
   int _pad0;
+  int _pad1;
+  int _pad2;
 };
 
 #ifndef GPU_SHADER

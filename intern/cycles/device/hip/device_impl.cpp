@@ -705,28 +705,29 @@ static hip_Memcpy2D tex_2d_copy_param(const device_image &mem, const int pitch_a
   return param;
 }
 
+static hipTextureAddressMode hip_address_mode(const uint extension)
+{
+  switch (extension) {
+    case EXTENSION_REPEAT:
+      return hipAddressModeWrap;
+    case EXTENSION_EXTEND:
+      return hipAddressModeClamp;
+    case EXTENSION_CLIP:
+      return hipAddressModeBorder;
+    case EXTENSION_MIRROR:
+      return hipAddressModeMirror;
+    default:
+      assert(0);
+      return hipAddressModeWrap;
+  }
+}
+
 void HIPDevice::image_alloc(device_image &mem)
 {
   HIPContextScope scope(this);
 
-  hipTextureAddressMode address_mode = hipAddressModeWrap;
-  switch (mem.info.extension) {
-    case EXTENSION_REPEAT:
-      address_mode = hipAddressModeWrap;
-      break;
-    case EXTENSION_EXTEND:
-      address_mode = hipAddressModeClamp;
-      break;
-    case EXTENSION_CLIP:
-      address_mode = hipAddressModeBorder;
-      break;
-    case EXTENSION_MIRROR:
-      address_mode = hipAddressModeMirror;
-      break;
-    default:
-      assert(0);
-      break;
-  }
+  const hipTextureAddressMode address_mode_s = hip_address_mode(mem.info.extension_s);
+  const hipTextureAddressMode address_mode_t = hip_address_mode(mem.info.extension_t);
 
   hipTextureFilterMode filter_mode;
   if (mem.info.interpolation == INTERPOLATION_CLOSEST) {
@@ -821,9 +822,9 @@ void HIPDevice::image_alloc(device_image &mem)
 
     hipTextureDesc texDesc;
     memset(&texDesc, 0, sizeof(texDesc));
-    texDesc.addressMode[0] = address_mode;
-    texDesc.addressMode[1] = address_mode;
-    texDesc.addressMode[2] = address_mode;
+    texDesc.addressMode[0] = address_mode_s;
+    texDesc.addressMode[1] = address_mode_t;
+    texDesc.addressMode[2] = address_mode_s;
     texDesc.filterMode = filter_mode;
     texDesc.flags = HIP_TRSF_NORMALIZED_COORDINATES;
 
@@ -842,18 +843,8 @@ void HIPDevice::image_alloc(device_image &mem)
     tex_info.data = (uint64_t)mem.device_pointer;
   }
 
-  {
-    /* Update image info. */
-    thread_scoped_lock lock(image_info_mutex);
-    const uint image_info_id = mem.image_info_id;
-    if (image_info_id >= image_info.size()) {
-      /* Geometric growth to amortize reallocation cost. */
-      const size_t new_size = max(size_t(image_info_id) + 128, image_info.size() * 2);
-      image_info.host_only_resize(new_size);
-    }
-    image_info[image_info_id] = tex_info;
-    need_image_info = true;
-  }
+  /* Update image info. */
+  image_info_update(mem.image_info_id, tex_info);
 }
 
 void HIPDevice::image_copy_to(device_image &mem)

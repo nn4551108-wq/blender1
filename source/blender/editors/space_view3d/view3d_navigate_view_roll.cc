@@ -12,10 +12,12 @@
 #include "BLI_rect.hh"
 
 #include "BKE_context.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "WM_api.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "ED_screen.hh"
@@ -87,7 +89,7 @@ static void viewroll_apply(ViewOpsData *vod, int x, int y)
         vod->rv3d->ofs, vod->init.ofs, vod->init.quat, vod->rv3d->viewquat, vod->dyn_ofs);
   }
 
-  if (RV3D_LOCK_FLAGS(vod->rv3d) & RV3D_BOXVIEW) {
+  if (bke::region_view3d_lock_flags_get(vod->rv3d) & RV3D_BOXVIEW) {
     view3d_boxview_sync(vod->area, vod->region);
   }
 
@@ -183,7 +185,6 @@ static const EnumPropertyItem prop_view_roll_items[] = {
     {0, "ANGLE", 0, "Roll Angle", "Roll the view using an angle value"},
     {V3D_VIEW_STEPLEFT, "LEFT", 0, "Roll Left", "Roll the view around to the left"},
     {V3D_VIEW_STEPRIGHT, "RIGHT", 0, "Roll Right", "Roll the view around to the right"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus viewroll_exec(bContext *C, wmOperator *op)
@@ -308,8 +309,6 @@ static wmOperatorStatus viewroll_invoke(bContext *C, wmOperator *op, const wmEve
 
 void VIEW3D_OT_view_roll(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "View Roll";
   ot->description = "Roll the view";
@@ -326,16 +325,13 @@ void VIEW3D_OT_view_roll(wmOperatorType *ot)
   ot->flag = 0;
 
   /* properties */
-  ot->prop = prop = RNA_def_float(
-      ot->srna, "angle", 0, -FLT_MAX, FLT_MAX, "Roll", "", -FLT_MAX, FLT_MAX);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_enum(ot->srna,
-                      "type",
-                      prop_view_roll_items,
-                      0,
-                      "Roll Angle Source",
-                      "How roll angle is calculated");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_float("angle").label("Roll").range(-FLT_MAX, FLT_MAX).step(1).skip_save();
+  srna.add_enum("type")
+      .label("Roll Angle Source")
+      .description("How roll angle is calculated")
+      .items(prop_view_roll_items)
+      .skip_save();
 }
 
 /** \} */

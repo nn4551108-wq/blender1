@@ -74,7 +74,6 @@ import itertools
 import math
 import os
 import random
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -126,7 +125,8 @@ SOURCE_DIR: str = os.path.abspath(os.path.normpath(os.path.join(os.path.dirname(
 TEST_DIR: str = os.path.join(SOURCE_DIR, "tests", "files", "blenfont")
 RENDER_DIR_BUFFER: str = os.path.join(TEST_DIR, "buffer_renders")
 RENDER_DIR_VFONT: str = os.path.join(TEST_DIR, "vfont_renders")
-IDIFF_BIN: str = os.environ.get("IDIFF_BIN") or shutil.which("idiff") or ""
+# Set from the `--oiiotool` argument.
+OIIOTOOL_BIN: str = ""
 
 FONT_PATH_REGULAR: str = os.path.join(TEST_DIR, "noto_fonts", "NotoSans-Regular.otf")
 FONT_PATH_ITALIC: str = os.path.join(TEST_DIR, "noto_fonts", "NotoSans-Italic.otf")
@@ -161,8 +161,8 @@ USE_PREPARE_FORCE: bool = False
 USE_VFONT_RENDER: bool = False
 VFONT_RENDER_DIR: str = ""
 
-IDIFF_FAIL: float = 0.004
-IDIFF_FAIL_PERCENT: float = 0.0
+DIFF_FAIL_THRESHOLD: float = 0.004
+DIFF_FAIL_PERCENT: float = 0.0
 
 SHOW_HTML: str = ""
 COMPARE_IMAGES: list["ComparedImage"] = []
@@ -184,7 +184,7 @@ class VFontRenderContext:
     """
     Persistent Cycles render environment for ``USE_VFONT_RENDER``.
 
-    Amortises the per-render overhead that is constant across all tests:
+    Amortizes the per-render overhead that is constant across all tests:
     scene-property saves/restores, camera creation/destruction, and hiding the
     pre-existing scene objects.  Created once before ``unittest.main()`` runs
     (alongside ``FONTS_VFONT``) and torn down in the same ``finally`` block.
@@ -356,11 +356,11 @@ class ComparedImage(NamedTuple):
     ref_path: str
     # The generated output to test against.
     test_path: str
-    # Difference image from idiff (empty string if not generated).
+    # Difference image from `oiiotool` (empty string if not generated).
     diff_path: str
     passed: bool
-    # Text output from `idiff`.
-    idiff_output: str
+    # Text output from `oiiotool`.
+    diff_output: str
 
 
 # Data needed for a render test.
@@ -483,8 +483,10 @@ class CaseVFont(NamedTuple):
     space_word: float = 1.0
     space_line: float = 1.0
     space_character: float = 1.0
+    small_caps_scale: float = 0.75
     geometry_offset: float = 0.0
     geometry_extrude: float = 0.0
+    shear: float = 0.0
     materials: list[tuple[float, float, float]] | None = None
     # Optional context-manager factory invoked after the text Object has been created
     # and before the depsgraph evaluates it. Receives the Object as its only argument
@@ -642,7 +644,7 @@ def imbuf_rgb_new(size: tuple[int, int]) -> imbuf.types.ImBuf:
     Allocate a fresh RGB-only PNG imbuf with a BYTE pixel buffer.
 
     ``planes=24`` makes the saved PNG RGB-only (no alpha channel), which keeps
-    the reference images as straight RGB and lets idiff produce visible diffs.
+    the reference images as straight RGB and lets oiiotool produce visible diffs.
     """
     ibuf = imbuf.new(size, planes=24)
     ibuf.file_type = "PNG"
@@ -803,8 +805,10 @@ def vfont_create_text_object_from_case(
     curve.space_word = case.space_word
     curve.space_line = case.space_line
     curve.space_character = case.space_character
+    curve.small_caps_scale = case.small_caps_scale
     curve.offset = case.geometry_offset
     curve.extrude = case.geometry_extrude
+    curve.shear = case.shear
 
     materials_rgb = case.materials if case.materials is not None else (
         [default_material] if default_material is not None else []
@@ -1067,7 +1071,7 @@ def render_text_vfont_camera(
        pixel_y = vertex_y * VFONT_PPU + position_offset[1]
     """
     ctx = VFONT_RENDER_CTX
-    assert ctx is not None, "VFONT_RENDER_CTX must be initialised before rendering"
+    assert ctx is not None, "VFONT_RENDER_CTX must be initialized before rendering"
 
     w, h = image_size
     s = globals_vfont.scale_oversample
@@ -1109,7 +1113,7 @@ def render_text_vfont_camera(
 
 def write_html_report(html_path: str) -> None:
     """
-    Write an HTML report showing all compared images with idiff results.
+    Write an HTML report showing all compared images with oiiotool results.
 
     With --mode=ALL the report contains one top-level section per kind
     (BUFFER / GPU / VFONT), each visually separated as if they were independent
@@ -1188,10 +1192,10 @@ def write_html_report(html_path: str) -> None:
                 else:
                     status = "<b><font color='green'>PASS</font></b>"
 
-                # Strip redundant lines from idiff output, keep only the stats.
-                idiff_stats = "\n".join(
-                    line for line in entry.idiff_output.splitlines()
-                    if not (line in {"PASS", "FAILURE"} or line.startswith("Comparing "))
+                # Strip redundant lines from oiiotool output, keep only the stats.
+                diff_stats = "\n".join(
+                    line for line in entry.diff_output.splitlines()
+                    if not (line in {"PASS", "FAILURE"} or line.startswith("Computing diff of "))
                 )
                 text_escaped = html_escape(entry.text).replace("\n", "<br>")
                 diff_uri = img_uri(entry.diff_path) if entry.diff_path else ""
@@ -1211,7 +1215,7 @@ def write_html_report(html_path: str) -> None:
                         name=html_escape(entry.name),
                         status=status,
                         text=text_escaped,
-                        output=html_escape(idiff_stats),
+                        output=html_escape(diff_stats),
                         ref=img_uri(entry.ref_path),
                         test=img_uri(entry.test_path),
                         diff=diff_cell,
@@ -1325,8 +1329,8 @@ class TestImageComparison_MixIn:
             case.text,
             ibuf,
             kind,
-            idiff_fail=IDIFF_FAIL,
-            idiff_fail_percent=IDIFF_FAIL_PERCENT,
+            fail_threshold=DIFF_FAIL_THRESHOLD,
+            fail_percent=DIFF_FAIL_PERCENT,
         )
 
     def _compute_prepare_buffer(
@@ -1509,11 +1513,11 @@ class TestImageComparison_MixIn:
         # Camera render uses a slightly looser threshold: Cycles rasterizes glyph
         # boundaries differently from the GPU uniform_color shader, leaving O(1-5) pixels
         # per image just above 0.01. Allow up to 0.1 % of pixels to exceed the threshold.
-        idiff_fail = 0.01 if USE_VFONT_RENDER else 0.004
-        idiff_fail_percent = 0.11 if USE_VFONT_RENDER else 0.0
+        fail_threshold = 0.01 if USE_VFONT_RENDER else 0.004
+        fail_percent = 0.11 if USE_VFONT_RENDER else 0.0
         self._compare_image(
             case.name, text_display, ibuf, "vfont",
-            idiff_fail=idiff_fail, idiff_fail_percent=idiff_fail_percent,
+            fail_threshold=fail_threshold, fail_percent=fail_percent,
         )
 
     @staticmethod
@@ -1557,18 +1561,18 @@ class TestImageComparison_MixIn:
 
     def _compare_image(
             self, name: str, text: str, ibuf: imbuf.types.ImBuf, kind: str, *,
-            idiff_fail: float,
-            idiff_fail_percent: float,
+            fail_threshold: float,
+            fail_percent: float,
     ) -> None:
         """
-        Compare rendered image against a reference using idiff, or generate if --generate.
+        Compare rendered image against a reference using oiiotool, or generate if --generate.
 
         ``kind`` is the rendering pipeline name ("buffer", "gpu", or "vfont"); it
         tags the ComparedImage entry for HTML grouping and disambiguates the on-disk
         ``_test.png`` filename so the two pipelines don't overwrite each other.
         The reference image has no kind suffix (one golden file per case).
-        ``idiff_fail`` sets the per-channel failure threshold passed to idiff.
-        ``idiff_fail_percent`` sets the allowable fraction of pixels (percent) that may
+        ``fail_threshold`` sets the per-channel failure threshold passed to oiiotool.
+        ``fail_percent`` sets the allowable fraction of pixels (percent) that may
         exceed the threshold before the comparison fails.
         """
         assert isinstance(self, unittest.TestCase)
@@ -1585,25 +1589,38 @@ class TestImageComparison_MixIn:
             passed = True
             test_path = ref_path
             diff_path = ""
-            idiff_output = "generated"
+            diff_output = "generated"
         else:
             self.assertTrue(os.path.exists(ref_path), "Reference image missing: {:s}".format(ref_path))
             imbuf.write(ibuf, filepath=out_path)
-            self.assertTrue(IDIFF_BIN, "idiff not found, set IDIFF_BIN or install OpenImageIO")
-            diff_path = os.path.join(OUTPUT_DIR, "{:s}_{:s}_diff.png".format(name_full, kind))
             result = subprocess.run(
-                [IDIFF_BIN,
-                 "-fail", "{:.4f}".format(idiff_fail),
-                 "-failpercent", "{:.4f}".format(idiff_fail_percent),
-                 "-o", diff_path, "-abs", "-scale", "10",
-                 ref_path, out_path],
+                [
+                    OIIOTOOL_BIN,
+                    ref_path, out_path,
+                    "--fail", "{:.4f}".format(fail_threshold),
+                    "--failpercent", "{:.4f}".format(fail_percent),
+                    "--diff",
+                ],
                 capture_output=True,
                 text=True,
             )
-            # 0 = identical, 1 = within warn/failpercent tolerance, 2 = fail, 3+ = error.
-            passed = result.returncode in {0, 1}
+            passed = result.returncode == 0
             test_path = out_path
-            idiff_output = result.stdout.rstrip()
+            diff_output = result.stdout.rstrip()
+
+            # The difference image is only used by the HTML report.
+            diff_path = ""
+            if SHOW_HTML:
+                diff_path = os.path.join(OUTPUT_DIR, "{:s}_{:s}_diff.png".format(name_full, kind))
+                subprocess.run(
+                    [
+                        OIIOTOOL_BIN,
+                        ref_path, out_path,
+                        "--sub", "--abs", "--mulc", "10",
+                        "-o", diff_path,
+                    ],
+                    capture_output=True,
+                )
 
         COMPARE_IMAGES.append(ComparedImage(
             kind=kind,
@@ -1614,13 +1631,13 @@ class TestImageComparison_MixIn:
             test_path=test_path,
             diff_path=diff_path,
             passed=passed,
-            idiff_output=idiff_output,
+            diff_output=diff_output,
         ))
 
         if not passed:
             self.fail(
                 "Image {:s}_{:s} differs from reference:\n{:s}".format(
-                    name_full, kind, idiff_output,
+                    name_full, kind, diff_output,
                 )
             )
 
@@ -1939,7 +1956,7 @@ class TestCombiningWordWrap(TestImageComparison_MixIn, unittest.TestCase):
             name="font_size_1",
             text=generate_lorem_combining(640, seed=7),
             size=(81, 61),
-            expected_dimensions=(61, 42),
+            expected_dimensions=(62, 39),
             font_size=1,
             wrap_width=62,
             position_offset=(10, -12),
@@ -2011,7 +2028,7 @@ class TestCombiningPosition(TestImageComparison_MixIn, unittest.TestCase):
     """
     Test that combining marks are visually positioned over their base character.
 
-    Renders text into an image and compares against reference PNGs using idiff.
+    Renders text into an image and compares against reference PNGs using oiiotool.
     Failed comparisons leave ``*_test.png`` files in the render directory.
     """
 
@@ -2725,6 +2742,19 @@ class TestWrapCombiningEdge(TestImageComparison_MixIn, unittest.TestCase):
             position_offset=(10, -1),
         ),
     ]
+    cases_vfont = [
+        # Words ending with a combining mark wrapped onto their own lines,
+        # all lines must match (alignment & mark placement).
+        CaseVFont(
+            name="combining_align_right",
+            text=unicodedata.normalize("NFD", "Caf\u00E9 Caf\u00E9 Caf\u00E9"),
+            size=(119, 204),
+            expected_dimensions=(1.366071, 2.550223),
+            position_offset=(-33.1, 154.5),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 0.0)],
+            align_x='RIGHT',
+        ),
+    ]
 
 
 class TestStressEdgeParams(TestImageComparison_MixIn, unittest.TestCase):
@@ -2737,7 +2767,7 @@ class TestStressEdgeParams(TestImageComparison_MixIn, unittest.TestCase):
             name="font_size_1",
             text="Hello",
             size=(23, 21),
-            expected_dimensions=(3, 4),
+            expected_dimensions=(3, 2),
             font_size=1,
             position_offset=(10, -10),
         ),
@@ -2841,6 +2871,28 @@ class TestTextOnCurve(TestImageComparison_MixIn, unittest.TestCase):
             bpy.data.objects.remove(path_obj)
             bpy.data.curves.remove(path_curve)
 
+    @staticmethod
+    @contextlib.contextmanager
+    def _line(obj: bpy.types.Object) -> Iterator[None]:
+        """
+        Create a straight path (8.0 long on the X axis) and assign it as the text object's ``follow_curve``.
+        """
+        path_curve = bpy.data.curves.new(name="_test_path", type='CURVE')
+        path_curve.dimensions = '3D'
+        spline = path_curve.splines.new('POLY')
+        spline.points.add(1)  # 2 points total.
+        spline.points[0].co = (0.0, 0.0, 0.0, 1.0)
+        spline.points[1].co = (8.0, 0.0, 0.0, 1.0)
+
+        path_obj = bpy.data.objects.new(name="_test_path_obj", object_data=path_curve)
+        bpy.context.collection.objects.link(path_obj)
+        obj.data.follow_curve = path_obj
+        try:
+            yield
+        finally:
+            bpy.data.objects.remove(path_obj)
+            bpy.data.curves.remove(path_curve)
+
     cases_vfont = [
         CaseVFont(
             name="circle",
@@ -2850,6 +2902,51 @@ class TestTextOnCurve(TestImageComparison_MixIn, unittest.TestCase):
             expected_dimensions=(6.060367, 6.036401),
             position_offset=(230.5, 228.8),
             with_context_fn=_circle,
+        ),
+        # Alignment with character spacing, the text must end at the end of the path, see: #168031.
+        CaseVFont(
+            name="line_character_tight_align_right",
+            text="Hotel Mike",
+            size=(208, 59),
+            expected_dimensions=(2.597528, 0.528846),
+            position_offset=(-376.5, 10.5),
+            with_context_fn=_line,
+            align_x='RIGHT',
+            space_character=0.75,
+        ),
+        CaseVFont(
+            name="line_character_wide_align_right",
+            text="Hotel Mike",
+            size=(425, 59),
+            expected_dimensions=(5.618132, 0.528846),
+            position_offset=(-159.0, 10.5),
+            with_context_fn=_line,
+            align_x='RIGHT',
+            space_character=1.5,
+        ),
+        # The longest line must be centered on the path including the hyphen it wraps at.
+        CaseVFont(
+            name="line_wrap_hyphen_align_center",
+            text="Whiskey-Kilo",
+            size=(226, 131),
+            expected_dimensions=(2.859203, 1.528846),
+            position_offset=(-174.4, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 2.5, 0.0)],
+            with_context_fn=_line,
+            align_x='CENTER',
+        ),
+        # The longest line must be centered on the path without its (hanging) trailing blank-space.
+        # Use 2 trailing spaces, a single space starts where the visible text ends,
+        # so including it wouldn't change the length of the line.
+        CaseVFont(
+            name="line_wrap_trailing_spaces_align_center",
+            text="Whiskey   Kilo",
+            size=(212, 131),
+            expected_dimensions=(2.665522, 1.528846),
+            position_offset=(-182.3, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 2.5, 0.0)],
+            with_context_fn=_line,
+            align_x='CENTER',
         ),
     ]
 
@@ -2921,6 +3018,22 @@ class TestMaterials(TestImageComparison_MixIn, unittest.TestCase):
                 (0.4, 0.4, 0.4),  # K - Key (dark gray)
             ],
         ),
+        # Combining marks using different materials from their base.
+        CaseVFont(
+            name="combining_mark",
+            text=(
+                TextFormatCompose()
+                .style(material=0).text("x")
+                .style(material=1).text("\u0301")
+                .style(material=0).text(" q")
+                .style(material=1).text("\u0301")
+                .style(material=2).text("\u0323")
+            ),
+            materials=[(1.0, 0.2, 0.2), (0.2, 1.0, 0.2), (0.2, 0.4, 1.0)],
+            size=(85, 81),
+            expected_dimensions=(0.893544, 0.843578),
+            position_offset=(9.1, 31.6),
+        ),
     ]
 
 
@@ -2976,6 +3089,179 @@ class TestTextBoxes(TestImageComparison_MixIn, unittest.TestCase):
             expected_dimensions=(2.079670, 1.667668),
             position_offset=(10.0, 82.5),
             text_boxes=[TextBox(0.0, 0.0, 1.0, 0.0)],
+        ),
+        # Justified text wrapping at a space that overflows the box,
+        # the words before it must fill the box width.
+        CaseVFont(
+            name="justify_wrap_overflowing_space",
+            text="Hotel Mike India",
+            size=(272, 131),
+            expected_dimensions=(3.497500, 1.528846),
+            position_offset=(8.0, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 3.56, 0.0)],
+            align_x='JUSTIFY',
+        ),
+        # Words too wide for the box after blank-space or a hyphen (leading or wrapped)
+        # must not add lines with nothing visible.
+        CaseVFont(
+            name="narrow_wrap_blank",
+            text="  Hotel\n Hotel\n-Hotel\nLima  Hotel",
+            size=(165, 347),
+            expected_dimensions=(2.008242, 4.528846),
+            position_offset=(8.0, 298.5),
+            text_boxes=[TextBox(0.0, 0.0, 1.5, 0.0)],
+        ),
+        # A single word after leading blank-space scales to fit.
+        CaseVFont(
+            name="scale_to_fit_leading_spaces",
+            text="  Supercalifragilistic",
+            size=(155, 36),
+            expected_dimensions=(1.867558, 0.220371),
+            position_offset=(1.0, 13.8),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 1.0)],
+            overflow='SCALE',
+        ),
+        # Lines wrapped at a hyphen must align the hyphen with the edge of the box.
+        CaseVFont(
+            name="wrap_hyphen_align_right",
+            text="Hotel Kilo-Lima Mike",
+            size=(254, 131),
+            expected_dimensions=(3.237637, 1.528846),
+            position_offset=(-6.9, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 3.5, 0.0)],
+            align_x='RIGHT',
+        ),
+        CaseVFont(
+            name="wrap_hyphen_align_justify",
+            text="Hotel Kilo-Lima Mike",
+            size=(266, 131),
+            expected_dimensions=(3.405907, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 3.5, 0.0)],
+            align_x='JUSTIFY',
+        ),
+        CaseVFont(
+            name="wrap_hyphen_align_flush",
+            text="Hotel Kilo-Lima Mike",
+            size=(266, 131),
+            expected_dimensions=(3.405907, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 3.5, 0.0)],
+            align_x='FLUSH',
+        ),
+        # Wrap before a word when its hyphen doesn't fit, as the hyphen ends the line it wraps.
+        CaseVFont(
+            name="wrap_hyphen_overflowing",
+            text="Hotel X-Ray",
+            size=(149, 142),
+            expected_dimensions=(1.783654, 1.686813),
+            position_offset=(9.8, 93.9),
+            text_boxes=[TextBox(0.0, 0.0, 2.4, 0.0)],
+        ),
+        # Trailing blank-space on a wrapped line hangs past the end of the line,
+        # aligning the visible text with the edge of the box.
+        CaseVFont(
+            name="wrap_trailing_spaces_align_right",
+            text="Hotel Kilo  Mike",
+            size=(237, 131),
+            expected_dimensions=(3.008929, 1.528846),
+            position_offset=(-58.8, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 4.0, 0.0)],
+            align_x='RIGHT',
+        ),
+        CaseVFont(
+            name="wrap_trailing_spaces_align_justify",
+            text="Hotel Kilo  Mike",
+            size=(301, 131),
+            expected_dimensions=(3.896291, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 4.0, 0.0)],
+            align_x='JUSTIFY',
+        ),
+        CaseVFont(
+            name="wrap_trailing_spaces_align_flush",
+            text="Hotel Kilo  Mike",
+            size=(301, 131),
+            expected_dimensions=(3.898352, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 4.0, 0.0)],
+            align_x='FLUSH',
+        ),
+        CaseVFont(
+            name="wrap_trailing_tab_align_right",
+            text="Hotel\t Mike",
+            size=(138, 131),
+            expected_dimensions=(1.635302, 1.528846),
+            position_offset=(-85.7, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 3.0, 0.0)],
+            align_x='RIGHT',
+        ),
+        # Blank-space past the edge of the box hangs instead of wrapping,
+        # so the next line doesn't start with the rest of a run of spaces.
+        CaseVFont(
+            name="wrap_spaces_overflowing",
+            text="Hotel.  Mike",
+            size=(150, 131),
+            expected_dimensions=(1.804945, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 1.95, 0.0)],
+        ),
+        # Lines also aren't added for blank-space before a new-line or at the end of the text.
+        CaseVFont(
+            name="trailing_spaces_overflowing",
+            text="Hotel      \nMike      ",
+            size=(137, 131),
+            expected_dimensions=(1.611950, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 1.95, 0.0)],
+        ),
+        # Before a new-line, blank-space is aligned when it fits, otherwise all of it hangs.
+        CaseVFont(
+            name="trailing_spaces_overflowing_align_right",
+            text="Hotel \nHotel      \nMike",
+            size=(151, 203),
+            expected_dimensions=(1.813874, 2.528846),
+            position_offset=(2.7, 154.5),
+            text_boxes=[TextBox(0.0, 0.0, 1.95, 0.0)],
+            align_x='RIGHT',
+        ),
+        # Trailing blank-space that hangs past the end of a line isn't underlined,
+        # blank-space before a new-line that fits is.
+        CaseVFont(
+            name="underline_trailing_spaces",
+            text=TextFormatCompose().style(underline=True).text("Hotel   Mike\nHotel \nHotel      "),
+            size=(158, 281),
+            expected_dimensions=(1.915522, 3.621978),
+            position_offset=(10.0, 233.2),
+            text_boxes=[TextBox(0.0, 0.0, 1.95, 0.0)],
+        ),
+        CaseVFont(
+            name="underline_trailing_spaces_align_right",
+            text=TextFormatCompose().style(underline=True).text("Hotel   Mike\nHotel \nHotel      "),
+            size=(158, 281),
+            expected_dimensions=(1.915522, 3.621978),
+            position_offset=(7.5, 233.2),
+            text_boxes=[TextBox(0.0, 0.0, 1.95, 0.0)],
+            align_x='RIGHT',
+        ),
+        # A single word scales to fit when followed by blank-space or ending with a hyphen.
+        CaseVFont(
+            name="scale_to_fit_trailing_spaces",
+            text="Supercalifragilistic   ",
+            size=(163, 37),
+            expected_dimensions=(1.980467, 0.233694),
+            position_offset=(9.1, 14.0),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 1.0)],
+            overflow='SCALE',
+        ),
+        CaseVFont(
+            name="scale_to_fit_trailing_hyphen",
+            text="Supercalifragilistic-",
+            size=(163, 37),
+            expected_dimensions=(1.979603, 0.225261),
+            position_offset=(9.2, 13.9),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 1.0)],
+            overflow='SCALE',
         ),
     ]
 
@@ -3062,6 +3348,99 @@ class TestStyles(TestImageComparison_MixIn, unittest.TestCase):
             expected_dimensions=(1.875172, 0.528846),
             position_offset=(5.2, 10.5),
         ),
+        # Kerning on a base character with combining marks.
+        CaseVFont(
+            name="kern_combining",
+            text=(
+                TextFormatCompose()
+                .style(kerning=10.0).text("x")
+                .style(kerning=0.0).text("\u0301o x")
+                .style(kerning=10.0).text("\u0301")
+                .style(kerning=0.0).text("o ")
+                .style(kerning=10.0).text("x\u0301")
+                .style(kerning=0.0).text("o")
+            ),
+            size=(224, 60),
+            expected_dimensions=(2.825893, 0.543355),
+            position_offset=(9.1, 10.5),
+        ),
+        # Bold changes between a base character and its combining mark:
+        # NOTE: marks currently use their own style, not the style of their base.
+        CaseVFont(
+            name="bold_split_cluster",
+            text=(
+                TextFormatCompose()
+                .style(bold=True).text("x")
+                .style(bold=False).text("\u0301 x")
+                .style(bold=True).text("\u0301")
+            ),
+            size=(87, 60),
+            expected_dimensions=(0.922537, 0.542841),
+            position_offset=(9.8, 10.0),
+        ),
+        # Italic changes between a base character and its combining mark:
+        # NOTE: marks currently use their own style, not the style of their base.
+        CaseVFont(
+            name="italic_split_cluster",
+            text=(
+                TextFormatCompose()
+                .style(italic=True).text("x")
+                .style(italic=False).text("\u0301 x")
+                .style(italic=True).text("\u0301")
+            ),
+            size=(84, 59),
+            expected_dimensions=(0.882554, 0.535219),
+            position_offset=(11.8, 10.0),
+        ),
+    ]
+
+
+class TestSmallCaps(TestImageComparison_MixIn, unittest.TestCase):
+    """Test small caps: scale and styles which split shaping runs."""
+
+    name_prefix = "small_caps."
+
+    cases_vfont = [
+        # Half scale: small caps must be shorter than lowercase letters.
+        CaseVFont(
+            name="scale_half",
+            text=(
+                TextFormatCompose()
+                .text("Juliet ")
+                .style(smallcaps=True).text("Kilo")
+                .style(smallcaps=False).text(" Lima")
+            ),
+            small_caps_scale=0.5,
+            size=(345, 67),
+            expected_dimensions=(4.510989, 0.652473),
+            position_offset=(13.9, 19.4),
+        ),
+        # Full scale: small caps must match regular capitals.
+        CaseVFont(
+            name="scale_one",
+            text=(
+                TextFormatCompose()
+                .text("KILO ")
+                .style(smallcaps=True).text("Kilo")
+            ),
+            small_caps_scale=1.0,
+            size=(249, 57),
+            expected_dimensions=(3.178571, 0.504808),
+            position_offset=(5.2, 10.5),
+        ),
+        # Toggle small caps within a word.
+        CaseVFont(
+            name="split_word",
+            text=(
+                TextFormatCompose()
+                .text("No")
+                .style(smallcaps=True).text("vem")
+                .style(smallcaps=False).text("ber")
+            ),
+            size=(238, 59),
+            expected_dimensions=(3.016655, 0.528846),
+            position_offset=(5.2, 10.5),
+        ),
     ]
 
 
@@ -3142,6 +3521,156 @@ class TestSpacing(TestImageComparison_MixIn, unittest.TestCase):
             position_offset=(10.0, 21.9),
             space_character=1.5,
         ),
+        # Character spacing with combining marks.
+        # NOTE: marks are currently centered over the widened advance, away from their base.
+        CaseVFont(
+            name="character_wide_combining",
+            text="x\u0301q\u0323x\u0303",
+            space_character=2.0,
+            size=(188, 81),
+            expected_dimensions=(2.331044, 0.836710),
+            position_offset=(9.1, 31.6),
+        ),
+        # Alignment with contracted character spacing, see: #168031.
+        # Use words ending with different width characters as the error depends on the last character.
+        CaseVFont(
+            name="character_tight_align_center",
+            text="\n".join(generate_phonetic_alphabet(letters=("h", "k"))),
+            size=(114, 275),
+            expected_dimensions=(1.301683, 3.528846),
+            position_offset=(59.3, 226.5),
+            align_x='CENTER',
+            space_character=0.75,
+        ),
+        CaseVFont(
+            name="character_tight_align_right",
+            text="\n".join(generate_phonetic_alphabet(letters=("h", "k"))),
+            size=(114, 275),
+            expected_dimensions=(1.301683, 3.528846),
+            position_offset=(104.8, 226.5),
+            align_x='RIGHT',
+            space_character=0.75,
+        ),
+        # The same for word wrapping, where lines must not extend past the text box.
+        CaseVFont(
+            name="character_tight_wrap_right",
+            text=" ".join(generate_phonetic_alphabet(letters=("h", "k"))),
+            size=(190, 211),
+            expected_dimensions=(2.351820, 2.652473),
+            position_offset=(2.0, 163.4),
+            text_boxes=[TextBox(0.0, 0.0, 2.5, 0.0)],
+            align_x='RIGHT',
+            space_character=0.75,
+        ),
+        CaseVFont(
+            name="character_tight_wrap_flush",
+            text=" ".join(generate_phonetic_alphabet(letters=("h", "k"))),
+            size=(202, 211),
+            expected_dimensions=(2.516484, 2.652473),
+            position_offset=(13.9, 163.4),
+            text_boxes=[TextBox(0.0, 0.0, 2.5, 0.0)],
+            align_x='FLUSH',
+            space_character=0.75,
+        ),
+        # End a line with a zero-width character that isn't a combining mark (U+2E3C in the italic font),
+        # both lines must have the same alignment.
+        CaseVFont(
+            name="character_tight_zero_width_align_right",
+            text=TextFormatCompose().style(italic=True).text("Hotel\u2e3c\nHotel"),
+            size=(108, 130),
+            expected_dimensions=(1.215546, 1.522743),
+            position_offset=(96.6, 82.5),
+            align_x='RIGHT',
+            space_character=0.75,
+        ),
+        # The same for word wrapping, the box fits the first character of "Mike" (not the whole word),
+        # wrapping "Mike" onto the next line must not change the alignment of "Hotel".
+        CaseVFont(
+            name="character_tight_zero_width_wrap_right",
+            text=TextFormatCompose().style(italic=True).text("Hotel\u2e3c Mike"),
+            size=(108, 130),
+            expected_dimensions=(1.215546, 1.522743),
+            position_offset=(-40.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 1.9, 0.0)],
+            align_x='RIGHT',
+            space_character=0.75,
+        ),
+        # Alignment with expanded character spacing,
+        # where lines don't end with a character that has spacing added after it.
+        CaseVFont(
+            name="character_wide_tab_align_right",
+            text="Hotel\t\nHotel",
+            size=(299, 131),
+            expected_dimensions=(3.875000, 1.528846),
+            position_offset=(293.2, 82.5),
+            align_x='RIGHT',
+            space_character=1.5,
+        ),
+        # A zero-width character after a tab still has spacing after it (U+2E3C in the italic font),
+        # both lines must have the same alignment.
+        CaseVFont(
+            name="character_wide_zero_width_tab_align_right",
+            text=TextFormatCompose().style(italic=True).text("Hotel\t\u2e3c\nHotel\t"),
+            size=(307, 130),
+            expected_dimensions=(3.982349, 1.522743),
+            position_offset=(295.9, 82.5),
+            align_x='RIGHT',
+            space_character=1.5,
+        ),
+        # Use combining marks without a base character as blank lines aren't visible.
+        CaseVFont(
+            name="character_wide_blank_align_right",
+            text="\u0302\nHotel\n\u0302",
+            size=(221, 172),
+            expected_dimensions=(2.786401, 2.109890),
+            position_offset=(202.3, 124.0),
+            align_x='RIGHT',
+            space_character=1.5,
+        ),
+        # The last line must wrap the same as other lines,
+        # the spacing after its last character doesn't need to fit in the text box.
+        CaseVFont(
+            name="character_wide_wrap_last_line",
+            text="Hotel Mike\nHotel Mike",
+            size=(425, 131),
+            expected_dimensions=(5.618132, 1.528846),
+            position_offset=(5.2, 82.5),
+            text_boxes=[TextBox(0.0, 0.0, 5.85, 0.0)],
+            space_character=1.5,
+        ),
+        # Scale to fit (wrapping more than once before scaling),
+        # the text must fill the width of the text box.
+        CaseVFont(
+            name="character_tight_scale_to_fit",
+            text="Hotel Mike India",
+            size=(160, 39),
+            expected_dimensions=(1.939839, 0.260245),
+            position_offset=(7.6, 10.2),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 0.0)],
+            overflow='SCALE',
+            space_character=0.75,
+        ),
+        CaseVFont(
+            name="character_wide_scale_to_fit",
+            text="Hotel Mike India",
+            size=(163, 29),
+            expected_dimensions=(1.972954, 0.116995),
+            position_offset=(8.9, 10.1),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 0.0)],
+            overflow='SCALE',
+            space_character=1.5,
+        ),
+        # Scale to fit with word spacing, the text must not overflow the text box.
+        CaseVFont(
+            name="word_wide_scale_to_fit",
+            text="Hotel Mike India",
+            size=(161, 34),
+            expected_dimensions=(1.956707, 0.187280),
+            position_offset=(8.3, 10.2),
+            text_boxes=[TextBox(0.0, 0.0, 2.0, 0.0)],
+            overflow='SCALE',
+            space_word=2.0,
+        ),
     ]
 
 
@@ -3167,6 +3696,40 @@ class TestGeometry(TestImageComparison_MixIn, unittest.TestCase):
             expected_dimensions=(7.793791, 0.646813),
             position_offset=(8.0, 15.5),
             geometry_offset=-0.02,
+        ),
+    ]
+
+
+class TestShear(TestImageComparison_MixIn, unittest.TestCase):
+    """Test shear (the italic angle applied to all characters)."""
+
+    name_prefix = "shear."
+    cases_vfont = [
+        CaseVFont(
+            name="positive",
+            text="Juliet Kilo",
+            shear=0.5,
+            size=(249, 67),
+            expected_dimensions=(3.172921, 0.652473),
+            position_offset=(18.2, 19.4),
+        ),
+        CaseVFont(
+            name="negative",
+            text="Juliet Kilo",
+            shear=-0.5,
+            size=(241, 67),
+            expected_dimensions=(3.056523, 0.652473),
+            position_offset=(23.1, 19.4),
+        ),
+        # Combining marks above & below sheared base characters.
+        # NOTE: shear currently doesn't account for the vertical offset of marks.
+        CaseVFont(
+            name="combining",
+            text="X\u0301q\u0323 E\u0301c\u0327",
+            shear=0.5,
+            size=(155, 90),
+            expected_dimensions=(1.867102, 0.958963),
+            position_offset=(9.8, 31.6),
         ),
     ]
 
@@ -3664,6 +4227,13 @@ def argparse_create() -> argparse.ArgumentParser:
         help="Filter tests by name pattern (passed as -k to unittest)",
     )
     parser.add_argument(
+        "--oiiotool",
+        type=str,
+        default="oiiotool",
+        metavar="PATH",
+        help="Path to OpenImageIO's oiiotool, used to compare images (defaults to the one in PATH)",
+    )
+    parser.add_argument(
         "--use-vfont-render",
         action="store_true",
         help="Render VFont tests via an orthographic Cycles camera instead of the GPU triangle path",
@@ -3685,6 +4255,7 @@ def argparse_create() -> argparse.ArgumentParser:
 
 def main() -> None:
     global USE_GENERATE_TEST_DATA, USE_VFONT_RENDER, VFONT_RENDER_DIR, SHOW_HTML, OUTPUT_DIR, FONTS_VFONT
+    global OIIOTOOL_BIN
     global VFONT_RENDER_CTX, gpu
 
     if "--" in sys.argv:
@@ -3712,6 +4283,7 @@ def main() -> None:
     if args.use_vfont_render:
         USE_VFONT_RENDER = True
     SHOW_HTML = args.show_html or ""
+    OIIOTOOL_BIN = args.oiiotool
 
     # GPU is needed for the GPU and VFont pipelines (off-screen rendering).
     gpu_needed = False
@@ -3769,13 +4341,16 @@ def main() -> None:
             else contextlib.nullcontext(None)
         )
         with vfont_render_ctx as VFONT_RENDER_CTX:
-            unittest.main(argv=remaining, exit=False)
+            test_result = unittest.main(argv=remaining, exit=False).result
     if FONTS_VFONT is not None:
         for font in FONTS_VFONT:
             bpy.data.fonts.remove(font)
         FONTS_VFONT = None
     if SHOW_HTML:
         write_html_report(SHOW_HTML)
+
+    if not test_result.wasSuccessful():
+        sys.exit(1)
 
 
 if __name__ == "__main__":

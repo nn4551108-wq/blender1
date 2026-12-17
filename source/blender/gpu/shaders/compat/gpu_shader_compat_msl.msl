@@ -29,6 +29,8 @@
 #pragma clang diagnostic ignored "-Wcomment"
 /* Don't let these go unnoticed as they are errors in GLSL. */
 #pragma clang diagnostic error "-Wreturn-type"
+/* Don't let these go unnoticed as they are *NOT* errors in GLSL. */
+#pragma clang diagnostic error "-Wuninitialized"
 
 /* Wrapper needs to be last. */
 #include "gpu_shader_msl_wrapper.msl"
@@ -132,5 +134,9 @@ float4 texelFetchExtend(sampler2DDepth samp, int2 texel, int lvl)
 #define gpu_dfdx(x) dFdx(x)
 #define gpu_dfdy(x) dFdy(x)
 #define gpu_fwidth(x) fwidth(x)
+
+#ifndef NAN_FLT
+#  define NAN_FLT uintBitsToFloat(0x7FC00000u)
+#endif
 
 #define static constant static

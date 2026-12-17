@@ -60,6 +60,7 @@
 #include "ED_viewer_path.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -97,6 +98,16 @@ bool composite_node_active(bContext *C)
     }
   }
   return false;
+}
+
+Scene *node_compositor_scene(const SpaceNode &snode)
+{
+  if (snode.node_tree_sub_type != SNODE_COMPOSITOR_SCENE || snode.id == nullptr ||
+      GS(snode.id->name) != ID_SCE)
+  {
+    return nullptr;
+  }
+  return id_cast<Scene *>(snode.id);
 }
 
 bool composite_node_editable(bContext *C)
@@ -343,6 +354,10 @@ void ED_node_set_active(
         BKE_ntree_update_tag_active_output_changed(ntree);
         BKE_main_ensure_invariants(*bmain, ntree->id);
       }
+      /* Viewers in sequencer node groups are shown in the sequencer output instead. */
+      if (Scene *scene = snode ? ed::space_node::node_compositor_scene(*snode) : nullptr) {
+        ED_space_image_viewer_activate(bmain, *scene);
+      }
     }
     else if (do_update) {
       BKE_main_ensure_invariants(*bmain, ntree->id);
@@ -497,7 +512,6 @@ wmKeyMap *node_resize_modal_keymap(wmKeyConfig *keyconf)
       {int(NodeResizeAction::Cancel), "CANCEL", 0, "Cancel", ""},
       {int(NodeResizeAction::SnapInvertOn), "SNAP_INVERT_ON", 0, "Snap Invert", ""},
       {int(NodeResizeAction::SnapInvertOff), "SNAP_INVERT_OFF", 0, "Snap Invert", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_find(keyconf, "Node Resize Modal Map");
@@ -1093,8 +1107,6 @@ static wmOperatorStatus node_duplicate_exec(bContext *C, wmOperator *op)
 
 void NODE_OT_duplicate(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Duplicate Nodes";
   ot->description = "Duplicate selected nodes";
@@ -1107,15 +1119,16 @@ void NODE_OT_duplicate(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(
-      ot->srna, "keep_inputs", false, "Keep Inputs", "Keep the input links to duplicated nodes");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("keep_inputs")
+      .label("Keep Inputs")
+      .description("Keep the input links to duplicated nodes");
 
-  prop = RNA_def_boolean(ot->srna,
-                         "linked",
-                         true,
-                         "Linked",
-                         "Duplicate node but not node trees, linking to the original data");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("linked")
+      .label("Linked")
+      .description("Duplicate node but not node trees, linking to the original data")
+      .default_value(true)
+      .skip_save();
 }
 
 /* Goes over all scenes, reads render layers. */
@@ -1396,6 +1409,10 @@ static wmOperatorStatus node_activate_viewer_exec(bContext *C, wmOperator * /*op
 
       WM_main_add_notifier(NC_NODE | NA_EDITED, &ntree->id);
       WM_main_add_notifier(NC_SCENE | ND_NODES, &ntree->id);
+    }
+    /* Viewers in sequencer node groups are shown in the sequencer output instead. */
+    if (Scene *scene = snode ? node_compositor_scene(*snode) : CTX_data_scene(C)) {
+      ED_space_image_viewer_activate(bmain, *scene);
     }
   }
   else if (node->is_type("GeometryNodeViewer"_ustr)) {
@@ -1698,12 +1715,11 @@ static wmOperatorStatus node_comment_edit_invoke(bContext *C, wmOperator *op, co
     return OPERATOR_PASS_THROUGH;
   }
 
-  NodeComment &storage = *static_cast<NodeComment *>(node->storage);
-  if (bool(storage.flag & NodeCommentFlag::Edit)) {
+  if (snode.runtime->comment_identifier_to_edit == node->identifier) {
     return OPERATOR_PASS_THROUGH;
   }
 
-  storage.flag |= NodeCommentFlag::Edit;
+  snode.runtime->comment_identifier_to_edit = node->identifier;
   WM_event_add_notifier(C, NC_NODE | NA_EDITED, nullptr);
   WM_event_add_notifier(C, NC_NODE | ND_DISPLAY, nullptr);
   return OPERATOR_FINISHED;
@@ -1720,13 +1736,14 @@ void NODE_OT_comment_edit(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER;
 
-  PropertyRNA *prop = RNA_def_boolean(ot->srna,
-                                      "use_active",
-                                      false,
-                                      "Use Active",
-                                      "Edit the active comment node, rather than the one under "
-                                      "the cursor");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_active")
+      .label("Use Active")
+      .description(
+          "Edit the active comment node, rather than the one under "
+          "the cursor")
+      .hidden()
+      .skip_save();
 }
 
 /** \} */
@@ -1996,7 +2013,7 @@ static wmOperatorStatus viewer_border_exec(bContext *C, wmOperator *op)
 
   ED_preview_kill_jobs(CTX_wm_manager(C), bmain);
 
-  Image *ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
+  Image *ima = BKE_image_scene_viewer_get(CTX_data_scene(C));
   ImBuf *ibuf = BKE_image_acquire_ibuf(ima, nullptr, &lock);
 
   if (ibuf) {

@@ -9,7 +9,9 @@
 #include <cstring>
 #include <string>
 
+#include "BLI_implicit_sharing_ptr.hh"
 #include "BLI_listbase.hh"
+#include "BLI_math_matrix.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_memory_utils.hh"
 #include "BLI_threads.hh"
@@ -20,8 +22,8 @@
 #include "DNA_node_types.h"
 
 #include "BKE_compositor.hh"
+#include "BKE_compute_context_cache.hh"
 #include "BKE_cryptomatte.hh"
-#include "BKE_global.hh"
 #include "BKE_image.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
@@ -40,11 +42,13 @@
 #include "COM_context.hh"
 #include "COM_conversion_operation.hh"
 #include "COM_domain.hh"
+#include "COM_meta_data.hh"
 #include "COM_node_group_operation.hh"
 #include "COM_realize_on_domain_operation.hh"
 #include "COM_render_context.hh"
 #include "COM_result.hh"
 #include "COM_scene_compositor_effects_operation.hh"
+#include "COM_utilities_gpu.hh"
 
 #include "NOD_dependencies.hh"
 #include "NOD_eval_log.hh"
@@ -68,8 +72,8 @@ class Context : public compositor::Context {
  private:
   /* Input data. */
   CompositorInputData input_data_;
-  /* The hash of the compute context of the active viewer if one exists. */
-  const std::optional<ComputeContextHash> viewer_compute_context_hash_;
+  /* The compute context of the active viewer if one exists. */
+  const ComputeContext *viewer_compute_context_;
 
   /* Cached GPU and CPU passes that the compositor took ownership of. Those had their reference
    * count incremented when accessed and need to be freed/have their reference count decremented
@@ -77,15 +81,20 @@ class Context : public compositor::Context {
   Vector<gpu::Texture *> cached_gpu_passes_;
   Vector<ImBuf *> cached_cpu_passes_;
 
+  /* Tracks if a viewer node was executed and a viewer was written. */
+  bool viewer_was_written_ = false;
+
   /* True if GPU compute is supported and can be used, if false, we fallback to CPU. */
   bool gpu_supported_ = true;
 
  public:
-  Context(compositor::StaticCacheManager &cache_manager, const CompositorInputData &input_data)
-      : compositor::Context(cache_manager),
+  Context(compositor::StaticCacheManager &cache_manager,
+          bke::ComputeContextCache &compute_context_cache,
+          const CompositorInputData &input_data)
+      : compositor::Context(cache_manager, compute_context_cache),
         input_data_(input_data),
-        viewer_compute_context_hash_(
-            bke::compositor::compute_viewer_compute_context_hash(input_data_.scene))
+        viewer_compute_context_(bke::compositor::compute_viewer_compute_context(
+            input_data_.scene, compute_context_cache))
   {
   }
 
@@ -125,9 +134,9 @@ class Context : public compositor::Context {
     return input_data_.needed_side_effects_outputs;
   }
 
-  const std::optional<ComputeContextHash> &get_viewer_compute_context_hash() const override
+  const ComputeContext *viewer_compute_context() const override
   {
-    return viewer_compute_context_hash_;
+    return viewer_compute_context_;
   }
 
   const RenderData &get_render_data() const override
@@ -155,9 +164,35 @@ class Context : public compositor::Context {
     return size;
   }
 
+  float get_proxy_scale() const
+  {
+    /* Proxy is only for interactive preview, not final render. */
+    if (this->render_context()) {
+      return 1.0f;
+    }
+
+    /* Proxy disabled. */
+    if (!flag_is_set(this->get_render_data().compositor_proxy_flags,
+                     CompositorProxyFlags::UsePreviewScale))
+    {
+      return 1.0f;
+    }
+
+    return this->get_render_data().compositor_proxy_preview_scale / 100.0f;
+  }
+
   compositor::Domain get_compositing_domain() const override
   {
-    return compositor::Domain(this->get_render_size());
+    const float2 proxy_scale = float2(this->get_proxy_scale());
+    compositor::Domain domain = compositor::Domain(this->get_render_size(),
+                                                   math::from_scale<float3x3>(proxy_scale));
+    domain.pixel_size *= proxy_scale;
+    if (flag_is_set(this->get_render_data().compositor_proxy_flags,
+                    CompositorProxyFlags::AdaptToRenderScale))
+    {
+      domain.pixel_size *= float2(this->get_render_data().size / 100.0f);
+    }
+    return domain;
   }
 
   void write_output_image(const compositor::Result &result)
@@ -183,20 +218,11 @@ class Context : public compositor::Context {
         image_buffer->assign_float_data(output_buffer);
       }
       else {
-        if (result.sharing_info()) {
-          image_buffer->float_buffer = ImBufFloatBuffer{
-              .data = static_cast<const float *>(result.cpu_data().data()),
-              .sharing_info = result.sharing_info(),
-              .colorspace = nullptr};
-        }
-        else {
-          float *data = MEM_new_array_uninitialized<float>(
-              4 * size_t(render_result->rectx) * size_t(render_result->recty), __func__);
-          image_buffer->assign_float_data(data);
-          std::memcpy(image_buffer->float_data_for_write(),
-                      result.cpu_data().data(),
-                      render_result->rectx * render_result->recty * 4 * sizeof(float));
-        }
+        image_buffer->float_buffer = ImBufFloatBuffer{
+            .data = static_cast<const float *>(result.cpu_data().data()),
+            .sharing_info = result.sharing_info(),
+            .colorspace = nullptr,
+        };
       }
 
       /* Compositor output is scene linear, previous pixels were replaced. */
@@ -261,12 +287,15 @@ class Context : public compositor::Context {
 
   void write_viewer_image(const compositor::Result &viewer_result)
   {
-    Image *image = BKE_image_ensure_viewer(G.main, IMA_TYPE_COMPOSITE, "Viewer Node");
+    Image *image = input_data_.viewer_image;
+    if (image == nullptr) {
+      return;
+    }
 
-    ImageUser image_user = {nullptr};
+    ImageUser image_user = {};
     const int view_identifier = BKE_scene_multiview_view_id_get(&input_data_.render_data,
                                                                 input_data_.view_name.c_str());
-    image_user.multi_index = view_identifier;
+    image_user.view = view_identifier;
 
     if (BKE_scene_multiview_is_render_view_first(&input_data_.render_data,
                                                  input_data_.view_name.c_str()))
@@ -328,18 +357,13 @@ class Context : public compositor::Context {
         IMB_alloc_float_pixels(image_buffer, 4, false);
         IMB_rectfill(image_buffer, viewer_result.get_single_value<compositor::Color>());
       }
-      else if (viewer_result.sharing_info()) {
+      else {
         image_buffer->channels = 4;
         image_buffer->float_buffer = ImBufFloatBuffer{
             .data = static_cast<const float *>(viewer_result.cpu_data().data()),
             .sharing_info = viewer_result.sharing_info(),
-            .colorspace = nullptr};
-      }
-      else if (viewer_result.cpu_data().data() != image_buffer->float_data()) {
-        IMB_alloc_float_pixels(image_buffer, 4, false);
-        std::memcpy(image_buffer->float_data_for_write(),
-                    viewer_result.cpu_data().data(),
-                    size.x * size.y * 4 * sizeof(float));
+            .colorspace = nullptr,
+        };
       }
     }
 
@@ -354,7 +378,7 @@ class Context : public compositor::Context {
       image_buffer->flags &= ~ImBufFlags::HasDisplayWindow;
     }
 
-    if (viewer_result.meta_data.is_non_color_data) {
+    if (viewer_result.meta_data().is_non_color_data) {
       image->flag &= ~IMA_VIEW_AS_RENDER;
       image_buffer->float_buffer.colorspace = IMB_colormanagement_space_get_named(
           IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_DATA));
@@ -390,6 +414,7 @@ class Context : public compositor::Context {
     IMB_partial_update_mark_full(image_buffer);
     BKE_image_release_ibuf(image, image_buffer, lock);
     BLI_thread_unlock(LOCK_DRAW_IMAGE);
+    viewer_was_written_ = true;
   }
 
   void write_viewer(compositor::Result &viewer_result) override
@@ -499,6 +524,10 @@ class Context : public compositor::Context {
       return this->get_invalid_pass();
     }
 
+    /* Compute before acquiring the result lock, since this acquires it too. Recursive read locks
+     * can deadlock if a writer is waiting. */
+    const compositor::Domain compositing_domain = this->get_compositing_domain();
+
     BLI_SCOPED_DEFER([&]() { RE_ReleaseResult(render); });
 
     RenderResult *render_result = RE_AcquireResultRead(render);
@@ -529,7 +558,9 @@ class Context : public compositor::Context {
           GPUTextureCreateFlags::HighBitDepth | GPUTextureCreateFlags::Premultiplied);
       render->result_has_gpu_texture_caches = true;
       pass_data.set_precision(compositor::Result::precision(GPU_texture_format(pass_texture)));
-      pass_data.share_data(pass_texture);
+      const auto *texture_reference = new ImplicitSharedValue<compositor::GPUTextureReference>(
+          pass_texture);
+      pass_data.share_data(pass_texture, ImplicitSharingPtr<>(texture_reference));
       cached_gpu_passes_.append(pass_texture);
     }
     else {
@@ -554,6 +585,9 @@ class Context : public compositor::Context {
       pass_data.release();
     }
 
+    pass.domain().pixel_size = compositing_domain.pixel_size;
+    pass.domain().transformation = compositing_domain.transformation;
+
     /* We assume the given pass is a Cryptomatte pass and retrieve its layer name. If it wasn't a
      * Cryptomatte pass, the checks below will fail anyway. */
     const std::string combined_pass_name = std::string(view_layer->name) + "." + pass_name;
@@ -562,36 +596,40 @@ class Context : public compositor::Context {
 
     struct StampCallbackData {
       std::string cryptomatte_layer_name;
-      compositor::MetaData *meta_data;
+      compositor::Result *pass;
     };
 
     /* Go over the stamp data and add any Cryptomatte related meta data. */
-    StampCallbackData callback_data = {cryptomatte_layer_name, &pass.meta_data};
+    StampCallbackData callback_data = {cryptomatte_layer_name, &pass};
     BKE_stamp_info_callback(
         &callback_data,
         render_result->stamp_data,
-        [](void *user_data, const char *key, char *value, int /*value_maxncpy*/) {
+        [](void *user_data, const char *key, MutableCStr value) {
           StampCallbackData *data = static_cast<StampCallbackData *>(user_data);
 
           const std::string manifest_key = bke::cryptomatte::BKE_cryptomatte_meta_data_key(
               data->cryptomatte_layer_name, "manifest");
           if (key == manifest_key) {
-            data->meta_data->cryptomatte.manifest = value;
+            data->pass->meta_data_for_write().cryptomatte.manifest = value.data();
           }
 
           const std::string hash_key = bke::cryptomatte::BKE_cryptomatte_meta_data_key(
               data->cryptomatte_layer_name, "hash");
           if (key == hash_key) {
-            data->meta_data->cryptomatte.hash = value;
+            data->pass->meta_data_for_write().cryptomatte.hash = value.data();
           }
 
           const std::string conversion_key = bke::cryptomatte::BKE_cryptomatte_meta_data_key(
               data->cryptomatte_layer_name, "conversion");
           if (key == conversion_key) {
-            data->meta_data->cryptomatte.conversion = value;
+            data->pass->meta_data_for_write().cryptomatte.conversion = value.data();
           }
         },
         false);
+
+    if (pass.meta_data().is_cryptomatte_layer()) {
+      pass.domain().realization_options.interpolation = compositor::Interpolation::Nearest;
+    }
 
     return pass;
   }
@@ -630,18 +668,9 @@ class Context : public compositor::Context {
     return this->get_scene().runtime->compositor.nodes_evaluation_log.get();
   }
 
-  void evaluate_operation_post() const override
+  bool supports_canceling() const override
   {
-    /* If the compositor is executing due to a user edit the node tree, we wait until the operation
-     * finishes executing on the GPU before we continue to improve interactivity. The improvement
-     * comes from the fact that the user might be rapidly changing values, so we need to cancel
-     * previous evaluations to make editing faster, but we can't do that if all operations are
-     * submitted to the GPU all at once, and we can't cancel work that was already submitted to the
-     * GPU. This does have a performance penalty, but in practice, the improved interactivity is
-     * worth it according to user feedback. */
-    if (this->use_gpu() && input_data_.triggered_by_user) {
-      GPU_finish();
-    }
+    return input_data_.triggered_by_user;
   }
 
   bool is_canceled() const override
@@ -654,6 +683,11 @@ class Context : public compositor::Context {
    * true. */
   bool write_frame_cache()
   {
+    Image *image = input_data_.viewer_image;
+    if (image == nullptr) {
+      return false;
+    }
+
     const Scene *original_scene = DEG_get_original(&this->get_scene());
     const int view_identifier = BKE_scene_multiview_view_id_get(&input_data_.render_data,
                                                                 input_data_.view_name.c_str());
@@ -663,10 +697,8 @@ class Context : public compositor::Context {
       return false;
     }
 
-    Image *image = BKE_image_ensure_viewer(G.main, IMA_TYPE_COMPOSITE, "Viewer Node");
-
-    ImageUser image_user = {nullptr};
-    image_user.multi_index = view_identifier;
+    ImageUser image_user = {};
+    image_user.view = view_identifier;
 
     if (BKE_scene_multiview_is_render_view_first(&input_data_.render_data,
                                                  input_data_.view_name.c_str()))
@@ -728,12 +760,30 @@ class Context : public compositor::Context {
     /* Reset log before evaluation. */
     this->get_scene().runtime->compositor.nodes_evaluation_log =
         std::make_unique<nodes::eval_log::NodesEvalLog>();
+    viewer_was_written_ = false;
 
     compositor::SceneCompositorEffectsOperation operation =
         compositor::SceneCompositorEffectsOperation(*this);
     compositor::Result combined_pass = this->get_pass(&this->get_scene(), 0, RE_PASSNAME_COMBINED);
     operation.map_input_to_result(&combined_pass);
     operation.evaluate();
+
+    const bool needs_viewer_output = flag_is_set(this->needed_side_effect_output_types(),
+                                                 compositor::SideEffectOutputTypes::ViewerNode);
+    BLI_SCOPED_DEFER([&]() {
+      /* If a viewer node exists, execution was not canceled, we need a viewer output, and no
+       * viewer was written, we free the stale viewer image data. This can happen for instance if
+       * the active viewer node is inside a repeat zone whose iterations is zero and thus didn't
+       * run. */
+      Image *image = input_data_.viewer_image;
+      if (image && this->viewer_compute_context() && needs_viewer_output && !viewer_was_written_ &&
+          !this->is_canceled())
+      {
+        BLI_thread_lock(LOCK_DRAW_IMAGE);
+        BKE_image_free_buffers_ex(image, true);
+        BLI_thread_unlock(LOCK_DRAW_IMAGE);
+      }
+    });
 
     if (!operation.has_output()) {
       operation.free_results();
@@ -744,9 +794,7 @@ class Context : public compositor::Context {
 
     /* If the operation does not have a viewer output but one is needed, write the output as a
      * viewer. */
-    const bool needs_viewer_output = flag_is_set(this->needed_side_effect_output_types(),
-                                                 compositor::SideEffectOutputTypes::ViewerNode);
-    if (!this->get_viewer_compute_context_hash().has_value() && needs_viewer_output) {
+    if (!this->viewer_compute_context() && needs_viewer_output) {
       this->write_viewer(output_result);
     }
 
@@ -807,7 +855,8 @@ class Compositor {
 
   void execute(const CompositorInputData &input_data)
   {
-    Context context(cache_manager_, input_data);
+    bke::ComputeContextCache compute_context_cache;
+    Context context(cache_manager_, compute_context_cache, input_data);
 
     if (context.use_gpu()) {
       /* For main thread rendering in background mode, blocking rendering, or when we do not have a
@@ -869,7 +918,8 @@ class Compositor {
    * compositor, since it is much easier and safer. */
   bool needs_to_be_recreated(const CompositorInputData &input_data)
   {
-    Context context(cache_manager_, input_data);
+    bke::ComputeContextCache compute_context_cache;
+    Context context(cache_manager_, compute_context_cache, input_data);
     /* See last_evaluation_used_gpu_ and last_evaluation_precision_ for more information what how
      * they are different from the ones returned from the context. */
     return context.use_gpu() != last_evaluation_used_gpu_ ||

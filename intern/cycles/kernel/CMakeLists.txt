@@ -39,6 +39,7 @@ set(SRC_KERNEL_CLOSURE_HEADERS
   closure/bsdf_hair.h
   closure/bssrdf.h
   closure/emissive.h
+  closure/openpbr_util.h
   closure/volume.h
   closure/volume_util.h
   closure/volume_henyey_greenstein.h
@@ -111,7 +112,6 @@ set(SRC_KERNEL_SVM_HEADERS
   svm/voronoi.h
   svm/wave.h
   svm/white_noise.h
-  svm/vertex_color.h
 )
 
 if(WITH_CYCLES_OSL)
@@ -246,6 +246,7 @@ set(SRC_KERNEL_UTIL_HEADERS
   util/colorspace.h
   util/differential.h
   util/ies.h
+  util/image.h
   util/image_2d.h
   util/image_3d.h
   util/lookup_table.h

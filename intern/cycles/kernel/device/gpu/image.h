@@ -66,8 +66,7 @@ ccl_device_inline
 #else
 ccl_device_noinline
 #endif
-T kernel_image_interp_bicubic(const ccl_global KernelImageInfo &info,
-                                                const float2 uv)
+    T kernel_image_interp_bicubic(const ccl_global KernelImageInfo &info, const float2 uv)
 {
   ccl_gpu_image_object_2D tex = (ccl_gpu_image_object_2D)info.data;
 
@@ -109,7 +108,9 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
 
   if (tex.tile_descriptor_offset != KERNEL_TILE_LOAD_NONE) {
     /* Wrapping. */
-    if (!kernel_image_tile_wrap(ExtensionType(tex.extension), uv.val)) {
+    if (!kernel_image_tile_wrap(
+            ExtensionType(tex.extension_s), ExtensionType(tex.extension_t), uv.val))
+    {
       return zero_float4();
     }
 

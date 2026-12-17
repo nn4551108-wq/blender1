@@ -12,6 +12,7 @@
 #include "BLI_compiler_attrs.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_mutex.hh"
+#include "BLI_span.hh"
 #include "BLI_string_ref.hh"
 
 #include "IMB_imbuf_enums.h"
@@ -49,8 +50,10 @@ struct RenderResult;
 struct RenderSlot;
 struct ReportList;
 struct Scene;
+struct SpaceImage;
 struct StampData;
 enum eImbFileType : int8_t;
+enum eImageRenderStage : char;
 
 #define IMA_MAX_SPACE 64
 #define IMA_UDIM_MAX 2000
@@ -72,6 +75,9 @@ struct ImageRuntime {
 
   float view_offset[2] = {};
   float view_zoom = 1.0f;
+
+  /* Scene owning a runtime scene image like the render result, see #BKE_image_owner_scene. */
+  Scene *owner_scene = nullptr;
 };
 
 }  // namespace bke
@@ -96,10 +102,7 @@ void BKE_image_free_buffers_ex(Image *image, bool do_lock);
  */
 void BKE_image_free_data(Image *image);
 
-typedef void(StampCallback)(void *data,
-                            const char *propname,
-                            char *propvalue,
-                            int propvalue_maxncpy);
+typedef void(StampCallback)(void *data, const char *propname, MutableCStr propvalue);
 
 void BKE_render_result_stamp_info(Scene *scene,
                                   Object *camera,
@@ -120,10 +123,6 @@ void BKE_stamp_info_callback(void *data,
                              StampData *stamp_data,
                              StampCallback callback,
                              bool noskip);
-void BKE_image_multilayer_stamp_info_callback(void *data,
-                                              const Image &image,
-                                              StampCallback callback,
-                                              bool noskip);
 void BKE_render_result_stamp_data(RenderResult *rr, const char *key, const char *value);
 StampData *BKE_stamp_data_copy(const StampData *stamp_data);
 void BKE_stamp_data_free(StampData *stamp_data);
@@ -331,12 +330,58 @@ void BKE_image_walk_all_users(
     void callback(Image *ima, ID *iuser_id, ImageUser *iuser, void *customdata));
 
 /**
- * Ensures an Image exists for viewing nodes or render
- * forces existence of 1 Image for render-output or nodes, returns Image.
- *
- * \param name: Only for default, when making new one.
+ * Set up the views of an image based on the scene views.
  */
-Image *BKE_image_ensure_viewer(Main *bmain, int type, const char *name);
+void BKE_image_views_init_from_scene(Image *ima, const Scene *scene);
+
+/**
+ * Create the render result and viewer images of the scene, as part of its runtime data.
+ */
+void BKE_image_scene_images_create(Scene *scene);
+/**
+ * Render result image of the scene. Null for evaluated scenes.
+ */
+Image *BKE_image_scene_render_get(const Scene *scene);
+/**
+ * Compositor viewer node image of the scene. Null for evaluated scenes.
+ */
+Image *BKE_image_scene_viewer_get(const Scene *scene);
+/**
+ * Image shown in an image editor.
+ */
+Image *BKE_image_space_image_get(const SpaceImage *sima);
+/**
+ * Stage of the render pipeline shown for a render result image, from #ImageUser.render_stage
+ * resolved for the scene owning the image. For example a scene without compositing shows its
+ * render layers instead of the compositor output.
+ */
+eImageRenderStage BKE_image_user_render_stage(const Image *ima, const ImageUser *iuser);
+/**
+ * Stage shown in a Render Viewer, resolved for its scene like #BKE_image_user_render_stage.
+ */
+eImageRenderStage BKE_image_space_render_stage(const SpaceImage *sima);
+/**
+ * Test if a Render Viewer shows a compositor viewer, rather than an output.
+ */
+bool BKE_image_space_shows_viewer(const SpaceImage *sima);
+/**
+ * Find the "Render Result" or "Viewer Node" image for the scene of the active window, for
+ * Python API backwards compatibility only.
+ */
+Image *BKE_image_scene_image_get_by_name(Main *bmain, StringRef name);
+/**
+ * Scene owning a runtime scene image like the render result, null for other images.
+ */
+Scene *BKE_image_owner_scene(const Image *ima);
+/**
+ * Free a runtime scene image like the render result.
+ */
+void BKE_image_free_runtime(Image *ima);
+/**
+ * Call \a fn for all images in \a bmain, including runtime scene images like the render result.
+ */
+void BKE_image_foreach(Main &bmain, FunctionRef<void(Image &ima)> fn);
+
 /**
  * Ensures the view node cache is compatible with the scene views.
  * Reset the image cache and views when the Viewer Nodes views don't match the scene views.
@@ -397,8 +442,8 @@ bool BKE_image_is_stereo(const Image *ima);
  * It is allowed to call #BKE_image_release_renderresult with render_result of nullptr, but it is
  * not required.
  */
-RenderResult *BKE_image_acquire_renderresult(Scene *scene, Image *ima);
-void BKE_image_release_renderresult(Scene *scene, Image *ima, RenderResult *render_result);
+RenderResult *BKE_image_acquire_renderresult(Image *ima);
+void BKE_image_release_renderresult(Image *ima, RenderResult *render_result);
 
 /**
  * For multi-layer images as well as for single-layer.
@@ -408,7 +453,7 @@ bool BKE_image_is_openexr(Image *ima);
 /**
  * For multiple slot render, call this before render.
  */
-void BKE_image_backup_render(Scene *scene, Image *ima, bool free_current_slot);
+void BKE_image_backup_render(Scene *scene, bool free_current_slot);
 
 /**
  * Goes over all textures that use images.
@@ -460,11 +505,6 @@ bool BKE_image_autosave_memorypack(Image *ima);
 void BKE_image_print_memlist(Main *bmain);
 
 /**
- * Merge source into `dest`, and free `source`.
- */
-void BKE_image_merge(Main *bmain, Image *dest, Image *source);
-
-/**
  * Scale the image.
  */
 bool BKE_image_scale(Image *image, int width, int height, ImageUser *iuser);
@@ -475,13 +515,15 @@ bool BKE_image_scale(Image *image, int width, int height, ImageUser *iuser);
 bool BKE_image_has_alpha(Image *image);
 
 /**
+ * Check if image float buffers are initialized.
+ */
+bool BKE_image_is_float(Image *image);
+
+/**
  * Get tile index for tiled images.
  * \return The string length.
  */
-int BKE_image_get_tile_label(const Image *ima,
-                             const ImageTile *tile,
-                             char *label,
-                             int label_maxncpy);
+int BKE_image_get_tile_label(const Image *ima, const ImageTile *tile, MutableCStr label);
 
 /**
  * Checks whether the given filepath refers to a UDIM tiled texture.
@@ -517,8 +559,8 @@ bool BKE_image_is_filename_tokenized(char *filepath);
  * Ensures that `filename` contains a UDIM token if we find a supported format pattern.
  * \note This must only be the name component (without slashes).
  */
-void BKE_image_ensure_tile_token(char *filepath, size_t filepath_maxncpy);
-void BKE_image_ensure_tile_token_filename_only(char *filename, size_t filename_maxncpy);
+void BKE_image_ensure_tile_token(MutableCStr filepath);
+void BKE_image_ensure_tile_token_filename_only(MutableCStr filename);
 
 /**
  * When provided with an absolute virtual `filepath`, check to see if at least
@@ -533,7 +575,8 @@ bool BKE_image_tile_filepath_exists(const char *filepath);
  * The returned pattern is typically passed to either #BKE_image_get_tile_number_from_filepath or
  * #BKE_image_set_filepath_from_tile_number.
  */
-char *BKE_image_get_tile_strformat(const char *filepath, eUDIM_TILE_FORMAT *r_tile_format);
+[[nodiscard]] char *BKE_image_get_tile_strformat(const char *filepath,
+                                                 eUDIM_TILE_FORMAT *r_tile_format) ATTR_MALLOC;
 bool BKE_image_get_tile_number_from_filepath(const char *filepath,
                                              const char *pattern,
                                              eUDIM_TILE_FORMAT tile_format,
@@ -583,8 +626,12 @@ void BKE_image_buf_fill_checker_color(unsigned char *rect,
 
 /* Cycles hookup */
 
-unsigned char *BKE_image_get_pixels_for_frame(Image *image, int frame, int tile);
-float *BKE_image_get_float_pixels_for_frame(Image *image, int frame, int tile);
+[[nodiscard]] unsigned char *BKE_image_get_pixels_for_frame(Image *image,
+                                                            int frame,
+                                                            int tile) ATTR_MALLOC;
+[[nodiscard]] float *BKE_image_get_float_pixels_for_frame(Image *image,
+                                                          int frame,
+                                                          int tile) ATTR_MALLOC;
 
 /* Image modifications */
 
@@ -630,9 +677,12 @@ ImBuf *BKE_image_get_ibuf_with_name(Image *image, const char *filepath);
  */
 ImBuf *BKE_image_get_first_ibuf(Image *image);
 
-RenderSlot *BKE_image_add_renderslot(Image *ima, const char *name);
-bool BKE_image_remove_renderslot(Image *ima, ImageUser *iuser, int slot);
-RenderSlot *BKE_image_get_renderslot(Image *ima, int index);
-bool BKE_image_clear_renderslot(Image *ima, ImageUser *iuser, int slot);
+/* Render slots of the scene, see #Scene.render_slots. */
+/** Add the default render slots if the scene has none. */
+void BKE_image_ensure_renderslots(Scene *scene);
+RenderSlot *BKE_image_add_renderslot(Scene *scene, const char *name);
+bool BKE_image_remove_renderslot(Scene *scene, int slot);
+RenderSlot *BKE_image_get_renderslot(Scene *scene, int index);
+bool BKE_image_clear_renderslot(Scene *scene, int slot);
 
 }  // namespace blender

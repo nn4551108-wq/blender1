@@ -18,6 +18,7 @@
 #include "BLI_math_base_c.hh"
 #include "DRW_gpu_wrapper.hh"
 
+#include "GPU_binding_array.hh"
 #include "GPU_index_buffer.hh"
 #include "GPU_ray_tracing.hh"
 #include "draw_command_shared.hh"
@@ -37,6 +38,11 @@ namespace draw::command {
 
 class DrawCommandBuf;
 class DrawMultiBuf;
+
+/**
+ * Return a persistent #Batch for procedural \a primitive draws.
+ */
+Batch *procedural_batch_get(GPUPrimType primitive);
 
 /* -------------------------------------------------------------------- */
 /** \name Recording State
@@ -177,6 +183,7 @@ struct ResourceBind {
     VertexAsStorageBuf,
     IndexAsStorageBuf,
     TopLevelAS,
+    BufferBindingArray,
   } type;
 
   union {
@@ -196,6 +203,7 @@ struct ResourceBind {
     gpu::IndexBuf *index_buf;
     gpu::IndexBuf **index_buf_ref;
     gpu::TopLevelAS *tlas;
+    gpu::BufferBindingArray *buffer_binding_array;
   };
 
   ResourceBind() = default;
@@ -210,6 +218,11 @@ struct ResourceBind {
       : slot(slot_), is_reference(true), type(Type::StorageBuf), storage_buf_ref(res) {};
   ResourceBind(int slot_, gpu::TopLevelAS *res)
       : slot(slot_), is_reference(false), type(Type::TopLevelAS), tlas(res) {};
+  ResourceBind(int slot_, gpu::BufferBindingArray *res)
+      : slot(slot_),
+        is_reference(false),
+        type(Type::BufferBindingArray),
+        buffer_binding_array(res) {};
   ResourceBind(int slot_, gpu::UniformBuf *res, Type /*type*/)
       : slot(slot_), is_reference(false), type(Type::UniformAsStorageBuf), uniform_buf(res) {};
   ResourceBind(int slot_, gpu::UniformBuf **res, Type /*type*/)
@@ -372,7 +385,7 @@ struct SpecializeConstant {
 };
 
 struct Draw {
-  gpu::Batch *batch;
+  Batch *batch;
   uint32_t instance_len : 24;
   uint32_t expand_prim_type : 4; /* #GPUPrimType */
   uint32_t expand_prim_len : 4;
@@ -382,7 +395,7 @@ struct Draw {
 
   Draw() = default;
 
-  Draw(gpu::Batch *batch,
+  Draw(Batch *batch,
        uint instance_len,
        uint vertex_len,
        uint vertex_first,
@@ -412,7 +425,7 @@ struct Draw {
 };
 
 struct DrawMulti {
-  gpu::Batch *batch;
+  Batch *batch;
   DrawMultiBuf *multi_draw_buf;
   uint group_first;
   uint uuid;
@@ -422,7 +435,7 @@ struct DrawMulti {
 };
 
 struct DrawIndirect {
-  gpu::Batch *batch;
+  Batch *batch;
   gpu::StorageBuf **indirect_buf;
   ResourceID res_id;
 
@@ -571,7 +584,7 @@ class DrawCommandBuf {
 
   void append_draw(Vector<Header, 0> &headers,
                    Vector<Undetermined, 0> &commands,
-                   gpu::Batch *batch,
+                   Batch *batch,
                    uint instance_len,
                    uint vertex_len,
                    uint vertex_first,
@@ -624,11 +637,11 @@ class DrawCommandBuf {
  * `DrawGroup` as a container. This is done automatically for any successive commands with the
  * same state.
  *
- * A `DrawGroup` is the combination of a `gpu::Batch` (VBO state) and a `command::DrawMulti`
+ * A `DrawGroup` is the combination of a `Batch` (VBO state) and a `command::DrawMulti`
  * (Pipeline State).
  *
- * Inside each `DrawGroup` all instances of a same `gpu::Batch` is merged into a single indirect
- * command.
+ * Inside each `DrawGroup` all instances of a same `Batch` is merged into a single
+ * indirect command.
  *
  * To support this arbitrary reordering, we only need to know the offset of all the commands for a
  * specific `DrawGroup`. This is done on CPU by doing a simple prefix sum. The result is pushed to
@@ -654,9 +667,9 @@ class DrawMultiBuf {
   using DrawCommandBuf = StorageArrayBuffer<DrawCommand, 16, true>;
   using ResourceIdBuf = StorageArrayBuffer<uint, 128, true>;
 
-  using DrawGroupKey = std::pair<uint, gpu::Batch *>;
+  using DrawGroupKey = std::pair<uint, Batch *>;
   using DrawGroupMap = Map<DrawGroupKey, uint>;
-  /** Maps a DrawMulti command and a gpu batch to their unique DrawGroup command. */
+  /** Maps a DrawMulti command and a draw batch to their unique DrawGroup command. */
   DrawGroupMap group_ids_;
 
   /** DrawGroup Command heap. Uploaded to GPU for sorting. */
@@ -692,7 +705,7 @@ class DrawMultiBuf {
 
   void append_draw(Vector<Header, 0> &headers,
                    Vector<Undetermined, 0> &commands,
-                   gpu::Batch *batch,
+                   Batch *batch,
                    uint instance_len,
                    uint vertex_len,
                    uint vertex_first,
@@ -741,7 +754,7 @@ class DrawMultiBuf {
         group.back_facing_counter = 0;
         group.desc.vertex_len = vertex_len;
         group.desc.vertex_first = vertex_first;
-        group.desc.gpu_batch = batch;
+        group.desc.batch = batch;
         group.desc.expand_prim_type = expanded_prim_type;
         group.desc.expand_prim_len = expanded_prim_len;
         BLI_assert_msg(expanded_prim_len < (1 << 3),
