@@ -1646,6 +1646,27 @@ class BooleanMathNode : public ShaderNode {
   NODE_SOCKET_API(NodeBooleanMathType, math_type)
 };
 
+class CompareNode : public ShaderNode {
+ public:
+  SHADER_NODE_CLASS(CompareNode)
+
+  NODE_SOCKET_API(NodeCompareDataType, data_type)
+  NODE_SOCKET_API(NodeCompareMode, mode)
+  NODE_SOCKET_API(NodeCompareOperation, operation)
+  NODE_SOCKET_API(float, a_float)
+  NODE_SOCKET_API(float, b_float)
+  NODE_SOCKET_API(int, a_int)
+  NODE_SOCKET_API(int, b_int)
+  NODE_SOCKET_API(float3, a_vector)
+  NODE_SOCKET_API(float3, b_vector)
+  NODE_SOCKET_API(float3, a_color)
+  NODE_SOCKET_API(float3, b_color)
+  NODE_SOCKET_API(float, c)
+  NODE_SOCKET_API(float, angle)
+  NODE_SOCKET_API(float, epsilon)
+  NODE_SOCKET_API(float3, luminance_coefficients)
+};
+
 class IntegerMathNode : public ShaderNode {
  public:
   SHADER_NODE_CLASS(IntegerMathNode)
