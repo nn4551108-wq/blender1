@@ -77,6 +77,8 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "NOD_eval_log.hh"
+
 #include "UI_interface.hh"
 #include "UI_resources.hh"
 
@@ -1491,6 +1493,27 @@ static void draw_grid_unit_name(Scene *scene,
   }
 }
 
+static void draw_viewer_texts(const View3D &v3d,
+                              const BLFStyle &font_style,
+                              BLFDrawParams params,
+                              const int xoffset,
+                              int *yoffset)
+{
+  if ((v3d.flag2 & V3D_SHOW_VIEWER) == 0) {
+    return;
+  }
+  const nodes::eval_log::ViewerNodeLog *viewer_log =
+      nodes::eval_log::NodesEvalLog::find_viewer_node_log_for_path(v3d.viewer_path);
+  if (!viewer_log) {
+    return;
+  }
+  for (const StringRefNull text : viewer_log->overlay_texts_3d_view()) {
+    *yoffset -= VIEW3D_OVERLAY_LINEHEIGHT;
+    params.position = float3(xoffset, *yoffset, 0.0f);
+    BLF_draw(font_style, params, text);
+  }
+}
+
 static void draw_performance_stats(Depsgraph *depsgraph,
                                    Scene *scene,
                                    View3D *v3d,
@@ -1653,6 +1676,7 @@ void view3d_draw_region_info(const bContext *C, ARegion *region)
       if (region_ok) {
         DRW_draw_region_engine_info(
             font_style, params, xoffset, &yoffset, VIEW3D_OVERLAY_LINEHEIGHT);
+        draw_viewer_texts(*v3d, font_style, params, xoffset, &yoffset);
       }
     }
 
