@@ -1115,14 +1115,16 @@ static bool group_input_node_needs_scene_render(const bNode &group_input_node)
 
 /* Get the set of all scenes that needs to be rendered by the given compositor node group in the
  * given pipeline scene. If the node group is that of the first enabled compositor effect,
- * is_first_enabled_effect will be true. */
-static VectorSet<Scene *> get_scenes_that_needs_render_by_node_group(
-    Scene &pipeline_scene,
+ * is_first_enabled_effect will be true.
+ * Templated to support const and non-const Scene types. */
+template<typename SceneT>
+static VectorSet<SceneT *> get_scenes_that_needs_render_by_node_group(
+    SceneT &pipeline_scene,
     const bNodeTree &node_group,
     const bool is_first_enabled_effect,
     VectorSet<const bNodeTree *> &node_trees_already_searched)
 {
-  VectorSet<Scene *> needed_scenes_to_render;
+  VectorSet<SceneT *> needed_scenes_to_render;
   node_group.ensure_topology_cache();
 
   /* Group Input nodes. */
@@ -1169,17 +1171,19 @@ static VectorSet<Scene *> get_scenes_that_needs_render_by_node_group(
 
 /* Get the set of all scenes that needs to be rendered by the compositor of the given pipeline
  * scene. */
-static VectorSet<Scene *> get_scenes_that_needs_render_by_compositor(Scene &pipeline_scene)
+template<typename SceneT>
+static VectorSet<SceneT *> get_scenes_that_need_render_by_compositor_impl(
+    SceneT &pipeline_scene, const bke::compositor::ExecutionMode mode)
 {
-  if (!bke::compositor::is_enabled(pipeline_scene, bke::compositor::ExecutionMode::Render)) {
-    return VectorSet<Scene *>();
+  if (!bke::compositor::is_enabled(pipeline_scene, mode)) {
+    return VectorSet<SceneT *>();
   }
 
   bool is_first_enabled_effect = true;
-  VectorSet<Scene *> needed_scenes_to_render;
+  VectorSet<SceneT *> needed_scenes_to_render;
   VectorSet<const bNodeTree *> node_trees_already_searched;
-  for (SceneCompositorEffect &effect : pipeline_scene.compositor_effects) {
-    if (!bke::compositor::is_effect_enabled(effect, bke::compositor::ExecutionMode::Render)) {
+  for (const SceneCompositorEffect &effect : pipeline_scene.compositor_effects) {
+    if (!bke::compositor::is_effect_enabled(effect, mode)) {
       continue;
     }
 
@@ -1190,6 +1194,13 @@ static VectorSet<Scene *> get_scenes_that_needs_render_by_compositor(Scene &pipe
   }
 
   return needed_scenes_to_render;
+}
+
+/* Const version for the compositor Context. Exposed in the header. */
+VectorSet<const Scene *> get_scenes_that_need_render_by_compositor(
+    const Scene &pipeline_scene, const bke::compositor::ExecutionMode mode)
+{
+  return get_scenes_that_need_render_by_compositor_impl(pipeline_scene, mode);
 }
 
 /* Render all scenes needed by the compositor. */
@@ -1308,8 +1319,8 @@ static void do_render_compositor(Render *re)
 {
   bool update_newframe = false;
 
-  VectorSet<Scene *> needed_scenes_to_render = get_scenes_that_needs_render_by_compositor(
-      *re->pipeline_scene_eval);
+  VectorSet<Scene *> needed_scenes_to_render = get_scenes_that_need_render_by_compositor_impl(
+      *re->pipeline_scene_eval, bke::compositor::ExecutionMode::Render);
 
   /* Render the pipeline scene because the compositor is disabled and thus we do a simple render,
    * or the compositor is enabled and requires the scene to be rendered. */

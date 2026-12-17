@@ -67,6 +67,7 @@
 #include "GPU_state.hh"
 #include "GPU_texture_pool.hh"
 
+#include "pipeline.hh"
 #include "render_types.h"
 
 namespace blender {
@@ -115,18 +116,24 @@ class Context : public compositor::Context {
         viewer_compute_context_(bke::compositor::compute_viewer_compute_context(
             input_data_.scene, compute_context_cache))
   {
+    using namespace bke::compositor;
     /* The AA compositor does one full node tree evaluation for each subsample.
      * Scenes/ViewLayers can have different subsample counts, so the largest one is used.
      * Sample count is always a power of 2, so multiple samples counts can be combined. */
-    Render *render = RE_GetSceneRender(&input_data_.scene);
-    if (RenderResult *render_result = RE_AcquireResultRead(render)) {
-      for (const RenderLayer &render_layer : render_result->layers) {
-        for (const RenderPass &render_pass : render_layer.passes) {
-          sample_count_ = math::max(sample_count_, int(render_pass.subsamples.size()));
+    for (const Scene *scene : get_scenes_that_need_render_by_compositor(
+             input_data_.scene,
+             input_data_.render_context ? ExecutionMode::Render : ExecutionMode::Preview))
+    {
+      Render *render = RE_GetSceneRender(scene);
+      if (RenderResult *render_result = RE_AcquireResultRead(render)) {
+        for (const RenderLayer &render_layer : render_result->layers) {
+          for (const RenderPass &render_pass : render_layer.passes) {
+            sample_count_ = math::max(sample_count_, int(render_pass.subsamples.size()));
+          }
         }
       }
+      RE_ReleaseResult(render);
     }
-    RE_ReleaseResult(render);
   }
 
   virtual ~Context()
