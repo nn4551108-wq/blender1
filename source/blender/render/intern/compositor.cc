@@ -118,14 +118,15 @@ class Context : public compositor::Context {
     /* The AA compositor does one full node tree evaluation for each subsample.
      * Scenes/ViewLayers can have different subsample counts, so the largest one is used.
      * Sample count is always a power of 2, so multiple samples counts can be combined. */
-    if (RenderResult *render_result = RE_AcquireResultRead(&input_data_.render)) {
+    Render *render = RE_GetSceneRender(&input_data_.scene);
+    if (RenderResult *render_result = RE_AcquireResultRead(render)) {
       for (const RenderLayer &render_layer : render_result->layers) {
         for (const RenderPass &render_pass : render_layer.passes) {
           sample_count_ = math::max(sample_count_, int(render_pass.subsamples.size()));
         }
       }
     }
-    RE_ReleaseResult(&input_data_.render);
+    RE_ReleaseResult(render);
   }
 
   virtual ~Context()
