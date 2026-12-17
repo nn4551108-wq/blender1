@@ -110,24 +110,22 @@ int compare_color(color a, color b, string operation, float epsilon, vector coef
 }
 
 shader node_compare(
-    string data_type = "FLOAT" [[ string label = "Data Type" ]],
-    string mode = "ELEMENT" [[ string label = "Mode" ]],
-    string operation = "GREATER_THAN" [[ string label = "Operation" ]],
-    float A_FLOAT = 0.0 [[ string label = "A (Float)" ]],
-    float B_FLOAT = 0.0 [[ string label = "B (Float)" ]],
-    int A_INT = 0 [[ string label = "A (Integer)" ]],
-    int B_INT = 0 [[ string label = "B (Integer)" ]],
-    vector A_VEC = vector(0.0) [[ string label = "A (Vector)" ]],
-    vector B_VEC = vector(0.0) [[ string label = "B (Vector)" ]],
-    color A_COLOR = color(0.8) [[ string label = "A (Color)" ]],
-    color B_COLOR = color(0.8) [[ string label = "B (Color)" ]],
-    string A_STRING = "" [[ string label = "A (String)" ]],
-    string B_STRING = "" [[ string label = "B (String)" ]],
+    string data_type = "FLOAT",
+    string mode = "ELEMENT",
+    string operation = "GREATER_THAN",
+    float A_FLOAT = 0.0,
+    float B_FLOAT = 0.0,
+    int A_INT = 0,
+    int B_INT = 0,
+    vector A_VEC = vector(0.0),
+    vector B_VEC = vector(0.0),
+    color A_COLOR = color(0.8),
+    color B_COLOR = color(0.8),
     float C = 0.9,
-    float Angle = 0.0872665 [[ string unit = "radians" ]],
+    float Angle = 0.0872665,
     float Epsilon = 0.001,
     vector LuminanceCoefficients = vector(0.2126, 0.7152, 0.0722),
-    output int Result = 0 [[ string widget = "boolean" ]])
+    output int Result = 0)
 {
   Result = 0;
   if (data_type == "FLOAT") {
@@ -141,14 +139,5 @@ shader node_compare(
   }
   else if (data_type == "RGBA") {
     Result = compare_color(A_COLOR, B_COLOR, operation, Epsilon, LuminanceCoefficients);
-  }
-  else if (data_type == "STRING") {
-    /* Native Compare is normally folded by the inliner. Script nodes can use strings directly. */
-    if (operation == "EQUAL") {
-      Result = A_STRING == B_STRING;
-    }
-    else if (operation == "NOT_EQUAL") {
-      Result = A_STRING != B_STRING;
-    }
   }
 }
