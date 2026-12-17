@@ -365,7 +365,7 @@ void VIEW3D_OT_render_border(wmOperatorType *ot)
 {
   /* identifiers */
   ot->name = "Set Render Region";
-  ot->description = "Set the boundaries of the border render and enable border render";
+  ot->description = "Set the boundaries of the render region and enable render region";
   ot->idname = "VIEW3D_OT_render_border";
 
   /* API callbacks. */
@@ -428,7 +428,7 @@ void VIEW3D_OT_clear_render_border(wmOperatorType *ot)
 {
   /* identifiers */
   ot->name = "Clear Render Region";
-  ot->description = "Clear the boundaries of the border render and disable border render";
+  ot->description = "Clear the boundaries of the render region and disable render region";
   ot->idname = "VIEW3D_OT_clear_render_border";
 
   /* API callbacks. */
