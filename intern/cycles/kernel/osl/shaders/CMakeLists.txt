@@ -19,6 +19,7 @@ set(SRC_OSL
   node_clamp.osl
   node_combine_color.osl
   node_combine_xyz.osl
+  node_compare.osl
   node_convert_from_color.osl
   node_convert_from_float.osl
   node_convert_from_int.osl
