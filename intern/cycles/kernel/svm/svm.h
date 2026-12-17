@@ -44,6 +44,7 @@
 #include "kernel/svm/checker.h"
 #include "kernel/svm/clamp.h"
 #include "kernel/svm/closure.h"
+#include "kernel/svm/compare.h"
 #include "kernel/svm/convert.h"
 #include "kernel/svm/displace.h"
 #include "kernel/svm/fresnel.h"
@@ -401,6 +402,15 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
       break;
       SVM_CASE(NODE_BOOLEAN_MATH)
       svm_node_boolean_math(stack, svm_node_get<SVMNodeBooleanMath>(kg, &offset));
+      break;
+      SVM_CASE(NODE_COMPARE_FLOAT)
+      svm_node_compare_float(stack, svm_node_get<SVMNodeCompareFloat>(kg, &offset));
+      break;
+      SVM_CASE(NODE_COMPARE_INT)
+      svm_node_compare_int(stack, svm_node_get<SVMNodeCompareInt>(kg, &offset));
+      break;
+      SVM_CASE(NODE_COMPARE_VECTOR)
+      svm_node_compare_vector(kg, stack, svm_node_get<SVMNodeCompareVector>(kg, &offset));
       break;
       SVM_CASE(NODE_INTEGER_MATH)
       svm_node_integer_math(stack, svm_node_get<SVMNodeIntegerMath>(kg, &offset));
