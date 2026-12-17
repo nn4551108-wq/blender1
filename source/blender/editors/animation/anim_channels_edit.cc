@@ -3748,7 +3748,6 @@ static wmOperatorStatus animchannels_enable_exec(bContext *C, wmOperator * /*op*
       tag_id_for_update(channel);
     });
 
-    /* send notifier that things have changed */
     WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
 
     return OPERATOR_FINISHED;
