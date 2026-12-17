@@ -62,6 +62,8 @@ struct Py_ImBufBuffer {
   bool writable;
   /** Sub-region bounds (min inclusive, max exclusive). */
   std::optional<rcti> region;
+  /** Implicit sharing of pixels to avoid copy for read-only access. */
+  const ImplicitSharingInfo *read_sharing_info;
 };
 extern PyTypeObject Py_ImBufBuffer_Type;
 
@@ -97,8 +99,10 @@ struct Py_ImBuf {
   PyObject_HEAD
   /* can be nullptr */
   ImBuf *ibuf;
-  /** Number of active buffer protocol exports (via #Py_ImBufBuffer). */
+  /** Number of active pixel exports. */
   int buffer_users;
+  /** Number of those exports that are writable. */
+  int buffer_write_users;
 };
 
 static int py_imbuf_valid_check(Py_ImBuf *self)
@@ -368,6 +372,13 @@ static PyObject *py_imbuf_copy(Py_ImBuf *self)
                     "failed to allocate memory");
     return nullptr;
   }
+
+  /* Pixels currently exported for writing can't be shared, so copy them. */
+  if (self->buffer_write_users > 0) {
+    ibuf_copy->byte_data_for_write();
+    ibuf_copy->float_data_for_write();
+  }
+
   return Py_ImBuf_CreatePyObject(ibuf_copy);
 }
 
@@ -442,6 +453,7 @@ static PyObject *py_imbuf_with_buffer(Py_ImBuf *self, PyObject *args, PyObject *
   ctx->is_entered = false;
   ctx->writable = write;
   ctx->region = use_region ? region : std::nullopt;
+  ctx->read_sharing_info = nullptr;
   return reinterpret_cast<PyObject *>(ctx);
 }
 
@@ -911,6 +923,7 @@ static PyObject *Py_ImBuf_CreatePyObject(ImBuf *ibuf)
   Py_ImBuf *self = PyObject_New(Py_ImBuf, &Py_ImBuf_Type);
   self->ibuf = ibuf;
   self->buffer_users = 0;
+  self->buffer_write_users = 0;
   return reinterpret_cast<PyObject *>(self);
 }
 
@@ -920,12 +933,26 @@ static PyObject *Py_ImBuf_CreatePyObject(ImBuf *ibuf)
 /** \name Buffer, Type & Implementation
  * \{ */
 
-static void py_imbuf_buffer_dealloc(Py_ImBufBuffer *self)
+static void py_imbuf_buffer_leave(Py_ImBufBuffer *self)
 {
+  if (self->read_sharing_info) {
+    self->read_sharing_info->remove_user_and_delete_if_last();
+    self->read_sharing_info = nullptr;
+  }
   if (self->is_entered && self->py_ibuf) {
+    self->is_entered = false;
     self->py_ibuf->buffer_users--;
     BLI_assert(self->py_ibuf->buffer_users >= 0);
+    if (self->writable) {
+      self->py_ibuf->buffer_write_users--;
+      BLI_assert(self->py_ibuf->buffer_write_users >= 0);
+    }
   }
+}
+
+static void py_imbuf_buffer_dealloc(Py_ImBufBuffer *self)
+{
+  py_imbuf_buffer_leave(self);
   PyObject_GC_UnTrack(self);
   Py_CLEAR(self->py_ibuf);
   PyObject_GC_Del(self);
@@ -940,11 +967,7 @@ static int py_imbuf_buffer_traverse(Py_ImBufBuffer *self, visitproc visit, void 
 static int py_imbuf_buffer_clear(Py_ImBufBuffer *self)
 {
   /* Release the buffer lock, dealloc can't once the reference is cleared. */
-  if (self->is_entered && self->py_ibuf) {
-    self->is_entered = false;
-    self->py_ibuf->buffer_users--;
-    BLI_assert(self->py_ibuf->buffer_users >= 0);
-  }
+  py_imbuf_buffer_leave(self);
   Py_CLEAR(self->py_ibuf);
   return 0;
 }
@@ -1001,11 +1024,34 @@ static PyObject *py_imbuf_buffer_enter(Py_ImBufBuffer *self)
   strides[1] = Py_ssize_t(channels) * itemsize;
   strides[2] = itemsize;
 
+  const void *data;
+  if (self->writable) {
+    /* Copy-on-write for writing. */
+    data = is_byte ? static_cast<const void *>(ibuf->byte_data_for_write()) :
+                     static_cast<const void *>(ibuf->float_data_for_write());
+  }
+  else {
+    /* Use implicit sharing to avoid copy. */
+    data = is_byte ? static_cast<const void *>(ibuf->byte_data()) :
+                     static_cast<const void *>(ibuf->float_data());
+
+    /* Not while exported for writing, so another write export doesn't copy the pixels. */
+    if (self->py_ibuf->buffer_write_users == 0) {
+      self->read_sharing_info = is_byte ? ibuf->byte_buffer.sharing_info.get() :
+                                          ibuf->float_buffer.sharing_info.get();
+      self->read_sharing_info->add_user();
+    }
+  }
+
+  self->is_entered = true;
+  self->py_ibuf->buffer_users++;
+  if (self->writable) {
+    self->py_ibuf->buffer_write_users++;
+  }
+
   Py_buffer pybuf;
   memset(&pybuf, 0, sizeof(pybuf));
-  pybuf.buf = is_byte ? static_cast<void *>(ibuf->byte_data_for_write() + offset) :
-                        static_cast<void *>(
-                            reinterpret_cast<char *>(ibuf->float_data_for_write()) + offset);
+  pybuf.buf = const_cast<char *>(static_cast<const char *>(data) + offset);
   pybuf.len = shape[0] * shape[1] * shape[2] * itemsize;
   pybuf.itemsize = itemsize;
   pybuf.readonly = !self->writable;
@@ -1016,21 +1062,16 @@ static PyObject *py_imbuf_buffer_enter(Py_ImBufBuffer *self)
   PyObject *memview = PyMemoryView_FromBuffer(&pybuf);
 
   if (memview == nullptr) [[unlikely]] {
+    py_imbuf_buffer_leave(self);
     return nullptr;
   }
 
-  self->is_entered = true;
-  self->py_ibuf->buffer_users++;
   return memview;
 }
 
 static PyObject *py_imbuf_buffer_exit(Py_ImBufBuffer *self, PyObject * /*args*/)
 {
-  if (self->is_entered && self->py_ibuf) {
-    self->is_entered = false;
-    self->py_ibuf->buffer_users--;
-    BLI_assert(self->py_ibuf->buffer_users >= 0);
-  }
+  py_imbuf_buffer_leave(self);
   Py_RETURN_NONE;
 }
 
@@ -1881,6 +1922,28 @@ ImBuf *BPy_ImBuf_FromPyObject(PyObject *py_imbuf)
   }
 
   return (reinterpret_cast<Py_ImBuf *>(py_imbuf))->ibuf;
+}
+
+ImBuf *BPy_ImBuf_write_export_begin(PyObject *py_imbuf)
+{
+  ImBuf *ibuf = BPy_ImBuf_FromPyObject(py_imbuf);
+  if (ibuf == nullptr) {
+    return nullptr;
+  }
+
+  Py_ImBuf *self = reinterpret_cast<Py_ImBuf *>(py_imbuf);
+  self->buffer_users++;
+  self->buffer_write_users++;
+  return ibuf;
+}
+
+void BPy_ImBuf_write_export_end(PyObject *py_imbuf)
+{
+  Py_ImBuf *self = reinterpret_cast<Py_ImBuf *>(py_imbuf);
+  self->buffer_users--;
+  self->buffer_write_users--;
+  BLI_assert(self->buffer_users >= 0);
+  BLI_assert(self->buffer_write_users >= 0);
 }
 
 /** \} */

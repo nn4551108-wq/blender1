@@ -682,6 +682,60 @@ class TestImBufPixelsBytes(unittest.TestCase):
             self.assertEqual(buf[0, 0, 0], 42)
         ibuf.free()
 
+    def test_read_shared_then_write(self):
+        # Test that implicit sharing correctly handles a read-only buffer
+        # after being copied and written to.
+        ibuf = imbuf.new((2, 2))
+        with ibuf.with_buffer(write=True) as buf:
+            buf[0, 0, 0] = 10
+        ibuf_copy = ibuf.copy()
+        with ibuf_copy.with_buffer() as buf_read:
+            with ibuf_copy.with_buffer(write=True) as buf_write:
+                buf_write[0, 0, 0] = 20
+            ibuf.free()
+            self.assertEqual(buf_read[0, 0, 0], 10)
+        with ibuf_copy.with_buffer() as buf:
+            self.assertEqual(buf[0, 0, 0], 20)
+        ibuf_copy.free()
+
+    def test_copy_while_writing(self):
+        # A copy while writing should not see changes to the original.
+        ibuf = imbuf.new((2, 2))
+        with ibuf.with_buffer(write=True) as buf:
+            buf[0, 0, 0] = 10
+            ibuf_copy = ibuf.copy()
+            buf[0, 0, 0] = 20
+        with ibuf_copy.with_buffer() as buf:
+            self.assertEqual(buf[0, 0, 0], 10)
+        ibuf_copy.free()
+        ibuf.free()
+
+    def test_read_while_writing(self):
+        ibuf = imbuf.new((2, 2))
+        with ibuf.with_buffer(write=True) as buf_outer:
+            with ibuf.with_buffer() as buf_read:
+                with ibuf.with_buffer(write=True) as buf_inner:
+                    buf_inner[0, 0, 0] = 10
+                self.assertEqual(buf_read[0, 0, 0], 10)
+            buf_outer[0, 0, 0] = 20
+        with ibuf.with_buffer() as buf:
+            self.assertEqual(buf[0, 0, 0], 20)
+        ibuf.free()
+
+    def test_blf_bind(self):
+        import blf
+        ibuf = imbuf.new((8, 8))
+        with blf.bind_imbuf(0, ibuf):
+            with self.assertRaises(BufferError):
+                ibuf.free()
+            ibuf_copy = ibuf.copy()
+            with ibuf.with_buffer(write=True) as buf:
+                buf[0, 0, 0] = 10
+        with ibuf_copy.with_buffer() as buf:
+            self.assertEqual(buf[0, 0, 0], 0)
+        ibuf_copy.free()
+        ibuf.free()
+
     def test_buffer_shape_and_size(self):
         w, h = 8, 6
         ibuf = imbuf.new((w, h))
