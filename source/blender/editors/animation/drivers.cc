@@ -574,13 +574,19 @@ static void driver_vars_clear_missing_targets(Main &bmain, ListBaseT<DriverVar> 
       if (dtar->id == nullptr) {
         continue;
       }
+
+      ListBaseT<ID> *ids = which_libbase(&bmain, dtar->idtype);
+      if (!ids) [[unlikely]] {
+        dtar->id = nullptr;
+        dtar->idtype = 0;
+        continue;
+      }
+
       bool found = false;
-      if (ListBaseT<ID> *ids = which_libbase(&bmain, dtar->idtype)) {
-        for (ID &id : *ids) {
-          if (&id == dtar->id) {
-            found = true;
-            break;
-          }
+      for (ID &id : *ids) {
+        if (&id == dtar->id) {
+          found = true;
+          break;
         }
       }
       if (!found) {
