@@ -893,7 +893,7 @@ static eContextResult screen_ctx_sel_actions_impl(const bContext *C,
                                                   const bool set_active_only,
                                                   const bool use_editable_only)
 {
-  PRF_scope_with_name("screen_ctx_sel_actions_impl", ProfileCategory::Editor);
+  PRF_scope(ProfileCategory::Editor);
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
 
@@ -1110,7 +1110,7 @@ static eContextResult screen_ctx_selected_visible_fcurves(const bContext *C,
 static eContextResult screen_ctx_active_editable_fcurve(const bContext *C,
                                                         bContextDataResult *result)
 {
-  PRF_scope_with_name("screen_ctx_active_editable_fcurve", ProfileCategory::Editor);
+  PRF_scope(ProfileCategory::Editor);
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
 
