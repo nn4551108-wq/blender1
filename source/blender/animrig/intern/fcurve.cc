@@ -577,7 +577,11 @@ void bake_fcurve(FCurve *fcu,
                  const BakeCurveRemove remove_existing)
 {
   BLI_assert(step > 0);
+  BLI_assert(range[0] <= range[1]);
   const int sample_count = (range[1] - range[0]) / step + 1;
+  if (sample_count == 0) {
+    return;
+  }
   float *samples = MEM_new_array_zeroed<float>(sample_count, "Channel Bake Samples");
   const float sample_rate = 1.0f / step;
   sample_fcurve_segment(fcu, range[0], sample_rate, samples, sample_count);
