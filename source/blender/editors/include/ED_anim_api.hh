@@ -1256,6 +1256,11 @@ class TimeRange {
     return {new_start, new_end};
   }
 
+  TimeRange truncated() const
+  {
+    return {std::trunc(start_), std::trunc(end_)};
+  }
+
   bool contains(const float value) const
   {
     return value >= start_ && value <= end_;

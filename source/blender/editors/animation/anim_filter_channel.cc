@@ -1375,7 +1375,7 @@ void FCurveChannel::gather_channel_data()
 
   /* The datapoints have to be sorted in ascending frame numbers. If the scale is negative, this
    * will be exactly inverted. */
-  if (this->fcurve_to_scene_time_.scale < 0 && this->datapoints_.size() > 0) {
+  if (this->fcurve_to_scene_time_.scale < 0 && !this->datapoints_.is_empty()) {
     std::reverse(this->datapoints_.begin(), this->datapoints_.end());
     for (int i = 0; i < fcurve->totvert - 1; i++) {
       /* Because `has_motion` records motion to the next datapoint, we have to reverse this

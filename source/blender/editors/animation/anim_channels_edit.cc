@@ -5574,9 +5574,13 @@ static void bake_fcurve(FCurve *fcu,
     }
   }
 
+  /* This function previously used to receive `fcurve_range` as `int2`. In order to avoid
+   * introducing bugs we truncate the values before using them. */
+  const TimeRange truncated_range = fcurve_range.truncated();
+
   bool replace;
   const int last_index = BKE_fcurve_bezt_binarysearch_index(
-      fcu->bezt, fcurve_range.end(), fcu->totvert, &replace);
+      fcu->bezt, truncated_range.end(), fcu->totvert, &replace);
 
   /* Since the interpolation of a key defines the curve following it, the last key in the baked
    * segment needs to keep the interpolation mode that existed previously so the curve isn't
@@ -5584,7 +5588,7 @@ static void bake_fcurve(FCurve *fcu,
   const eBezTriple_Interpolation segment_end_interpolation =
       fcu->bezt[min_ii(last_index, fcu->totvert - 1)].ipo;
 
-  const int2 bake_range(fcurve_range.start(), fcurve_range.end());
+  const int2 bake_range(truncated_range.start(), truncated_range.end());
   animrig::bake_fcurve(fcu, bake_range, step, remove_existing);
 
   if (bake_modifiers) {
@@ -5600,10 +5604,10 @@ static void bake_fcurve(FCurve *fcu,
 
   for (int i = 0; i < fcu->totvert; i++) {
     BezTriple *key = &fcu->bezt[i];
-    if (key->vec[1][0] < fcurve_range.start()) {
+    if (key->vec[1][0] < truncated_range.start()) {
       continue;
     }
-    if (key->vec[1][0] > fcurve_range.end()) {
+    if (key->vec[1][0] > truncated_range.end()) {
       fcu->bezt[max_ii(i - 1, 0)].ipo = segment_end_interpolation;
       break;
     }
