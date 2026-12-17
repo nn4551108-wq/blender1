@@ -9,6 +9,7 @@
 #pragma once
 
 #include <string>
+#include <type_traits>
 #include <variant>
 
 #include "BLI_assert.hh"
@@ -631,40 +632,20 @@ struct GPUCodegenOutput {
 GPUNodeLink *GPU_shading_data();
 GPUNodeLink *GPU_kernel_globals();
 
-/* Value-owned constant and uniform links (preferred over raw-pointer overloads). */
-GPUNodeLink *GPU_constant(float value);
-GPUNodeLink *GPU_constant(const float2 &value);
-GPUNodeLink *GPU_constant(const float3 &value);
-GPUNodeLink *GPU_constant(const float4 &value);
-GPUNodeLink *GPU_constant(const float3x3 &value);
-GPUNodeLink *GPU_constant(const float4x4 &value);
-GPUNodeLink *GPU_constant(int value);
-GPUNodeLink *GPU_constant(const int2 &value);
-GPUNodeLink *GPU_constant(const int3 &value);
-GPUNodeLink *GPU_constant(const int4 &value);
-GPUNodeLink *GPU_constant(bool value);
+using GPUInputConstantData =
+    std::variant<float, float2, float3, float4, float3x3, float4x4, int, int2, int3, int4, bool>;
 
-GPUNodeLink *GPU_uniform(float value);
-GPUNodeLink *GPU_uniform(const float2 &value);
-GPUNodeLink *GPU_uniform(const float3 &value);
-GPUNodeLink *GPU_uniform(const float4 &value);
-GPUNodeLink *GPU_uniform(const float3x3 &value);
-GPUNodeLink *GPU_uniform(const float4x4 &value);
-GPUNodeLink *GPU_uniform(int value);
-GPUNodeLink *GPU_uniform(const int2 &value);
-GPUNodeLink *GPU_uniform(const int3 &value);
-GPUNodeLink *GPU_uniform(const int4 &value);
-GPUNodeLink *GPU_uniform(bool value);
-
-/* Legacy raw-pointer overloads (kept temporarily during caller migration). */
-GPUNodeLink *GPU_constant(const float *num);
-GPUNodeLink *GPU_uniform(const float *num);
-GPUNodeLink *GPU_constant(const int *num);
-GPUNodeLink *GPU_uniform(const int *num);
-GPUNodeLink *GPU_constant(const bool *num);
-GPUNodeLink *GPU_uniform(const bool *num);
+GPUNodeLink *GPU_constant(const GPUInputConstantData &value);
 GPUNodeLink *GPU_constant(const GPUNodeStack &stack);
+template<typename T>
+  requires(std::is_pointer_v<T> || std::is_null_pointer_v<T>)
+GPUNodeLink *GPU_constant(T) = delete;
+
+GPUNodeLink *GPU_uniform(const GPUInputConstantData &value);
 GPUNodeLink *GPU_uniform(const GPUNodeStack &stack);
+template<typename T>
+  requires(std::is_pointer_v<T> || std::is_null_pointer_v<T>)
+GPUNodeLink *GPU_uniform(T) = delete;
 
 /* Non-variadic graph building API decoupled from #GPUMaterial.
  * On failure, unconsumed consumable input links are freed and output pointers are cleared to
@@ -730,14 +711,6 @@ GPUNodeLink *GPU_color_band(GPUMaterial *mat, int size, float *pixels, float *r_
  * The result will be a vec2 containing dFdx and dFdy result of that function.
  */
 GPUNodeLink *GPU_differentiate_float_function(const char *function_name, const float filter_width);
-
-bool GPU_link(GPUMaterial *mat, const char *name, ...);
-bool GPU_stack_link(GPUMaterial *mat,
-                    const bNode *node,
-                    const char *name,
-                    GPUNodeStack *in,
-                    GPUNodeStack *out,
-                    ...);
 
 bool GPU_stack_link_zone(GPUMaterial *material,
                          const bNode *bnode,

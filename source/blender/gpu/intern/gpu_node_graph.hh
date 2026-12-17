@@ -91,12 +91,6 @@ struct GPUNode {
   bool is_zone_end;
 };
 
-using GPUInputConstantData =
-    std::variant<float, float2, float3, float4, float3x3, float4x4, int, int2, int3, int4, bool>;
-
-using GPUNodeLinkData =
-    std::variant<const float *, const int *, const bool *, GPUInputConstantData>;
-
 struct GPUNodeLink {
   GPUNodeStack *socket = nullptr;
 
@@ -105,7 +99,7 @@ struct GPUNodeLink {
 
   union {
     /* GPU_NODE_LINK_CONSTANT | GPU_NODE_LINK_UNIFORM */
-    GPUNodeLinkData data = static_cast<const float *>(nullptr);
+    GPUInputConstantData data{};
     /* GPU_NODE_LINK_COLORBAND */
     gpu::Texture **colorband;
     /* GPU_NODE_LINK_OUTPUT */

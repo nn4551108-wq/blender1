@@ -595,15 +595,16 @@ char *GPU_material_split_sub_function(GPUMaterial *material,
                                       GPUNodeLink **link)
 {
   /* Force cast to return type. */
+  GPUNodeGraph &graph = GPU_material_node_graph(*material);
   switch (return_type) {
     case GPU_FLOAT:
-      GPU_link(material, "set_value", *link, link);
+      GPU_node_graph_link(graph, "set_value", {*link}, {link});
       break;
     case GPU_VEC3:
-      GPU_link(material, "set_rgb", *link, link);
+      GPU_node_graph_link(graph, "set_rgb", {*link}, {link});
       break;
     case GPU_VEC4:
-      GPU_link(material, "set_rgba", *link, link);
+      GPU_node_graph_link(graph, "set_rgba", {*link}, {link});
       break;
     default:
       BLI_assert(0);
