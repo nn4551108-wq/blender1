@@ -1217,6 +1217,47 @@ struct TimeMapping {
 };
 
 /**
+ * Simple range bound by floats. Ensures that the start is always lower or equal than the end.
+ * The range is inclusive on both ends.
+ */
+class TimeRange {
+  float start_;
+  float end_;
+
+ public:
+  TimeRange(const float s, const float e) : start_(s), end_(e)
+  {
+    if (end_ < start_) {
+      std::swap(start_, end_);
+    }
+  }
+
+  float start() const
+  {
+    return start_;
+  }
+
+  float end() const
+  {
+    return end_;
+  }
+
+  TimeRange map_with(const TimeMapping mapping) const
+  {
+    const float new_start = mapping.map(start_);
+    const float new_end = mapping.map(end_);
+    return {new_start, new_end};
+  }
+
+  TimeRange unmap_with(const TimeMapping mapping) const
+  {
+    const float new_start = mapping.unmap(start_);
+    const float new_end = mapping.unmap(end_);
+    return {new_start, new_end};
+  }
+};
+
+/**
  * Get unit conversion factor for given ID + F-Curve.
  */
 UnitMapping ANIM_unit_mapping_get(Scene *scene, ID *id, FCurve *fcu, short flag);

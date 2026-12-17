@@ -806,8 +806,7 @@ SummaryChannel::SummaryChannel(const ChannelTag *tag)
   sorting_priority_ = tag->sort_priority();
 }
 
-void SummaryChannel::change_datapoint_selection(const SelectionMode mode,
-                                                const Bounds<float> range)
+void SummaryChannel::change_datapoint_selection(const SelectionMode mode, const TimeRange range)
 {
   /* Any modifications to the range would happen here. E.g. for time remapping. */
   for (AnimationChannel *child : children_) {
@@ -1216,11 +1215,14 @@ FCurveChannel::FCurveChannel(const PointerRNA &fcurve_ptr, const ParsedSourcePat
 
 /* ===== Shared Channel Functions ===== */
 
-/* Extracted to a separate function because the code is shared with drivers. In fact this could
- * probably be a function in bke. */
+/**
+ * Extracted to a separate function because the code is shared with drivers. In fact this could
+ * probably be a function in bke.
+ * \param range is expected to be in FCurve time.
+ */
 static void change_fcurve_key_selection(FCurve &fcurve,
                                         const SelectionMode mode,
-                                        const Bounds<float> range)
+                                        const TimeRange range)
 {
   /* Convert totvert to a signed integer, to be able to compare it to the value returned by
    * BKE_fcurve_bezt_binarysearch_index(). */
@@ -1230,15 +1232,16 @@ static void change_fcurve_key_selection(FCurve &fcurve,
   if (!fcurve.bezt || totvert == 0) {
     return;
   }
-  if (fcurve.bezt[0].vec[1][0] > range.max || fcurve.bezt[totvert - 1].vec[1][0] < range.min) {
+  if (fcurve.bezt[0].vec[1][0] > range.end() || fcurve.bezt[totvert - 1].vec[1][0] < range.start())
+  {
     return;
   }
   bool frame_on_key;
   const int start_index = BKE_fcurve_bezt_binarysearch_index(
-      fcurve.bezt, range.min, totvert, &frame_on_key);
+      fcurve.bezt, range.start(), totvert, &frame_on_key);
   for (int i = start_index; i < totvert; i++) {
     BezTriple &key = fcurve.bezt[i];
-    if (key.vec[1][0] > range.max) {
+    if (key.vec[1][0] > range.end()) {
       break;
     }
     switch (mode) {
@@ -1340,7 +1343,8 @@ void FCurveChannel::gather_channel_data()
   this->datapoints_.resize(fcurve->totvert);
   for (int i = 0; i < fcurve->totvert; i++) {
     BezTriple &key = fcurve->bezt[i];
-    KeyPoint p(this->fcurve_to_scene_time_.map(key.vec[1][0]));
+    KeyPoint &p = this->datapoints_[i];
+    p.frame = this->fcurve_to_scene_time_.map(key.vec[1][0]);
     p.is_selected = BEZT_ISSEL_ANY(&key);
     p.key_type = BEZKEYTYPE(&key);
     p.handle_type = handle_summary_from_key(key);
@@ -1368,6 +1372,14 @@ void FCurveChannel::gather_channel_data()
       this->datapoints_[i - 1].extreme_type = key_extreme_type(
           fcurve->bezt[i - 1].vec[1][1], fcurve->bezt[i - 2].vec[1][1], fcurve->bezt[i].vec[1][1]);
     }
+  }
+
+  if (this->fcurve_to_scene_time_.scale < 0 && this->datapoints_.size() > 0) {
+    std::reverse(this->datapoints_.begin(), this->datapoints_.end());
+    for (int i = 0; i < fcurve->totvert - 1; i++) {
+      this->datapoints_[i].has_motion = this->datapoints_[i + 1].has_motion;
+    }
+    this->datapoints_.last().has_motion = false;
   }
 }
 
@@ -1420,13 +1432,10 @@ void FCurveChannel::set_setting(const ChannelSettingKey setting, const bool valu
   }
 }
 
-void FCurveChannel::change_datapoint_selection(const SelectionMode mode, const Bounds<float> range)
+void FCurveChannel::change_datapoint_selection(const SelectionMode mode, const TimeRange range)
 {
   FCurve *fcurve = this->source().data_as<FCurve>();
-  change_fcurve_key_selection(*fcurve,
-                              mode,
-                              {this->fcurve_to_scene_time_.unmap(range.min),
-                               this->fcurve_to_scene_time_.unmap(range.max)});
+  change_fcurve_key_selection(*fcurve, mode, range.unmap_with(this->fcurve_to_scene_time_));
 }
 
 StringRefNull FCurveChannel::label() const
@@ -1523,7 +1532,7 @@ void DriverChannel::set_setting(const ChannelSettingKey setting, const bool valu
   }
 }
 
-void DriverChannel::change_datapoint_selection(const SelectionMode mode, const Bounds<float> range)
+void DriverChannel::change_datapoint_selection(const SelectionMode mode, const TimeRange range)
 {
   FCurve *fcurve = this->source().data_as<FCurve>();
   change_fcurve_key_selection(*fcurve, mode, range);
@@ -1633,17 +1642,17 @@ void GreasePencilChannel::set_setting(const ChannelSettingKey setting, const boo
 }
 
 void GreasePencilChannel::change_datapoint_selection(const SelectionMode mode,
-                                                     const Bounds<float> range)
+                                                     const TimeRange range)
 {
   GreasePencilLayer *gp_layer = this->source().data_as<GreasePencilLayer>();
   bke::greasepencil::Layer &layer = gp_layer->wrap();
   /* not using ed::greasepencil::select_frames_range because that uses inclusive/exclusive. for its
    * selection range. */
   for (const int frame : layer.sorted_keys()) {
-    if (frame < range.min) {
+    if (frame < range.start()) {
       continue;
     }
-    if (frame > range.max) {
+    if (frame > range.end()) {
       break;
     }
     GreasePencilFrame *gp_frame = layer.frame_at(frame);

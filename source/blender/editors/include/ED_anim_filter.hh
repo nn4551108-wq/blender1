@@ -652,7 +652,7 @@ class AnimationChannel {
    * Range is inclusive/inclusive.
    */
   virtual void change_datapoint_selection(SelectionMode mode,
-                                          Bounds<float> range = {-INFINITY, INFINITY}) = 0;
+                                          TimeRange = {-INFINITY, INFINITY}) = 0;
 
   /**
    * Return the closest datapoint or a nullptr if no datapoint is in the given
@@ -742,7 +742,7 @@ class SummaryChannel final : public AnimationChannel {
 
   void set_setting(ChannelSettingKey setting, bool value) override;
   void change_datapoint_selection(SelectionMode mode,
-                                  Bounds<float> range = {-INFINITY, INFINITY}) override;
+                                  TimeRange range = {-INFINITY, INFINITY}) override;
 
   /** Let the channel know where to find its UI state. */
   void ui_state_map_set(ChannelUIStateMap *ui_state_map);
@@ -850,8 +850,12 @@ class FCurveChannel : public DataChannel {
   std::optional<ParsedSourcePath> sorting_rna_path() const override;
 
   void set_setting(ChannelSettingKey setting, bool value) override;
+  /**
+   * Change the selection state of datapoints in the given range.
+   * \param range is in scene time
+   */
   void change_datapoint_selection(SelectionMode mode,
-                                  Bounds<float> range = {-INFINITY, INFINITY}) override;
+                                  TimeRange range = {-INFINITY, INFINITY}) override;
 
   /**
    * Looks for an ID in the channel tags. Returns the first one found.
@@ -880,8 +884,7 @@ class DriverChannel : public DataChannel {
   int animated_property_icon() const override;
 
   void set_setting(ChannelSettingKey setting, bool value) override;
-  void change_datapoint_selection(SelectionMode mode,
-                                  Bounds<float> range = {-INFINITY, INFINITY}) override;
+  void change_datapoint_selection(SelectionMode mode, TimeRange = {-INFINITY, INFINITY}) override;
 
  protected:
   void gather_channel_data() override;
@@ -895,8 +898,7 @@ class GreasePencilChannel : public DataChannel {
                       int sorting_priority);
 
   void set_setting(ChannelSettingKey setting, bool value) override;
-  void change_datapoint_selection(SelectionMode mode,
-                                  Bounds<float> range = {-INFINITY, INFINITY}) override;
+  void change_datapoint_selection(SelectionMode mode, TimeRange = {-INFINITY, INFINITY}) override;
 
  protected:
   void gather_channel_data() override;
@@ -923,7 +925,7 @@ class SentinelChannel : public DataChannel {
     /* Settings aren't relevant to sentinel channels. */
   }
   void change_datapoint_selection(SelectionMode /* mode */,
-                                  Bounds<float> /* range */ = {-INFINITY, INFINITY}) override
+                                  TimeRange /* range */ = {-INFINITY, INFINITY}) override
   {
     /* Sentinel channels have no data. */
   }

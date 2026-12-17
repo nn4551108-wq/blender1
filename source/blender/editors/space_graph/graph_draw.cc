@@ -39,36 +39,6 @@
 
 namespace blender {
 
-/**
- * Simple range bound by floats. Ensures that the start is always lower or equal than the end.
- * It is up to the user to interpret the values as inclusive/exclusive.
- */
-struct TimeRange {
-  float start;
-  float end;
-
-  TimeRange(const float s, const float e) : start(s), end(e)
-  {
-    if (end < start) {
-      std::swap(start, end);
-    }
-  }
-
-  TimeRange map_with(const TimeMapping mapping) const
-  {
-    const float new_start = mapping.map(start);
-    const float new_end = mapping.map(end);
-    return {new_start, new_end};
-  }
-
-  TimeRange unmap_with(const TimeMapping mapping) const
-  {
-    const float new_start = mapping.unmap(start);
-    const float new_end = mapping.unmap(end);
-    return {new_start, new_end};
-  }
-};
-
 struct FCurveDrawSettings {
   bool draw_extrapolation = true;
   bool draw_handles = true;
@@ -170,11 +140,11 @@ static void draw_fcurve_modifier_controls_envelope(const FModifier *fcm,
 
   /* draw two black lines showing the standard reference levels */
   immBegin(GPU_PRIM_LINES, 4);
-  immVertex2f(shdr_pos, draw_range.start, line_min);
-  immVertex2f(shdr_pos, draw_range.end, line_min);
+  immVertex2f(shdr_pos, draw_range.start(), line_min);
+  immVertex2f(shdr_pos, draw_range.end(), line_min);
 
-  immVertex2f(shdr_pos, draw_range.start, line_max);
-  immVertex2f(shdr_pos, draw_range.end, line_max);
+  immVertex2f(shdr_pos, draw_range.start(), line_max);
+  immVertex2f(shdr_pos, draw_range.end(), line_max);
   immEnd();
 
   immUnbindProgram();
@@ -473,7 +443,7 @@ static void draw_fcurve_vertices(const View2D &v2d,
   /* The View2D range in FCurve time. */
   const TimeRange draw_range = v2d_range.unmap_with(fcu_to_scene_time);
   const IndexRange index_range = get_bounding_bezt_index_range(
-      fcu, draw_range.start, draw_range.end);
+      fcu, draw_range.start(), draw_range.end());
 
   /* draw the two handles first (if they're shown, the curve doesn't
    * have just a single keyframe, and the curve is being edited) */
@@ -531,7 +501,7 @@ static void draw_fcurve_handles(const View2D &v2d,
   /* The View2D range in FCurve time. */
   const TimeRange draw_range = v2d_range.unmap_with(fcu_to_scene_time);
   const IndexRange index_range = get_bounding_bezt_index_range(
-      fcu, draw_range.start, draw_range.end);
+      fcu, draw_range.start(), draw_range.end());
 
   /* slightly hacky, but we want to draw unselected points before selected ones
    * so that selected points are clearly visible
@@ -737,17 +707,16 @@ static void draw_fcurve_curve(const FCurve *fcu,
     float fcu_start = 0;
     float fcu_end = 0;
     BKE_fcurve_calc_range(fcu, &fcu_start, &fcu_end, false);
-    if (fcu_start > draw_range.end || fcu_end < draw_range.start) {
+    if (fcu_start > draw_range.end() || fcu_end < draw_range.start()) {
       /* FCurve completely outside the drawing range. */
       return;
     }
     /* Clamp to graph editor rendering bounds. */
-    draw_range.start = max_ff(draw_range.start, fcu_start);
-    draw_range.end = min_ff(draw_range.end, fcu_end);
-    BLI_assert(draw_range.start <= draw_range.end);
+    draw_range = TimeRange(max_ff(draw_range.start(), fcu_start),
+                           min_ff(draw_range.end(), fcu_end));
   }
 
-  const int total_samples = roundf((draw_range.end - draw_range.start) / sample_frequency);
+  const int total_samples = roundf((draw_range.end() - draw_range.start()) / sample_frequency);
   if (total_samples <= 0) {
     return;
   }
@@ -760,7 +729,7 @@ static void draw_fcurve_curve(const FCurve *fcu,
    * correctly in the viewport.
    */
   for (int i = 0; i < total_samples; i++) {
-    float eval_time = draw_range.start + i * sample_frequency;
+    float eval_time = draw_range.start() + i * sample_frequency;
 
     /* Prevent drawing past bounds, due to floating point problems.
      * User-wise, prevent visual flickering.
@@ -769,7 +738,7 @@ static void draw_fcurve_curve(const FCurve *fcu,
      * eval_start + total_samples * eval_freq > eval_end
      * due to floating point problems.
      */
-    eval_time = std::min(eval_time, draw_range.end);
+    eval_time = std::min(eval_time, draw_range.end());
 
     immVertex2f(pos, eval_time, evaluate_fcurve_only_curve(fcu, eval_time));
   }
@@ -781,7 +750,7 @@ static void draw_fcurve_curve(const FCurve *fcu,
    * eval_start + total_samples * eval_freq < eval_end
    * due to floating point problems.
    */
-  immVertex2f(pos, draw_range.end, evaluate_fcurve_only_curve(fcu, draw_range.end));
+  immVertex2f(pos, draw_range.end(), evaluate_fcurve_only_curve(fcu, draw_range.end()));
 
   immEnd();
 }
@@ -807,12 +776,12 @@ static void draw_fcurve_curve_samples(FCurve &fcu,
   /* The View2D range in FCurve time. */
   const TimeRange draw_range = v2d_range.unmap_with(fcu_to_scene_time);
 
-  const bool extrap_left = draw_extrapolation && prevfpt->vec[0] > draw_range.start;
+  const bool extrap_left = draw_extrapolation && prevfpt->vec[0] > draw_range.start();
   if (extrap_left) {
     count++;
   }
 
-  const bool extrap_right = draw_extrapolation && (prevfpt + b - 1)->vec[0] < draw_range.end;
+  const bool extrap_right = draw_extrapolation && (prevfpt + b - 1)->vec[0] < draw_range.end();
   if (extrap_right) {
     count++;
   }
@@ -821,7 +790,7 @@ static void draw_fcurve_curve_samples(FCurve &fcu,
 
   /* extrapolate to left? - left-side of view comes before first keyframe? */
   if (extrap_left) {
-    v[0] = draw_range.start;
+    v[0] = draw_range.start();
 
     /* y-value depends on the interpolation */
     if ((fcu.extend == FCURVE_EXTRAPOLATE_CONSTANT) || (fcu.flag & FCURVE_INT_VALUES) ||
@@ -856,7 +825,7 @@ static void draw_fcurve_curve_samples(FCurve &fcu,
 
   /* extrapolate to right? (see code for left-extrapolation above too) */
   if (extrap_right) {
-    v[0] = draw_range.end;
+    v[0] = draw_range.end();
 
     /* y-value depends on the interpolation */
     if ((fcu.extend == FCURVE_EXTRAPOLATE_CONSTANT) || (fcu.flag & FCURVE_INT_VALUES) ||
@@ -1075,12 +1044,12 @@ static void draw_fcurve_curve_keys(FCurve &fcu,
   const TimeRange draw_range = v2d_range.unmap_with(fcu_to_scene_time);
 
   /* Extrapolate to the left? */
-  if (draw_extrapolation && fcu.bezt[0].vec[1][0] > draw_range.start) {
-    add_extrapolation_point_left(fcu, draw_range.start, curve_vertices);
+  if (draw_extrapolation && fcu.bezt[0].vec[1][0] > draw_range.start()) {
+    add_extrapolation_point_left(fcu, draw_range.start(), curve_vertices);
   }
 
   const IndexRange index_range = get_bounding_bezt_index_range(
-      fcu, draw_range.start, draw_range.end);
+      fcu, draw_range.start(), draw_range.end());
 
   /* Always add the first point so the extrapolation line doesn't jump. */
   curve_vertices.append(
@@ -1167,8 +1136,8 @@ static void draw_fcurve_curve_keys(FCurve &fcu,
       {fcu.bezt[index_range.last()].vec[1][0], fcu.bezt[index_range.last()].vec[1][1]});
 
   /* Extrapolate to the right? (see code for left-extrapolation above too) */
-  if (draw_extrapolation && fcu.bezt[fcu.totvert - 1].vec[1][0] < draw_range.end) {
-    add_extrapolation_point_right(fcu, draw_range.end, curve_vertices);
+  if (draw_extrapolation && fcu.bezt[fcu.totvert - 1].vec[1][0] < draw_range.end()) {
+    add_extrapolation_point_right(fcu, draw_range.end(), curve_vertices);
   }
 
   if (curve_vertices.size() < 2) {

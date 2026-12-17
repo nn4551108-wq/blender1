@@ -418,30 +418,30 @@ static void change_selection_on_all(ed::animfilter::ChannelArena &channels, cons
   switch (action) {
     case SEL_TOGGLE: {
       SelectionMode mode = SelectionMode::ADD;
-      for (ed::animfilter::DataChannel *channel : channels.data_channels) {
+      for (DataChannel *channel : channels.data_channels) {
         if (is_any_data_selected(*channel)) {
           mode = SelectionMode::SUBTRACT;
           break;
         }
       }
-      for (ed::animfilter::DataChannel *channel : channels.data_channels) {
+      for (DataChannel *channel : channels.data_channels) {
         channel->change_datapoint_selection(mode);
       }
       break;
     }
     case SEL_SELECT:
-      for (ed::animfilter::DataChannel *channel : channels.data_channels) {
-        channel->change_datapoint_selection(ed::animfilter::SelectionMode::ADD);
+      for (DataChannel *channel : channels.data_channels) {
+        channel->change_datapoint_selection(SelectionMode::ADD);
       }
       break;
     case SEL_DESELECT:
-      for (ed::animfilter::DataChannel *channel : channels.data_channels) {
-        channel->change_datapoint_selection(ed::animfilter::SelectionMode::SUBTRACT);
+      for (DataChannel *channel : channels.data_channels) {
+        channel->change_datapoint_selection(SelectionMode::SUBTRACT);
       }
       break;
     case SEL_INVERT:
-      for (ed::animfilter::DataChannel *channel : channels.data_channels) {
-        channel->change_datapoint_selection(ed::animfilter::SelectionMode::INVERT);
+      for (DataChannel *channel : channels.data_channels) {
+        channel->change_datapoint_selection(SelectionMode::INVERT);
       }
       break;
     default:
@@ -784,7 +784,7 @@ static wmOperatorStatus actkeys_box_select_exec(bContext *C, wmOperator *op)
         const float first_channel = ANIM_UI_get_first_channel_top(v2d);
         const float channel_step = ANIM_UI_get_channel_step();
         const bool visit_root = ac.ads && (ac.ads->filterflag & ADS_FILTER_SUMMARY);
-        Bounds<float> selection_bounds = {rectf.xmin, rectf.xmax};
+        TimeRange selection_bounds = {rectf.xmin, rectf.xmax};
         if (mode == ACTKEYS_BORDERSEL_CHANNELS) {
           selection_bounds = {-INFINITY, INFINITY};
         }
