@@ -2320,6 +2320,9 @@ static bool actkeys_framejump_poll(bContext *C)
   return ED_operator_action_active(C);
 }
 
+/**
+ * Helper function to get the average frame number of selected keys.
+ */
 static void get_average_of_selected_keys(const FCurve &fcurve,
                                          const TimeMapping fcurve_to_scene_time,
                                          int &number_of_datapoints,
@@ -2329,7 +2332,7 @@ static void get_average_of_selected_keys(const FCurve &fcurve,
     return;
   }
   for (int i = 0; i < fcurve.totvert; i++) {
-    BezTriple &key = fcurve.bezt[i];
+    const BezTriple &key = fcurve.bezt[i];
     if (!(key.f2 & SELECT)) {
       continue;
     }
