@@ -77,6 +77,31 @@ class TestImBufNew(unittest.TestCase):
         with self.assertRaises(ValueError):
             imbuf.new((-1, 10))
 
+    def test_new_colorspace(self):
+        # Defaults are the byte role and scene linear.
+        ibuf = imbuf.new(DEFAULT_SIZE)
+        self.assertEqual(ibuf.colorspace_name, "sRGB")
+        self.assertEqual(ibuf.colorspace_interop_id, "srgb_rec709_display")
+        ibuf = imbuf.new(DEFAULT_SIZE, buffer_type='FLOAT')
+        self.assertEqual(ibuf.colorspace_name, "Linear Rec.709")
+        self.assertEqual(ibuf.colorspace_interop_id, "lin_rec709_scene")
+
+        # Interop ID or name.
+        for buffer_type in ('BYTE', 'FLOAT'):
+            for colorspace in ("data", "Non-Color"):
+                ibuf = imbuf.new(DEFAULT_SIZE, buffer_type=buffer_type, colorspace=colorspace)
+                self.assertEqual(ibuf.colorspace_name, "Non-Color")
+                self.assertEqual(ibuf.colorspace_interop_id, "data")
+
+        with self.assertRaises(ValueError):
+            imbuf.new(DEFAULT_SIZE, colorspace="missing")
+
+    def test_convert_colorspace(self):
+        # Converting to float gives scene linear.
+        ibuf = imbuf.new(DEFAULT_SIZE)
+        ibuf.convert_buffer_type('FLOAT')
+        self.assertEqual(ibuf.colorspace_interop_id, "lin_rec709_scene")
+
 
 class TestImBufProperties(unittest.TestCase):
 
