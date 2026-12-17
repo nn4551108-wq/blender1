@@ -511,10 +511,6 @@ namespace node_dynamic_type_inferencing {
  * Update #bNodeSocketRuntime::inferred_dynamic_type for all #SOCK_DYNAMIC sockets and sockets that
  * store their dynamic type (#nodes::decl::Dynamic::store_inferred_type). For the latter, the
  * stored types are ignored.
- *
- * Also update the stored types: they are stored the first time they are known, so that unlinked
- * inputs get an editable default value, and they are also updated if all the links to a socket are
- * the same type.
  */
 void update_inferred_types(bNodeTree &tree);
 

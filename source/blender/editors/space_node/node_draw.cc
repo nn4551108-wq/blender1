@@ -3034,6 +3034,12 @@ static void node_draw_stored_type_updates(const SpaceNode &snode,
             RNA_string_set(&ptr, "socket_identifier", identifier.c_str());
             RNA_boolean_set(&ptr, "is_output", is_output);
             RNA_boolean_set(&ptr, "keep", true);
+            ptr = layout.op(
+                "NODE_OT_update_dynamic_socket_type", IFACE_("Reset to Dynamic"), ICON_NONE);
+            RNA_string_set(&ptr, "node_name", node_name.c_str());
+            RNA_string_set(&ptr, "socket_identifier", identifier.c_str());
+            RNA_boolean_set(&ptr, "is_output", is_output);
+            RNA_boolean_set(&ptr, "reset", true);
           });
     }
   }

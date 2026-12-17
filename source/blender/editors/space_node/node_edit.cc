@@ -2241,6 +2241,12 @@ static wmOperatorStatus update_dynamic_socket_type_exec(bContext *C, wmOperator 
     node.flag |= NODE_KEEP_STORED_DYNAMIC_TYPES;
     BKE_ntree_update_tag_node_property(&ntree, &node);
   }
+  else if (RNA_boolean_get(op->ptr, "reset")) {
+    if (socket->type == SOCK_DYNAMIC) {
+      return OPERATOR_CANCELLED;
+    }
+    nodes::set_stored_dynamic_type(ntree, node, *socket, SOCK_DYNAMIC);
+  }
   else {
     const eNodeSocketDatatype type = socket->runtime->inferred_dynamic_type;
     if (ELEM(type, SOCK_DYNAMIC, socket->type)) {
@@ -2289,6 +2295,11 @@ void NODE_OT_update_dynamic_socket_type(wmOperatorType *ot)
       .description(
           "Stop suggesting type updates for the node until the inferred types "
           "change")
+      .skip_save();
+  srna.add_bool("reset")
+      .label("Reset to Dynamic")
+      .description(
+          "Remove the stored type, so that it is stored again once a single type is linked")
       .skip_save();
 }
 
