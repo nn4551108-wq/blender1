@@ -1120,6 +1120,10 @@ static void but_update_old_active_from_new(Button *oldbut, Button *but)
   /* needed for alt+mouse wheel over enums */
   std::swap(but->str, oldbut->str);
 
+  /* Buttons calling the same operator with different properties are considered equal (e.g. two
+   * Quick Favorites items), so the operator properties have to follow the string. */
+  std::swap(but->opptr, oldbut->opptr);
+
   if (but->dragpoin) {
     std::swap(but->dragpoin, oldbut->dragpoin);
   }
