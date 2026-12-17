@@ -23,6 +23,8 @@
 #include "../../imbuf/IMB_imbuf.hh"
 #include "../../imbuf/IMB_imbuf_types.hh"
 
+#include "IMB_colormanagement.hh"
+
 /* File IO */
 #include "BLI_fileops.hh"
 
@@ -782,6 +784,44 @@ static PyObject *py_imbuf_buffer_type_get(Py_ImBuf *self, void * /*closure*/)
       PyC_StringEnum_FindIDFromValue(py_imbuf_buffer_mode_items, int(buffer_type)));
 }
 
+/** Color space of the pixel buffer, float taking precedence as in #py_imbuf_buffer_type. */
+static const ColorSpace &py_imbuf_colorspace(const ImBuf *ibuf, const ImBufFlags buffer_type)
+{
+  return (buffer_type == ImBufFlags::FloatData) ? ibuf->float_colorspace() :
+                                                  ibuf->byte_colorspace();
+}
+
+PyDoc_STRVAR(
+    /* Wrap. */
+    py_imbuf_colorspace_name_doc,
+    "Name of the color space of the image's pixel buffer.\n"
+    "\n"
+    ":type: str\n");
+static PyObject *py_imbuf_colorspace_name_get(Py_ImBuf *self, void * /*closure*/)
+{
+  PY_IMBUF_CHECK_BUFFER_TYPE_OBJ(self, buffer_type);
+  const ColorSpace &colorspace = py_imbuf_colorspace(self->ibuf, buffer_type);
+  return PyUnicode_FromString(IMB_colormanagement_colorspace_get_name(&colorspace));
+}
+
+PyDoc_STRVAR(
+    /* Wrap. */
+    py_imbuf_colorspace_interop_id_doc,
+    "Interop ID of the color space of the image's pixel buffer (e.g. "
+    "``'srgb_rec709_display'``), or ``None`` if the color space has none.\n"
+    "\n"
+    ":type: str | None\n");
+static PyObject *py_imbuf_colorspace_interop_id_get(Py_ImBuf *self, void * /*closure*/)
+{
+  PY_IMBUF_CHECK_BUFFER_TYPE_OBJ(self, buffer_type);
+  const ColorSpace &colorspace = py_imbuf_colorspace(self->ibuf, buffer_type);
+  const StringRefNull interop_id = IMB_colormanagement_space_get_interop_id(&colorspace);
+  if (interop_id.is_empty()) {
+    Py_RETURN_NONE;
+  }
+  return PyUnicode_FromString(interop_id.c_str());
+}
+
 static PyGetSetDef Py_ImBuf_getseters[] = {
     {"size",
      reinterpret_cast<getter>(py_imbuf_size_get),
@@ -827,6 +867,16 @@ static PyGetSetDef Py_ImBuf_getseters[] = {
      reinterpret_cast<getter>(py_imbuf_buffer_type_get),
      nullptr,
      py_imbuf_buffer_type_doc,
+     nullptr},
+    {"colorspace_name",
+     reinterpret_cast<getter>(py_imbuf_colorspace_name_get),
+     nullptr,
+     py_imbuf_colorspace_name_doc,
+     nullptr},
+    {"colorspace_interop_id",
+     reinterpret_cast<getter>(py_imbuf_colorspace_interop_id_get),
+     nullptr,
+     py_imbuf_colorspace_interop_id_doc,
      nullptr},
     {nullptr, nullptr, nullptr, nullptr, nullptr} /* Sentinel */
 };
@@ -1340,7 +1390,7 @@ PyTypeObject Py_ImBufFileType_Type = {
 PyDoc_STRVAR(
     /* Wrap. */
     M_imbuf_new_doc,
-    ".. function:: new(size, *, planes=32, buffer_type='BYTE')\n"
+    ".. function:: new(size, *, planes=32, buffer_type='BYTE', colorspace=None)\n"
     "\n"
     "   Create a new image.\n"
     "\n"
@@ -1348,6 +1398,10 @@ PyDoc_STRVAR(
     "   :type size: tuple[int, int]\n"
     "   :param planes: Number of bits per pixel.\n"
     "   :type planes: Literal[8, 16, 24, 32]\n" PY_IMBUF_BUFFER_TYPE_DOC
+    "   :param colorspace: Color space interop ID (e.g. ``'srgb_rec709_scene'``) or name, or "
+    "``None`` for the default byte color space for byte buffers and scene linear for float "
+    "buffers.\n"
+    "   :type colorspace: str | None\n"
     "   :return: The newly created image.\n"
     "   :rtype: :class:`ImBuf`\n");
 static PyObject *M_imbuf_new(PyObject * /*self*/, PyObject *args, PyObject *kw)
@@ -1355,10 +1409,12 @@ static PyObject *M_imbuf_new(PyObject * /*self*/, PyObject *args, PyObject *kw)
   int size[2];
   int planes = 32;
   PyC_StringEnum buffer_type = {py_imbuf_buffer_mode_items, int(ImBufFlags::ByteData)};
+  const char *colorspace_id = nullptr;
   static const char *_keywords[] = {
       "size",
       "planes",
       "buffer_type",
+      "colorspace",
       nullptr,
   };
   static _PyArg_Parser _parser = {
@@ -1366,14 +1422,31 @@ static PyObject *M_imbuf_new(PyObject * /*self*/, PyObject *args, PyObject *kw)
       "|$"   /* Optional, keyword only arguments. */
       "i"    /* `planes` */
       "O&"   /* `buffer_type` */
+      "z"    /* `colorspace` */
       ":new",
       _keywords,
       nullptr,
   };
-  if (!_PyArg_ParseTupleAndKeywordsFast(
-          args, kw, &_parser, &size[0], &size[1], &planes, PyC_ParseStringEnum, &buffer_type))
+  if (!_PyArg_ParseTupleAndKeywordsFast(args,
+                                        kw,
+                                        &_parser,
+                                        &size[0],
+                                        &size[1],
+                                        &planes,
+                                        PyC_ParseStringEnum,
+                                        &buffer_type,
+                                        &colorspace_id))
   {
     return nullptr;
+  }
+
+  const ColorSpace *colorspace = nullptr;
+  if (colorspace_id) {
+    colorspace = IMB_colormanagement_space_from_interop_id(colorspace_id);
+    if (colorspace == nullptr) {
+      PyErr_Format(PyExc_ValueError, "new: unknown color space \"%s\"", colorspace_id);
+      return nullptr;
+    }
   }
   if (size[0] <= 0 || size[1] <= 0) {
     PyErr_Format(PyExc_ValueError, "new: Image size cannot be below 1 (%d, %d)", UNPACK2(size));
@@ -1405,6 +1478,14 @@ static PyObject *M_imbuf_new(PyObject * /*self*/, PyObject *args, PyObject *kw)
     return nullptr;
   }
   ibuf->color_mode = color_mode;
+  if (colorspace) {
+    if (flags == ImBufFlags::FloatData) {
+      ibuf->float_buffer.colorspace = colorspace;
+    }
+    else {
+      ibuf->byte_buffer.colorspace = colorspace;
+    }
+  }
   return Py_ImBuf_CreatePyObject(ibuf);
 }
 
