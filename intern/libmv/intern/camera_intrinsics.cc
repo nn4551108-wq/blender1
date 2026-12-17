@@ -30,27 +30,26 @@ libmv_CameraIntrinsics* libmv_cameraIntrinsicsCopy(
       const PolynomialCameraIntrinsics* polynomial_intrinsics =
           static_cast<const PolynomialCameraIntrinsics*>(orig_intrinsics);
       new_intrinsics =
-          LIBMV_OBJECT_NEW(PolynomialCameraIntrinsics, *polynomial_intrinsics);
+          LIBMV_NEW(PolynomialCameraIntrinsics, *polynomial_intrinsics);
       break;
     }
     case libmv::DISTORTION_MODEL_DIVISION: {
       const DivisionCameraIntrinsics* division_intrinsics =
           static_cast<const DivisionCameraIntrinsics*>(orig_intrinsics);
       new_intrinsics =
-          LIBMV_OBJECT_NEW(DivisionCameraIntrinsics, *division_intrinsics);
+          LIBMV_NEW(DivisionCameraIntrinsics, *division_intrinsics);
       break;
     }
     case libmv::DISTORTION_MODEL_NUKE: {
       const NukeCameraIntrinsics* nuke_intrinsics =
           static_cast<const NukeCameraIntrinsics*>(orig_intrinsics);
-      new_intrinsics = LIBMV_OBJECT_NEW(NukeCameraIntrinsics, *nuke_intrinsics);
+      new_intrinsics = LIBMV_NEW(NukeCameraIntrinsics, *nuke_intrinsics);
       break;
     }
     case libmv::DISTORTION_MODEL_BROWN: {
       const BrownCameraIntrinsics* brown_intrinsics =
           static_cast<const BrownCameraIntrinsics*>(orig_intrinsics);
-      new_intrinsics =
-          LIBMV_OBJECT_NEW(BrownCameraIntrinsics, *brown_intrinsics);
+      new_intrinsics = LIBMV_NEW(BrownCameraIntrinsics, *brown_intrinsics);
       break;
     }
     default: assert(!"Unknown distortion model");
@@ -59,7 +58,7 @@ libmv_CameraIntrinsics* libmv_cameraIntrinsicsCopy(
 }
 
 void libmv_cameraIntrinsicsDestroy(libmv_CameraIntrinsics* libmv_intrinsics) {
-  LIBMV_OBJECT_DELETE(libmv_intrinsics, CameraIntrinsics);
+  LIBMV_DELETE(libmv_intrinsics, CameraIntrinsics);
 }
 
 void libmv_cameraIntrinsicsUpdate(
@@ -394,16 +393,16 @@ CameraIntrinsics* libmv_cameraIntrinsicsCreateFromOptions(
   CameraIntrinsics* camera_intrinsics = NULL;
   switch (camera_intrinsics_options->distortion_model) {
     case LIBMV_DISTORTION_MODEL_POLYNOMIAL:
-      camera_intrinsics = LIBMV_OBJECT_NEW(PolynomialCameraIntrinsics);
+      camera_intrinsics = LIBMV_NEW(PolynomialCameraIntrinsics);
       break;
     case LIBMV_DISTORTION_MODEL_DIVISION:
-      camera_intrinsics = LIBMV_OBJECT_NEW(DivisionCameraIntrinsics);
+      camera_intrinsics = LIBMV_NEW(DivisionCameraIntrinsics);
       break;
     case LIBMV_DISTORTION_MODEL_NUKE:
-      camera_intrinsics = LIBMV_OBJECT_NEW(NukeCameraIntrinsics);
+      camera_intrinsics = LIBMV_NEW(NukeCameraIntrinsics);
       break;
     case LIBMV_DISTORTION_MODEL_BROWN:
-      camera_intrinsics = LIBMV_OBJECT_NEW(BrownCameraIntrinsics);
+      camera_intrinsics = LIBMV_NEW(BrownCameraIntrinsics);
       break;
     default: assert(!"Unknown distortion model");
   }

@@ -59,13 +59,13 @@ void libmv_markerToApiMarker(const Marker& marker, libmv_Marker* libmv_marker) {
 }
 
 libmv_TracksN* libmv_tracksNewN(void) {
-  Tracks* tracks = LIBMV_OBJECT_NEW(Tracks);
+  Tracks* tracks = LIBMV_NEW(Tracks);
 
   return (libmv_TracksN*)tracks;
 }
 
 void libmv_tracksDestroyN(libmv_TracksN* libmv_tracks) {
-  LIBMV_OBJECT_DELETE(libmv_tracks, Tracks);
+  LIBMV_DELETE(libmv_tracks, Tracks);
 }
 
 void libmv_tracksAddMarkerN(libmv_TracksN* libmv_tracks,

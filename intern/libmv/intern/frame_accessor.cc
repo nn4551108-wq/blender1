@@ -141,16 +141,16 @@ libmv_FrameAccessor* libmv_FrameAccessorNew(
     libmv_ReleaseImageCallback release_image_callback,
     libmv_GetMaskForTrackCallback get_mask_for_track_callback,
     libmv_ReleaseMaskCallback release_mask_callback) {
-  return (libmv_FrameAccessor*)LIBMV_OBJECT_NEW(LibmvFrameAccessor,
-                                                user_data,
-                                                get_image_callback,
-                                                release_image_callback,
-                                                get_mask_for_track_callback,
-                                                release_mask_callback);
+  return (libmv_FrameAccessor*)LIBMV_NEW(LibmvFrameAccessor,
+                                         user_data,
+                                         get_image_callback,
+                                         release_image_callback,
+                                         get_mask_for_track_callback,
+                                         release_mask_callback);
 }
 
 void libmv_FrameAccessorDestroy(libmv_FrameAccessor* frame_accessor) {
-  LIBMV_OBJECT_DELETE(frame_accessor, LibmvFrameAccessor);
+  LIBMV_DELETE(frame_accessor, LibmvFrameAccessor);
 }
 
 int64_t libmv_frameAccessorgetTransformKey(

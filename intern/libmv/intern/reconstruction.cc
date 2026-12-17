@@ -223,8 +223,7 @@ libmv_Reconstruction* libmv_solveReconstruction(
     libmv_ReconstructionOptions* libmv_reconstruction_options,
     reconstruct_progress_update_cb progress_update_callback,
     void* callback_customdata) {
-  libmv_Reconstruction* libmv_reconstruction =
-      LIBMV_OBJECT_NEW(libmv_Reconstruction);
+  libmv_Reconstruction* libmv_reconstruction = LIBMV_NEW(libmv_Reconstruction);
 
   Tracks& tracks = *((Tracks*)libmv_tracks);
   EuclideanReconstruction& reconstruction =
@@ -319,8 +318,7 @@ libmv_Reconstruction* libmv_solveModal(
     const libmv_ReconstructionOptions* libmv_reconstruction_options,
     reconstruct_progress_update_cb progress_update_callback,
     void* callback_customdata) {
-  libmv_Reconstruction* libmv_reconstruction =
-      LIBMV_OBJECT_NEW(libmv_Reconstruction);
+  libmv_Reconstruction* libmv_reconstruction = LIBMV_NEW(libmv_Reconstruction);
 
   Tracks& tracks = *((Tracks*)libmv_tracks);
   EuclideanReconstruction& reconstruction =
@@ -375,8 +373,8 @@ int libmv_reconstructionIsValid(libmv_Reconstruction* libmv_reconstruction) {
 }
 
 void libmv_reconstructionDestroy(libmv_Reconstruction* libmv_reconstruction) {
-  LIBMV_OBJECT_DELETE(libmv_reconstruction->intrinsics, CameraIntrinsics);
-  LIBMV_OBJECT_DELETE(libmv_reconstruction, libmv_Reconstruction);
+  LIBMV_DELETE(libmv_reconstruction->intrinsics, CameraIntrinsics);
+  LIBMV_DELETE(libmv_reconstruction, libmv_Reconstruction);
 }
 
 int libmv_reprojectionPointForTrack(

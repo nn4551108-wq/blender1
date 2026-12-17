@@ -12,49 +12,12 @@
 
 #ifdef WITH_LIBMV_GUARDED_ALLOC
 #  include "MEM_guardedalloc.h"
-#  if defined __GNUC__
-#    define LIBMV_OBJECT_NEW(type, args...)                                    \
-      new (MEM_new_uninitialized(sizeof(type), __func__)) type(args)
-#  else
-#    define LIBMV_OBJECT_NEW(type, ...)                                        \
-      new (MEM_new_uninitialized(sizeof(type), __FUNCTION__)) type(__VA_ARGS__)
-#  endif
-#  define LIBMV_OBJECT_DELETE(what, type)                                      \
-    {                                                                          \
-      if (what) {                                                              \
-        ((type*)what)->~type();                                                \
-        MEM_delete_void(const_cast<void*>(static_cast<const void*>(what)));    \
-      }                                                                        \
-    }                                                                          \
-    (void)0
-#  define LIBMV_STRUCT_NEW(type, count)                                        \
-    (type*)MEM_new_uninitialized(sizeof(type) * count, __func__)
-#  define LIBMV_STRUCT_DELETE(what)                                            \
-    MEM_delete_void(const_cast<void*>(static_cast<const void*>(what)))
+#  define LIBMV_NEW(type, ...) MEM_new<type>(__func__, ##__VA_ARGS__)
+#  define LIBMV_DELETE(what, type) MEM_delete(reinterpret_cast<type*>(what))
 #else
 // Need this to keep libmv-capi potentially standalone.
-#  if defined __GNUC__ || defined __sun
-#    define LIBMV_OBJECT_NEW(type, args...)                                    \
-      new (malloc(sizeof(type))) type(args)
-#  else
-#    define LIBMV_OBJECT_NEW(type, ...)                                        \
-      new (malloc(sizeof(type))) type(__VA_ARGS__)
-#  endif
-#  define LIBMV_OBJECT_DELETE(what, type)                                      \
-    {                                                                          \
-      if (what) {                                                              \
-        ((type*)(what))->~type();                                              \
-        free(what);                                                            \
-      }                                                                        \
-    }                                                                          \
-    (void)0
-#  define LIBMV_STRUCT_NEW(type, count) (type*)malloc(sizeof(type) * count)
-#  define LIBMV_STRUCT_DELETE(what)                                            \
-    {                                                                          \
-      if (what)                                                                \
-        free(what);                                                            \
-    }                                                                          \
-    (void)0
+#  define LIBMV_NEW(type, ...) new type(__VA_ARGS__)
+#  define LIBMV_DELETE(what, type) delete reinterpret_cast<type*>(what)
 #endif
 
 #endif  // LIBMV_C_API_UTILDEFINES_H_

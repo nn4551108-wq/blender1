@@ -14,12 +14,11 @@ using mv::FrameAccessor;
 using mv::Marker;
 
 libmv_AutoTrack* libmv_autoTrackNew(libmv_FrameAccessor* frame_accessor) {
-  return (libmv_AutoTrack*)LIBMV_OBJECT_NEW(AutoTrack,
-                                            (FrameAccessor*)frame_accessor);
+  return (libmv_AutoTrack*)LIBMV_NEW(AutoTrack, (FrameAccessor*)frame_accessor);
 }
 
 void libmv_autoTrackDestroy(libmv_AutoTrack* libmv_autotrack) {
-  LIBMV_OBJECT_DELETE(libmv_autotrack, AutoTrack);
+  LIBMV_DELETE(libmv_autotrack, AutoTrack);
 }
 
 void libmv_autoTrackSetOptions(libmv_AutoTrack* libmv_autotrack,

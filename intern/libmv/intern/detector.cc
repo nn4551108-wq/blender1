@@ -13,27 +13,13 @@ using libmv::Feature;
 using libmv::FloatImage;
 
 struct libmv_Features {
-  int count;
-  Feature* features;
+  explicit libmv_Features(libmv::vector<Feature> features)
+      : features(std::move(features)) {}
+
+  libmv::vector<Feature> features;
 };
 
 namespace {
-
-libmv_Features* libmv_featuresFromVector(
-    const libmv::vector<Feature>& features) {
-  libmv_Features* libmv_features = LIBMV_STRUCT_NEW(libmv_Features, 1);
-  int count = features.size();
-  if (count) {
-    libmv_features->features = LIBMV_STRUCT_NEW(Feature, count);
-    for (int i = 0; i < count; i++) {
-      libmv_features->features[i] = features.at(i);
-    }
-  } else {
-    libmv_features->features = NULL;
-  }
-  libmv_features->count = count;
-  return libmv_features;
-}
 
 void libmv_convertDetectorOptions(libmv_DetectOptions* options,
                                   DetectOptions* detector_options) {
@@ -75,8 +61,7 @@ libmv_Features* libmv_detectFeaturesByte(const unsigned char* image_buffer,
   Detect(image, detector_options, &detected_features);
 
   // Convert result to C-API.
-  libmv_Features* result = libmv_featuresFromVector(detected_features);
-  return result;
+  return LIBMV_NEW(libmv_Features, std::move(detected_features));
 }
 
 libmv_Features* libmv_detectFeaturesFloat(const float* image_buffer,
@@ -97,19 +82,15 @@ libmv_Features* libmv_detectFeaturesFloat(const float* image_buffer,
   Detect(image, detector_options, &detected_features);
 
   // Convert result to C-API.
-  libmv_Features* result = libmv_featuresFromVector(detected_features);
-  return result;
+  return LIBMV_NEW(libmv_Features, std::move(detected_features));
 }
 
 void libmv_featuresDestroy(libmv_Features* libmv_features) {
-  if (libmv_features->features) {
-    LIBMV_STRUCT_DELETE(libmv_features->features);
-  }
-  LIBMV_STRUCT_DELETE(libmv_features);
+  LIBMV_DELETE(libmv_features, libmv_Features);
 }
 
 int libmv_countFeatures(const libmv_Features* libmv_features) {
-  return libmv_features->count;
+  return libmv_features->features.size();
 }
 
 void libmv_getFeature(const libmv_Features* libmv_features,
@@ -118,7 +99,7 @@ void libmv_getFeature(const libmv_Features* libmv_features,
                       double* y,
                       double* score,
                       double* size) {
-  Feature& feature = libmv_features->features[number];
+  const Feature& feature = libmv_features->features[number];
   *x = feature.x;
   *y = feature.y;
   *score = feature.score;
