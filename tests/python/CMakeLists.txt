@@ -1588,6 +1588,13 @@ if(TEST_SRC_DIR_EXISTS AND TEST_OPENIMAGEIO_TOOL_EXISTS)
   )
 endif()
 
+if(WITH_AUDASPACE)
+  add_blender_test(
+    sound_ffmpeg_writer_alignment
+    --python ${CMAKE_CURRENT_LIST_DIR}/sound_ffmpeg_writer_alignment.py
+  )
+endif()
+
 # ------------------------------------------------------------------------------
 # SEQUENCER RENDER TESTS
 # ------------------------------------------------------------------------------
