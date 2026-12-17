@@ -140,6 +140,17 @@ static float normal_calc(const float3 &compare_normal,
   return 1.0f;
 }
 
+/**
+ * Whether topology auto-masking only includes the vertices that are connected to the active vertex
+ * within the brush radius at the start of the stroke, instead of the whole mesh island.
+ *
+ * This is only used for brushes that move the vertices which are under the brush when the stroke
+ * starts. Other brushes would be affected badly by a mask that is computed once at the start:
+ * - Brushes that affect new vertices as the stroke moves over the surface (like Draw) would stop
+ *   having any effect outside of the brush radius at the start of the stroke.
+ * - Brushes that deform the mesh beyond the brush radius (like the elastic deformation) would
+ *   create a hard step in the surface at the brush radius.
+ */
 static bool is_constrained_by_radius(const Brush *br)
 {
   if (br == nullptr) {
@@ -159,8 +170,7 @@ static bool is_constrained_by_radius(const Brush *br)
     return true;
   }
 
-  /* Snake hook moves the vertices that are under the brush at the start of the stroke, like grab.
-   * The elastic deformation isn't constrained by radius, it affects vertices beyond the brush. */
+  /* The elastic deformation of snake hook affects vertices beyond the brush radius. */
   if (br->sculpt_brush_type == SCULPT_BRUSH_TYPE_SNAKE_HOOK &&
       br->snake_hook_deform_type == BRUSH_SNAKE_HOOK_DEFORM_FALLOFF)
   {
