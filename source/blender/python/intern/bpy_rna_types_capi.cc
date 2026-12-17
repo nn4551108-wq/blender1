@@ -25,6 +25,7 @@
 #include "bpy_rna_context.hh"
 #include "bpy_rna_data.hh"
 #include "bpy_rna_id_collection.hh"
+#include "bpy_rna_image.hh"
 #include "bpy_rna_text.hh"
 #include "bpy_rna_types_capi.hh"
 #include "bpy_rna_ui.hh"
@@ -81,6 +82,18 @@ static PyMethodDef pyrna_uilayout_methods[] = {
 
 static PyMethodDef pyrna_operator_methods[] = {
     {nullptr, nullptr, 0, nullptr}, /* #BPY_rna_operator_poll_message_set */
+    {nullptr, nullptr, 0, nullptr},
+};
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Image
+ * \{ */
+
+static PyMethodDef pyrna_image_methods[] = {
+    {nullptr, nullptr, 0, nullptr}, /* #BPY_rna_image_imbuf_get_method_def */
+    {nullptr, nullptr, 0, nullptr}, /* #BPY_rna_image_imbuf_set_method_def */
     {nullptr, nullptr, 0, nullptr},
 };
 
@@ -226,6 +239,12 @@ void BPY_rna_types_extend_capi(PyObject *bpy_types)
 
   /* Space */
   pyrna_struct_type_extend_capi(RNA_Space, pyrna_space_methods, nullptr);
+
+  /* Image */
+  ARRAY_SET_ITEMS(
+      pyrna_image_methods, BPY_rna_image_imbuf_get_method_def, BPY_rna_image_imbuf_set_method_def);
+  BLI_STATIC_ASSERT(ARRAY_SIZE(pyrna_image_methods) == 3, "Unexpected number of methods")
+  pyrna_struct_type_extend_capi(RNA_Image, pyrna_image_methods, nullptr);
 
   /* Text Editor */
   ARRAY_SET_ITEMS(pyrna_text_methods,

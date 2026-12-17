@@ -378,6 +378,13 @@ add_blender_test(
 )
 
 add_blender_test(
+  script_pyapi_image
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_image.py
+  --
+  --test-dir "${TEST_SRC_DIR}/imbuf_io"
+)
+
+add_blender_test(
   script_pyapi_bmesh
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_pyapi_bmesh.py
 )

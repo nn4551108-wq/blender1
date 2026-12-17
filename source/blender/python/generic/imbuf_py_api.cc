@@ -2005,6 +2005,11 @@ ImBuf *BPy_ImBuf_FromPyObject(PyObject *py_imbuf)
   return (reinterpret_cast<Py_ImBuf *>(py_imbuf))->ibuf;
 }
 
+bool BPy_ImBuf_has_write_exports(PyObject *py_imbuf)
+{
+  return reinterpret_cast<Py_ImBuf *>(py_imbuf)->buffer_write_users > 0;
+}
+
 ImBuf *BPy_ImBuf_write_export_begin(PyObject *py_imbuf)
 {
   ImBuf *ibuf = BPy_ImBuf_FromPyObject(py_imbuf);
@@ -2025,6 +2030,15 @@ void BPy_ImBuf_write_export_end(PyObject *py_imbuf)
   self->buffer_write_users--;
   BLI_assert(self->buffer_users >= 0);
   BLI_assert(self->buffer_write_users >= 0);
+}
+
+PyObject *BPy_ImBuf_CreatePyObject(ImBuf *ibuf)
+{
+  if (PyType_Ready(&Py_ImBuf_Type) < 0) {
+    IMB_freeImBuf(ibuf);
+    return nullptr;
+  }
+  return Py_ImBuf_CreatePyObject(ibuf);
 }
 
 /** \} */
