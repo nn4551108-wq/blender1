@@ -10,7 +10,7 @@
 #include "eevee_ray_data_lib.bsl.hh"
 #include "eevee_sampling_lib.bsl.hh"
 #include "eevee_uniform.bsl.hh"
-#include "gpu_shader_codegen_lib.glsl"
+#include "gpu_shader_codegen_lib.bsl.hh"
 #include "gpu_shader_math_matrix_construct.bsl.hh"
 
 namespace eevee {
@@ -35,7 +35,7 @@ BsdfSample ray_generate_direction(
   float3 Vt = V * tangent_to_world;
   /* Sample in tangent space. */
   BsdfSample samp = cl.sample(util_tx, random_point_on_cylinder, Vt, thickness);
-  /* Transform back to world space space. */
+  /* Transform back to world space. */
   samp.direction = tangent_to_world * float3(samp.direction);
   return samp;
 }

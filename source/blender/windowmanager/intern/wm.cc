@@ -21,7 +21,6 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_ghash.hh"
 #include "BLI_listbase.hh"
 #include "BLI_resource_scope.hh"
 #include "BLI_string_utf8.hh"
@@ -177,7 +176,7 @@ static void window_manager_blend_read_data(BlendDataReader *reader, ID *id)
   BLO_read_struct_list(reader, wmWindow, &wm->windows);
 
   for (wmWindow &win : wm->windows) {
-    BLO_read_struct(reader, wmWindow, &win.parent);
+    BLO_read_struct_multi_users(reader, wmWindow, &win.parent);
 
     WorkSpaceInstanceHook *hook = win.workspace_hook;
     BLO_read_struct(reader, WorkSpaceInstanceHook, &win.workspace_hook);
@@ -260,6 +259,7 @@ IDTypeInfo IDType_ID_WM = {
     .init_data = nullptr,
     .copy_data = nullptr,
     .free_data = window_manager_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = window_manager_foreach_id,
     .foreach_cache = nullptr,
@@ -267,6 +267,7 @@ IDTypeInfo IDType_ID_WM = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = window_manager_blend_write,
     .blend_read_data = window_manager_blend_read_data,
@@ -379,7 +380,7 @@ void wm_operator_register(bContext *C, wmOperator *op)
 
 void WM_operator_stack_clear(wmWindowManager *wm)
 {
-  while (wmOperator *op = static_cast<wmOperator *>(BLI_pophead(&wm->runtime->operators))) {
+  while (wmOperator *op = BLI_pophead(&wm->runtime->operators)) {
     WM_operator_free(op);
   }
 
@@ -607,7 +608,7 @@ void wm_close_and_free(bContext *C, wmWindowManager *wm)
 #endif
   wm_xr_data_free(wm);
 
-  while (wmWindow *win = static_cast<wmWindow *>(BLI_pophead(&wm->windows))) {
+  while (wmWindow *win = BLI_pophead(&wm->windows)) {
     /* Prevent draw clear to use screen. `workspace_hook` may be null for a window that was not
      * completely read from an invalid file. */
     if (win->workspace_hook != nullptr) {

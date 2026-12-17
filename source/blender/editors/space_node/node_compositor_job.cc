@@ -48,6 +48,7 @@ struct CompositorJob {
   ViewLayer *view_layer;
   Render *render;
   compositor::SideEffectOutputTypes needed_side_effect_outputs;
+  Image *viewer_image = nullptr;
   /* Identifies if the compositor is executing due to the user making a modification or if it is
    * executing due to playback or rendering. */
   bool triggered_by_user = false;
@@ -122,7 +123,8 @@ static void compositor_job_start(void *compositor_job_data, wmJobWorkerStatus *w
                                          "",
                                          nullptr,
                                          compositor_job->needed_side_effect_outputs,
-                                         compositor_job->triggered_by_user);
+                                         compositor_job->triggered_by_user,
+                                         compositor_job->viewer_image);
   if (!(evaluated_scene->r.scemode & R_MULTIVIEW)) {
     RE_compositor_execute(input_data);
   }
@@ -172,18 +174,6 @@ static void compositor_job_free(void *compositor_job_data)
 
 static bool is_compositing_possible(const Scene *scene)
 {
-  if (G.background) {
-    return false;
-  }
-
-  if (G.is_rendering) {
-    return false;
-  }
-
-  if (!bke::compositor::is_enabled(*scene, bke::compositor::ExecutionMode::Preview)) {
-    return false;
-  }
-
   /* CPU compositor can always run. */
   if (scene->r.compositor_device != SCE_COMPOSITOR_DEVICE_GPU) {
     return true;
@@ -240,6 +230,17 @@ static compositor::SideEffectOutputTypes get_needed_side_effect_outputs(
   return needed_side_effect_outputs;
 }
 
+/* Free the data of the compositor viewer image such that it doesn't display a stale result. A
+ * running compositor job is stopped first, since it would write the viewer image when done. */
+static void clear_viewer_image(wmWindowManager &window_manager, Scene &scene)
+{
+  WM_jobs_kill_type(&window_manager, &scene, WM_JOB_TYPE_COMPOSITE);
+
+  Image *image = BKE_image_scene_viewer_get(&scene);
+  BKE_image_free_buffers_ex(image, true);
+  WM_main_add_notifier(NC_SCENE | ND_COMPO_RESULT, nullptr);
+}
+
 static eWM_JobFlag get_job_flags(const bool triggered_by_user)
 {
   /* Of the job is triggered by the user, report progress. */
@@ -258,19 +259,36 @@ void ED_node_compositor_job(Main *bmain,
   /* Avoid displaying stale warnings/errors of the previously assigned node group. */
   scene->runtime->compositor.nodes_evaluation_log.reset();
 
-  if (!is_compositing_possible(scene)) {
+  if (G.background || G.is_rendering) {
     return;
   }
 
   wmWindowManager *window_manager = bmain->wm.first();
+
+  /* There is nothing to compute if no effect is enabled, but clear the viewer image so it doesn't
+   * keep showing the result from when some effects were enabled. A disabled effect should act as
+   * if it doesn't exist, so the same is done when no effects exist. */
+  if (!bke::compositor::is_enabled(*scene, bke::compositor::ExecutionMode::Preview)) {
+    clear_viewer_image(*window_manager, *scene);
+    return;
+  }
+
+  if (!is_compositing_possible(scene)) {
+    return;
+  }
+
   const compositor::SideEffectOutputTypes needed_side_effect_outputs =
       get_needed_side_effect_outputs(window_manager);
   if (needed_side_effect_outputs == compositor::SideEffectOutputTypes::None) {
     return;
   }
 
-  Image *render_result_image = BKE_image_ensure_viewer(bmain, IMA_TYPE_R_RESULT, "Render Result");
-  BKE_image_backup_render(scene, render_result_image, false);
+  BKE_image_backup_render(scene, false);
+
+  Image *viewer_image = nullptr;
+  if (flag_is_set(needed_side_effect_outputs, compositor::SideEffectOutputTypes::ViewerNode)) {
+    viewer_image = BKE_image_scene_viewer_get(scene);
+  }
 
   wmWindow *window = window_manager->runtime->winactive ? window_manager->runtime->winactive :
                                                           window_manager->windows.first();
@@ -287,6 +305,7 @@ void ED_node_compositor_job(Main *bmain,
   compositor_job->scene = scene;
   compositor_job->view_layer = view_layer;
   compositor_job->needed_side_effect_outputs = needed_side_effect_outputs;
+  compositor_job->viewer_image = viewer_image;
   compositor_job->triggered_by_user = triggered_by_user;
 
   WM_jobs_customdata_set(job, compositor_job, compositor_job_free);

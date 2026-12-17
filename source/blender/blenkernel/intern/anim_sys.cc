@@ -6,6 +6,7 @@
  * \ingroup bke
  */
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstddef>
@@ -341,7 +342,7 @@ void BKE_keyingsets_blend_read_data(BlendDataReader *reader, ListBaseT<KeyingSet
 
 static bool is_fcurve_evaluatable(const FCurve *fcu)
 {
-  if (fcu->flag & (FCURVE_MUTED | FCURVE_DISABLED)) {
+  if (fcu->flag & FCURVE_MUTED) {
     return false;
   }
   if (fcu->grp != nullptr && (fcu->grp->flag & AGRP_MUTED)) {
@@ -626,7 +627,7 @@ static void animsys_evaluate_drivers(PointerRNA *ptr,
     bool ok = false;
 
     /* check if this driver's curve should be skipped */
-    if ((fcu.flag & (FCURVE_MUTED | FCURVE_DISABLED)) == 0) {
+    if ((fcu.flag & FCURVE_MUTED) == 0) {
       /* check if driver itself is tagged for recalculation */
       /* XXX driver recalc flag is not set yet by depsgraph! */
       if ((driver) && !(driver->flag & DRIVER_FLAG_INVALID)) {
@@ -943,40 +944,18 @@ static NlaEvalStrip *nlastrips_ctime_get_strip_single(
 
 /* ---------------------- */
 
-/* Initialize a valid mask, allocating memory if necessary. */
-static void nlavalidmask_init(NlaValidMask *mask, int bits)
-{
-  if (BLI_BITMAP_SIZE(bits) > sizeof(mask->buffer)) {
-    mask->ptr = BLI_BITMAP_NEW(bits, "NlaValidMask");
-  }
-  else {
-    mask->ptr = mask->buffer;
-  }
-}
-
-/* Free allocated memory for the mask. */
-static void nlavalidmask_free(NlaValidMask *mask)
-{
-  if (mask->ptr != mask->buffer) {
-    MEM_delete(mask->ptr);
-  }
-}
-
-/* ---------------------- */
-
 /* Allocate a new blending value snapshot for the channel. */
 static NlaEvalChannelSnapshot *nlaevalchan_snapshot_new(NlaEvalChannel *nec)
 {
-  int length = nec->base_snapshot.length;
+  const int length = nec->base_snapshot.length;
 
-  size_t byte_size = sizeof(NlaEvalChannelSnapshot) + sizeof(float) * length;
-  NlaEvalChannelSnapshot *nec_snapshot = static_cast<NlaEvalChannelSnapshot *>(
-      MEM_new_zeroed(byte_size, "NlaEvalChannelSnapshot"));
-
+  NlaEvalChannelSnapshot *nec_snapshot = MEM_new<NlaEvalChannelSnapshot>(__func__);
   nec_snapshot->channel = nec;
   nec_snapshot->length = length;
-  nlavalidmask_init(&nec_snapshot->blend_domain, length);
-  nlavalidmask_init(&nec_snapshot->remap_domain, length);
+  nec_snapshot->blend_domain.resize(length, false);
+  nec_snapshot->remap_domain.resize(length, false);
+  nec_snapshot->values.reinitialize(length);
+  nec_snapshot->values.fill(0.0f);
 
   return nec_snapshot;
 }
@@ -985,9 +964,6 @@ static NlaEvalChannelSnapshot *nlaevalchan_snapshot_new(NlaEvalChannel *nec)
 static void nlaevalchan_snapshot_free(NlaEvalChannelSnapshot *nec_snapshot)
 {
   BLI_assert(!nec_snapshot->is_base);
-
-  nlavalidmask_free(&nec_snapshot->blend_domain);
-  nlavalidmask_free(&nec_snapshot->remap_domain);
   MEM_delete(nec_snapshot);
 }
 
@@ -997,7 +973,7 @@ static void nlaevalchan_snapshot_copy(NlaEvalChannelSnapshot *dst,
 {
   BLI_assert(dst->channel == src->channel);
 
-  memcpy(dst->values, src->values, sizeof(float) * dst->length);
+  dst->values.as_mutable_span().copy_from(src->values);
 }
 
 /* ---------------------- */
@@ -1023,13 +999,13 @@ static NlaEvalChannelSnapshot *nlaeval_snapshot_get(NlaEvalSnapshot *snapshot, i
 static void nlaeval_snapshot_ensure_size(NlaEvalSnapshot *snapshot, int size)
 {
   if (size > snapshot->size) {
-    snapshot->size *= 2;
-    CLAMP_MIN(snapshot->size, size);
-    CLAMP_MIN(snapshot->size, 16);
-
-    size_t byte_size = sizeof(*snapshot->channels) * snapshot->size;
-    snapshot->channels = static_cast<NlaEvalChannelSnapshot **>(
-        MEM_realloc_zeroed_id(snapshot->channels, byte_size, "NlaEvalSnapshot::channels"));
+    const int new_size = std::max({snapshot->size * 2, size, 16});
+    NlaEvalChannelSnapshot **channels = MEM_new_array_zeroed<NlaEvalChannelSnapshot *>(
+        new_size, "NlaEvalSnapshot::channels");
+    std::copy_n(snapshot->channels, snapshot->size, channels);
+    MEM_SAFE_DELETE(snapshot->channels);
+    snapshot->channels = channels;
+    snapshot->size = new_size;
   }
 }
 
@@ -1101,11 +1077,7 @@ static void nlaeval_snapshot_free_data(NlaEvalSnapshot *snapshot)
 /* Free memory owned by this evaluation channel. */
 static void nlaevalchan_free(NlaEvalChannel *nec)
 {
-  nlavalidmask_free(&nec->domain);
-  nec->key.~NlaEvalChannelKey();
-  /* The channel is allocated as raw memory with extra space for the values of its base snapshot,
-   * see #nlaevalchan_verify_key. */
-  MEM_delete_void(static_cast<void *>(nec));
+  MEM_delete(nec);
 }
 
 /* Initialize a full NLA evaluation state structure. */
@@ -1278,12 +1250,11 @@ static NlaEvalChannel *nlaevalchan_verify_key(NlaEvalData *nlaeval,
     bool is_array = RNA_property_array_check(key->prop);
     int length = is_array ? RNA_property_array_length(&key->ptr, key->prop) : 1;
 
-    NlaEvalChannel *nec = static_cast<NlaEvalChannel *>(
-        MEM_new_zeroed(sizeof(NlaEvalChannel) + sizeof(float) * length, "NlaEvalChannel"));
+    NlaEvalChannel *nec = MEM_new<NlaEvalChannel>(__func__);
 
     /* Initialize the channel. */
     nec->rna_path = path;
-    new (&nec->key) NlaEvalChannelKey(*key);
+    nec->key = *key;
 
     nec->owner = nlaeval;
     nec->index = nlaeval->num_channels++;
@@ -1291,13 +1262,15 @@ static NlaEvalChannel *nlaevalchan_verify_key(NlaEvalData *nlaeval,
 
     nec->mix_mode = nlaevalchan_detect_mix_mode(key, length);
 
-    nlavalidmask_init(&nec->domain, length);
+    nec->domain.resize(length, false);
 
     nec->base_snapshot.channel = nec;
     nec->base_snapshot.length = length;
     nec->base_snapshot.is_base = true;
+    nec->base_snapshot.values.reinitialize(length);
+    nec->base_snapshot.values.fill(0.0f);
 
-    nlaevalchan_get_default_values(nec, nec->base_snapshot.values);
+    nlaevalchan_get_default_values(nec, nec->base_snapshot.values.data());
 
     /* Store channel in data structures. */
     BLI_addtail(&nlaeval->channels, nec);
@@ -1799,8 +1772,8 @@ static bool nlaevalchan_combine_quaternion_handle_undefined_blend_values(
     NlaEvalChannelSnapshot *blended_necs, NlaEvalChannelSnapshot *upper_or_lower_necs)
 {
   for (int j = 0; j < 4; j++) {
-    if (!BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, j)) {
-      BLI_bitmap_set_all(upper_or_lower_necs->remap_domain.ptr, false, 4);
+    if (!blended_necs->remap_domain[j]) {
+      upper_or_lower_necs->remap_domain.fill(false);
       return true;
     }
   }
@@ -1820,7 +1793,7 @@ static void nlaevalchan_assert_blendOrcombine_compatible_quaternion(
 
 static void nlaevalchan_copy_values(NlaEvalChannelSnapshot *dst, const NlaEvalChannelSnapshot *src)
 {
-  memcpy(dst->values, src->values, src->length * sizeof(float));
+  dst->values.as_mutable_span().copy_from(src->values);
 }
 
 /**
@@ -1863,8 +1836,7 @@ static bool nlaevalchan_blendOrcombine_try_copy_to_lower(NlaEvalChannelSnapshot 
   nlaevalchan_copy_values(r_lower_necs, blended_necs);
 
   /* Must copy remap domain to handle case where some blended values are out of domain. */
-  BLI_bitmap_copy_all(
-      r_lower_necs->remap_domain.ptr, blended_necs->remap_domain.ptr, r_lower_necs->length);
+  r_lower_necs->remap_domain = blended_necs->remap_domain;
 
   return true;
 }
@@ -1890,7 +1862,7 @@ static void nlaevalchan_blend_value(NlaEvalChannelSnapshot *lower_necs,
 
   const int length = lower_necs->length;
   for (int j = 0; j < length; j++) {
-    if (!BLI_BITMAP_TEST_BOOL(upper_necs->blend_domain.ptr, j)) {
+    if (!upper_necs->blend_domain[j]) {
       r_blended_necs->values[j] = lower_necs->values[j];
       continue;
     }
@@ -1919,12 +1891,12 @@ static void nlaevalchan_combine_value(NlaEvalChannelSnapshot *lower_necs,
   }
 
   /* Assumes every base is the same. */
-  float *base_values = lower_necs->channel->base_snapshot.values;
+  const Span<float> base_values = lower_necs->channel->base_snapshot.values;
   const int length = lower_necs->length;
   const char mix_mode = lower_necs->channel->mix_mode;
 
   for (int j = 0; j < length; j++) {
-    if (!BLI_BITMAP_TEST_BOOL(upper_necs->blend_domain.ptr, j)) {
+    if (!upper_necs->blend_domain[j]) {
       r_blended_necs->values[j] = lower_necs->values[j];
       continue;
     }
@@ -1953,13 +1925,15 @@ static void nlaevalchan_combine_quaternion(NlaEvalChannelSnapshot *lower_necs,
   }
 
   /** No need to check per index. We limit to all or nothing combining for quaternions. */
-  if (!BLI_BITMAP_TEST_BOOL(upper_necs->blend_domain.ptr, 0)) {
+  if (!upper_necs->blend_domain[0]) {
     nlaevalchan_copy_values(r_blended_necs, lower_necs);
     return;
   }
 
-  nla_combine_quaternion(
-      lower_necs->values, upper_necs->values, upper_influence, r_blended_necs->values);
+  nla_combine_quaternion(lower_necs->values.data(),
+                         upper_necs->values.data(),
+                         upper_influence,
+                         r_blended_necs->values.data());
 }
 
 /**
@@ -2032,8 +2006,8 @@ static void nlaevalchan_blend_value_get_inverted_upper_evalchan(
 
   const int length = lower_necs->length;
   for (int j = 0; j < length; j++) {
-    if (!BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, j)) {
-      BLI_BITMAP_DISABLE(r_upper_necs->remap_domain.ptr, j);
+    if (!blended_necs->remap_domain[j]) {
+      r_upper_necs->remap_domain[j].reset();
       continue;
     }
 
@@ -2042,7 +2016,7 @@ static void nlaevalchan_blend_value_get_inverted_upper_evalchan(
                                                             blended_necs->values[j],
                                                             upper_influence,
                                                             &r_upper_necs->values[j]);
-    BLI_BITMAP_SET(r_upper_necs->remap_domain.ptr, j, success);
+    r_upper_necs->remap_domain[j].set(success);
   }
 }
 
@@ -2063,13 +2037,13 @@ static void nlaevalchan_combine_value_get_inverted_upper_evalchan(
   nlaevalchan_assert_blendOrcombine_compatible(lower_necs, r_upper_necs, blended_necs);
 
   /* Assumes every channel's base is the same. */
-  float *base_values = lower_necs->channel->base_snapshot.values;
+  const Span<float> base_values = lower_necs->channel->base_snapshot.values;
   const int length = lower_necs->length;
   const char mix_mode = lower_necs->channel->mix_mode;
 
   for (int j = 0; j < length; j++) {
-    if (!BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, j)) {
-      BLI_BITMAP_DISABLE(r_upper_necs->remap_domain.ptr, j);
+    if (!blended_necs->remap_domain[j]) {
+      r_upper_necs->remap_domain[j].reset();
       continue;
     }
 
@@ -2080,7 +2054,7 @@ static void nlaevalchan_combine_value_get_inverted_upper_evalchan(
                                                               upper_influence,
                                                               &r_upper_necs->values[j]);
 
-    BLI_BITMAP_SET(r_upper_necs->remap_domain.ptr, j, success);
+    r_upper_necs->remap_domain[j].set(success);
   }
 }
 
@@ -2105,9 +2079,12 @@ static void nlaevalchan_combine_quaternion_get_inverted_upper_evalchan(
   }
 
   const bool success = nla_combine_quaternion_get_inverted_strip_values(
-      lower_necs->values, blended_necs->values, upper_influence, r_upper_necs->values);
+      lower_necs->values.data(),
+      blended_necs->values.data(),
+      upper_influence,
+      r_upper_necs->values.data());
 
-  BLI_bitmap_set_all(r_upper_necs->remap_domain.ptr, success, 4);
+  r_upper_necs->remap_domain.fill(success);
 }
 
 /**
@@ -2133,7 +2110,7 @@ static void nlaevalchan_blendOrcombine_get_inverted_upper_evalchan(
   nlaevalchan_assert_nonNull(r_upper_necs);
 
   if (IS_EQF(upper_influence, 0.0f)) {
-    BLI_bitmap_set_all(r_upper_necs->remap_domain.ptr, false, r_upper_necs->length);
+    r_upper_necs->remap_domain.fill(false);
     return;
   }
 
@@ -2188,16 +2165,16 @@ static void nlaevalchan_blend_value_get_inverted_lower_evalchan(
   const int length = r_lower_necs->length;
 
   for (int j = 0; j < length; j++) {
-    if (!BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, j)) {
-      BLI_BITMAP_DISABLE(r_lower_necs->remap_domain.ptr, j);
+    if (!blended_necs->remap_domain[j]) {
+      r_lower_necs->remap_domain[j].reset();
       continue;
     }
 
     /* If upper value was not blended, then the blended value was directly copied from the lower
      * value. */
-    if (!BLI_BITMAP_TEST_BOOL(upper_necs->blend_domain.ptr, j)) {
+    if (!upper_necs->blend_domain[j]) {
       r_lower_necs->values[j] = blended_necs->values[j];
-      BLI_BITMAP_ENABLE(r_lower_necs->remap_domain.ptr, j);
+      r_lower_necs->remap_domain[j].set();
       continue;
     }
 
@@ -2207,7 +2184,7 @@ static void nlaevalchan_blend_value_get_inverted_lower_evalchan(
                                                             upper_influence,
                                                             &r_lower_necs->values[j]);
 
-    BLI_BITMAP_SET(r_lower_necs->remap_domain.ptr, j, success);
+    r_lower_necs->remap_domain[j].set(success);
   }
 }
 
@@ -2225,21 +2202,21 @@ static void nlaevalchan_combine_value_get_inverted_lower_evalchan(
     return;
   }
 
-  float *base_values = r_lower_necs->channel->base_snapshot.values;
+  const Span<float> base_values = r_lower_necs->channel->base_snapshot.values;
   const int mix_mode = r_lower_necs->channel->mix_mode;
   const int length = r_lower_necs->length;
 
   for (int j = 0; j < length; j++) {
-    if (!BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, j)) {
-      BLI_BITMAP_DISABLE(r_lower_necs->remap_domain.ptr, j);
+    if (!blended_necs->remap_domain[j]) {
+      r_lower_necs->remap_domain[j].reset();
       continue;
     }
 
     /* If upper value was not blended, then the blended value was directly copied from the lower
      * value. */
-    if (!BLI_BITMAP_TEST_BOOL(upper_necs->blend_domain.ptr, j)) {
+    if (!upper_necs->blend_domain[j]) {
       r_lower_necs->values[j] = blended_necs->values[j];
-      BLI_BITMAP_ENABLE(r_lower_necs->remap_domain.ptr, j);
+      r_lower_necs->remap_domain[j].set();
       continue;
     }
 
@@ -2250,7 +2227,7 @@ static void nlaevalchan_combine_value_get_inverted_lower_evalchan(
                                                               upper_influence,
                                                               &r_lower_necs->values[j]);
 
-    BLI_BITMAP_SET(r_lower_necs->remap_domain.ptr, j, success);
+    r_lower_necs->remap_domain[j].set(success);
   }
 }
 
@@ -2274,16 +2251,18 @@ static void nlaevalchan_combine_quaternion_get_inverted_lower_evalchan(
 
   /* If upper value was not blended, then the blended value was directly copied from the lower
    * value. */
-  if (!BLI_BITMAP_TEST_BOOL(upper_necs->blend_domain.ptr, 0)) {
-    memcpy(r_lower_necs->values, blended_necs->values, 4 * sizeof(float));
-    BLI_bitmap_set_all(r_lower_necs->remap_domain.ptr, true, 4);
+  if (!upper_necs->blend_domain[0]) {
+    nlaevalchan_copy_values(r_lower_necs, blended_necs);
+    r_lower_necs->remap_domain.fill(true);
     return;
   }
 
-  nla_combine_quaternion_get_inverted_lower_values(
-      upper_necs->values, blended_necs->values, upper_influence, r_lower_necs->values);
+  nla_combine_quaternion_get_inverted_lower_values(upper_necs->values.data(),
+                                                   blended_necs->values.data(),
+                                                   upper_influence,
+                                                   r_lower_necs->values.data());
 
-  BLI_bitmap_set_all(r_lower_necs->remap_domain.ptr, true, 4);
+  r_lower_necs->remap_domain.fill(true);
 }
 
 /**
@@ -2447,10 +2426,10 @@ static void nlasnapshot_from_action(PointerRNA *ptr,
     necs->values[fcu->array_index] = value;
 
     if (nec->mix_mode == NEC_MIX_QUATERNION) {
-      BLI_bitmap_set_all(necs->blend_domain.ptr, true, 4);
+      necs->blend_domain.fill(true);
     }
     else {
-      BLI_BITMAP_ENABLE(necs->blend_domain.ptr, fcu->array_index);
+      necs->blend_domain[fcu->array_index].set();
     }
   }
 }
@@ -2644,8 +2623,8 @@ static void nlastrip_evaluate_transition(const int evaluation_mode,
         }
         NlaEvalChannelSnapshot *output_necs = nlaeval_snapshot_ensure_channel(snapshot, &nec);
         for (int i = 0; i < necs->length; i++) {
-          if (BLI_BITMAP_TEST_BOOL(necs->blend_domain.ptr, i)) {
-            BLI_BITMAP_DISABLE(output_necs->remap_domain.ptr, i);
+          if (necs->blend_domain[i]) {
+            output_necs->remap_domain[i].reset();
           }
         }
       }
@@ -2667,8 +2646,8 @@ static void nlastrip_evaluate_transition(const int evaluation_mode,
         }
         NlaEvalChannelSnapshot *output_necs = nlaeval_snapshot_ensure_channel(snapshot, &nec);
         for (int i = 0; i < necs->length; i++) {
-          if (BLI_BITMAP_TEST_BOOL(necs->blend_domain.ptr, i)) {
-            BLI_BITMAP_DISABLE(output_necs->remap_domain.ptr, i);
+          if (necs->blend_domain[i]) {
+            output_necs->remap_domain[i].reset();
           }
         }
       }
@@ -2886,7 +2865,7 @@ void nladata_flush_channels(PointerRNA *ptr,
     PathResolvedRNA rna = {nec.key.ptr, nec.key.prop, -1};
 
     for (int i = 0; i < nec_snapshot->length; i++) {
-      if (BLI_BITMAP_TEST(nec.domain.ptr, i)) {
+      if (nec.domain[i]) {
         float value = nec_snapshot->values[i];
         if (nec.is_array) {
           rna.prop_index = i;
@@ -2931,14 +2910,14 @@ static void nla_eval_domain_action(PointerRNA *ptr,
     if (nec != nullptr) {
       /* For quaternion properties, enable all sub-channels. */
       if (nec->mix_mode == NEC_MIX_QUATERNION) {
-        BLI_bitmap_set_all(nec->domain.ptr, true, 4);
+        nec->domain.fill(true);
         continue;
       }
 
       int idx = nlaevalchan_validate_index(nec, fcu->array_index);
 
       if (idx >= 0) {
-        BLI_BITMAP_ENABLE(nec->domain.ptr, idx);
+        nec->domain[idx].set();
       }
     }
   }
@@ -3393,7 +3372,7 @@ void nlasnapshot_enable_all_blend_domain(NlaEvalSnapshot *snapshot)
       continue;
     }
 
-    BLI_bitmap_set_all(necs->blend_domain.ptr, true, necs->length);
+    necs->blend_domain.fill(true);
   }
 }
 
@@ -3604,7 +3583,7 @@ void BKE_animsys_nla_remap_keyframe_values(NlaKeyframingContext *context,
   }
 
   NlaEvalChannelSnapshot *blended_necs = nlaeval_snapshot_ensure_channel(&blended_snapshot, nec);
-  std::copy(values.begin(), values.end(), blended_necs->values);
+  blended_necs->values.as_mutable_span().copy_from(values);
 
   /* Force all channels to be remapped for quaternions in a Combine or Replace strip, otherwise it
    * will always fail. See nlaevalchan_combine_quaternion_handle_undefined_blend_values().
@@ -3619,9 +3598,7 @@ void BKE_animsys_nla_remap_keyframe_values(NlaKeyframingContext *context,
     remap_domain.fill(true);
   }
 
-  for (const int i : remap_domain.index_range()) {
-    BLI_BITMAP_SET(blended_necs->remap_domain.ptr, i, remap_domain[i]);
-  }
+  blended_necs->remap_domain = remap_domain;
 
   /* Need to send id_ptr instead of prop_ptr so fcurve RNA paths resolve properly. */
   PointerRNA id_ptr = RNA_id_pointer_create(prop_ptr->owner_id);
@@ -3644,15 +3621,13 @@ void BKE_animsys_nla_remap_keyframe_values(NlaKeyframingContext *context,
 
   /* Write results into \a values for successfully remapped values. */
   for (int i = 0; i < count; i++) {
-    if (!BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, i)) {
+    if (!blended_necs->remap_domain[i]) {
       continue;
     }
     values[i] = blended_necs->values[i];
   }
 
-  for (int i = 0; i < blended_necs->length; i++) {
-    r_values_mask[i].set(BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, i));
-  }
+  r_values_mask = blended_necs->remap_domain;
 
   nlaeval_snapshot_free_data(&blended_snapshot);
 }
@@ -3895,7 +3870,7 @@ void BKE_animsys_eval_driver(Depsgraph *depsgraph, ID *id, int driver_index, FCu
   PointerRNA id_ptr = RNA_id_pointer_create(id);
 
   /* check if this driver's curve should be skipped */
-  if ((fcu->flag & (FCURVE_MUTED | FCURVE_DISABLED)) == 0) {
+  if ((fcu->flag & FCURVE_MUTED) == 0) {
     /* check if driver itself is tagged for recalculation */
     /* XXX driver recalc flag is not set yet by depsgraph! */
     ChannelDriver *driver_orig = fcu_orig->driver;

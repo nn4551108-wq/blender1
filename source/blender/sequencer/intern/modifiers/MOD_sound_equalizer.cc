@@ -46,7 +46,15 @@ static void sound_equalizermodifier_draw(const bContext * /*C*/, Panel *panel)
     split.label("Hz", ICON_NONE);
     split.alignment_set(ui::LayoutAlign::Right);
     split.label(fmt::format("{:.2f}", clip_max_x), ICON_NONE);
-    template_curve_mapping(&col, &sound_eq, "curve_mapping", 0, false, true, true, false, false);
+    template_curve_mapping(&col,
+                           &sound_eq,
+                           "curve_mapping",
+                           ui::CurveMappingLabels::None,
+                           false,
+                           true,
+                           true,
+                           false,
+                           false);
     ui::Layout &row = col.row(false);
     row.alignment_set(ui::LayoutAlign::Center);
     row.label("dB", ICON_NONE);
@@ -84,7 +92,7 @@ StripModifierTypeInfo seqModifierType_SoundEqualizer = {
     /*name*/ CTX_N_(BLT_I18NCONTEXT_ID_SEQUENCE, "Equalizer"),
     /*struct_name*/ "SoundEqualizerModifierData",
     /*struct_size*/ sizeof(SoundEqualizerModifierData),
-    /*init_data*/ sound_equalizermodifier_init_data,
+    /*new_data*/ sound_equalizermodifier_new_data,
     /*free_data*/ sound_equalizermodifier_free,
     /*copy_data*/ sound_equalizermodifier_copy_data,
     /*apply*/ nullptr,

@@ -250,6 +250,7 @@ set(SRC
   BLI_generic_virtual_array.hh
   BLI_generic_virtual_vector_array.hh
   BLI_ghash.hh
+  BLI_group_values.hh
   BLI_gsqueue.hh
   BLI_hash.hh
   BLI_hash_c.hh
@@ -358,6 +359,7 @@ set(SRC
   BLI_radial_tiling.hh
   BLI_rand.hh
   BLI_rand_c.hh
+  BLI_ranked_bit_span.hh
   BLI_random_access_iterator_mixin.hh
   BLI_rect.hh
   BLI_resource_scope.hh
@@ -434,7 +436,6 @@ set(LIB
   PRIVATE bf::intern::guardedalloc
   PRIVATE bf::intern::clog
   PRIVATE bf::extern::wcwidth
-  PRIVATE bf::intern::atomic
   PUBLIC bf::intern::profile
   PUBLIC bf::dependencies::fmt
   PRIVATE bf::dependencies::eigen
@@ -524,7 +525,6 @@ if(WITH_GTESTS)
     tests/BLI_bit_ref_test.cc
     tests/BLI_bit_span_test.cc
     tests/BLI_bit_vector_test.cc
-    tests/BLI_bitmap_test.cc
     tests/BLI_bounds_test.cc
     tests/BLI_build_config_test.cc
     tests/BLI_color_test.cc

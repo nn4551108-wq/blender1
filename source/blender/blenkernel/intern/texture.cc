@@ -175,8 +175,6 @@ static void texture_blend_read_data(BlendDataReader *reader, ID *id)
   BLO_read_struct(reader, PreviewImage, &tex->preview);
   BKE_previewimg_blend_read(reader, tex->preview);
 
-  tex->iuser.scene = nullptr;
-
   tex->runtime.last_update = 0;
 }
 
@@ -195,6 +193,7 @@ IDTypeInfo IDType_ID_TE = {
     .init_data = texture_init_data,
     .copy_data = texture_copy_data,
     .free_data = texture_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = texture_foreach_id,
     .foreach_cache = nullptr,
@@ -202,6 +201,7 @@ IDTypeInfo IDType_ID_TE = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = bke::node_tree_foreach_embedded_id,
 
     .blend_write = texture_blend_write,
     .blend_read_data = texture_blend_read_data,

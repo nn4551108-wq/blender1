@@ -13,9 +13,9 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_array_utils_c.hh"
 #include "BLI_color_mix.hh"
 #include "BLI_enumerable_thread_specific.hh"
+#include "BLI_index_range.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_base.hh"
 #include "BLI_task.hh"
@@ -62,6 +62,7 @@
 
 #include "bmesh.hh"
 
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "../paint_intern.hh" /* own include */
@@ -1045,7 +1046,9 @@ bool WeightPaintStroke::test_start(wmOperator *op, const float2 mouse)
     bool *tmpflags;
     tmpflags = MEM_new_array_uninitialized<bool>(defbase_tot, __func__);
     if (wpd->lock_flags) {
-      BLI_array_binary_or(tmpflags, wpd->defbase_sel, wpd->lock_flags, wpd->defbase_tot);
+      for (const int i : IndexRange(wpd->defbase_tot)) {
+        tmpflags[i] = wpd->defbase_sel[i] || wpd->lock_flags[i];
+      }
     }
     else {
       memcpy(tmpflags, wpd->defbase_sel, sizeof(*tmpflags) * wpd->defbase_tot);
@@ -1946,14 +1949,14 @@ void PAINT_OT_weight_paint(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   paint_stroke_operator_properties(ot);
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna,
-      "override_location",
-      false,
-      "Override Location",
-      "Override the given \"location\" array by recalculating object space positions from the "
-      "provided \"mouse_event\" positions");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("override_location")
+      .label("Override Location")
+      .description(
+          "Override the given \"location\" array by recalculating object space positions from the "
+          "provided \"mouse_event\" positions")
+      .hidden()
+      .skip_save();
 }
 
 /** \} */

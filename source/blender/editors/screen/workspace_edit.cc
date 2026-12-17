@@ -39,6 +39,7 @@
 #include "ED_screen.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "UI_interface.hh"
@@ -464,17 +465,17 @@ static void WORKSPACE_OT_append_activate(wmOperatorType *ot)
   /* API callbacks. */
   ot->exec = workspace_append_activate_exec;
 
-  PropertyRNA *prop;
-  RNA_def_string(ot->srna,
-                 "idname",
-                 nullptr,
-                 MAX_ID_NAME - 2,
-                 "Identifier",
-                 "Name of the workspace to append and activate");
-  prop = RNA_def_string(
-      ot->srna, "filepath", nullptr, FILE_MAX, "Filepath", "Path to the library");
-  RNA_def_property_subtype(prop, PROP_FILEPATH);
-  RNA_def_property_flag(prop, PROP_PATH_SUPPORTS_BLEND_RELATIVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("idname")
+      .label("Identifier")
+      .description("Name of the workspace to append and activate")
+      .maxlength(MAX_ID_NAME - 2);
+  srna.add_string("filepath")
+      .label("Filepath")
+      .description("Path to the library")
+      .maxlength(FILE_MAX)
+      .subtype(PROP_FILEPATH)
+      .path_supports_blend_relative();
 }
 
 static WorkspaceConfigFileData *workspace_config_file_read(const char *app_template)
@@ -716,7 +717,7 @@ static wmOperatorStatus workspace_reorder_to_left_right_exec(bContext *C, wmOper
 {
   Main *bmain = CTX_data_main(C);
   WorkSpace *workspace = workspace_context_get(C);
-  const ReorderDirection direction = ReorderDirection(RNA_enum_get(op->ptr, "direction"));
+  const ReorderDirection direction = RNA_enum_get<ReorderDirection>(op->ptr, "direction");
 
   const Vector<ID *> ordered_workspaces = BKE_id_ordered_list(&bmain->workspaces.cast<ID>());
   const int active_index = ordered_workspaces.first_index_of(&workspace->id);
@@ -739,14 +740,13 @@ static wmOperatorStatus workspace_reorder_to_left_right_exec(bContext *C, wmOper
 static const EnumPropertyItem rna_enum_order_direction_items[] = {
     {ReorderDirection::LEFT, "LEFT", 0, "Left", ""},
     {ReorderDirection::RIGHT, "RIGHT", 0, "Right", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static std::string workspace_reorder_to_left_right_description(bContext * /*C*/,
                                                                wmOperatorType * /*ot*/,
                                                                PointerRNA *ptr)
 {
-  if (ReorderDirection(RNA_enum_get(ptr, "direction")) == ReorderDirection::RIGHT) {
+  if (RNA_enum_get<ReorderDirection>(ptr, "direction") == ReorderDirection::RIGHT) {
     return TIP_("Reorder workspace to the right in the list");
   }
   return TIP_("Reorder workspace to the left in the list");
@@ -764,12 +764,12 @@ static void WORKSPACE_OT_reorder_to_left_right(wmOperatorType *ot)
   ot->exec = workspace_reorder_to_left_right_exec;
   ot->get_description = workspace_reorder_to_left_right_description;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "direction",
-                          rna_enum_order_direction_items,
-                          ReorderDirection::LEFT,
-                          "Direction",
-                          "Move the workspace towards left or right");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("direction")
+                 .label("Direction")
+                 .description("Move the workspace towards left or right")
+                 .items(rna_enum_order_direction_items)
+                 .default_value(ReorderDirection::LEFT);
 }
 
 static wmOperatorStatus workspace_scene_pin_toggle_exec(bContext *C, wmOperator * /*op*/)

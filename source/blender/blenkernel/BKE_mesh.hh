@@ -247,7 +247,7 @@ void edges_sharp_from_angle_set(OffsetIndices<int> faces,
                                 Span<int> corner_verts,
                                 Span<int> corner_edges,
                                 Span<float3> face_normals,
-                                Span<int> corner_to_face,
+                                const RankedBitSpan &corner_to_face,
                                 Span<bool> sharp_faces,
                                 const float split_angle,
                                 MutableSpan<bool> sharp_edges);
@@ -444,6 +444,47 @@ void mesh_select_vert_flush(Mesh &mesh);
 void mesh_select_edge_flush(Mesh &mesh);
 /** Make vertex and edge selection consistent with faces. */
 void mesh_select_face_flush(Mesh &mesh);
+
+/** The name of the selection attribute of a vertex, edge or face domain. */
+StringRef mesh_select_attr_name(AttrDomain domain);
+/** The name of the hide attribute of a vertex, edge or face domain. */
+StringRef mesh_hide_attr_name(AttrDomain domain);
+
+/**
+ * Select every visible vertex, edge and face, and de-select the hidden ones.
+ * \return True when a visible element was not selected before.
+ */
+bool mesh_select_all(Mesh &mesh);
+/**
+ * De-select every vertex, edge and face, and clear the selection history.
+ * \return True when any element was selected before.
+ */
+bool mesh_deselect_all(Mesh &mesh);
+/**
+ * Invert the selection of the visible elements of \a domain. The other domains are not changed,
+ * so the selection is expected to be flushed from \a domain afterwards.
+ * \return True when \a domain has any visible elements.
+ */
+bool mesh_select_invert(Mesh &mesh, AttrDomain domain);
+
+/**
+ * The vertex positions edit mode is currently editing.
+ *
+ * When a shape key is active the edited coordinates live in that key's block and #Mesh::position
+ * holds the basis instead. For #BMesh, instead of choosing different positions during editing, the
+ * first conversion to #BMesh loads the active shape key
+ * positions into #BMVert::co.
+ */
+Span<float3> edit_mesh_positions(const Mesh &mesh);
+
+/**
+ * The active face, or none. #Mesh equivalent of #BM_mesh_active_face_get.
+ *
+ * \param is_sloppy: Without a valid #Mesh::act_face, fall back to the most recent visible face in
+ * the selection history, then to any selected face.
+ * \param is_selected: Only return a selected face.
+ */
+std::optional<int> mesh_active_face_get(const Mesh &mesh, bool is_sloppy, bool is_selected);
 
 /** Set the default name when adding a color attribute if there is no default yet. */
 void mesh_ensure_default_color_attribute_on_add(Mesh &mesh,

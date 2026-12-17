@@ -16,6 +16,7 @@ class TestRNAIDTypes(unittest.TestCase):
         # This test the coherence between ID types exposed in `bpy.data`, and these listed in `rna_enum_id_type_items`.
         new_args_extra = {
             "curves": {'type': 'CURVE'},
+            "images": {'width': 16, 'height': 16},
             "lightprobes": {'type': 'SPHERE'},
             "node_groups": {'type': 'CompositorNodeTree'},
             "textures": {'type': 'NONE'},
@@ -257,6 +258,20 @@ class TestIdRename(TestHelper, unittest.TestCase):
         self.assertEqual(data.name, name + ".001")
         self.assertEqual(data_other.name, name)
         self.ensure_proper_order()
+
+
+class TestIdCopy(unittest.TestCase):
+
+    def test_copy(self):
+        mesh = bpy.data.meshes.new("Mesh")
+        mesh_copy = mesh.copy()
+        self.assertIsNot(mesh_copy, mesh)
+        self.assertIn(mesh_copy, list(bpy.data.meshes))
+
+    def test_copy_unsupported(self):
+        wm = bpy.data.window_managers[0]
+        with self.assertRaises(RuntimeError):
+            wm.copy()
 
 
 if __name__ == '__main__':

@@ -50,6 +50,10 @@ void BKE_curvemapping_set_black_white(CurveMapping *cumap,
                                       const float black[3],
                                       const float white[3]);
 
+struct CurveMappingDeleter {
+  void operator()(CurveMapping *curve_mapping) const;
+};
+
 enum class CurveMapSlopeType : int8_t {
   Negative = 0,
   Positive = 1,
@@ -125,6 +129,11 @@ void BKE_curvemapping_evaluateRGBF(const CurveMapping *cumap,
 void BKE_curvemapping_evaluate_premulRGB(const CurveMapping *cumap,
                                          unsigned char vecout_byte[3],
                                          const unsigned char vecin_byte[3]);
+void BKE_curvemapping_evaluateRGBF_ex(const CurveMapping *cumap,
+                                      float vecout[3],
+                                      const float vecin[3],
+                                      const float black[3],
+                                      const float bwmul[3]);
 /**
  * Same as #BKE_curvemapping_evaluate_premulRGBF
  * but black/bwmul are passed as args for the compositor

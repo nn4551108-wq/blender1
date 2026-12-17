@@ -352,17 +352,17 @@ void f(const A  srt)
   const float3_ptr_ buf =     nor[0];
   const float3_ptr_ b = buf, c = buf;
 
-  float3 A =     nor[0][0];
-  float3 B =     nor[0][1] + 1;
-  float3 C =     nor[1][0] + 3;
-  float3 D = buf[1] + 4;
-  float3 E = buf[0];
+  float3 A =     nor[0]._ptr[0];
+  float3 B =     nor[0]._ptr[1] + 1;
+  float3 C =     nor[1]._ptr[0] + 3;
+  float3 D = buf._ptr[1] + 4;
+  float3 E = buf._ptr[0];
   const float3_ptr_ F =     nor[0];
-  float3 G =     nor[0][0];
-  float H =     nor[0][0][0];
+  float3 G =     nor[0]._ptr[0];
+  float H =     nor[0]._ptr[0][0];
   const float3_ptr_ I =     nor[0];
-  float3 J =     nor[0][0];
-  float K = (    nor[0][0])[0];
+  float3 J =     nor[0]._ptr[0];
+  float K = (    nor[0]._ptr[0])[0];
 }
 
 #endif
@@ -423,9 +423,17 @@ struct A { [[storage(0, read)]] const float3 *(&nor)[]; };
   {
     string input = R"(struct S { float3 *nor; };)";
     auto [output, _, error] = process_test_string(input, Language::BSL);
-    EXPECT_EQ(error,
-              "Pointer types are only allowed on 'storage', 'uniform' and 'push_constant' "
-              "resource declaration");
+    EXPECT_EQ(error, "Pointer types are only allowed on 'storage' resource declaration");
+  }
+  {
+    string input = R"(struct S { [[uniform(0)]] const float4 *(&nor)[]; };)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "Pointer types are only allowed on 'storage' resource declaration");
+  }
+  {
+    string input = R"(struct S { [[push_constant]] const float4 *nor; };)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "Pointer types are only allowed on 'storage' resource declaration");
   }
   {
     string input = R"(float *e, d = 0;)";
@@ -813,6 +821,59 @@ struct A {
 )";
     auto [output, _, error] = process_test_string(input, Language::BSL);
     EXPECT_EQ(error, "Indirection requires pointer operand ('A' invalid)");
+  }
+}
+
+TEST(shader_tool, Decltype)
+{
+  {
+    string input = R"(
+struct A {
+  float2 i;
+};
+
+int f(decltype(1 + 2.0) i, A j)
+{
+  using F = decltype(j);
+  decltype(1 + 2.0f) a = 2;
+  decltype(f(i, j)) b = 2;
+  decltype(A::i) c;
+  F d = j;
+  return 0;
+}
+)";
+    string expect = R"(
+struct A {
+  float2 i;
+};
+#line 2
+A A_ctor_() {A r;r.i=float2(0);return r;}
+#line 6
+int f(float i, A j)
+{
+
+  float a = 2;
+  int b = 2;
+  float2 c;
+  A d = j;
+  return 0;
+}
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(output, expect);
+    EXPECT_EQ(error, "");
+  }
+  {
+    string input = R"(
+int f(int i)
+{
+  auto c = decltype(i)(0);
+}
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error,
+              "'decltype' is not supported inside expression, use 'using' to create an alias "
+              "instead");
   }
 }
 

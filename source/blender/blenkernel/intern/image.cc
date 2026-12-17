@@ -78,6 +78,7 @@
 
 #include "BKE_bpath.hh"
 #include "BKE_colortools.hh"
+#include "BKE_compositor.hh"
 #include "BKE_global.hh"
 #include "BKE_icons.hh"
 #include "BKE_idtype.hh"
@@ -95,6 +96,8 @@
 #include "BKE_preview_image.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
+#include "BKE_scene_runtime.hh"
+#include "BKE_wm_runtime.hh"
 #include "BKE_workspace.hh"
 
 #include "BLF_api.hh"
@@ -195,12 +198,6 @@ static void image_free_data(ID *id)
   image_free_packedfiles(image);
   image_free_autosave_packedfiles(image);
 
-  for (RenderSlot &slot : image->renderslots) {
-    if (slot.render) {
-      RE_FreeRenderResult(slot.render);
-      slot.render = nullptr;
-    }
-  }
   image->renderslots.free_no_destruct();
 
   BKE_image_free_views(image);
@@ -229,11 +226,6 @@ static void image_foreach_cache(ID *id,
 
   key.identifier = offsetof(Image, rr);
   function_callback(id, &key, reinterpret_cast<void **>(&image->rr), 0, user_data);
-
-  for (RenderSlot &slot : image->renderslots) {
-    key.identifier = size_t(BLI_ghashutil_strhash_p(slot.name));
-    function_callback(id, &key, reinterpret_cast<void **>(&slot.render), 0, user_data);
-  }
 
   /* Ensure we don't collide with the identifiers used above. */
   constexpr size_t runtime_base_id = size_t(1) << 32u;
@@ -433,10 +425,10 @@ static void image_blend_read_data(BlendDataReader *reader, ID *id)
   Image *ima = id_cast<Image *>(id);
   BLO_read_struct_list(reader, ImageTile, &ima->tiles);
 
+  /* Only read for versioning, render results are stored in #Scene.render_slots. */
   BLO_read_struct_list(reader, RenderSlot, &(ima->renderslots));
-  if (!BLO_read_data_is_undo(reader)) {
-    /* We reset this last render slot index only when actually reading a file, not for undo. */
-    ima->last_render_slot = ima->render_slot;
+  for (RenderSlot &slot : ima->renderslots) {
+    slot.render = nullptr;
   }
 
   BLO_read_struct_list(reader, ImageView, &(ima->views));
@@ -511,6 +503,7 @@ IDTypeInfo IDType_ID_IM = {
     .init_data = image_init_data,
     .copy_data = image_copy_data,
     .free_data = image_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = nullptr,
     .foreach_cache = image_foreach_cache,
@@ -518,6 +511,7 @@ IDTypeInfo IDType_ID_IM = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = image_blend_write,
     .blend_read_data = image_blend_read_data,
@@ -538,7 +532,7 @@ static ImBuf *image_acquire_ibuf(Image *ima,
                                  const bool ensure_host_buffer,
                                  bool *r_load_failed = nullptr,
                                  const bool cached_only = false);
-static void image_update_views_format(Image *ima, ImageUser *iuser);
+static void image_update_views_format(Image *ima);
 static void image_add_view(Image *ima, const char *viewname, const char *filepath);
 
 /** \} */
@@ -739,9 +733,9 @@ void BKE_image_free_old_buffers(Main *bmain)
 
   lasttime = ctime;
 
-  for (Image &ima : bmain->images) {
+  BKE_image_foreach(*bmain, [&](Image &ima) {
     if ((ima.flag & IMA_NOCOLLECT) || ima.runtime->cache == nullptr) {
-      continue;
+      return;
     }
 
     bool any_buffer_left = false;
@@ -801,7 +795,7 @@ void BKE_image_free_old_buffers(Main *bmain)
     if (!any_buffer_left && !BLI_listbase_is_empty(&ima.anims)) {
       image_free_anims(&ima);
     }
-  }
+  });
 }
 
 void BKE_image_free_data(Image *ima)
@@ -833,12 +827,6 @@ static void image_init(Image *ima, eImageSource source, eImageType type)
 
   ImageTile *tile = imagetile_alloc(1001);
   BLI_addtail(&ima->tiles, tile);
-
-  if (type == IMA_TYPE_R_RESULT) {
-    for (int i = 0; i < 8; i++) {
-      BKE_image_add_renderslot(ima, nullptr);
-    }
-  }
 
   ima->runtime = MEM_new<bke::ImageRuntime>(__func__);
 
@@ -880,30 +868,6 @@ static void copy_image_packedfiles(ListBaseT<ImagePackedFile> *lb_dst,
     }
 
     BLI_addtail(lb_dst, imapf_dst);
-  }
-}
-
-void BKE_image_merge(Main *bmain, Image *dest, Image *source)
-{
-  /* sanity check */
-  if (dest && source && dest != source) {
-    {
-      std::scoped_lock lock_src(source->runtime->cache_mutex);
-      std::scoped_lock lock_dst(dest->runtime->cache_mutex);
-
-      if (source->runtime->cache != nullptr) {
-        ImBufCacheIter *iter;
-        iter = IMB_cacheIter_new(source->runtime->cache);
-        while (!IMB_cacheIter_done(iter)) {
-          ImBuf *ibuf = IMB_cacheIter_getImBuf(iter);
-          ImageCacheKey *key = static_cast<ImageCacheKey *>(IMB_cacheIter_getUserKey(iter));
-          imagecache_put(dest, *key, ibuf);
-          IMB_cacheIter_step(iter);
-        }
-        IMB_cacheIter_free(iter);
-      }
-    }
-    BKE_id_free(bmain, source);
   }
 }
 
@@ -2237,7 +2201,6 @@ void BKE_image_stamp_buf(Scene *scene,
   int w, h, pad;
   int x, y, y_ofs;
   int h_fixed;
-  const int mono = blf_mono_font_render; /* XXX */
 
   /* vars for calculating wordwrap */
   struct {
@@ -2249,11 +2212,10 @@ void BKE_image_stamp_buf(Scene *scene,
    * for now though this is only used for renders which use scene settings */
 
 #define TEXT_SIZE_CHECK(str, w, h) \
-  ((str[0]) && ((void)(h = h_fixed), (w = int(BLF_width(mono, str, sizeof(str))))))
+  ((str[0]) && ((void)(h = h_fixed), (w = int(BLF_width(style, str)))))
 
-  /* must enable BLF_WORD_WRAP before using */
 #define TEXT_SIZE_CHECK_WORD_WRAP(str, w, h) \
-  ((str[0]) && (BLF_boundbox(mono, str, sizeof(str), &wrap.rect, &wrap.info), \
+  ((str[0]) && (BLF_boundbox(style_wrap, str, &wrap.rect, &wrap.info), \
                 (void)(h = h_fixed * wrap.info.lines), \
                 (w = BLI_rcti_size_x(&wrap.rect))))
 
@@ -2277,24 +2239,35 @@ void BKE_image_stamp_buf(Scene *scene,
     scene->r.stamp_font_id = 12;
   }
 
-  /* set before return */
-  BLF_size(mono, scene->r.stamp_font_id);
-  BLF_wordwrap(mono, ibuf->x - (BUFF_MARGIN_X * 2));
+  BLFStyle style;
+  style.fontid = BLF_builtin_mono_font();
+  style.size = scene->r.stamp_font_id;
 
-  BLF_buffer(mono,
-             ibuf->float_data_for_write(),
-             ibuf->byte_data_for_write(),
-             ibuf->x,
-             ibuf->y,
-             4,
-             ibuf->byte_buffer.colorspace);
-  /* No conversion to scene linear needed, #BLF_buffer_col accepts sRGB. */
-  BLF_buffer_col(mono, scene->r.fg_stamp);
-  pad = BLF_width_max(mono);
+  BLFStyle style_wrap = style;
+  style_wrap.flags |= BLF_WORD_WRAP;
+  style_wrap.wrap_width = ibuf->x - (BUFF_MARGIN_X * 2);
+
+  BLFBuffer buffer;
+  buffer.float_data = ibuf->float_data_for_write();
+  buffer.byte_data = ibuf->byte_data_for_write();
+  buffer.size = int2(ibuf->x, ibuf->y);
+  buffer.colorspace = ibuf->byte_buffer.colorspace;
+
+  const auto draw_text =
+      [&](const BLFStyle &text_style, const int text_x, const int text_y, const char *str) {
+        BLFDrawParams params;
+        params.position = float3(text_x, text_y, 0.0f);
+        /* No conversion to scene linear needed, color is sRGB. */
+        params.color = float4(scene->r.fg_stamp);
+        BLF_draw_buffer(text_style, params, buffer, str);
+      };
+
+  const BLFMetrics metrics = BLF_metrics(style);
+  pad = metrics.max_advance;
 
   /* use 'h_fixed' rather than 'h', aligns better */
-  h_fixed = BLF_height_max(mono);
-  y_ofs = -BLF_descender(mono);
+  h_fixed = metrics.line_height;
+  y_ofs = -metrics.descender;
 
   x = 0;
   y = ibuf->y;
@@ -2317,8 +2290,7 @@ void BKE_image_stamp_buf(Scene *scene,
                       y + h + BUFF_MARGIN_Y);
 
     /* and draw the text. */
-    BLF_position(mono, x, y + y_ofs, 0.0);
-    BLF_draw_buffer(mono, stamp_data.file, sizeof(stamp_data.file));
+    draw_text(style, x, y + y_ofs, stamp_data.file);
 
     /* the extra pixel for background. */
     y -= BUFF_MARGIN_Y * 2;
@@ -2332,8 +2304,7 @@ void BKE_image_stamp_buf(Scene *scene,
     IMB_rectfill_area(
         ibuf, bg_stamp, 0, y - BUFF_MARGIN_Y, w + BUFF_MARGIN_X, y + h + BUFF_MARGIN_Y);
 
-    BLF_position(mono, x, y + y_ofs, 0.0);
-    BLF_draw_buffer(mono, stamp_data.date, sizeof(stamp_data.date));
+    draw_text(style, x, y + y_ofs, stamp_data.date);
 
     /* the extra pixel for background. */
     y -= BUFF_MARGIN_Y * 2;
@@ -2347,8 +2318,7 @@ void BKE_image_stamp_buf(Scene *scene,
     IMB_rectfill_area(
         ibuf, bg_stamp, 0, y - BUFF_MARGIN_Y, w + BUFF_MARGIN_X, y + h + BUFF_MARGIN_Y);
 
-    BLF_position(mono, x, y + y_ofs, 0.0);
-    BLF_draw_buffer(mono, stamp_data.rendertime, sizeof(stamp_data.rendertime));
+    draw_text(style, x, y + y_ofs, stamp_data.rendertime);
 
     /* the extra pixel for background. */
     y -= BUFF_MARGIN_Y * 2;
@@ -2362,8 +2332,7 @@ void BKE_image_stamp_buf(Scene *scene,
     IMB_rectfill_area(
         ibuf, bg_stamp, 0, y - BUFF_MARGIN_Y, w + BUFF_MARGIN_X, y + h + BUFF_MARGIN_Y);
 
-    BLF_position(mono, x, y + y_ofs, 0.0);
-    BLF_draw_buffer(mono, stamp_data.memory, sizeof(stamp_data.memory));
+    draw_text(style, x, y + y_ofs, stamp_data.memory);
 
     /* the extra pixel for background. */
     y -= BUFF_MARGIN_Y * 2;
@@ -2377,15 +2346,13 @@ void BKE_image_stamp_buf(Scene *scene,
     IMB_rectfill_area(
         ibuf, bg_stamp, 0, y - BUFF_MARGIN_Y, w + BUFF_MARGIN_X, y + h + BUFF_MARGIN_Y);
 
-    BLF_position(mono, x, y + y_ofs, 0.0);
-    BLF_draw_buffer(mono, stamp_data.hostname, sizeof(stamp_data.hostname));
+    draw_text(style, x, y + y_ofs, stamp_data.hostname);
 
     /* the extra pixel for background. */
     y -= BUFF_MARGIN_Y * 2;
   }
 
   /* Top left corner, below: File, Date, Memory, Render-time, Host-name. */
-  BLF_enable(mono, BLF_WORD_WRAP);
   if (TEXT_SIZE_CHECK_WORD_WRAP(stamp_data.note, w, h)) {
     y -= h;
 
@@ -2393,10 +2360,8 @@ void BKE_image_stamp_buf(Scene *scene,
     IMB_rectfill_area(
         ibuf, bg_stamp, 0, y - BUFF_MARGIN_Y, w + BUFF_MARGIN_X, y + h + BUFF_MARGIN_Y);
 
-    BLF_position(mono, x, y + y_ofs + (h - h_fixed), 0.0);
-    BLF_draw_buffer(mono, stamp_data.note, sizeof(stamp_data.note));
+    draw_text(style_wrap, x, y + y_ofs + (h - h_fixed), stamp_data.note);
   }
-  BLF_disable(mono, BLF_WORD_WRAP);
 
   x = 0;
   y = 0;
@@ -2413,8 +2378,7 @@ void BKE_image_stamp_buf(Scene *scene,
                       y + h + BUFF_MARGIN_Y);
 
     /* and pad the text. */
-    BLF_position(mono, x, y + y_ofs, 0.0);
-    BLF_draw_buffer(mono, stamp_data.marker, sizeof(stamp_data.marker));
+    draw_text(style, x, y + y_ofs, stamp_data.marker);
 
     /* space width. */
     x += w + pad;
@@ -2428,8 +2392,7 @@ void BKE_image_stamp_buf(Scene *scene,
         ibuf, bg_stamp, x - BUFF_MARGIN_X, y, x + w + BUFF_MARGIN_X, y + h + BUFF_MARGIN_Y);
 
     /* and pad the text. */
-    BLF_position(mono, x, y + y_ofs, 0.0);
-    BLF_draw_buffer(mono, stamp_data.time, sizeof(stamp_data.time));
+    draw_text(style, x, y + y_ofs, stamp_data.time);
 
     /* space width. */
     x += w + pad;
@@ -2446,8 +2409,7 @@ void BKE_image_stamp_buf(Scene *scene,
                       y + h + BUFF_MARGIN_Y);
 
     /* and pad the text. */
-    BLF_position(mono, x, y + y_ofs, 0.0);
-    BLF_draw_buffer(mono, stamp_data.frame, sizeof(stamp_data.frame));
+    draw_text(style, x, y + y_ofs, stamp_data.frame);
 
     /* space width. */
     x += w + pad;
@@ -2464,8 +2426,7 @@ void BKE_image_stamp_buf(Scene *scene,
                       y + h + BUFF_MARGIN_Y);
 
     /* and pad the text. */
-    BLF_position(mono, x, y + y_ofs, 0.0);
-    BLF_draw_buffer(mono, stamp_data.frame_range, sizeof(stamp_data.frame_range));
+    draw_text(style, x, y + y_ofs, stamp_data.frame_range);
 
     /* space width. */
     x += w + pad;
@@ -2480,8 +2441,7 @@ void BKE_image_stamp_buf(Scene *scene,
                       y - BUFF_MARGIN_Y,
                       x + w + BUFF_MARGIN_X,
                       y + h + BUFF_MARGIN_Y);
-    BLF_position(mono, x, y + y_ofs, 0.0);
-    BLF_draw_buffer(mono, stamp_data.camera, sizeof(stamp_data.camera));
+    draw_text(style, x, y + y_ofs, stamp_data.camera);
 
     /* space width. */
     x += w + pad;
@@ -2496,8 +2456,7 @@ void BKE_image_stamp_buf(Scene *scene,
                       y - BUFF_MARGIN_Y,
                       x + w + BUFF_MARGIN_X,
                       y + h + BUFF_MARGIN_Y);
-    BLF_position(mono, x, y + y_ofs, 0.0);
-    BLF_draw_buffer(mono, stamp_data.cameralens, sizeof(stamp_data.cameralens));
+    draw_text(style, x, y + y_ofs, stamp_data.cameralens);
   }
 
   if (TEXT_SIZE_CHECK(stamp_data.scene, w, h)) {
@@ -2514,8 +2473,7 @@ void BKE_image_stamp_buf(Scene *scene,
                       y + h + BUFF_MARGIN_Y);
 
     /* and pad the text. */
-    BLF_position(mono, x, y + y_ofs, 0.0);
-    BLF_draw_buffer(mono, stamp_data.scene, sizeof(stamp_data.scene));
+    draw_text(style, x, y + y_ofs, stamp_data.scene);
   }
 
   if (TEXT_SIZE_CHECK(stamp_data.strip, w, h)) {
@@ -2532,13 +2490,8 @@ void BKE_image_stamp_buf(Scene *scene,
                       x + w + BUFF_MARGIN_X,
                       y + h + BUFF_MARGIN_Y);
 
-    BLF_position(mono, x, y + y_ofs, 0.0);
-    BLF_draw_buffer(mono, stamp_data.strip, sizeof(stamp_data.strip));
+    draw_text(style, x, y + y_ofs, stamp_data.strip);
   }
-
-  /* cleanup the buffer. */
-  BLF_buffer(mono, nullptr, nullptr, 0, 0, 4, nullptr);
-  BLF_wordwrap(mono, 0);
 
 #undef TEXT_SIZE_CHECK
 #undef TEXT_SIZE_CHECK_WORD_WRAP
@@ -2659,20 +2612,6 @@ void BKE_stamp_info_callback(void *data,
   }
 
 #undef CALL
-}
-
-void BKE_image_multilayer_stamp_info_callback(void *data,
-                                              const Image &image,
-                                              StampCallback callback,
-                                              bool noskip)
-{
-  std::scoped_lock lock(image.runtime->cache_mutex);
-
-  if (!image.rr || !image.rr->stamp_data) {
-    return;
-  }
-
-  BKE_stamp_info_callback(data, image.rr->stamp_data, callback, noskip);
 }
 
 void BKE_render_result_stamp_data(RenderResult *rr, const char *key, const char *value)
@@ -2901,28 +2840,152 @@ MovieReader *openanim(const char *filepath,
  *   -> comes from packedfile or filename or generated
  */
 
-Image *BKE_image_ensure_viewer(Main *bmain, int type, const char *name)
+static eImageRenderStage image_render_stage_resolve(Scene *scene, const eImageRenderStage stage)
 {
-  Image *ima;
+  if (stage == IMA_RENDER_STAGE_SEQUENCER || scene == nullptr) {
+    return stage;
+  }
 
-  for (ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
-    if (ima->source == IMA_SRC_VIEWER) {
-      if (ima->type == type) {
-        break;
-      }
+  /* Rendering a scene that uses the sequencer renders only its strips, not view layers. */
+  if (RE_seq_render_active(scene, &scene->r)) {
+    return IMA_RENDER_STAGE_SEQUENCER;
+  }
+  if (stage != IMA_RENDER_STAGE_COMPOSITOR) {
+    return stage;
+  }
+
+  const bool has_composite = bke::compositor::is_enabled(*scene,
+                                                         bke::compositor::ExecutionMode::Render) ||
+                             bke::compositor::is_enabled(*scene,
+                                                         bke::compositor::ExecutionMode::Preview);
+  return has_composite ? IMA_RENDER_STAGE_COMPOSITOR : IMA_RENDER_STAGE_LAYERS;
+}
+
+eImageRenderStage BKE_image_user_render_stage(const Image *ima, const ImageUser *iuser)
+{
+  return image_render_stage_resolve(BKE_image_owner_scene(ima),
+                                    iuser ? iuser->render_stage : IMA_RENDER_STAGE_COMPOSITOR);
+}
+
+eImageRenderStage BKE_image_space_render_stage(const SpaceImage *sima)
+{
+  return image_render_stage_resolve(sima->iuser_scene, sima->iuser.render_stage);
+}
+
+bool BKE_image_space_shows_viewer(const SpaceImage *sima)
+{
+  if (!(sima->flag & SI_RENDER_VIEWER) || sima->iuser_scene == nullptr ||
+      BKE_image_space_render_stage(sima) != IMA_RENDER_STAGE_COMPOSITOR)
+  {
+    return false;
+  }
+
+  switch (sima->render_display_compositor) {
+    case SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER:
+      /* Without an active viewer node, the compositor writes its output as viewer. Show the
+       * render result while rendering always, to see its progress. */
+      return !G.is_rendering;
+    case SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT:
+      return false;
+  }
+  return false;
+}
+
+Image *BKE_image_space_image_get(const SpaceImage *sima)
+{
+  if (sima->flag & SI_RENDER_VIEWER) {
+    if (sima->iuser_scene == nullptr) {
+      return nullptr;
+    }
+    return BKE_image_space_shows_viewer(sima) ? BKE_image_scene_viewer_get(sima->iuser_scene) :
+                                                BKE_image_scene_render_get(sima->iuser_scene);
+  }
+  return sima->image;
+}
+
+static Image *image_scene_runtime_create(Scene *scene, const char *name, const eImageType type)
+{
+  Image *ima = static_cast<Image *>(
+      BKE_libblock_alloc_in_lib(nullptr, std::nullopt, ID_IM, name, LIB_ID_CREATE_NO_MAIN));
+  image_init(ima, IMA_SRC_VIEWER, type);
+  ima->runtime->owner_scene = scene;
+  return ima;
+}
+
+void BKE_image_scene_images_create(Scene *scene)
+{
+  BLI_assert(scene->runtime->render_image == nullptr && scene->runtime->viewer_image == nullptr);
+  scene->runtime->render_image = image_scene_runtime_create(
+      scene, "Render Result", IMA_TYPE_R_RESULT);
+  scene->runtime->viewer_image = image_scene_runtime_create(
+      scene, "Viewer Node", IMA_TYPE_COMPOSITE);
+}
+
+Image *BKE_image_scene_render_get(const Scene *scene)
+{
+  return scene->runtime->render_image;
+}
+
+Image *BKE_image_scene_viewer_get(const Scene *scene)
+{
+  return scene->runtime->viewer_image;
+}
+
+Image *BKE_image_scene_image_get_by_name(Main *bmain, const StringRef name)
+{
+  /* Scene of the active window, which matches the context scene in most cases.
+   * This function only exist for Python API approximate backwards compatibility. */
+  const Scene *scene = nullptr;
+  if (const wmWindowManager *wm = bmain->wm.first()) {
+    const wmWindow *win = (wm->runtime && wm->runtime->winactive) ? wm->runtime->winactive :
+                                                                    wm->windows.first();
+    if (win) {
+      scene = win->scene;
     }
   }
-
-  if (ima == nullptr) {
-    ima = image_alloc(bmain, std::nullopt, name, IMA_SRC_VIEWER, eImageType(type));
+  if (scene == nullptr) {
+    scene = bmain->scenes.first();
+  }
+  if (scene == nullptr) {
+    return nullptr;
   }
 
-  /* Happens on reload, image-window cannot be image user when hidden. */
-  if (ima->id.us == 0) {
-    id_us_ensure_real(&ima->id);
+  if (name == "Render Result") {
+    return BKE_image_scene_render_get(scene);
+  }
+  if (name == "Viewer Node") {
+    return BKE_image_scene_viewer_get(scene);
+  }
+  return nullptr;
+}
+
+Scene *BKE_image_owner_scene(const Image *ima)
+{
+  return ima->runtime->owner_scene;
+}
+
+void BKE_image_free_runtime(Image *ima)
+{
+  image_free_data(&ima->id);
+  BKE_libblock_free_data(&ima->id, true);
+  BKE_libblock_free_data_py(&ima->id);
+  MEM_delete(ima);
+}
+
+void BKE_image_foreach(Main &bmain, const FunctionRef<void(Image &ima)> fn)
+{
+  for (Image &ima : bmain.images) {
+    fn(ima);
   }
 
-  return ima;
+  for (Scene &scene : bmain.scenes) {
+    if (Image *ima = BKE_image_scene_render_get(&scene)) {
+      fn(*ima);
+    }
+    if (Image *ima = BKE_image_scene_viewer_get(&scene)) {
+      fn(*ima);
+    }
+  }
 }
 
 static void image_viewer_create_views(const RenderData *rd, Image *ima)
@@ -3144,7 +3207,7 @@ static void image_walk_id_all_users(
         for (ScrArea &area : screen->areabase) {
           if (area.spacetype == SPACE_IMAGE) {
             SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
-            callback(sima->image, nullptr, &sima->iuser, customdata);
+            callback(BKE_image_space_image_get(sima), nullptr, &sima->iuser, customdata);
           }
         }
       }
@@ -3215,14 +3278,11 @@ static void image_tag_frame_recalc(Image *ima, ID *iuser_id, ImageUser *iuser, v
   }
 }
 
-static void image_tag_reload(Image *ima, ID *iuser_id, ImageUser *iuser, void *customdata)
+static void image_tag_reload(Image *ima, ID *iuser_id, ImageUser * /*iuser*/, void *customdata)
 {
   Image *changed_image = static_cast<Image *>(customdata);
 
   if (ima == changed_image) {
-    if (iuser->scene) {
-      image_update_views_format(ima, iuser);
-    }
     if (iuser_id) {
       /* Must copy image user changes to evaluated data-block. */
       DEG_id_tag_update(iuser_id, ID_RECALC_SYNC_TO_EVAL);
@@ -3300,12 +3360,6 @@ void BKE_image_signal(Main *bmain, Image *ima, ImageUser *iuser, int signal)
   switch (signal) {
     case IMA_SIGNAL_FREE:
       BKE_image_free_buffers(ima);
-
-      if (iuser) {
-        if (iuser->scene) {
-          image_update_views_format(ima, iuser);
-        }
-      }
       break;
     case IMA_SIGNAL_SRC_CHANGE:
       if (ima->type == IMA_TYPE_UV_TEST) {
@@ -3457,6 +3511,10 @@ void BKE_image_signal(Main *bmain, Image *ima, ImageUser *iuser, int signal)
         /* If the filepath is set at this point remove the generation flag. */
         ImageTile *base_tile = BKE_image_get_tile(ima, 0);
         base_tile->gen_flag &= ~IMA_GEN_TILE;
+      }
+
+      if (ima->source != IMA_SRC_VIEWER) {
+        image_update_views_format(ima);
       }
 
       if (iuser) {
@@ -3889,9 +3947,6 @@ RenderPass *BKE_image_multilayer_index(RenderResult *rr, ImageUser *iuser)
     bool is_stereo = (iuser->flag & IMA_SHOW_STEREO) && RE_RenderResult_is_stereo(rr);
 
     rv_index = is_stereo ? iuser->multiview_eye : iuser->view;
-    if (RE_HasCombinedLayer(rr)) {
-      rl_index += 1;
-    }
 
     for (rl = rr->layers.first(); rl; rl = rl->next, rl_index++) {
       if (iuser->layer == rl_index) {
@@ -3988,8 +4043,10 @@ static void image_init_multilayer_multiview(Image *ima, RenderResult *rr)
   }
 }
 
-RenderResult *BKE_image_acquire_renderresult(Scene *scene, Image *ima)
+RenderResult *BKE_image_acquire_renderresult(Image *ima)
 {
+  Scene *scene = BKE_image_owner_scene(ima);
+
   std::scoped_lock lock(ima->runtime->cache_mutex);
 
   RenderResult *rr = nullptr;
@@ -3998,11 +4055,11 @@ RenderResult *BKE_image_acquire_renderresult(Scene *scene, Image *ima)
     rr = ima->rr;
   }
   else if (scene && ima->type == IMA_TYPE_R_RESULT) {
-    if (ima->render_slot == ima->last_render_slot) {
+    if (scene->render_slot == scene->last_render_slot) {
       rr = RE_AcquireResultRead(RE_GetSceneRender(scene));
     }
-    else {
-      rr = BKE_image_get_renderslot(ima, ima->render_slot)->render;
+    else if (RenderSlot *slot = BKE_image_get_renderslot(scene, scene->render_slot)) {
+      rr = slot->render;
     }
 
     /* set proper views */
@@ -4016,8 +4073,10 @@ RenderResult *BKE_image_acquire_renderresult(Scene *scene, Image *ima)
   return rr;
 }
 
-void BKE_image_release_renderresult(Scene *scene, Image *ima, RenderResult *render_result)
+void BKE_image_release_renderresult(Image *ima, RenderResult *render_result)
 {
+  Scene *scene = BKE_image_owner_scene(ima);
+
   if (render_result) {
     /* Decrement user counter, and free if nobody else holds a reference to the result. */
     std::scoped_lock lock(ima->runtime->cache_mutex);
@@ -4028,7 +4087,7 @@ void BKE_image_release_renderresult(Scene *scene, Image *ima, RenderResult *rend
     /* pass */
   }
   else if (scene && ima->type == IMA_TYPE_R_RESULT) {
-    if (ima->render_slot == ima->last_render_slot) {
+    if (scene->render_slot == scene->last_render_slot) {
       RE_ReleaseResult(RE_GetSceneRender(scene));
     }
   }
@@ -4042,33 +4101,33 @@ bool BKE_image_is_openexr(Image *ima)
   return false;
 }
 
-void BKE_image_backup_render(Scene *scene, Image *ima, bool free_current_slot)
+void BKE_image_backup_render(Scene *scene, bool free_current_slot)
 {
-  /* called right before rendering, ima->renderslots contains render
+  /* called right before rendering, scene->render_slots contains render
    * result pointers for everything but the current render */
   Render *re = RE_GetSceneRender(scene);
 
   /* Ensure we always have a valid render slot. */
-  if (!ima->renderslots.first()) {
-    BKE_image_add_renderslot(ima, nullptr);
-    ima->render_slot = 0;
-    ima->last_render_slot = 0;
+  if (!scene->render_slots.first()) {
+    BKE_image_add_renderslot(scene, nullptr);
+    scene->render_slot = 0;
+    scene->last_render_slot = 0;
   }
-  else if (ima->render_slot >= ima->renderslots.count()) {
-    ima->render_slot = 0;
-    ima->last_render_slot = 0;
+  else if (scene->render_slot >= scene->render_slots.count()) {
+    scene->render_slot = 0;
+    scene->last_render_slot = 0;
   }
 
-  RenderSlot *last_slot = BKE_image_get_renderslot(ima, ima->last_render_slot);
-  RenderSlot *cur_slot = BKE_image_get_renderslot(ima, ima->render_slot);
+  RenderSlot *last_slot = BKE_image_get_renderslot(scene, scene->last_render_slot);
+  RenderSlot *cur_slot = BKE_image_get_renderslot(scene, scene->render_slot);
 
-  if (last_slot && ima->render_slot != ima->last_render_slot) {
+  if (last_slot && scene->render_slot != scene->last_render_slot) {
     last_slot->render = nullptr;
     RE_SwapResult(re, &last_slot->render);
 
     if (cur_slot->render) {
       if (free_current_slot) {
-        BKE_image_clear_renderslot(ima, nullptr, ima->render_slot);
+        BKE_image_clear_renderslot(scene, scene->render_slot);
       }
       else {
         RE_SwapResult(re, &cur_slot->render);
@@ -4076,7 +4135,7 @@ void BKE_image_backup_render(Scene *scene, Image *ima, bool free_current_slot)
     }
   }
 
-  ima->last_render_slot = ima->render_slot;
+  scene->last_render_slot = scene->render_slot;
 }
 
 /** \} */
@@ -4227,7 +4286,7 @@ static ImBuf *image_load_sequence_multilayer(Image *ima,
       IMB_refImBuf(ibuf);
 
       BKE_imbuf_stamp_info(ima->rr, ibuf);
-      copy_v2_v2_db(ibuf->ppm, ima->rr->ppm);
+      ibuf->meta = ima->rr->meta;
 
       image_init_after_load(ima, iuser, ibuf);
       ibuf->fileframe = frame;
@@ -4619,7 +4678,7 @@ static ImBuf *image_get_ibuf_multilayer(Image *ima, ImageUser *iuser)
       image_init_after_load(ima, iuser, ibuf);
 
       BKE_imbuf_stamp_info(ima->rr, ibuf);
-      copy_v2_v2_db(ibuf->ppm, ima->rr->ppm);
+      ibuf->meta = ima->rr->meta;
 
       imagecache_put(ima,
                      ImageCacheKey{.view = image_effective_view(ima, iuser),
@@ -4653,18 +4712,19 @@ static ImBuf *image_get_render_result(Image *ima, ImageUser *iuser, void **r_loc
   RenderView *rv;
   ImBuf *pass_ibuf = nullptr;
   float dither;
-  const int from_render = (ima->render_slot == ima->last_render_slot);
 
-  if (!(iuser && iuser->scene)) {
+  Scene *scene = BKE_image_owner_scene(ima);
+  if (!(iuser && scene)) {
     return nullptr;
   }
+  const bool from_render = (scene->render_slot == scene->last_render_slot);
 
   /* if we the caller is not going to release the lock, don't give the image */
   if (!r_lock) {
     return nullptr;
   }
 
-  Render *re = RE_GetSceneRender(iuser->scene);
+  Render *re = RE_GetSceneRender(scene);
 
   const int layer = iuser->layer;
   const int pass = iuser->pass;
@@ -4679,7 +4739,7 @@ static ImBuf *image_get_render_result(Image *ima, ImageUser *iuser, void **r_loc
   if (from_render) {
     RE_AcquireResultImage(re, &rres, actview);
   }
-  else if ((slot = BKE_image_get_renderslot(ima, ima->render_slot))->render) {
+  else if ((slot = BKE_image_get_renderslot(scene, scene->render_slot)) && slot->render) {
     rres = *(slot->render);
     rres.have_combined = (rres.views.first())->ibuf != nullptr;
   }
@@ -4712,25 +4772,31 @@ static ImBuf *image_get_render_result(Image *ima, ImageUser *iuser, void **r_loc
     pass_ibuf = rv->ibuf;
   }
 
-  dither = iuser->scene->r.dither_intensity;
+  dither = scene->r.dither_intensity;
 
-  /* combined layer gets added as first layer */
-  if (rres.have_combined && layer == 0) {
-    /* pass */
+  const bool show_output = BKE_image_user_render_stage(ima, iuser) != IMA_RENDER_STAGE_LAYERS;
+  if (show_output && rres.have_combined) {
+    /* Compositor or sequencer output. */
   }
-  else if (pass_ibuf && pass_ibuf->byte_data() && layer == 0) {
-    /* pass */
+  else if (show_output) {
+    /* Without output, fall back to the first layer like final renders. While rendering, show
+     * the progress of the layer being rendered instead. */
+    RenderLayer *rl = (from_render && G.is_rendering) ?
+                          static_cast<RenderLayer *>(BLI_findlink(&rres.layers, layer)) :
+                          nullptr;
+    if (rl == nullptr) {
+      rl = rres.layers.first();
+    }
+    RenderPass *rpass = (rl) ? image_render_pass_get(rl, 0, actview, nullptr) : nullptr;
+    pass_ibuf = (rpass) ? rpass->ibuf : nullptr;
   }
-  else if (rres.layers.first()) {
-    RenderLayer *rl = static_cast<RenderLayer *>(
-        BLI_findlink(&rres.layers, layer - (rres.have_combined ? 1 : 0)));
-    if (rl) {
-      RenderPass *rpass = image_render_pass_get(rl, pass, actview, nullptr);
-      if (rpass) {
-        pass_ibuf = rpass->ibuf;
-        if (pass != 0) {
-          dither = 0.0f; /* don't dither passes */
-        }
+  else if (RenderLayer *rl = static_cast<RenderLayer *>(BLI_findlink(&rres.layers, layer))) {
+    /* Render layer and pass. */
+    RenderPass *rpass = image_render_pass_get(rl, pass, actview, nullptr);
+    if (rpass) {
+      pass_ibuf = rpass->ibuf;
+      if (pass != 0) {
+        dither = 0.0f; /* don't dither passes */
       }
     }
   }
@@ -5027,6 +5093,9 @@ ImBuf *BKE_image_acquire_ibuf(Image *ima, ImageUser *iuser, void **r_lock)
    * a thread safe way, always call both acquire and release. */
 
   if (ima == nullptr) {
+    if (r_lock) {
+      *r_lock = nullptr;
+    }
     return nullptr;
   }
 
@@ -5040,6 +5109,12 @@ ImBuf *BKE_image_acquire_ibuf_gpu(
     Image *ima, ImageUser *iuser, void **r_lock, bool *r_load_failed, const bool cached_only)
 {
   if (ima == nullptr) {
+    if (r_lock) {
+      *r_lock = nullptr;
+    }
+    if (r_load_failed) {
+      *r_load_failed = false;
+    }
     return nullptr;
   }
 
@@ -5555,10 +5630,10 @@ void BKE_image_get_size(Image *image, ImageUser *iuser, int *r_width, int *r_hei
     *r_width = ibuf->x;
     *r_height = ibuf->y;
   }
-  else if (image != nullptr && image->type == IMA_TYPE_R_RESULT && iuser != nullptr &&
-           iuser->scene != nullptr)
+  else if (image != nullptr && image->type == IMA_TYPE_R_RESULT &&
+           BKE_image_owner_scene(image) != nullptr)
   {
-    BKE_render_resolution(&iuser->scene->r, true, r_width, r_height);
+    BKE_render_resolution(&BKE_image_owner_scene(image)->r, true, r_width, r_height);
   }
   else {
     *r_width = IMG_SIZE_FALLBACK;
@@ -5820,77 +5895,144 @@ ImBuf *BKE_image_get_first_ibuf(Image *image)
   return ibuf;
 }
 
-static void image_update_views_format(Image *ima, ImageUser *iuser)
+/**
+ * Create views stored in individual files, creating e.g. "shot_L.png" and "shot_R.png"
+ * from filename "shot.png" and suffixes "L" and "R".
+ */
+static void image_add_individual_views(
+    Image *ima, const Span<std::pair<std::string, std::string>> names_and_suffixes)
 {
-  ImageView *iv;
-  Scene *scene = iuser->scene;
-  const bool is_multiview = ((scene->r.scemode & R_MULTIVIEW) != 0) &&
-                            ((ima->flag & IMA_USE_VIEWS) != 0);
-
-  /* reset the image views */
-  BKE_image_free_views(ima);
-
-  if (!is_multiview) {
-    /* nothing to do */
+  /* Split file path into base name and extension. */
+  const char delims[] = {'.', '\0'};
+  const char *ext = nullptr;
+  const char *unused;
+  const size_t basename_len = BLI_str_rpartition(ima->filepath, delims, &ext, &unused);
+  if (ext == nullptr) {
+    return;
   }
-  else if (ima->views_format == R_IMF_VIEWS_STEREO_3D) {
-    const char *names[2] = {STEREO_LEFT_NAME, STEREO_RIGHT_NAME};
 
+  /* Split base name into prefix and the suffix of one of the views. */
+  char prefix[FILE_MAX] = {'\0'};
+  for (const auto &[name, suffix] : names_and_suffixes) {
+    if (basename_len >= suffix.size() &&
+        STREQLEN(ima->filepath + basename_len - suffix.size(), suffix.c_str(), suffix.size()))
+    {
+      BLI_strncpy(prefix, ima->filepath, basename_len - suffix.size() + 1);
+      break;
+    }
+  }
+  if (prefix[0] == '\0') {
+    return;
+  }
+
+  for (const auto &[name, suffix] : names_and_suffixes) {
+    char filepath_view[FILE_MAX];
+    SNPRINTF(filepath_view, "%s%s%s", prefix, suffix.c_str(), ext);
+
+    char filepath_abs[FILE_MAX];
+    STRNCPY(filepath_abs, filepath_view);
+    BLI_path_abs(filepath_abs, ID_BLEND_PATH_FROM_GLOBAL(&ima->id));
+    if (BLI_exists(filepath_abs)) {
+      image_add_view(ima, name.c_str(), filepath_view);
+    }
+  }
+
+  if (!BKE_image_is_multiview(ima)) {
+    BKE_image_free_views(ima);
+  }
+}
+
+/**
+ * Extract the name and file suffixes of views from the per-view filepaths,
+ * e.g. "shot_L.png" and "shot_R.png" give suffixes "L" and "R". This is used
+ * to update the image view filepaths when Image.filepath changes.
+ */
+static Vector<std::pair<std::string, std::string>> image_individual_view_suffixes(const Image *ima)
+{
+  /* Suffix is the part of the file name not shared between filepaths,
+   * without the extension. */
+  Vector<std::pair<std::string, std::string>> names_and_stems;
+  for (const ImageView &iv : ima->views) {
+    const StringRef filepath = iv.filepath;
+    const int64_t ext_start = filepath.rfind('.');
+    if (ext_start == StringRef::not_found) {
+      return {};
+    }
+    names_and_stems.append({iv.name, filepath.substr(0, ext_start)});
+  }
+  if (names_and_stems.size() < 2) {
+    return {};
+  }
+
+  size_t prefix_len = names_and_stems[0].second.size();
+  for (const auto &[name, stem] : names_and_stems.as_span().drop_front(1)) {
+    size_t i = 0;
+    while (i < prefix_len && i < stem.size() && stem[i] == names_and_stems[0].second[i]) {
+      i++;
+    }
+    prefix_len = i;
+  }
+
+  Vector<std::pair<std::string, std::string>> names_and_suffixes;
+  for (const auto &[name, stem] : names_and_stems) {
+    if (stem.size() == prefix_len) {
+      return {};
+    }
+    names_and_suffixes.append({name, stem.substr(prefix_len)});
+  }
+  return names_and_suffixes;
+}
+
+static void image_update_views_format(Image *ima)
+{
+  if ((ima->flag & IMA_USE_VIEWS) == 0) {
+    BKE_image_free_views(ima);
+    return;
+  }
+
+  if (ima->views_format == R_IMF_VIEWS_STEREO_3D) {
+    /* Left and right views packed in a single file. */
+    BKE_image_free_views(ima);
+    const char *names[2] = {STEREO_LEFT_NAME, STEREO_RIGHT_NAME};
     for (int i = 0; i < 2; i++) {
       image_add_view(ima, names[i], ima->filepath);
     }
     return;
   }
-  else {
-    /* R_IMF_VIEWS_INDIVIDUAL */
-    char prefix[FILE_MAX] = {'\0'};
-    char *filepath = ima->filepath;
-    const char *ext = nullptr;
 
-    BKE_scene_multiview_view_prefix_get(scene, filepath, prefix, &ext);
+  /* R_IMF_VIEWS_INDIVIDUAL: find the view files again, for the current image file path. */
+  const Vector<std::pair<std::string, std::string>> names_and_suffixes =
+      image_individual_view_suffixes(ima);
+  BKE_image_free_views(ima);
+  image_add_individual_views(ima, names_and_suffixes);
+}
 
-    if (prefix[0] == '\0') {
-      BKE_image_free_views(ima);
-      return;
-    }
+void BKE_image_views_init_from_scene(Image *ima, const Scene *scene)
+{
+  if (!((ima->flag & IMA_USE_VIEWS) && ima->views_format == R_IMF_VIEWS_INDIVIDUAL)) {
+    image_update_views_format(ima);
+    return;
+  }
 
-    /* create all the image views */
-    for (SceneRenderView &srv : scene->r.views) {
-      if (BKE_scene_multiview_is_render_view_active(&scene->r, &srv)) {
-        char filepath_view[FILE_MAX];
-        SNPRINTF(filepath_view, "%s%s%s", prefix, srv.suffix, ext);
-        image_add_view(ima, srv.name, filepath_view);
+  /* Use the names and file suffixes of the scene render views. */
+  Vector<std::pair<std::string, std::string>> names_and_suffixes;
+  if (scene) {
+    const RenderData &rd = scene->r;
+    for (const SceneRenderView &srv : rd.views) {
+      if (srv.viewflag & SCE_VIEW_DISABLE) {
+        continue;
       }
-    }
-
-    /* check if the files are all available */
-    iv = ima->views.last();
-    while (iv) {
-      int file;
-      char filepath[FILE_MAX];
-
-      STRNCPY(filepath, iv->filepath);
-      BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&ima->id));
-
-      /* exists? */
-      file = BLI_open(filepath, O_BINARY | O_RDONLY, 0);
-      if (file == -1) {
-        ImageView *iv_del = iv;
-        iv = iv->prev;
-        BLI_remlink(&ima->views, iv_del);
-        MEM_delete(iv_del);
+      if (rd.views_format != SCE_VIEWS_FORMAT_MULTIVIEW &&
+          !STR_ELEM(srv.name, STEREO_LEFT_NAME, STEREO_RIGHT_NAME))
+      {
+        continue;
       }
-      else {
-        iv = iv->prev;
-        close(file);
-      }
-    }
-
-    /* all good */
-    if (!BKE_image_is_multiview(ima)) {
-      BKE_image_free_views(ima);
+      names_and_suffixes.append({srv.name, srv.suffix});
     }
   }
+
+  BKE_image_free_views(ima);
+  image_add_individual_views(ima, names_and_suffixes);
 }
 
 /** \} */
@@ -5899,44 +6041,57 @@ static void image_update_views_format(Image *ima, ImageUser *iuser)
 /** \name Render Slots
  * \{ */
 
-RenderSlot *BKE_image_add_renderslot(Image *ima, const char *name)
+void BKE_image_ensure_renderslots(Scene *scene)
+{
+  if (!BLI_listbase_is_empty(&scene->render_slots)) {
+    return;
+  }
+
+  for (int i = 0; i < 8; i++) {
+    BKE_image_add_renderslot(scene, nullptr);
+  }
+  scene->render_slot = 0;
+  scene->last_render_slot = 0;
+}
+
+RenderSlot *BKE_image_add_renderslot(Scene *scene, const char *name)
 {
   RenderSlot *slot = MEM_new<RenderSlot>("Image new Render Slot");
   if (name && name[0]) {
     STRNCPY_UTF8(slot->name, name);
   }
   else {
-    int n = ima->renderslots.count() + 1;
+    int n = scene->render_slots.count() + 1;
     SNPRINTF_UTF8(slot->name, DATA_("Slot %d"), n);
   }
-  BLI_addtail(&ima->renderslots, slot);
+  BLI_addtail(&scene->render_slots, slot);
   return slot;
 }
 
-bool BKE_image_remove_renderslot(Image *ima, ImageUser *iuser, int slot)
+bool BKE_image_remove_renderslot(Scene *scene, int slot)
 {
-  if (slot == ima->last_render_slot) {
+  if (slot == scene->last_render_slot) {
     /* Don't remove render slot while rendering to it. */
     if (G.is_rendering) {
       return false;
     }
   }
 
-  int num_slots = ima->renderslots.count();
+  int num_slots = scene->render_slots.count();
   if (slot >= num_slots || num_slots == 1) {
     return false;
   }
 
-  RenderSlot *remove_slot = static_cast<RenderSlot *>(BLI_findlink(&ima->renderslots, slot));
+  RenderSlot *remove_slot = static_cast<RenderSlot *>(BLI_findlink(&scene->render_slots, slot));
   RenderSlot *current_slot = static_cast<RenderSlot *>(
-      BLI_findlink(&ima->renderslots, ima->render_slot));
+      BLI_findlink(&scene->render_slots, scene->render_slot));
   RenderSlot *current_last_slot = static_cast<RenderSlot *>(
-      BLI_findlink(&ima->renderslots, ima->last_render_slot));
+      BLI_findlink(&scene->render_slots, scene->last_render_slot));
 
   RenderSlot *next_slot;
   if (current_slot == remove_slot) {
     next_slot = static_cast<RenderSlot *>(
-        BLI_findlink(&ima->renderslots, (slot == num_slots - 1) ? slot - 1 : slot + 1));
+        BLI_findlink(&scene->render_slots, (slot == num_slots - 1) ? slot - 1 : slot + 1));
   }
   else {
     next_slot = current_slot;
@@ -5955,10 +6110,7 @@ bool BKE_image_remove_renderslot(Image *ima, ImageUser *iuser, int slot)
       next_last_slot = current_slot;
     }
 
-    if (iuser == nullptr || iuser->scene == nullptr) {
-      return false;
-    }
-    Render *re = RE_GetSceneRender(iuser->scene);
+    Render *re = RE_GetSceneRender(scene);
     if (re != nullptr) {
       RE_SwapResult(re, &current_last_slot->render);
       RE_SwapResult(re, &next_last_slot->render);
@@ -5968,10 +6120,10 @@ bool BKE_image_remove_renderslot(Image *ima, ImageUser *iuser, int slot)
 
   current_slot = next_slot;
 
-  BLI_remlink(&ima->renderslots, remove_slot);
+  BLI_remlink(&scene->render_slots, remove_slot);
 
-  ima->render_slot = BLI_findindex(&ima->renderslots, current_slot);
-  ima->last_render_slot = BLI_findindex(&ima->renderslots, current_last_slot);
+  scene->render_slot = BLI_findindex(&scene->render_slots, current_slot);
+  scene->last_render_slot = BLI_findindex(&scene->render_slots, current_last_slot);
 
   if (remove_slot->render) {
     RE_FreeRenderResult(remove_slot->render);
@@ -5981,16 +6133,13 @@ bool BKE_image_remove_renderslot(Image *ima, ImageUser *iuser, int slot)
   return true;
 }
 
-bool BKE_image_clear_renderslot(Image *ima, ImageUser *iuser, int slot)
+bool BKE_image_clear_renderslot(Scene *scene, int slot)
 {
-  if (slot == ima->last_render_slot) {
-    if (!iuser) {
-      return false;
-    }
+  if (slot == scene->last_render_slot) {
     if (G.is_rendering) {
       return false;
     }
-    Render *re = RE_GetSceneRender(iuser->scene);
+    Render *re = RE_GetSceneRender(scene);
     if (!re) {
       return false;
     }
@@ -5998,7 +6147,7 @@ bool BKE_image_clear_renderslot(Image *ima, ImageUser *iuser, int slot)
     return true;
   }
 
-  RenderSlot *render_slot = static_cast<RenderSlot *>(BLI_findlink(&ima->renderslots, slot));
+  RenderSlot *render_slot = static_cast<RenderSlot *>(BLI_findlink(&scene->render_slots, slot));
   if (!render_slot) {
     return false;
   }
@@ -6009,10 +6158,10 @@ bool BKE_image_clear_renderslot(Image *ima, ImageUser *iuser, int slot)
   return true;
 }
 
-RenderSlot *BKE_image_get_renderslot(Image *ima, int index)
+RenderSlot *BKE_image_get_renderslot(Scene *scene, int index)
 {
-  /* Can be null for images without render slots. */
-  return static_cast<RenderSlot *>(BLI_findlink(&ima->renderslots, index));
+  /* Can be null for scenes without render slots. */
+  return static_cast<RenderSlot *>(BLI_findlink(&scene->render_slots, index));
 }
 
 /** \} */
