@@ -835,6 +835,13 @@ struct Preprocessor {
   /* Allows fast checking of tokens not matching any declared macro. One bit per TokenAtom. */
   bits::BitVector<> enabled_macros;
 
+  /* Copy of the macro state as it was when the last "save_state" pragma was evaluated. See
+   * #process_pragma(). The macro definitions stay indexed by their directive in the parsed
+   * macro cache, so only the visibility of the macros needs to be restored. */
+  Map<TokenAtom, Directive> saved_defines;
+  bits::BitVector<> saved_enabled_macros = bits::BitVector<>(0);
+  bool has_saved_state = false;
+
   /**
    * State Tracking.
    */
@@ -1037,7 +1044,22 @@ struct Preprocessor {
   TokenAtom dce_atom = lex_.hash("dead_code_elimination");
   TokenAtom off_atom = lex_.hash("off");
   TokenAtom on_atom = lex_.hash("on");
+  TokenAtom save_state_atom = lex_.hash("save_state");
+  TokenAtom restore_state_atom = lex_.hash("restore_state");
 
+  /**
+   * Supported pragmas:
+   *
+   * - `#pragma blender dead_code_elimination on|off`: Turn the parsing used by the dead code
+   *   elimination on or off. Used to skip over sections with unsupported syntax.
+   * - `#pragma blender save_state`: Take a snapshot of the currently defined macros.
+   * - `#pragma blender restore_state`: Restore the macros of the last snapshot.
+   *
+   * The state pragmas are used when several shader stages are compiled together in a single
+   * translation unit and share a common prefix of code that declares helpers used by all of
+   * them. Their body being duplicated, the macros it defines must not leak from one copy to
+   * the next as they can guard a definition that has to be emitted more than once.
+   */
   BLI_NOINLINE void process_pragma(Directive dir)
   {
     Token tok = dir.identifier().next();
@@ -1054,6 +1076,21 @@ struct Preprocessor {
         else {
           BLI_assert_msg(false, "Invalid dead_code_elimination pragma. Expecting on or off.");
         }
+      }
+      else if (tok.atom() == save_state_atom) {
+        /* Conditional blocks must be balanced, otherwise the restored state misses the macros
+         * defined by the pruned branches. This is guaranteed by the way the pragmas are used. */
+        BLI_assert(jump_stack.is_empty());
+        saved_defines = defines;
+        saved_enabled_macros = enabled_macros;
+        has_saved_state = true;
+      }
+      else if (tok.atom() == restore_state_atom) {
+        BLI_assert_msg(
+            has_saved_state,
+            "'#pragma blender restore_state' requires a preceding '#pragma blender save_state'");
+        defines = saved_defines;
+        enabled_macros = saved_enabled_macros;
       }
     }
   }

@@ -466,7 +466,18 @@ id<MTLLibrary> MTLShader::create_combined_shader_library(const shader::ShaderCre
   };
 
   std::string original_source = shader_compat;
+  /* The stage parts below embed the same shader sources twice. Snapshot the preprocessor
+   * macro state after the compatibility part and restore it in between the two parts so that
+   * each of them is expanded with the same macro state as with the stage separated
+   * compilation. Without this, the macros defined or undefined by the shader sources of the
+   * first part (for example the include guards of the runtime generated fallback sources)
+   * would leak into the expansion of the second part and change the set of guarded blocks
+   * that are kept, potentially making symbols undeclared in the second stage wrapper class.
+   * Note that this relies on the compatibility part not depending on a stage macro being
+   * defined while it is included, which it does by design. */
+  original_source += "#pragma blender save_state\n";
   original_source += stage_section(ShaderStage::VERTEX, "", wrapper_vert.second);
+  original_source += "#pragma blender restore_state\n";
   original_source += stage_section(ShaderStage::FRAGMENT, wrapper_frag.first, wrapper_frag.second);
 
   return compile_msl_source(
