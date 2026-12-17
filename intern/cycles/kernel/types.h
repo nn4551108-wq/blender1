@@ -77,6 +77,11 @@ CCL_NAMESPACE_BEGIN
 #define RESTIR_PT_AGE_SHIFT 12
 #define RESTIR_PT_M_MASK ((1u << RESTIR_PT_AGE_SHIFT) - 1u)
 
+/* Spatial search radius in pixels for an sss_exit pixel. */
+#define RESTIR_SSS_EXIT_SEARCH_RADIUS 18
+// #define RESTIR_SSS_SPATIAL_RADIUS_MIN 5.0f // !!!(Tri): SSS values merely tuned for Burely and min isn't needed here
+/* The window follows the scatter radius, up to this limit. */
+#define RESTIR_SSS_SPATIAL_RADIUS_MAX 30.0f
 
 #define RESTIR_VOLUME_RECORD_STRIDE 38
 #define RESTIR_VOLUME_RESERVOIR_STRIDE 10

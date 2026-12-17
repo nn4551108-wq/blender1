@@ -239,6 +239,8 @@ ccl_debug_printf("film_write_restir_sss_exit() SSS WRITE px=%u is_exit wrote=%f 
 //     (double)buffer[kernel_data.film.pass_restir_sss_exit]);
 
   // !!!(Tri): No cross-frame reuse for exit points (they are random per sample).
+/* TODO(Tri): Exit-point (sss) resampling needs the exit pdf, which only the disk (Burley)
+   method has. Random Walk variants have no tractable pdf, so reuse stops at the visible point. */
   if (kernel_data.integrator.use_temporal) {
     film_overwrite_pass_float(buffer + kernel_data.film.pass_restir_reprojection_surface + 6,
                               0.0f);
@@ -246,6 +248,24 @@ ccl_debug_printf("film_write_restir_sss_exit() SSS WRITE px=%u is_exit wrote=%f 
 
 // ccl_debug_printf("film_write_restir_sss_exit() px=%u is_exit=%f\n\n",
 //     INTEGRATOR_STATE(state, path, render_pixel_index), (double)buffer[kernel_data.film.pass_restir_sss_exit]);
+
+// !!!(Tri): Ortho & persp cams only; other cams keep the global radius (0 as not set).
+  /* Twice the largest scatter distance, converted to pixels at the exit point. */
+  float search_radius = 0.0f;
+  const float max_distance = reduce_max(INTEGRATOR_STATE(state, subsurface, radius));
+  if (max_distance > 0.0f && kernel_data.cam.type != CAMERA_PANORAMA) {
+  /* Normalize to avoid a scaled camera object making the window too big or too small. */
+    const float3 right = normalize(make_float3(kernel_data.cam.cameratoworld.x.x,
+                                               kernel_data.cam.cameratoworld.y.x,
+                                               kernel_data.cam.cameratoworld.z.x));
+    const float3 center = transform_perspective(&kernel_data.cam.worldtoraster, sd->P);
+    const float3 offset = transform_perspective(
+        &kernel_data.cam.worldtoraster, sd->P + 2.0f * max_distance * right);
+    search_radius = len(make_float2(offset.x - center.x, offset.y - center.y));
+  }
+  film_overwrite_pass_float(buffer + kernel_data.film.pass_restir_sss_exit +
+                                RESTIR_SSS_EXIT_SEARCH_RADIUS,
+                            search_radius);
 
   return true;
 }

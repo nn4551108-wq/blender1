@@ -35,11 +35,11 @@ ccl_device_noinline void integrator_restir_temporal_gi(
     return;
   }
 
-  const uint32_t render_pixel_index = INTEGRATOR_STATE(state, path, render_pixel_index);
+  const uint32_t pixel_index = INTEGRATOR_STATE(state, path, render_pixel_index);
 
   /* Where was this pixel's surface in the previous frame? */
   ccl_global const float *reprojection_buffer =
-      pixel_render_buffer(kg, render_pixel_index, render_buffer) +
+      pixel_render_buffer(kg, pixel_index, render_buffer) +
       kernel_data.film.pass_restir_reprojection_surface;
 
   const ReprojectionSurface current_surface = reprojection_surface_unpack(reprojection_buffer);
@@ -97,7 +97,7 @@ ccl_device_noinline void integrator_restir_temporal_gi(
 
   SpatialReservoir receiver;
   spatial_reservoir_init(kg, &receiver);
-  if (!integrator_restir_unpack_shader(kg, &receiver, render_pixel_index, render_buffer)) {
+  if (!integrator_restir_unpack_shader(kg, &receiver, pixel_index, render_buffer)) {
     return;
   }
   shader_data_setup_from_restir(kg, state, &receiver, render_buffer);
@@ -106,7 +106,7 @@ ccl_device_noinline void integrator_restir_temporal_gi(
   GlobalReservoir canonical;
   global_reservoir_init(kg, &canonical);
   const bool canonical_ok = integrator_restir_unpack_reservoir(
-      kg, &canonical, render_pixel_index, render_buffer, false);
+      kg, &canonical, pixel_index, render_buffer, false);
 
   /* Contribution weight W of the history, from the target it was selected with. Its M is capped
    * after that, so the cap only changes how much the history counts. */
@@ -188,7 +188,7 @@ ccl_debug_printf(
     "integrator_restir_temporal_gi(): pixel=%u: history_M=%d: history_age=%d: jacobian=%f: \n"
     "history_target=%f: canonical_target=%f: merged_weight=%f: merged_M=%d: merged_age=%d\n"
     "history_mis=%f: canonical_mis=%f \n\n",
-    render_pixel_index,
+    pixel_index,
     history.M,
     history.age,
     (double)jacobian,
@@ -237,10 +237,10 @@ bool integrator_restir_temporal_surface(KernelGlobals kg,
   SpatialReservoir current;
   spatial_reservoir_init(kg, &current);
 
-  const uint32_t render_pixel_index = INTEGRATOR_STATE(state, path, render_pixel_index);
+  const uint32_t pixel_index = INTEGRATOR_STATE(state, path, render_pixel_index);
 
 // !!!: DEBUG ONLY
-//   if (render_pixel_index == 0 && kg->restir_prev_volume_record != nullptr) {
+//   if (pixel_index == 0 && kg->restir_prev_volume_record != nullptr) {
 //     const int w = tile->max_x - tile->min_x + 1;
 //     const int h = tile->max_y - tile->min_y + 1;
 //     int valid = 0;
@@ -252,15 +252,15 @@ bool integrator_restir_temporal_surface(KernelGlobals kg,
 //     valid, w * h); // Matches the save_restir_temporal_history()'s TV save count
 //   }
 
-  if (!integrator_restir_unpack_shader(kg, &current, render_pixel_index, render_buffer)) {
+  if (!integrator_restir_unpack_shader(kg, &current, pixel_index, render_buffer)) {
     integrator_path_terminate(kg, state, render_buffer, DEVICE_KERNEL_INTEGRATOR_RESTIR_TEMPORAL);
     return false;
   }
 
 // // if (SURFACE_DATA.type != 0) {
 // ccl_debug_printf("integrator_restir_temporal() px=%u sss=%d vol=%d off_sss=%d stride=%d\n", render_pixel_index,
-//   (int)(restir_sss_exit_record(kg, render_pixel_index, render_buffer) != nullptr),
-//   (int)(restir_volume_record(kg, render_pixel_index, render_buffer) != nullptr),
+//   (int)(restir_sss_exit_record(kg, pixel_index, render_buffer) != nullptr),
+//   (int)(restir_volume_record(kg, pixel_index, render_buffer) != nullptr),
 //   kernel_data.film.pass_restir_sss_exit, kernel_data.film.pass_stride);
 // // }
 
@@ -275,14 +275,13 @@ bool integrator_restir_temporal_surface(KernelGlobals kg,
   current.reservoir = restir_unpack_canonical_reservoir(kg, state, &current, render_buffer, false);
 
 // !!!: DEBUG ONLY
-const bool dbg_sss = restir_sss_exit_record(kg, render_pixel_index, render_buffer) != nullptr;
+const bool dbg_sss = restir_sss_exit_record(kg, pixel_index, render_buffer) != nullptr;
 if (dbg_sss) {
-  ccl_debug_printf("integrator_restir_temporal() pre px=%u W=%f L=%f M=%d\n", render_pixel_index,
+  ccl_debug_printf("integrator_restir_temporal() pre px=%u W=%f L=%f M=%d\n", pixel_index,
       (double)current.reservoir.total_weight, (double)current.reservoir.luminance,
       current.reservoir.M);
 } else {
-  ccl_debug_printf("integrator_restir_temporal() NULLPTR restir_sss_exit_record() px=%u\n",
-      render_pixel_index);
+  ccl_debug_printf("integrator_restir_temporal() NULLPTR restir_sss_exit_record() px=%u\n", pixel_index);
 }
 
   const bool use_temporal = kernel_data.integrator.use_temporal &&
@@ -298,7 +297,7 @@ if (dbg_sss) {
   const bool finalize_ok = reservoir_finalize(&current.reservoir);
 
 if (dbg_sss) {
-  ccl_debug_printf("integrator_restir_temporal() post px=%u ok=%d W=%f L=%f M=%d\n", render_pixel_index,
+  ccl_debug_printf("integrator_restir_temporal() post px=%u ok=%d W=%f L=%f M=%d\n", pixel_index,
       (int)finalize_ok, (double)current.reservoir.total_weight,
       (double)current.reservoir.luminance, current.reservoir.M);
 }
@@ -313,7 +312,7 @@ ccl_debug_printf("POST-FINALIZE: ok=%d W=%f L=%f\n",
   const bool use_spatial = kernel_data.integrator.use_spatial_resampling &&
                            (kernel_data.integrator.restir_di_spatial ||
                             kernel_data.integrator.restir_gi_spatial) &&
-                           kernel_data.integrator.restir_spatial_radius > 0 &&
+                           restir_spatial_radius(kg, pixel_index, render_buffer) > 0 &&
                            kernel_data.integrator.restir_spatial_neighbors > 0 &&
                            kernel_data.integrator.restir_spatial_iterations > 0;
   if (!use_spatial && finalize_ok) {
@@ -485,7 +484,7 @@ ccl_device_noinline void integrator_restir_volume(KernelGlobals kg,
 
   RNGState rng_v;
   path_state_rng_load(state, &rng_v);
-  const SpatialResampling sr_v(tile, kernel_data.integrator.restir_spatial_radius);
+  const SpatialResampling sr_v(tile, restir_spatial_radius(kg, pixel_index, render_buffer));
 
   const int volume_samples = kernel_data.integrator.restir_di_spatial ?
                                  kernel_data.integrator.restir_spatial_neighbors + 1 : 1;
@@ -532,7 +531,7 @@ ccl_device_noinline bool integrator_restir_surface(KernelGlobals kg,
   /* Plus one to account for the current pixel. */
   const int samples = kernel_data.integrator.restir_spatial_neighbors + 1;
 
-  const int radius = kernel_data.integrator.restir_spatial_radius;
+  const int radius = restir_spatial_radius(kg, pixel_index, render_buffer);
   SpatialResampling spatial_resampling(tile, radius);
 
   const bool visibility = kernel_data.integrator.restir_unbiased; // !!!: power heuristics 
@@ -542,8 +541,7 @@ ccl_device_noinline bool integrator_restir_surface(KernelGlobals kg,
   const int di_samples = kernel_data.integrator.restir_di_spatial ? samples : 1;
   const int gi_samples = kernel_data.integrator.restir_gi_spatial ? samples : 1;
 
-const uint32_t px = INTEGRATOR_STATE(state, path, render_pixel_index); // DEBUG ONLY
-const bool debug = (px % 61) == 0; // DEBUG ONLY
+const bool debug = (pixel_index % 61) == 0; // DEBUG ONLY
 
   // TODO(Tri): M is only incremented with spatial_iteration?
 

@@ -437,7 +437,7 @@ PassInfo Pass::get_info(const PassType type,
         31       flag
         32-34    throughput.rgb  
       */
-      // !!!: 8-18 are unused for now!
+      // !!!: 8-17 are unused for now!
       pass_info.num_components = 36;
       break;
 
@@ -470,24 +470,23 @@ PassInfo Pass::get_info(const PassType type,
       pass_info.num_components = 8;
       break;
     case PASS_RESTIR_VOLUME_RECORD:
-      /* 0 valid
-       * 1-3 wi
-       * 4 g
-       * 5-7 P
-       * 8-10 refix_throughput (path throughput / continuation prob)
-       * 11-22 volume stack
-       * (4 x object, shader_lo16, shader_hi16)
-       * 23 object
-       * 24 time
-       * 25 path_flag
-       * 26 reusable
-       * 27 dt
-       * 28 t_abs
-       * 29-31 sigma_t
-       * 32-34 sigma_s
-       * 35 segment tmin
-       * 36 segment tmax
-       * 37 spare */
+      /* 0      valid
+       * 1-3    wi
+       * 4      g
+       * 5-7    P
+       * 8-10   refix_throughput (path throughput / continuation prob)
+       * 11-22  volume stack (4 x object, shader_lo16, shader_hi16)
+       * 23     object
+       * 24     time
+       * 25     path_flag
+       * 26     reusable
+       * 27     dt
+       * 28     t_abs
+       * 29-31  sigma_t
+       * 32-34  sigma_s
+       * 35     segment tmin
+       * 36     segment tmax
+       * 37     spare */
       pass_info.num_components = 38;
       break;
     case PASS_RESTIR_VOLUME_RESERVOIR:

@@ -24,6 +24,38 @@ ccl_device_inline const ccl_global float *restir_sss_exit_record(
   return (rec[0] > 0.0f) ? rec : nullptr;
 }
 
+/* Radius of the neighbor window for this pixel. sss_exit points follow the scatter distance,
+ * and every other pixel uses the global option. */
+ccl_device_inline int restir_spatial_radius(KernelGlobals kg,
+                                            const uint32_t pixel,
+                                            ccl_global float *ccl_restrict render_buffer)
+{
+  /* A global radius of 0 turns spatial reuse off, whatever the pixel is. */
+  if (kernel_data.integrator.restir_spatial_radius <= 0) {
+    return 0;
+  }
+
+  const ccl_global float *record = restir_sss_exit_record(kg, pixel, render_buffer);
+  if (record == nullptr || record[RESTIR_SSS_EXIT_SEARCH_RADIUS] <= 0.0f) {
+    return kernel_data.integrator.restir_spatial_radius;
+  }
+
+  // const int radius = (int)(clamp(record[RESTIR_SSS_EXIT_SEARCH_RADIUS],
+  //                                RESTIR_SSS_SPATIAL_RADIUS_MIN, // !!!(Tri): Def values merely tuned for Burely
+  //                                RESTIR_SSS_SPATIAL_RADIUS_MAX) + 0.5f);
+
+  /* The scatter window only enlarges the global one, so a material with a small scatter
+   * distance reuses like any other surface. */
+  const float scatter_radius = min(record[RESTIR_SSS_EXIT_SEARCH_RADIUS],
+                                   RESTIR_SSS_SPATIAL_RADIUS_MAX);
+
+ccl_debug_printf("restir_spatial_radius(): pixel=%u: stored_radius=%f: radius=%d\n", pixel,
+                  (double)record[RESTIR_SSS_EXIT_SEARCH_RADIUS], (double)scatter_radius); // !!!: DEBUG ONLY
+
+  // return radius;
+  return max(kernel_data.integrator.restir_spatial_radius, (int)(scatter_radius + 0.5f));
+}
+
 /* Throughput and volume stack at the primary surface hit (valid flag [31]). */
 ccl_device_inline const ccl_global float *restir_surface_state_record(
     KernelGlobals kg, const uint32_t px, ccl_global float *ccl_restrict rb)
