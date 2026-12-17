@@ -1363,7 +1363,6 @@ void FCurveChannel::gather_channel_data()
         p.interpolation = InterpolationSummary::MIXED;
         break;
     }
-    this->datapoints_[i] = p;
 
     if (i > 0) {
       this->datapoints_[i - 1].has_motion = fcurve->bezt[i - 1].vec[1][1] != key.vec[1][1];
