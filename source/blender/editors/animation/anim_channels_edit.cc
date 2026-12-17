@@ -5555,7 +5555,7 @@ static const EnumPropertyItem channel_bake_key_options[] = {
 };
 
 static void bake_fcurve(FCurve *fcu,
-                        const int2 fcurve_range,
+                        const TimeRange fcurve_range,
                         const float step,
                         const bool bake_modifiers,
                         const animrig::BakeCurveRemove remove_existing,
@@ -5576,7 +5576,7 @@ static void bake_fcurve(FCurve *fcu,
 
   bool replace;
   const int last_index = BKE_fcurve_bezt_binarysearch_index(
-      fcu->bezt, fcurve_range[1], fcu->totvert, &replace);
+      fcu->bezt, fcurve_range.end(), fcu->totvert, &replace);
 
   /* Since the interpolation of a key defines the curve following it, the last key in the baked
    * segment needs to keep the interpolation mode that existed previously so the curve isn't
@@ -5584,7 +5584,8 @@ static void bake_fcurve(FCurve *fcu,
   const eBezTriple_Interpolation segment_end_interpolation =
       fcu->bezt[min_ii(last_index, fcu->totvert - 1)].ipo;
 
-  animrig::bake_fcurve(fcu, fcurve_range, step, remove_existing);
+  const int2 bake_range(fcurve_range.start(), fcurve_range.end());
+  animrig::bake_fcurve(fcu, bake_range, step, remove_existing);
 
   if (bake_modifiers) {
     free_fmodifiers(&fcu->modifiers);
@@ -5599,10 +5600,10 @@ static void bake_fcurve(FCurve *fcu,
 
   for (int i = 0; i < fcu->totvert; i++) {
     BezTriple *key = &fcu->bezt[i];
-    if (key->vec[1][0] < fcurve_range[0]) {
+    if (key->vec[1][0] < fcurve_range.start()) {
       continue;
     }
-    if (key->vec[1][0] > fcurve_range[1]) {
+    if (key->vec[1][0] > fcurve_range.end()) {
       fcu->bezt[max_ii(i - 1, 0)].ipo = segment_end_interpolation;
       break;
     }
@@ -5673,8 +5674,8 @@ static wmOperatorStatus channels_bake_exec(bContext *C, wmOperator *op)
             FCurveChannel &fcurve_channel = static_cast<FCurveChannel &>(data_channel);
             FCurve *fcurve = data_channel.source().data_as<FCurve>();
             const TimeMapping fcurve_to_scene_time = fcurve_channel.get_time_mapping();
-            const int2 fcurve_range(fcurve_to_scene_time.unmap(frame_range[0]),
-                                    fcurve_to_scene_time.unmap(frame_range[1]));
+            const TimeRange fcurve_range(fcurve_to_scene_time.unmap(frame_range[0]),
+                                         fcurve_to_scene_time.unmap(frame_range[1]));
             bake_fcurve(
                 fcurve, fcurve_range, step, bake_modifiers, remove_existing, interpolation_type);
           });
@@ -5693,9 +5694,9 @@ static wmOperatorStatus channels_bake_exec(bContext *C, wmOperator *op)
     }
     for (bAnimListElem &ale : anim_data) {
       FCurve *fcu = static_cast<FCurve *>(ale.data);
-      int2 nla_mapped_range = {
-          int(ANIM_nla_tweakedit_remap(&ale, frame_range[0], NLATIME_CONVERT_UNMAP)),
-          int(ANIM_nla_tweakedit_remap(&ale, frame_range[1], NLATIME_CONVERT_UNMAP)),
+      TimeRange nla_mapped_range = {
+          ANIM_nla_tweakedit_remap(&ale, frame_range[0], NLATIME_CONVERT_UNMAP),
+          ANIM_nla_tweakedit_remap(&ale, frame_range[1], NLATIME_CONVERT_UNMAP),
       };
       bake_fcurve(
           fcu, nla_mapped_range, step, bake_modifiers, remove_existing, interpolation_type);
