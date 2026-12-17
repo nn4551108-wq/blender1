@@ -18,6 +18,7 @@
 
 #include "util/colorspace.h"
 #include "util/log.h"
+#include "util/path.h"
 #include "util/set.h"
 #include "util/string.h"
 #include "util/task.h"
@@ -27,6 +28,8 @@
 #include "BKE_duplilist.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
+
+#include "IMB_colormanagement.hh"
 
 #include "NOD_shader.h"
 #include "NOD_shader_nodes_inline.hh"
@@ -353,6 +356,101 @@ static void raycast_add_output_attribute_sockets(RaycastNode *raycast,
     }
   }
 }
+
+#ifdef WITH_OSL
+/* The shader inliner has already evaluated constant inputs, including string comparisons. */
+static ShaderNode *add_compare_osl_node(Scene *scene,
+                                        ShaderGraph *graph,
+                                        const blender::NodeFunctionCompare &storage)
+{
+  if (!scene->shader_manager->use_osl()) {
+    return nullptr;
+  }
+
+  const char *data_type;
+  switch (storage.data_type) {
+    case blender::SOCK_FLOAT:
+      data_type = "FLOAT";
+      break;
+    case blender::SOCK_INT:
+      data_type = "INT";
+      break;
+    case blender::SOCK_VECTOR:
+      data_type = "VECTOR";
+      break;
+    case blender::SOCK_RGBA:
+      data_type = "RGBA";
+      break;
+    default:
+      return nullptr;
+  }
+
+  const char *mode;
+  switch (storage.mode) {
+    case blender::NODE_COMPARE_MODE_ELEMENT:
+      mode = "ELEMENT";
+      break;
+    case blender::NODE_COMPARE_MODE_LENGTH:
+      mode = "LENGTH";
+      break;
+    case blender::NODE_COMPARE_MODE_AVERAGE:
+      mode = "AVERAGE";
+      break;
+    case blender::NODE_COMPARE_MODE_DOT_PRODUCT:
+      mode = "DOT_PRODUCT";
+      break;
+    case blender::NODE_COMPARE_MODE_DIRECTION:
+      mode = "DIRECTION";
+      break;
+    default:
+      return nullptr;
+  }
+
+  const char *operation;
+  switch (storage.operation) {
+    case blender::NODE_COMPARE_LESS_THAN:
+      operation = "LESS_THAN";
+      break;
+    case blender::NODE_COMPARE_LESS_EQUAL:
+      operation = "LESS_EQUAL";
+      break;
+    case blender::NODE_COMPARE_GREATER_THAN:
+      operation = "GREATER_THAN";
+      break;
+    case blender::NODE_COMPARE_GREATER_EQUAL:
+      operation = "GREATER_EQUAL";
+      break;
+    case blender::NODE_COMPARE_EQUAL:
+      operation = "EQUAL";
+      break;
+    case blender::NODE_COMPARE_NOT_EQUAL:
+      operation = "NOT_EQUAL";
+      break;
+    case blender::NODE_COMPARE_COLOR_BRIGHTER:
+      operation = "BRIGHTER";
+      break;
+    case blender::NODE_COMPARE_COLOR_DARKER:
+      operation = "DARKER";
+      break;
+    default:
+      return nullptr;
+  }
+
+  ShaderNode *node = OSLShaderManager::osl_node(graph, scene, path_get("shader/node_compare.oso"));
+  if (!node) {
+    return nullptr;
+  }
+  node->set(node->input("data_type")->socket_type, ustring(data_type));
+  node->set(node->input("mode")->socket_type, ustring(mode));
+  node->set(node->input("operation")->socket_type, ustring(operation));
+  if (storage.data_type == blender::SOCK_RGBA) {
+    float weights[3];
+    blender::IMB_colormanagement_get_luminance_coefficients(weights);
+    node->input("LuminanceCoefficients")->set(make_float3(weights[0], weights[1], weights[2]));
+  }
+  return node;
+}
+#endif
 
 static ShaderNode *add_node(Scene *scene,
                             blender::RenderEngine &b_engine,
