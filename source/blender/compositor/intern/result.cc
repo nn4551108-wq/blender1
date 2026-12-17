@@ -557,7 +557,6 @@ void Result::allocate_texture(const Domain domain,
                               const bool from_pool,
                               const std::optional<ResultStorageType> storage_type)
 {
-  BLI_assert(this->should_compute());
   BLI_assert(!this->is_allocated());
   BLI_assert(!Result::is_single_value_only_type(this->type()));
 
@@ -584,8 +583,6 @@ void Result::allocate_texture(const Domain domain,
 
 void Result::allocate_single_value()
 {
-  /* Make sure we are not allocating a result that should not be computed. */
-  BLI_assert(this->should_compute());
   BLI_assert(!this->is_allocated());
 
   storage_type_ = ResultStorageType::SingleValue;
@@ -1004,8 +1001,6 @@ void Result::share_data(const Result &source)
   const int reference_count = reference_count_;
   *this = source;
   reference_count_ = reference_count;
-
-  meta_data_ = source.meta_data_ ? new MetaData(*source.meta_data_) : nullptr;
 }
 
 /* Returns true if the given GPU texture is compatible with the type of the given result. */
@@ -1084,11 +1079,6 @@ void Result::set_reference_count(int count)
   reference_count_ = count;
 }
 
-void Result::decrement_reference_count(int count)
-{
-  reference_count_ -= count;
-}
-
 void Result::release()
 {
   /* Decrement the reference count, and if it is not yet zero, return and do not free. */
@@ -1108,8 +1098,6 @@ void Result::free()
   }
 
   derived_resources_.reset();
-
-  delete meta_data_;
   meta_data_ = nullptr;
 
   sharing_info_ = {};
@@ -1126,11 +1114,6 @@ void Result::free()
   }
 }
 
-bool Result::should_compute() const
-{
-  return reference_count_ != 0;
-}
-
 DerivedResources &Result::derived_resources()
 {
   if (!derived_resources_) {
@@ -1142,16 +1125,16 @@ DerivedResources &Result::derived_resources()
 MetaData &Result::meta_data_for_write()
 {
   if (!meta_data_) {
-    meta_data_ = new MetaData();
+    meta_data_ = MetaData::create();
   }
-  return *meta_data_;
+  return meta_data_.ensure_mutable_inplace();
 }
 
 const MetaData &Result::meta_data() const
 {
   if (!meta_data_) {
-    static const MetaData empty_meta_data;
-    return empty_meta_data;
+    static const MetaDataPtr empty_meta_data = MetaData::create();
+    return *empty_meta_data;
   }
   return *meta_data_;
 }

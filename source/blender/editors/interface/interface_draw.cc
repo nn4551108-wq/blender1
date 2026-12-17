@@ -1488,23 +1488,25 @@ void draw_but_COLORBAND(Button *but, const uiWidgetColors *wcol, const rcti *rec
 
   immUnbindProgram();
 
-  /* New format */
-  format = immVertexFormat();
-  pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  if (!but_coba->is_preview) {
+    /* New format */
+    format = immVertexFormat();
+    pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
-  /* layer: draw handles */
-  for (int a = 0; a < coba->tot; a++, cbd++) {
-    if (a != coba->cur) {
-      const float pos = x1 + cbd->pos * (sizex - 1) + 1;
-      draw_colorband_handle(pos_id, rect, pos, &cbd->r, display, false);
+    /* layer: draw handles */
+    for (int a = 0; a < coba->tot; a++, cbd++) {
+      if (a != coba->cur) {
+        const float pos = x1 + cbd->pos * (sizex - 1) + 1;
+        draw_colorband_handle(pos_id, rect, pos, &cbd->r, display, false);
+      }
     }
-  }
 
-  /* layer: active handle */
-  if (coba->tot != 0) {
-    cbd = &coba->data[coba->cur];
-    const float pos = x1 + cbd->pos * (sizex - 1) + 1;
-    draw_colorband_handle(pos_id, rect, pos, &cbd->r, display, true);
+    /* layer: active handle */
+    if (coba->tot != 0) {
+      cbd = &coba->data[coba->cur];
+      const float pos = x1 + cbd->pos * (sizex - 1) + 1;
+      draw_colorband_handle(pos_id, rect, pos, &cbd->r, display, true);
+    }
   }
 }
 
@@ -1614,17 +1616,118 @@ static void draw_but_curve_grid(const uint pos,
   immEnd();
 }
 
+static rctf curve_map_line_range(const CurveMapping &cumap,
+                                 const CurveMap &cuma,
+                                 const rcti &rect,
+                                 const float zoomx,
+                                 const float zoomy,
+                                 const float offsx,
+                                 const float offsy)
+{
+  const CurveMapPoint *cmp = cuma.table;
+  rctf line_range;
+
+  /* First curve point. */
+  if ((cumap.flag & CUMA_EXTEND_EXTRAPOLATE) == 0) {
+    line_range.xmin = rect.xmin;
+    line_range.ymin = rect.ymin + zoomy * (cmp[0].y - offsy);
+  }
+  else {
+    line_range.xmin = rect.xmin + zoomx * (cmp[0].x - offsx + cuma.ext_in[0]);
+    line_range.ymin = rect.ymin + zoomy * (cmp[0].y - offsy + cuma.ext_in[1]);
+  }
+  /* Last curve point. */
+  if ((cumap.flag & CUMA_EXTEND_EXTRAPOLATE) == 0) {
+    line_range.xmax = rect.xmax;
+    line_range.ymax = rect.ymin + zoomy * (cmp[CM_TABLE].y - offsy);
+  }
+  else {
+    line_range.xmax = rect.xmin + zoomx * (cmp[CM_TABLE].x - offsx - cuma.ext_out[0]);
+    line_range.ymax = rect.ymin + zoomy * (cmp[CM_TABLE].y - offsy - cuma.ext_out[1]);
+  }
+  return line_range;
+}
+
+static void draw_curve_map_fill(const uint pos,
+                                const CurveMapping &cumap,
+                                const CurveMap &cuma,
+                                const rcti &rect,
+                                const float zoomx,
+                                const float zoomy,
+                                const float offsx,
+                                const float offsy,
+                                const float baseline_y,
+                                const uchar color[3],
+                                const uchar alpha)
+{
+  const CurveMapPoint *cmp = cuma.table;
+  const rctf line_range = curve_map_line_range(cumap, cuma, rect, zoomx, zoomy, offsx, offsy);
+
+  immUniformColor3ubvAlpha(color, alpha);
+  immBegin(GPU_PRIM_TRI_STRIP, (CM_TABLE * 2 + 2) + 4);
+  immVertex2f(pos, line_range.xmin, baseline_y);
+  immVertex2f(pos, line_range.xmin, line_range.ymin);
+  for (int a = 0; a <= CM_TABLE; a++) {
+    const float fx = rect.xmin + zoomx * (cmp[a].x - offsx);
+    const float fy = rect.ymin + zoomy * (cmp[a].y - offsy);
+    immVertex2f(pos, fx, baseline_y);
+    immVertex2f(pos, fx, fy);
+  }
+  immVertex2f(pos, line_range.xmax, baseline_y);
+  immVertex2f(pos, line_range.xmax, line_range.ymax);
+  immEnd();
+}
+
+static void draw_curve_map_line(const uint pos,
+                                const CurveMapping &cumap,
+                                const CurveMap &cuma,
+                                const rcti &rect,
+                                const float zoomx,
+                                const float zoomy,
+                                const float offsx,
+                                const float offsy,
+                                const uchar color[3],
+                                const uchar alpha)
+{
+  const CurveMapPoint *cmp = cuma.table;
+  const rctf line_range = curve_map_line_range(cumap, cuma, rect, zoomx, zoomy, offsx, offsy);
+
+  GPU_line_width(1.0f);
+  immUniformColor3ubvAlpha(color, alpha);
+  GPU_line_smooth(true);
+  immBegin(GPU_PRIM_LINE_STRIP, (CM_TABLE + 1) + 2);
+  immVertex2f(pos, line_range.xmin, line_range.ymin);
+  for (int a = 0; a <= CM_TABLE; a++) {
+    const float fx = rect.xmin + zoomx * (cmp[a].x - offsx);
+    const float fy = rect.ymin + zoomy * (cmp[a].y - offsy);
+    immVertex2f(pos, fx, fy);
+  }
+  immVertex2f(pos, line_range.xmax, line_range.ymax);
+  immEnd();
+  GPU_line_smooth(false);
+}
+
 /* Sound Equalizer grid line positions */
 static constexpr float eq_freq_lines[] = {
     20.0f, 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f, 20000.0f};
 static constexpr float eq_db_lines[] = {-30.0f, -20.0f, -10.0f, 0.0f, 10.0f, 20.0f, 30.0f};
 
-void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, const rcti *rect)
+void draw_but_CURVE(ARegion *region,
+                    Button *but,
+                    const uiWidgetColors *wcol_base,
+                    const rcti *rect)
 {
   ButtonCurveMapping *but_cumap = static_cast<ButtonCurveMapping *>(but);
   CurveMapping *cumap = (but_cumap->edit_cumap == nullptr) ?
                             reinterpret_cast<CurveMapping *>(but->poin) :
                             but_cumap->edit_cumap;
+
+  const bool is_hovered = but->flag & UI_HOVER;
+  uiWidgetColors wcol_storage = *wcol_base;
+  if (but_cumap->is_preview && is_hovered) {
+    widget_color_hover(&wcol_storage);
+  }
+  const uiWidgetColors *wcol = &wcol_storage;
 
   const bool inactive = but->flag & BUT_INACTIVE;
   const float fade_factor_float = inactive ? 0.33f : 1.0f;
@@ -1702,15 +1805,19 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
   pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
+  const bool draw_backdrop_grid = !but_cumap->is_preview;
+
   /* backdrop */
   float color_backdrop[4] = {0, 0, 0, 1};
 
   GPU_blend(GPU_BLEND_ALPHA);
   if (but_cumap->gradient_type == GRAD_H) {
     /* grid, hsv uses different grid */
-    ARRAY_SET_ITEMS(color_backdrop, 0, 0, 0, 48.0 / 255.0);
-    immUniformColor4fv(color_backdrop);
-    draw_but_curve_grid(pos, rect, zoomx, zoomy, offsx, offsy, 0.1666666f);
+    if (draw_backdrop_grid) {
+      ARRAY_SET_ITEMS(color_backdrop, 0, 0, 0, 48.0 / 255.0);
+      immUniformColor4fv(color_backdrop);
+      draw_but_curve_grid(pos, rect, zoomx, zoomy, offsx, offsy, 0.1666666f);
+    }
   }
   else {
     /* Draw backdrop. */
@@ -1760,7 +1867,7 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
       }
       immEnd();
     }
-    else {
+    else if (draw_backdrop_grid) {
       /* grid, every 0.25 step */
       immUniformColor3ubvAlpha(wcol->outline_sel, 64 / fade_factor_uchar);
       draw_but_curve_grid(pos, rect, zoomx, zoomy, offsx, offsy, 0.25f);
@@ -1841,127 +1948,143 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
     BKE_curvemapping_changed(cumap, false);
   }
 
-  CurveMapPoint *cmp = cuma->table;
-  rctf line_range;
-
-  /* First curve point. */
-  if ((cumap->flag & CUMA_EXTEND_EXTRAPOLATE) == 0) {
-    line_range.xmin = rect->xmin;
-    line_range.ymin = rect->ymin + zoomy * (cmp[0].y - offsy);
-  }
-  else {
-    line_range.xmin = rect->xmin + zoomx * (cmp[0].x - offsx + cuma->ext_in[0]);
-    line_range.ymin = rect->ymin + zoomy * (cmp[0].y - offsy + cuma->ext_in[1]);
-  }
-  /* Last curve point. */
-  if ((cumap->flag & CUMA_EXTEND_EXTRAPOLATE) == 0) {
-    line_range.xmax = rect->xmax;
-    line_range.ymax = rect->ymin + zoomy * (cmp[CM_TABLE].y - offsy);
-  }
-  else {
-    line_range.xmax = rect->xmin + zoomx * (cmp[CM_TABLE].x - offsx - cuma->ext_out[0]);
-    line_range.ymax = rect->ymin + zoomy * (cmp[CM_TABLE].y - offsy - cuma->ext_out[1]);
-  }
-
   GPU_blend(GPU_BLEND_ALPHA);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
-  /* Curve filled. */
-  const float baseline_y = (but_cumap->gradient_type == GRAD_EQ) ?
-                               std::clamp(rect->ymin + zoomy * (-offsy),
-                                          float(rect->ymin),
-                                          float(rect->ymax)) :
-                               rect->ymin;
-  immUniformColor3ubvAlpha(wcol->item, wcol->item[3] / fade_factor_uchar);
-  immBegin(GPU_PRIM_TRI_STRIP, (CM_TABLE * 2 + 2) + 4);
-  immVertex2f(pos, line_range.xmin, baseline_y);
-  immVertex2f(pos, line_range.xmin, line_range.ymin);
-  for (int a = 0; a <= CM_TABLE; a++) {
-    const float fx = rect->xmin + zoomx * (cmp[a].x - offsx);
-    const float fy = rect->ymin + zoomy * (cmp[a].y - offsy);
-    immVertex2f(pos, fx, baseline_y);
-    immVertex2f(pos, fx, fy);
+  const uchar fill_alpha = wcol->item[3] / fade_factor_uchar;
+  const uchar line_alpha = wcol->inner_sel[3] / fade_factor_uchar;
+  const CurveMappingLabels preview_labels = but_cumap->is_preview ? but_cumap->preview_labels :
+                                                                    CurveMappingLabels::None;
+  if (preview_labels == CurveMappingLabels::XYZ) {
+    /* Draw each of the three curves in the preview as separate line. */
+    BKE_curvemapping_init(cumap);
+    const ThemeColorID axis_colors[3] = {TH_AXIS_X, TH_AXIS_Y, TH_AXIS_Z};
+    for (const int i : IndexRange(3)) {
+      uchar color[3];
+      theme::get_color_3ubv(axis_colors[i], color);
+      draw_curve_map_line(
+          pos, *cumap, cumap->cm[i], *rect, zoomx, zoomy, offsx, offsy, color, line_alpha);
+    }
   }
-  immVertex2f(pos, line_range.xmax, baseline_y);
-  immVertex2f(pos, line_range.xmax, line_range.ymax);
-  immEnd();
+  else if (preview_labels == CurveMappingLabels::CRGB && cumap->tone != CURVE_TONE_FILMLIKE) {
+    /* Draw 4 preview curves for the different channels. */
+    BKE_curvemapping_init(cumap);
+    const uchar red[3] = {240, 100, 100};
+    const uchar green[3] = {100, 240, 100};
+    const uchar blue[3] = {100, 100, 240};
+    const uchar *colors[4] = {red, green, blue, wcol->inner_sel};
+    for (const int i : IndexRange(4)) {
+      draw_curve_map_line(
+          pos, *cumap, cumap->cm[i], *rect, zoomx, zoomy, offsx, offsy, colors[i], line_alpha);
+    }
+  }
+  else {
+    const float baseline_y = (but_cumap->gradient_type == GRAD_EQ) ?
+                                 std::clamp(rect->ymin + zoomy * (-offsy),
+                                            float(rect->ymin),
+                                            float(rect->ymax)) :
+                                 rect->ymin;
 
-  /* Curve line. */
-  GPU_line_width(1.0f);
-  immUniformColor3ubvAlpha(wcol->inner_sel, wcol->inner_sel[3] / fade_factor_uchar);
-  GPU_line_smooth(true);
-  immBegin(GPU_PRIM_LINE_STRIP, (CM_TABLE + 1) + 2);
-  immVertex2f(pos, line_range.xmin, line_range.ymin);
-  for (int a = 0; a <= CM_TABLE; a++) {
-    const float fx = rect->xmin + zoomx * (cmp[a].x - offsx);
-    const float fy = rect->ymin + zoomy * (cmp[a].y - offsy);
-    immVertex2f(pos, fx, fy);
+    draw_curve_map_fill(
+        pos, *cumap, *cuma, *rect, zoomx, zoomy, offsx, offsy, baseline_y, wcol->item, fill_alpha);
+    draw_curve_map_line(
+        pos, *cumap, *cuma, *rect, zoomx, zoomy, offsx, offsy, wcol->inner_sel, line_alpha);
   }
-  immVertex2f(pos, line_range.xmax, line_range.ymax);
-  immEnd();
 
   /* Reset state for fill & line. */
   GPU_line_smooth(false);
   GPU_blend(GPU_BLEND_ALPHA);
   immUnbindProgram();
 
-  /* The points, use aspect to make them visible on edges. */
-  format = immVertexFormat();
-  pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
-  immBindBuiltinProgram(GPU_SHADER_2D_POINT_UNIFORM_SIZE_UNIFORM_COLOR_AA);
+  if (!but_cumap->is_preview) {
+    /* The points, use aspect to make them visible on edges. */
+    format = immVertexFormat();
+    pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+    immBindBuiltinProgram(GPU_SHADER_2D_POINT_UNIFORM_SIZE_UNIFORM_COLOR_AA);
 
-  GPU_program_point_size(true);
+    GPU_program_point_size(true);
 
-  float color_point[4], color_point_select[4], color_point_active[4], color_point_outline[4];
-  rgba_uchar_to_float(color_point, wcol->text);
-  rgba_uchar_to_float(color_point_select, wcol->text_sel);
-  rgba_uchar_to_float(color_point_active, wcol->text_sel);
-  rgba_uchar_to_float(color_point_outline, wcol->inner_sel);
-  color_point[3] = fade_factor_float;
-  color_point_select[3] = fade_factor_float;
-  color_point_active[3] = fade_factor_float;
-  color_point_outline[3] *= fade_factor_float;
+    float color_point[4], color_point_select[4], color_point_active[4], color_point_outline[4];
+    rgba_uchar_to_float(color_point, wcol->text);
+    rgba_uchar_to_float(color_point_select, wcol->text_sel);
+    rgba_uchar_to_float(color_point_active, wcol->text_sel);
+    rgba_uchar_to_float(color_point_outline, wcol->inner_sel);
+    color_point[3] = fade_factor_float;
+    color_point_select[3] = fade_factor_float;
+    color_point_active[3] = fade_factor_float;
+    color_point_outline[3] *= fade_factor_float;
 
-  cmp = cuma->curve;
-  const float point_size = max_ff(U.pixelsize * 2.0f,
-                                  min_ff(UI_SCALE_FAC / but->block->aspect * 6.0f, 20.0f));
+    const CurveMapPoint *cmp = cuma->curve;
+    const float point_size = max_ff(U.pixelsize * 2.0f,
+                                    min_ff(UI_SCALE_FAC / but->block->aspect * 6.0f, 20.0f));
 
-  int selected = 0;
-  int active = -1;
-  /* Find the total number of selected points. */
-  for (int i = 0; i < cuma->totpoint; i++) {
-    if (cmp[i].flag & CUMA_SELECT) {
-      selected++;
+    int selected = 0;
+    int active = -1;
+    /* Find the total number of selected points. */
+    for (int i = 0; i < cuma->totpoint; i++) {
+      if (cmp[i].flag & CUMA_SELECT) {
+        selected++;
+      }
+      if (cmp[i].flag & CUMA_ACTIVE) {
+        active = i;
+      }
     }
-    if (cmp[i].flag & CUMA_ACTIVE) {
-      active = i;
+
+    /* Draw curve points over outline. Don't change scissor if view is zoomed and not near edges.
+     * Draw clipped points in that case. */
+    rcti scissor_for_points;
+    scissor_for_points.xmin = std::max(
+        0, scissor_new.xmin - int(point_size * ((cumap->clipr.xmin == cumap->curr.xmin) ? 1 : 0)));
+    scissor_for_points.ymin = std::max(
+        0, scissor_new.ymin - int(point_size * ((cumap->clipr.ymin == cumap->curr.ymin) ? 1 : 0)));
+    scissor_for_points.xmax = std::max(
+        0, scissor_new.xmax + int(point_size * ((cumap->clipr.xmax == cumap->curr.xmax) ? 1 : 0)));
+    scissor_for_points.ymax = std::max(
+        0, scissor_new.ymax + int(point_size * ((cumap->clipr.ymax == cumap->curr.ymax) ? 1 : 0)));
+
+    GPU_scissor(scissor_for_points.xmin,
+                scissor_for_points.ymin,
+                BLI_rcti_size_x(&scissor_for_points),
+                BLI_rcti_size_y(&scissor_for_points));
+
+    /* Curve widgets using a gradient background (such as Hue Correct), draw
+     * an additional point in the back, forming an outline so they stand out. */
+    if (but_cumap->gradient_type == GRAD_H) {
+      if ((cuma->totpoint - selected) > 0) {
+        /* Background (outline) for unselected points. */
+        immUniform4fv("color", color_point_outline);
+        immUniform1f("size", point_size * 1.4f);
+        immBegin(GPU_PRIM_POINTS, cuma->totpoint - selected);
+        for (int a = 0; a < cuma->totpoint; a++) {
+          if (cmp[a].flag & CUMA_SELECT) {
+            continue;
+          }
+          const float fx = rect->xmin + zoomx * (cmp[a].x - offsx);
+          const float fy = rect->ymin + zoomy * (cmp[a].y - offsy);
+          immVertex2f(pos, fx, fy);
+        }
+        immEnd();
+      }
+      if (selected > 0) {
+        /* Background (outline) for selected points. */
+        immUniform1f("size", point_size * 1.8f);
+        immBegin(GPU_PRIM_POINTS, selected);
+        for (int a = 0; a < cuma->totpoint; a++) {
+          if (!(cmp[a].flag & CUMA_SELECT)) {
+            continue;
+          }
+          const float fx = rect->xmin + zoomx * (cmp[a].x - offsx);
+          const float fy = rect->ymin + zoomy * (cmp[a].y - offsy);
+          immVertex2f(pos, fx, fy);
+        }
+        immEnd();
+      }
     }
-  }
 
-  /* Draw curve points over outline. Don't change scissor if view is zoomed and not near edges.
-   * Draw clipped points in that case. */
-  rcti scissor_for_points;
-  scissor_for_points.xmin = std::max(
-      0, scissor_new.xmin - int(point_size * ((cumap->clipr.xmin == cumap->curr.xmin) ? 1 : 0)));
-  scissor_for_points.ymin = std::max(
-      0, scissor_new.ymin - int(point_size * ((cumap->clipr.ymin == cumap->curr.ymin) ? 1 : 0)));
-  scissor_for_points.xmax = std::max(
-      0, scissor_new.xmax + int(point_size * ((cumap->clipr.xmax == cumap->curr.xmax) ? 1 : 0)));
-  scissor_for_points.ymax = std::max(
-      0, scissor_new.ymax + int(point_size * ((cumap->clipr.ymax == cumap->curr.ymax) ? 1 : 0)));
-
-  GPU_scissor(scissor_for_points.xmin,
-              scissor_for_points.ymin,
-              BLI_rcti_size_x(&scissor_for_points),
-              BLI_rcti_size_y(&scissor_for_points));
-
-  /* Curve widgets using a gradient background (such as Hue Correct), draw
-   * an additional point in the back, forming an outline so they stand out. */
-  if (but_cumap->gradient_type == GRAD_H) {
     if ((cuma->totpoint - selected) > 0) {
-      /* Background (outline) for unselected points. */
-      immUniform4fv("color", color_point_outline);
-      immUniform1f("size", point_size * 1.4f);
+      /* Unselected points. */
+      immUniform1f("size", point_size);
+      immUniform4fv("color", color_point);
       immBegin(GPU_PRIM_POINTS, cuma->totpoint - selected);
       for (int a = 0; a < cuma->totpoint; a++) {
         if (cmp[a].flag & CUMA_SELECT) {
@@ -1973,9 +2096,11 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
       }
       immEnd();
     }
+
     if (selected > 0) {
-      /* Background (outline) for selected points. */
-      immUniform1f("size", point_size * 1.8f);
+      /* Selected points. */
+      immUniform1f("size", point_size * 1.2f);
+      immUniform4fv("color", color_point_select);
       immBegin(GPU_PRIM_POINTS, selected);
       for (int a = 0; a < cuma->totpoint; a++) {
         if (!(cmp[a].flag & CUMA_SELECT)) {
@@ -1987,57 +2112,25 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
       }
       immEnd();
     }
-  }
 
-  if ((cuma->totpoint - selected) > 0) {
-    /* Unselected points. */
-    immUniform1f("size", point_size);
-    immUniform4fv("color", color_point);
-    immBegin(GPU_PRIM_POINTS, cuma->totpoint - selected);
-    for (int a = 0; a < cuma->totpoint; a++) {
-      if (cmp[a].flag & CUMA_SELECT) {
-        continue;
-      }
-      const float fx = rect->xmin + zoomx * (cmp[a].x - offsx);
-      const float fy = rect->ymin + zoomy * (cmp[a].y - offsy);
+    if (active != -1) {
+      /* Active point. */
+      immUniform1f("size", point_size * 1.4f);
+      immUniform4fv("color", color_point_active);
+      immBegin(GPU_PRIM_POINTS, 1);
+      const float fx = rect->xmin + zoomx * (cmp[active].x - offsx);
+      const float fy = rect->ymin + zoomy * (cmp[active].y - offsy);
       immVertex2f(pos, fx, fy);
+      immEnd();
     }
-    immEnd();
+
+    GPU_scissor(scissor_new.xmin,
+                scissor_new.ymin,
+                BLI_rcti_size_x(&scissor_new),
+                BLI_rcti_size_y(&scissor_new));
+
+    immUnbindProgram();
   }
-
-  if (selected > 0) {
-    /* Selected points. */
-    immUniform1f("size", point_size * 1.2f);
-    immUniform4fv("color", color_point_select);
-    immBegin(GPU_PRIM_POINTS, selected);
-    for (int a = 0; a < cuma->totpoint; a++) {
-      if (!(cmp[a].flag & CUMA_SELECT)) {
-        continue;
-      }
-      const float fx = rect->xmin + zoomx * (cmp[a].x - offsx);
-      const float fy = rect->ymin + zoomy * (cmp[a].y - offsy);
-      immVertex2f(pos, fx, fy);
-    }
-    immEnd();
-  }
-
-  if (active != -1) {
-    /* Active point. */
-    immUniform1f("size", point_size * 1.4f);
-    immUniform4fv("color", color_point_active);
-    immBegin(GPU_PRIM_POINTS, 1);
-    const float fx = rect->xmin + zoomx * (cmp[active].x - offsx);
-    const float fy = rect->ymin + zoomy * (cmp[active].y - offsy);
-    immVertex2f(pos, fx, fy);
-    immEnd();
-  }
-
-  GPU_scissor(scissor_new.xmin,
-              scissor_new.ymin,
-              BLI_rcti_size_x(&scissor_new),
-              BLI_rcti_size_y(&scissor_new));
-
-  immUnbindProgram();
   GPU_blend(GPU_BLEND_NONE);
 
   if (but_cumap->gradient_type == GRAD_EQ) {

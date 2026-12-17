@@ -870,29 +870,19 @@ static SlotAllocator add_pipeline_create_info(gpu::shader::ShaderCreateInfo &inf
           info.fragment_function("eevee_surf_capture");
           break;
         case MAT_PIPE_DEFERRED:
+          pipeline_info_name = "eevee_surf_deferred_infos_";
           if (is_hybrid) {
-            pipeline_info_name = "eevee_surf_hybrid_infos_";
-            if (use_shader_to_rgba) {
-              info.define("closure_to_rgba", "closure_to_rgba_hybrid");
-            }
             info.name_ += "_deferred_hybrid";
-            info.compilation_constant(Type::bool_t, "use_velocity", false);
-            info.compilation_constant(Type::bool_t, "use_lighting_nodes", use_lighting_nodes);
-            /* Until every vertex shader are ported, we need to bridge the gap here by defining the
-             * pipeline. */
-            info.fragment_source("eevee_surf_hybrid.bsl.hh");
-            info.fragment_function("eevee_surf_hybrid");
           }
           else {
-            pipeline_info_name = "eevee_surf_deferred_infos_";
             info.name_ += "_deferred";
-            info.compilation_constant(Type::bool_t, "use_velocity", false);
-            info.compilation_constant(Type::bool_t, "use_lighting_nodes", false);
-            /* Until every vertex shader are ported, we need to bridge the gap here by defining the
-             * pipeline. */
-            info.fragment_source("eevee_surf_deferred.bsl.hh");
-            info.fragment_function("eevee_surf_deferred");
           }
+          info.compilation_constant(Type::bool_t, "use_velocity", false);
+          info.compilation_constant(Type::bool_t, "use_lighting_nodes", use_lighting_nodes);
+          /* Until every vertex shader are ported, we need to bridge the gap here by defining the
+           * pipeline. */
+          info.fragment_source("eevee_surf_deferred.bsl.hh");
+          info.fragment_function("eevee_surf_deferred");
           break;
         case MAT_PIPE_FORWARD:
           pipeline_info_name = "eevee_surf_forward_infos_";
@@ -991,6 +981,12 @@ static SlotAllocator add_pipeline_create_info(gpu::shader::ShaderCreateInfo &inf
      * don't use them. */
     available_slots.reserve_sampler_slot(HIZ_PREVIOUS_LAYER_TEX_SLOT);
     available_slots.reserve_sampler_slot(RADIANCE_PREVIOUS_LAYER_TEX_SLOT);
+    available_slots.reserve_sampler_slot(SHADOW_TILEMAPS_TEX_SLOT);
+    available_slots.reserve_sampler_slot(SHADOW_ATLAS_TEX_SLOT);
+    available_slots.reserve_sampler_slot(VOLUME_PROBE_TEX_SLOT);
+    available_slots.reserve_sampler_slot(SPHERE_PROBE_TEX_SLOT);
+    available_slots.reserve_sampler_slot(PLANAR_PROBE_DEPTH_TEX_SLOT);
+    available_slots.reserve_sampler_slot(PLANAR_PROBE_RADIANCE_TEX_SLOT);
   }
 
   /* Iterate over user samplers and request their slots. */

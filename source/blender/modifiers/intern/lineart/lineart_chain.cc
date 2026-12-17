@@ -672,7 +672,7 @@ static bool lineart_chain_fix_ambiguous_segments(LineartEdgeChain *ec,
 void MOD_lineart_chain_split_for_fixed_occlusion(LineartData *ld)
 {
   LineartEdgeChainItem *eci, *next_eci;
-  ListBaseT<void> swap = {nullptr};
+  ListBaseT<LineartEdgeChain> swap = {nullptr};
 
   swap.first_ = ld->chains.first_;
   swap.last_ = ld->chains.last();
@@ -680,7 +680,7 @@ void MOD_lineart_chain_split_for_fixed_occlusion(LineartData *ld)
   ld->chains.last_ = ld->chains.first_ = nullptr;
 
   int loop_id = 0;
-  while (LineartEdgeChain *ec = static_cast<LineartEdgeChain *>(BLI_pophead(&swap))) {
+  while (LineartEdgeChain *ec = BLI_pophead(&swap)) {
     ec->next = ec->prev = nullptr;
     BLI_addtail(&ld->chains, ec);
 
@@ -938,7 +938,7 @@ void MOD_lineart_chain_connect(LineartData *ld)
   int reverse_main, loop_id;
   uint8_t occlusion, material_mask_bits, isec_mask;
   uint32_t shadow_mask;
-  ListBaseT<void> swap = {nullptr};
+  ListBaseT<LineartEdgeChain> swap = {nullptr};
 
   if (ld->conf.chaining_image_threshold < 0.0001) {
     return;
@@ -949,7 +949,7 @@ void MOD_lineart_chain_connect(LineartData *ld)
 
   ld->chains.last_ = ld->chains.first_ = nullptr;
 
-  while (LineartEdgeChain *ec = static_cast<LineartEdgeChain *>(BLI_pophead(&swap))) {
+  while (LineartEdgeChain *ec = BLI_pophead(&swap)) {
     ec->next = ec->prev = nullptr;
     if (ec->picked || ec->chain.first() == ec->chain.last()) {
       continue;
@@ -1081,19 +1081,14 @@ void MOD_lineart_chain_clear_picked_flag(LineartCache *lc)
   }
 }
 
-LineartElementLinkNode *lineart_find_matching_eln_obj(ListBaseT<LineartElementLinkNode> *elns,
-                                                      Object *ob)
-{
-  for (LineartElementLinkNode &eln : *elns) {
-    if (eln.object_ref == ob) {
-      return &eln;
-    }
-  }
-  return nullptr;
-}
-
 void MOD_lineart_finalize_chains(LineartData *ld)
 {
+  Map<const void *, LineartElementLinkNode *> vertex_eln_by_object;
+  for (LineartElementLinkNode &eln : ld->geom.vertex_buffer_pointers) {
+    /* Keep the first one in case of duplicates. */
+    vertex_eln_by_object.add(eln.object_ref, &eln);
+  }
+
   for (LineartEdgeChain &ec : ld->chains) {
     if (ELEM(ec.type,
              MOD_LINEART_EDGE_FLAG_INTERSECTION,
@@ -1102,8 +1097,7 @@ void MOD_lineart_finalize_chains(LineartData *ld)
     {
       continue;
     }
-    LineartElementLinkNode *eln = lineart_find_matching_eln_obj(&ld->geom.vertex_buffer_pointers,
-                                                                ec.object_ref);
+    LineartElementLinkNode *eln = vertex_eln_by_object.lookup_default(ec.object_ref, nullptr);
     BLI_assert(eln != nullptr);
     if (eln) [[likely]] {
       for (LineartEdgeChainItem &eci : ec.chain) {
@@ -1235,12 +1229,12 @@ void MOD_lineart_chain_clip_at_border(LineartData *ld)
 {
   LineartEdgeChainItem *eci, *next_eci, *prev_eci, *new_eci;
   bool is_inside, new_inside;
-  ListBaseT<void> swap = {nullptr};
+  ListBaseT<LineartEdgeChain> swap = {nullptr};
   swap.first_ = ld->chains.first_;
   swap.last_ = ld->chains.last();
 
   ld->chains.last_ = ld->chains.first_ = nullptr;
-  while (LineartEdgeChain *ec = static_cast<LineartEdgeChain *>(BLI_pophead(&swap))) {
+  while (LineartEdgeChain *ec = BLI_pophead(&swap)) {
     bool ec_added = false;
     LineartEdgeChainItem *first_eci = ec->chain.first();
     is_inside = LRT_ECI_INSIDE(first_eci) ? true : false;
@@ -1299,14 +1293,14 @@ void MOD_lineart_chain_clip_at_border(LineartData *ld)
 void MOD_lineart_chain_split_angle(LineartData *ld, float angle_threshold_rad)
 {
   LineartEdgeChainItem *eci, *next_eci, *prev_eci;
-  ListBaseT<void> swap = {nullptr};
+  ListBaseT<LineartEdgeChain> swap = {nullptr};
 
   swap.first_ = ld->chains.first_;
   swap.last_ = ld->chains.last();
 
   ld->chains.last_ = ld->chains.first_ = nullptr;
 
-  while (LineartEdgeChain *ec = static_cast<LineartEdgeChain *>(BLI_pophead(&swap))) {
+  while (LineartEdgeChain *ec = BLI_pophead(&swap)) {
     ec->next = ec->prev = nullptr;
     BLI_addtail(&ld->chains, ec);
     LineartEdgeChainItem *first_eci = ec->chain.first();
@@ -1394,13 +1388,14 @@ void MOD_lineart_chain_offset_towards_camera(LineartData *ld, float dist, bool u
 
 void MOD_lineart_chain_find_silhouette_backdrop_objects(LineartData *ld)
 {
+  const Map<uint32_t, LineartElementLinkNode *> eln_by_obindex = lineart_eln_map_by_obindex(
+      &ld->geom.line_buffer_pointers);
   for (LineartEdgeChain &ec : ld->chains) {
     if (ec.type == MOD_LINEART_EDGE_FLAG_CONTOUR &&
         ec.shadow_mask_bits & LRT_SHADOW_SILHOUETTE_ERASED_GROUP)
     {
       uint32_t target = ec.shadow_mask_bits & LRT_OBINDEX_HIGHER;
-      LineartElementLinkNode *eln = lineart_find_matching_eln(&ld->geom.line_buffer_pointers,
-                                                              target);
+      LineartElementLinkNode *eln = eln_by_obindex.lookup_default(target, nullptr);
       if (!eln) {
         continue;
       }
