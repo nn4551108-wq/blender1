@@ -28,7 +28,7 @@ using namespace blender::bke::mesh_surface_sample;
 
 NODE_STORAGE_FUNCS(NodeGeometryRaycast)
 
-static EnumPropertyItem interpolation_items[] = {
+static const EnumPropertyItem interpolation_items[] = {
     {GEO_NODE_RAYCAST_INTERPOLATED,
      "INTERPOLATED",
      0,
@@ -39,7 +39,6 @@ static EnumPropertyItem interpolation_items[] = {
      0,
      N_("Nearest"),
      N_("Use the attribute value of the closest mesh element")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -345,15 +344,15 @@ static void node_geo_exec(GeoNodeExecParams params)
 
 static void node_rna(StructRNA *srna)
 {
-  PropertyRNA *prop = RNA_def_node_enum(srna,
-                                        "data_type",
-                                        "Data Type",
-                                        "Type of data stored in attribute",
-                                        rna_enum_attribute_type_items,
-                                        NOD_storage_enum_accessors(data_type),
-                                        CD_PROP_FLOAT,
-                                        enums::attribute_type_type_with_socket_fn);
-  RNA_def_property_deprecated(prop, "Replaced by dynamic type", 504, 600);
+  RNA_def_node_enum(srna,
+                    "data_type",
+                    "Data Type",
+                    "Type of data stored in attribute",
+                    rna_enum_attribute_type_items,
+                    NOD_storage_enum_accessors(data_type),
+                    CD_PROP_FLOAT,
+                    enums::attribute_type_type_with_socket_fn)
+      .deprecated("Replaced by dynamic type", 504, 600);
 }
 
 static void node_register()

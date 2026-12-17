@@ -28,7 +28,6 @@ static const EnumPropertyItem interpolation_mode_items[] = {
     {int(InterpolationMode::TriLinear), "TRILINEAR", 0, N_("Trilinear"), ""},
     {int(InterpolationMode::TriQuadratic), "TRIQUADRATIC", 0, N_("Triquadratic"), ""},
     {int(InterpolationMode::TriCubic), "TRICUBIC", 0, N_("Tricubic"), ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -185,15 +184,15 @@ static void node_geo_exec(GeoNodeExecParams params)
 
 static void node_rna(StructRNA *srna)
 {
-  PropertyRNA *prop = RNA_def_node_enum(srna,
-                                        "data_type",
-                                        "Data Type",
-                                        "Node socket data type",
-                                        rna_enum_node_socket_data_type_items,
-                                        NOD_inline_enum_accessors(custom1),
-                                        SOCK_FLOAT,
-                                        grid_socket_type_items_filter_fn);
-  RNA_def_property_deprecated(prop, "Replaced by dynamic type", 504, 600);
+  RNA_def_node_enum(srna,
+                    "data_type",
+                    "Data Type",
+                    "Node socket data type",
+                    rna_enum_node_socket_data_type_items,
+                    NOD_inline_enum_accessors(custom1),
+                    SOCK_FLOAT,
+                    grid_socket_type_items_filter_fn)
+      .deprecated("Replaced by dynamic type", 504, 600);
 }
 
 static void node_register()

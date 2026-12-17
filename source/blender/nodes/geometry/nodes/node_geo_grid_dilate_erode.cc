@@ -43,7 +43,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       .structure_type(StructureType::Grid)
       .align_with_previous();
 
-  static EnumPropertyItem connectivity_items[] = {
+  static const EnumPropertyItem connectivity_items[] = {
       {int(Connectivity::Face),
        "FACE",
        0,
@@ -59,10 +59,9 @@ static void node_declare(NodeDeclarationBuilder &b)
        0,
        N_("Vertex"),
        N_("26-connectivity: affect voxels connected by faces, edges, or vertices")},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  static EnumPropertyItem tile_policy_items[] = {
+  static const EnumPropertyItem tile_policy_items[] = {
       {int(TilePolicy::Ignore),
        "IGNORE",
        0,
@@ -79,7 +78,6 @@ static void node_declare(NodeDeclarationBuilder &b)
        N_("Preserve"),
        N_("Keep tiles unchanged when possible, only voxelizing if necessary. More memory "
           "efficient")},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   b.add_input<decl::Menu>("Connectivity"_ustr)
@@ -171,15 +169,15 @@ static void node_geo_exec(GeoNodeExecParams params)
 
 static void node_rna(StructRNA *srna)
 {
-  PropertyRNA *prop = RNA_def_node_enum(srna,
-                                        "data_type",
-                                        "Data Type",
-                                        "Node socket data type",
-                                        rna_enum_node_socket_data_type_items,
-                                        NOD_inline_enum_accessors(custom1),
-                                        SOCK_FLOAT,
-                                        grid_socket_type_items_filter_fn);
-  RNA_def_property_deprecated(prop, "Replaced by dynamic type", 504, 600);
+  RNA_def_node_enum(srna,
+                    "data_type",
+                    "Data Type",
+                    "Node socket data type",
+                    rna_enum_node_socket_data_type_items,
+                    NOD_inline_enum_accessors(custom1),
+                    SOCK_FLOAT,
+                    grid_socket_type_items_filter_fn)
+      .deprecated("Replaced by dynamic type", 504, 600);
 }
 
 static void node_register()

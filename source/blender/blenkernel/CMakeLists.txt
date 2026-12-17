@@ -543,6 +543,7 @@ set(SRC
   BKE_text.h
   BKE_text_suggestions.h
   BKE_texture.h
+  BKE_toml_byte_string.hh
   BKE_tracking.hh
   BKE_type_conversions.hh
   BKE_undo_system.hh
@@ -813,6 +814,7 @@ if(WITH_GTESTS)
     intern/nla_test.cc
     intern/node_socket_value_iter_test.cc
     intern/node_socket_value_test.cc
+    intern/node_test.cc
     intern/object_test.cc
     intern/path_templates_test.cc
     intern/recents_test.cc

@@ -35,7 +35,7 @@ ZoneOperation::ZoneOperation(Context &context,
     InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(input),
                                                        InputRealizationMode::None};
     input_descriptor.skip_type_conversion = is_socket_type_dynamic(*input);
-    this->declare_input_descriptor(input->identifier, input_descriptor);
+    this->declare_input_descriptor(input->identifier_ustr(), input_descriptor);
   }
 
   /* Declare inputs for border links. */
@@ -54,7 +54,7 @@ ZoneOperation::ZoneOperation(Context &context,
     InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(output),
                                                        InputRealizationMode::None};
     input_descriptor.skip_type_conversion = is_socket_type_dynamic(*output);
-    const std::string input_identifier = ZoneTreeOperation::get_external_input_identifier(*output);
+    const UString input_identifier = ZoneTreeOperation::get_external_input_identifier(*output);
     this->declare_input_descriptor(input_identifier, input_descriptor);
   }
 
@@ -64,19 +64,7 @@ ZoneOperation::ZoneOperation(Context &context,
       continue;
     }
 
-    this->populate_result(output->identifier, get_node_socket_result_type(output));
-  }
-}
-
-void ZoneOperation::compute_results_reference_counts(const Schedule &schedule)
-{
-  for (const bNodeSocket *output : this->zone().output_node()->output_sockets()) {
-    if (!is_socket_available(output)) {
-      continue;
-    }
-
-    const int reference_count = compute_output_reference_count(*output, schedule);
-    this->get_result(output->identifier).set_reference_count(reference_count);
+    this->populate_result(output->identifier_ustr(), get_node_socket_result_type(output));
   }
 }
 
@@ -99,7 +87,7 @@ void ZoneOperation::log_data()
       continue;
     }
 
-    const Result &result = this->get_result(output_socket->identifier);
+    const Result &result = this->get_result(output_socket->identifier_ustr());
     log_result(this->context(), tree_logger, *output_socket, result);
   }
 
@@ -109,7 +97,7 @@ void ZoneOperation::log_data()
       continue;
     }
 
-    const Result &input = this->get_input(input_socket->identifier);
+    const Result &input = this->get_input(input_socket->identifier_ustr());
     log_result(this->context(), tree_logger, *input_socket, input);
   }
 }

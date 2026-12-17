@@ -44,7 +44,6 @@ static const EnumPropertyItem operation_items[] = {
      N_("Difference"),
      N_("Keep active voxels and tiles of the primary grid that are not active in secondary "
         "grids")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -76,15 +75,15 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_rna(StructRNA *srna)
 {
-  PropertyRNA *prop = RNA_def_node_enum(srna,
-                                        "data_type",
-                                        "Data Type",
-                                        "Node socket data type",
-                                        rna_enum_node_socket_data_type_items,
-                                        NOD_inline_enum_accessors(custom1),
-                                        SOCK_FLOAT,
-                                        grid_socket_type_items_filter_fn);
-  RNA_def_property_deprecated(prop, "Replaced by dynamic type", 504, 600);
+  RNA_def_node_enum(srna,
+                    "data_type",
+                    "Data Type",
+                    "Node socket data type",
+                    rna_enum_node_socket_data_type_items,
+                    NOD_inline_enum_accessors(custom1),
+                    SOCK_FLOAT,
+                    grid_socket_type_items_filter_fn)
+      .deprecated("Replaced by dynamic type", 504, 600);
 }
 
 #ifdef WITH_OPENVDB

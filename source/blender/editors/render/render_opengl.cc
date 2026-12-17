@@ -70,6 +70,7 @@
 #include "BLT_translation.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "SEQ_render.hh"
@@ -114,9 +115,6 @@ struct OGLRender : public RenderJobBase {
   struct {
     ImBuf **ibufs_arr = nullptr;
   } seq_data;
-
-  Image *ima = nullptr;
-  ImageUser iuser = {};
 
   GPUOffScreen *ofs = nullptr;
   int sizex = 0;
@@ -248,10 +246,6 @@ static void screen_opengl_views_setup(OGLRender *oglrender)
         BLI_addtail(&rr->views, rv);
       }
     }
-  }
-
-  if (!(is_multiview && BKE_scene_multiview_is_stereo3d(rd))) {
-    oglrender->iuser.flag &= ~IMA_SHOW_STEREO;
   }
 
   /* will only work for non multiview correctly */
@@ -839,12 +833,10 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
   /* create render */
   oglrender->re = RE_NewSceneRender(scene);
 
-  /* create image and image user */
-  oglrender->ima = BKE_image_ensure_viewer(oglrender->bmain, IMA_TYPE_R_RESULT, "Render Result");
-  BKE_image_signal(oglrender->bmain, oglrender->ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_image_backup_render(oglrender->scene, oglrender->ima, true);
-
-  oglrender->iuser.scene = scene;
+  /* Clear render result image, and back up previous render to its slot. */
+  Image *ima = BKE_image_scene_render_get(scene);
+  BKE_image_signal(oglrender->bmain, ima, nullptr, IMA_SIGNAL_FREE);
+  BKE_image_backup_render(oglrender->scene, true);
 
   /* create render result */
   RE_InitState(
@@ -1464,8 +1456,6 @@ static std::string screen_opengl_render_get_description(bContext * /*C*/,
 
 void RENDER_OT_opengl(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Viewport Render";
   ot->description = "Take a snapshot of the active viewport";
@@ -1480,37 +1470,33 @@ void RENDER_OT_opengl(wmOperatorType *ot)
 
   ot->poll = ED_operator_screenactive;
 
-  prop = RNA_def_boolean(ot->srna,
-                         "animation",
-                         false,
-                         "Animation",
-                         "Render files from the animation range of this scene");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("animation")
+      .label("Animation")
+      .description("Render files from the animation range of this scene")
+      .skip_save();
 
-  prop = RNA_def_boolean(ot->srna,
-                         "render_keyed_only",
-                         false,
-                         "Render Keyframes Only",
-                         "Render only those frames where selected objects have a key in their "
-                         "animation data. Only used when rendering animation");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("render_keyed_only")
+      .label("Render Keyframes Only")
+      .description(
+          "Render only those frames where selected objects have a key in their "
+          "animation data. Only used when rendering animation")
+      .skip_save();
 
-  prop = RNA_def_boolean(
-      ot->srna, "sequencer", false, "Sequencer", "Render using the sequencer's OpenGL display");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(
-      ot->srna,
-      "write_still",
-      false,
-      "Write Image",
-      "Save the rendered image to the output path (used only when animation is disabled)");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna,
-                         "view_context",
-                         true,
-                         "View Context",
-                         "Use the current 3D view for rendering, else use scene settings");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("sequencer")
+      .label("Sequencer")
+      .description("Render using the sequencer's OpenGL display")
+      .skip_save();
+  srna.add_bool("write_still")
+      .label("Write Image")
+      .description(
+          "Save the rendered image to the output path (used only when animation is disabled)")
+      .skip_save();
+  srna.add_bool("view_context")
+      .label("View Context")
+      .description("Use the current 3D view for rendering, else use scene settings")
+      .default_value(true)
+      .skip_save();
 }
 
 }  // namespace blender
