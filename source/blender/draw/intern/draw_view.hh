@@ -21,6 +21,7 @@
 #include "DRW_gpu_wrapper.hh"
 #include "GPU_matrix.hh"
 
+#include "draw_meshlet_shared.hh"
 #include "draw_shader_shared.hh"
 #include <atomic>
 #include <cstdint>
@@ -29,10 +30,14 @@ namespace blender::draw {
 
 class Manager;
 
-/* TODO: de-duplicate. */
+using ObjectMatricesBuf = StorageArrayBuffer<ObjectMatrices, 128>;
 using ObjectBoundsBuf = StorageArrayBuffer<ObjectBounds, 128>;
 using ObjectInfosBuf = StorageArrayBuffer<ObjectInfos, 128>;
+using ObjectAttributeBuf = StorageArrayBuffer<ObjectAttribute, 128>;
 using VisibilityBuf = StorageArrayBuffer<uint, 4, true>;
+using MeshletBuf = StorageArrayBuffer<DrawMeshlet, 128>;
+using MeshletInstanceBuf = StorageArrayBuffer<MeshletInstance, 128>;
+using LayerAttributeBuf = UniformArrayBuffer<LayerAttribute, 512>;
 
 class View {
   friend Manager;
@@ -51,10 +56,16 @@ class View {
   /** Frozen version of data_ used for debugging culling. */
   UniformArrayBuffer<ViewMatrices, DRW_VIEW_MAX> data_freeze_;
   UniformArrayBuffer<ViewCullingData, DRW_VIEW_MAX> culling_freeze_;
-  /** Result of the visibility computation. 1 bit or 1 or 2 word per resource ID per view. */
+  /** Result of the visibility computation: one packed bit per instance (single-view) or one
+   * word per instance (multi-view), indexed by instance position. */
   VisibilityBuf visibility_buf_;
+  /* Words of #visibility_buf_ in use since the last #View::visibility_trim, growing only within
+   * a sync so a redispatched view does not recreate the GPU buffer. */
+  uint visibility_usage_words_ = 0;
+  /* Manager sync counter the buffer was last trimmed in, and the trim runs once per sync. */
+  uint visibility_trimmed_sync_ = 0;
   /* Fingerprint of the manager state when visibility was computed. */
-  uint64_t manager_fingerprint_ = 0;
+  uint4 manager_fingerprint_ = uint4(0);
 
   const char *debug_name_;
 
@@ -244,16 +255,23 @@ class View {
   void bind();
   virtual void compute_visibility(ObjectBoundsBuf &bounds,
                                   ObjectInfosBuf &infos,
-                                  uint resource_len,
+                                  MeshletBuf &meshlets,
+                                  MeshletInstanceBuf &meshlet_instances,
+                                  uint instance_len,
                                   bool debug_freeze);
   virtual VisibilityBuf &get_visibility_buffer();
+  /** Size #visibility_buf_ (grow-only within a sync) for #instance_len instances and clear it
+   * to all-visible. */
+  void visibility_setup(uint instance_len);
+  /** Shrink #visibility_buf_ to the next power of two of the usage so far and reset the usage. */
+  void visibility_trim();
 
   bool has_computed_visibility() const
   {
     /* NOTE: Even though manager fingerprint is not enough to check for update, it is still
      * guaranteed to not be 0. So we can check weather or not this view has computed visibility
      * after sync. Asserts will catch invalid usage . */
-    return manager_fingerprint_ != 0;
+    return manager_fingerprint_ != uint4(0);
   }
 
   /* Fingerprint of the view for the current state.

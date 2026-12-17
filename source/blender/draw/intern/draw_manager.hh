@@ -23,6 +23,7 @@
 #include "IMB_imbuf.hh"
 
 #include "draw_handle.hh"
+#include "draw_meshlet_shared.hh"
 #include "draw_resource.hh"
 #include "draw_view.hh"
 
@@ -42,11 +43,13 @@ namespace draw {
 
 namespace detail {
 template<typename T> class Pass;
+template<typename T> class PassBase;
 }  // namespace detail
 
 namespace command {
 class DrawCommandBuf;
 class DrawMultiBuf;
+struct DrawGroup;
 }  // namespace command
 
 using PassSimple = detail::Pass<command::DrawCommandBuf>;
@@ -54,18 +57,14 @@ using PassMain = detail::Pass<command::DrawMultiBuf>;
 class PassSortable;
 
 class Manager {
-  using ObjectMatricesBuf = StorageArrayBuffer<ObjectMatrices, 128>;
-  using ObjectBoundsBuf = StorageArrayBuffer<ObjectBounds, 128>;
-  using ObjectInfosBuf = StorageArrayBuffer<ObjectInfos, 128>;
-  using ObjectAttributeBuf = StorageArrayBuffer<ObjectAttribute, 128>;
-  using LayerAttributeBuf = UniformArrayBuffer<LayerAttribute, 512>;
-
  public:
   struct SubmitDebugOutput {
-    /** Indexed by resource id. */
+    /** Indexed by #MeshletInstance (batch, resource pair) position. */
     Span<uint32_t> visibility;
     /** Indexed by drawn instance. */
     Span<uint32_t> resource_id;
+    /** Indirect draw commands, one per (facing, meshlet) slot of each group (PassMain only). */
+    Span<DrawCommand> commands;
   };
 
   struct DataDebugOutput {
@@ -75,6 +74,10 @@ class Manager {
     Span<ObjectBounds> bounds;
     /** Indexed by resource id. */
     Span<ObjectInfos> infos;
+    /** Indexed by #MeshletID. */
+    Span<DrawMeshlet> meshlets;
+    /** One entry per (resource, meshlet). */
+    Span<MeshletInstance> meshlet_instances;
   };
 
   struct DeferredTexture {
@@ -95,6 +98,11 @@ class Manager {
   SwapChain<ObjectMatricesBuf, 2> matrix_buf;
   SwapChain<ObjectBoundsBuf, 2> bounds_buf;
   SwapChain<ObjectInfosBuf, 2> infos_buf;
+
+  /** All meshlets, indexed by #MeshletID. */
+  SwapChain<MeshletBuf, 2> meshlet_buf;
+  /** One MeshletInstance per (resource, meshlet) pair, the unit of per-meshlet visibility. */
+  SwapChain<MeshletInstanceBuf, 2> meshlet_instance_buf;
 
   /**
    * Object Attributes are reference by indirection data inside ObjectInfos.
@@ -136,6 +144,14 @@ class Manager {
   uint resource_len_ = 0;
   /** Number of object attribute recorded. */
   uint attribute_len_ = 0;
+  /* Number of meshlets recorded. */
+  uint meshlet_len_ = 0;
+  /* Max meshlet count of any registered batch, part of the manager fingerprint. */
+  uint meshlet_count_max_ = 0;
+  /* Number of #MeshletInstance registered, the visibility pass's instance grid. */
+  uint meshlet_instance_len_ = 0;
+  /* (batch, resource) first #MeshletInstance index, for the current sync only. */
+  Map<std::pair<const Batch *, uint>, MeshletID> meshlet_instance_map_;
 
   Object *object_active = nullptr;
 
@@ -256,8 +272,10 @@ class Manager {
   void ensure_visibility(View &view);
   /**
    * Generate commands for #ResourceHandle for the given #View and #PassMain.
-   * The commands needs to be regenerated for any change inside the #Manager, the #PassMain or in
-   * the #View. Avoids just in time command generation.
+   * Registers the pass's meshlet instances first, then runs the view's visibility if that
+   * changed state, so the generated commands gate on the current visibility buffer.
+   * The commands needs to be regenerated for any change inside the #Manager, the #PassMain or
+   * in the #View. Avoids just in time command generation.
    *
    * IMPORTANT: Generated commands are stored inside #PassMain and overrides commands previously
    * generated for a previous view.
@@ -278,8 +296,8 @@ class Manager {
 
   /**
    * Submit a pass for drawing. All resource reference will be dereferenced and commands will be
-   * sent to GPU. Visibility and command generation **must** have already been done explicitly
-   * using `compute_visibility` and `generate_commands`.
+   * sent to GPU. Command generation must already have run for this #View in this sync, and
+   * #generate_commands registers the pass's instances.
    */
   void submit_only(PassMain &pass, View &view);
   /**
@@ -347,6 +365,15 @@ class Manager {
     return resource_len_;
   }
 
+  /**
+   * Register the meshlets of #batch under #resource_id: copy the meshlets into #meshlet_buf
+   * once per mesh, and append one MeshletInstance per meshlet for this resource. Called at
+   * submit time, after sync, once #resource_id exists.
+   *
+   * Returns the first #MeshletID of the registered range.
+   */
+  MeshletID meshlet_register(Batch *batch, ResourceID resource_id);
+
   /** TODO(fclem): The following should become private at some point. */
   void begin_sync(Object *object_active = nullptr);
   void end_sync();
@@ -358,10 +385,24 @@ class Manager {
 
  private:
   void sync_layer_attributes();
+  /* Register and upload every (mesh, resource) draw pair recorded in #pass. */
+  void meshlets_register_pass(PassSimple &pass);
+  void meshlets_register_pass(PassMain &pass);
+  /* Expand the recorded (group, resource) prototypes of #pass into one per meshlet before
+   * command generation. */
+  void meshlet_prototypes_expand(PassMain &pass);
+  /* True when #group draws a regular mesh batch with its full range (per-meshlet slots), and
+   * false for procedural and custom-vertex-range groups (whole-batch fallback). */
+  static bool group_uses_meshlets(const command::DrawGroup &group);
+  /* Walk the recorded commands of a simple pass and register every drawn mesh, returning true if
+   * at least one mesh was registered. */
+  bool meshlets_register_commands(detail::PassBase<command::DrawCommandBuf> &pass_base);
 
-  /* Fingerprint of the manager in a certain state. Assured to not be 0.
+  /* Fingerprint of the manager in a certain state: sync event, resource count, max meshlet
+   * count and instance count (one field each).
+   *
    * Not reliable enough for general update detection. Only to be used for debugging assertion. */
-  uint64_t fingerprint_get();
+  uint4 fingerprint_get();
 };
 
 inline ResourceHandleRange Manager::unique_handle(const ObjectRef &ref)

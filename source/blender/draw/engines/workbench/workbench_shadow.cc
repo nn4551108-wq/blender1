@@ -203,23 +203,22 @@ void ShadowPass::ShadowView::set_mode(ShadowPass::PassType type)
 {
   current_pass_type_ = type;
   /* Ensure compute_visibility runs again after updating the mode. */
-  manager_fingerprint_ = 0;
+  manager_fingerprint_ = uint4(0);
 }
 
 void ShadowPass::ShadowView::compute_visibility(ObjectBoundsBuf &bounds,
                                                 ObjectInfosBuf & /*infos*/,
-                                                uint resource_len,
+                                                MeshletBuf &meshlets,
+                                                MeshletInstanceBuf &meshlet_instances,
+                                                uint instance_len,
                                                 bool /*debug_freeze*/)
 {
   /* TODO (Miguel Pozo): Add debug_freeze support */
 
   GPU_debug_group_begin("ShadowView.compute_visibility");
 
-  uint word_per_draw = this->visibility_word_per_draw();
-  /* Switch between tightly packed and set of whole word per instance. */
-  uint words_len = (view_len_ == 1) ? divide_ceil_u(resource_len, 32) :
-                                      resource_len * word_per_draw;
-  words_len = ceil_to_multiple_u(max_ii(1, words_len), 4);
+  /* Single-view layout: one bit per instance. */
+  uint words_len = ceil_to_multiple_u(max_ii(1, divide_ceil_u(instance_len, 32u)), 4);
   const uint32_t data = 0xFFFFFFFFu;
 
   if (current_pass_type_ == ShadowPass::PASS) {
@@ -235,8 +234,9 @@ void ShadowPass::ShadowView::compute_visibility(ObjectBoundsBuf &bounds,
     return;
   }
   else {
-    visibility_buf_.resize(words_len);
-    GPU_storagebuf_clear(visibility_buf_, data);
+    /* Stencil shadow volumes draw the whole object: the fallback prototypes gate on the
+     * batch's whole-mesh instance, whose bit carries the per-object visibility. */
+    visibility_setup(instance_len);
   }
 
   if (do_visibility_) {
@@ -245,9 +245,8 @@ void ShadowPass::ShadowView::compute_visibility(ObjectBoundsBuf &bounds,
                               ShaderCache::get().shadow_visibility_static.get() :
                               ShaderCache::get().shadow_visibility_dynamic.get();
     GPU_shader_bind(shader);
-    GPU_shader_uniform_1i(shader, "resource_len", resource_len);
+    GPU_shader_uniform_1i(shader, "meshlet_instance_len", int(instance_len));
     GPU_shader_uniform_1i(shader, "view_len", view_len_);
-    GPU_shader_uniform_1i(shader, "visibility_word_per_draw", word_per_draw);
     GPU_shader_uniform_1b(shader, "force_fail_method", force_fail_method_);
     GPU_shader_uniform_3fv(shader, "shadow_direction", light_direction_);
     GPU_uniformbuf_bind(extruded_frustum_, GPU_shader_get_ubo_binding(shader, "extruded_frustum"));
@@ -261,8 +260,11 @@ void ShadowPass::ShadowView::compute_visibility(ObjectBoundsBuf &bounds,
       GPU_storagebuf_bind(fail_visibility_buf_,
                           GPU_shader_get_ssbo_binding(shader, "fail_visibility_buf"));
     }
+    GPU_storagebuf_bind(meshlet_instances,
+                        GPU_shader_get_ssbo_binding(shader, "meshlet_instance_buf"));
+    GPU_storagebuf_bind(meshlets, GPU_shader_get_ssbo_binding(shader, "meshlet_buf"));
     GPU_uniformbuf_bind(data_, DRW_VIEW_UBO_SLOT);
-    GPU_compute_dispatch(shader, divide_ceil_u(resource_len, DRW_VISIBILITY_GROUP_SIZE), 1, 1);
+    GPU_compute_dispatch(shader, divide_ceil_u(instance_len, DRW_VISIBILITY_GROUP_SIZE), 1, 1);
     GPU_memory_barrier(GPU_BARRIER_SHADER_STORAGE);
   }
 

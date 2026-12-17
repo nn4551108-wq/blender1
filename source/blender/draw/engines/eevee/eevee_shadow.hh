@@ -304,7 +304,9 @@ class ShadowModule {
     /** Special culling pass to take shadow linking into consideration. */
     void compute_visibility(ObjectBoundsBuf &bounds,
                             ObjectInfosBuf &infos,
-                            uint resource_len,
+                            MeshletBuf &meshlets,
+                            MeshletInstanceBuf &meshlet_instances,
+                            uint instance_len,
                             bool debug_freeze) override;
   };
 

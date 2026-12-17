@@ -147,7 +147,7 @@ class PassBase {
   /** Currently bound shader. Used for interface queries. */
   gpu::Shader *shader_;
 
-  uint64_t manager_fingerprint_ = 0;
+  uint4 manager_fingerprint_ = uint4(0);
   uint64_t view_fingerprint_ = 0;
 
   bool is_empty_ = true;
@@ -501,7 +501,7 @@ class PassBase {
     /* NOTE: Even though manager fingerprint is not enough to check for update, it is still
      * guaranteed to not be 0. So we can check weather or not this pass has generated commands
      * after sync. Asserts will catch invalid usage . */
-    return manager_fingerprint_ != 0;
+    return manager_fingerprint_ != uint4(0);
   }
 };
 
@@ -521,7 +521,7 @@ template<typename DrawCommandBufType> class Pass : public detail::PassBase<DrawC
 
   void init()
   {
-    this->manager_fingerprint_ = 0;
+    this->manager_fingerprint_ = uint4(0);
     this->view_fingerprint_ = 0;
     this->headers_.clear();
     this->commands_.clear();

@@ -1260,33 +1260,29 @@ int ShadowModule::max_view_per_tilemap()
 
 void ShadowModule::ShadowView::compute_visibility(ObjectBoundsBuf &bounds,
                                                   ObjectInfosBuf &infos,
-                                                  uint resource_len,
+                                                  MeshletBuf &meshlets,
+                                                  MeshletInstanceBuf &meshlet_instances,
+                                                  uint instance_len,
                                                   bool /*debug_freeze*/)
 {
   GPU_debug_group_begin("View.compute_visibility");
 
-  uint word_per_draw = this->visibility_word_per_draw();
-  /* Switch between tightly packed and set of whole word per instance. */
-  uint words_len = (view_len_ == 1) ? divide_ceil_u(resource_len, 32) :
-                                      resource_len * word_per_draw;
-  words_len = ceil_to_multiple_u(max_ii(1, words_len), 4);
-  /* TODO(fclem): Resize to nearest pow2 to reduce fragmentation. */
-  visibility_buf_.resize(words_len);
-
-  const uint32_t data = 0xFFFFFFFFu;
-  GPU_storagebuf_clear(visibility_buf_, data);
-
+  /* Multi-view layout: one word per instance (view_len = SHADOW_VIEW_MAX). */
+  visibility_setup(instance_len);
   if (do_visibility_) {
     gpu::Shader *shader = inst_.shaders.static_shader_get(SHADOW_VIEW_VISIBILITY);
     GPU_shader_bind(shader);
-    GPU_shader_uniform_1i(shader, "resource_len", resource_len);
+    GPU_shader_uniform_1i(shader, "meshlet_instance_len", int(instance_len));
     GPU_storagebuf_bind(bounds, GPU_shader_get_ssbo_binding(shader, "bounds_buf"));
     GPU_storagebuf_bind(visibility_buf_, GPU_shader_get_ssbo_binding(shader, "visibility_buf"));
     GPU_storagebuf_bind(render_view_buf_, GPU_shader_get_ssbo_binding(shader, "render_view_buf"));
+    GPU_storagebuf_bind(meshlet_instances,
+                        GPU_shader_get_ssbo_binding(shader, "meshlet_instance_buf"));
+    GPU_storagebuf_bind(meshlets, GPU_shader_get_ssbo_binding(shader, "meshlet_buf"));
     GPU_storagebuf_bind(infos, DRW_OBJ_INFOS_SLOT);
     GPU_uniformbuf_bind(data_, DRW_VIEW_UBO_SLOT);
     GPU_uniformbuf_bind(culling_, DRW_VIEW_CULLING_UBO_SLOT);
-    GPU_compute_dispatch(shader, divide_ceil_u(resource_len, DRW_VISIBILITY_GROUP_SIZE), 1, 1);
+    GPU_compute_dispatch(shader, divide_ceil_u(instance_len, DRW_VISIBILITY_GROUP_SIZE), 1, 1);
     GPU_memory_barrier(GPU_BARRIER_SHADER_STORAGE);
   }
 

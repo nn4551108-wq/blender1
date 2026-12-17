@@ -5,6 +5,7 @@
 #pragma once
 
 #include "draw_intersect.bsl.hh"
+#include "draw_meshlet_shared.hh"
 #include "workbench_shader_shared.hh"
 
 namespace workbench::shadow::visibility {
@@ -18,8 +19,11 @@ struct Resources {
 
   [[resource_table]] draw::ViewCulling view_culling;
   [[storage(0, read)]] const ObjectBounds (&bounds_buf)[];
+  [[storage(3, read)]] const blender::draw::MeshletInstance (&meshlet_instance_buf)[];
+  [[storage(4, read)]] const blender::draw::DrawMeshlet (&meshlet_buf)[];
 
-  [[push_constant]] const int resource_len;
+  /* Size of meshlet_instance_buf. */
+  [[push_constant]] const int meshlet_instance_len;
   [[push_constant]] const int view_len;
 
   [[push_constant]] const bool force_fail_method;
@@ -102,19 +106,24 @@ struct Resources {
 void culling_main([[resource_table]] Resources &srt,
                   [[global_invocation_id]] const uint3 global_id)
 {
-  if (int(global_id.x) >= srt.resource_len) {
+  if (int(global_id.x) >= srt.meshlet_instance_len) {
     return;
   }
 
-  ObjectBounds bounds = srt.bounds_buf[global_id.x];
-  if (!drw_bounds_are_valid(bounds)) {
-    /* Invalid bounding box. */
+  const blender::draw::MeshletInstance instance = srt.meshlet_instance_buf[global_id.x];
+  const uint resource_id = instance.resource_id;
+  ObjectBounds bounds = srt.bounds_buf[resource_id];
+  const blender::draw::DrawMeshlet meshlet = srt.meshlet_buf[instance.meshlet_id];
+  if (!drw_bounds_are_valid(bounds) || meshlet.vertex_count == 0) {
+    /* Invalid bounding box or empty meshlet: keep visible. */
     return;
   }
-  IsectBox box = isect_box_setup(bounds.bounding_corners[0].xyz,
-                                 bounds.bounding_corners[1].xyz,
-                                 bounds.bounding_corners[2].xyz,
-                                 bounds.bounding_corners[3].xyz);
+  /* World-space box decoded from the meshlet's packed bounds. */
+  auto [box_min, box_max] = meshlet.bounds(bounds);
+  IsectBox box = isect_box_setup(box_min,
+                                 float3(box_max.x - box_min.x, 0.0f, 0.0f),
+                                 float3(0.0f, box_max.y - box_min.y, 0.0f),
+                                 float3(0.0f, 0.0f, box_max.z - box_min.z));
 
   if (srt.consts.dynamic_pass_selection) [[static_branch]] {
     if (srt.is_visible(box)) {

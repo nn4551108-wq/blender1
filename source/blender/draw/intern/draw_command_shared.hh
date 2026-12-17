@@ -38,7 +38,8 @@ struct DrawGroup {
    * them by view_len to get the correct indices for resource ids.
    */
 
-  /** Index of the first instances after sorting. */
+  /** Instance slot of the first instance after sorting: the prefix of #len * #command_slot_num
+   * over all previous groups, scaled by #view_len. */
   uint start;
   /** Total number of instances (including inverted facing). Needed to issue the draw call. */
   uint len;
@@ -48,16 +49,34 @@ struct DrawGroup {
   /** #Batch values (or a subrange of) copied to #DrawCommand after sorting. */
   int vertex_len;
   int vertex_first;
-  /* Set to -1 if not an indexed draw. */
+  /* Base index of the group's draw. A negative value is a sentinel for a non-indexed draw:
+   * -1 for the original batch space (meshlet sub-ranges apply), -2 for an expanded range
+   * (whole range in the first slot only). */
   int base_index;
 
   /** Atomic counters used during command sorting. GPU only. Reset on CPU. */
 
-  /* Counts visible and invisible instances. Create draw-calls when it reaches `DrawGroup::len`. */
+  /* Counts processed prototypes, and command generation writes a draw call once it reaches
+   * #DrawGroup::prototype_total. */
   uint total_counter;
   /* Counts only visible instance (counting multi-view). Used to issue the draw-calls. */
   uint front_facing_counter;
   uint back_facing_counter;
+
+  /** First #MeshletID of this group's batch in the dense meshlet array, and all instances of
+   * the group share the batch's one meshlet list. */
+  uint meshlet_offset;
+  /** Number of meshlets of this group's batch, with one command slot per (facing, meshlet)
+   * and a whole-batch fallback when 0. */
+  uint meshlet_count;
+  /** Number of prototypes after the manager's per-meshlet expansion, and command generation
+   * finishes the group once #total_counter reaches it. */
+  uint prototype_total;
+  /** First command slot of this group in the command buffer. */
+  uint command_start;
+  /** Number of command slots per facing: the group's #meshlet_count, or 1 without registered
+   * meshlets. */
+  uint command_slot_num;
 
   /* CPU specific region of the struct. Should be kept constant after recording.
    * Can be used by GPU but needs to be initialized by GPU before usage. */
@@ -73,7 +92,6 @@ struct DrawGroup {
 
     /** Needed to create the correct draw call. */
     Batch *batch;
-    uint64_t _cpu_pad0;
   } desc;
 #else
   uint _cpu_reserved_1;
@@ -81,8 +99,10 @@ struct DrawGroup {
 
   uint _cpu_reserved_3;
   uint _cpu_reserved_4;
+  /* Mirror the CPU-side total: the host struct rounds to 80 bytes (its Batch* aligns to 8), so
+   * five reserved uints keep the GPU stride at 80 as well. Without them the shader reads group
+   * i at i * 76 while the host writes i * 80. */
   uint _cpu_reserved_5;
-  uint _cpu_reserved_6;
 #endif
 };
 #ifndef GPU_SHADER
@@ -103,6 +123,9 @@ struct DrawPrototype {
   uint custom_id;
   /* Number of instances. */
   uint instance_len;
+  /* This prototype's #MeshletInstance in the dense instance array, and fallback prototypes
+   * reference the batch's whole-mesh instance, whose bit carries object-level visibility. */
+  uint meshlet_instance_id;
 };
 
 /** \} */

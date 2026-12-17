@@ -38,7 +38,7 @@ void View::sync(const float4x4 &view_mat, const float4x4 &win_mat, int view_id)
   frustum_culling_sphere_calc(view_id);
 
   dirty_ = true;
-  manager_fingerprint_ = 0;
+  manager_fingerprint_ = uint4(0);
   /* Add 2 to always have a non-null number even in case of overflow. */
   sync_counter_ = (global_sync_counter_ += 2);
 }
@@ -238,7 +238,7 @@ void View::bind()
 void View::compute_procedural_bounds()
 {
   /* Sync happens on the GPU. This is called after each sync. */
-  manager_fingerprint_ = 0;
+  manager_fingerprint_ = uint4(0);
   /* Add 2 to always have a non-null number even in case of overflow. */
   sync_counter_ = (global_sync_counter_ += 2);
 
@@ -254,9 +254,30 @@ void View::compute_procedural_bounds()
   GPU_debug_group_end();
 }
 
+void View::visibility_setup(uint instance_len)
+{
+  uint words = (view_len_ == 1) ? divide_ceil_u(instance_len, 32u) :
+                                  instance_len * divide_ceil_u(view_len_, 32u);
+  words = ceil_to_multiple_u(max_ii(1, words), 4);
+  words = max_ii(words, visibility_usage_words_);
+  if (visibility_buf_.size() < words) {
+    visibility_buf_.resize(words);
+  }
+  visibility_usage_words_ = words;
+  GPU_storagebuf_clear(visibility_buf_, 0xFFFFFFFFu);
+}
+
+void View::visibility_trim()
+{
+  visibility_buf_.trim_to_next_power_of_2(visibility_usage_words_);
+  visibility_usage_words_ = 0;
+}
+
 void View::compute_visibility(ObjectBoundsBuf &bounds,
                               ObjectInfosBuf & /*infos*/,
-                              uint resource_len,
+                              MeshletBuf &meshlets,
+                              MeshletInstanceBuf &meshlet_instances,
+                              uint instance_len,
                               bool debug_freeze)
 {
   if (debug_freeze && frozen_ == false) {
@@ -276,27 +297,22 @@ void View::compute_visibility(ObjectBoundsBuf &bounds,
   /* TODO(fclem): Early out if visibility hasn't changed. */
 
   uint word_per_draw = this->visibility_word_per_draw();
-  /* Switch between tightly packed and set of whole word per instance. */
-  uint words_len = (view_len_ == 1) ? divide_ceil_u(resource_len, 32) :
-                                      resource_len * word_per_draw;
-  words_len = ceil_to_multiple_u(max_ii(1, words_len), 4);
-  /* TODO(fclem): Resize to nearest pow2 to reduce fragmentation. */
-  visibility_buf_.resize(words_len);
-
-  const uint32_t data = 0xFFFFFFFFu;
-  GPU_storagebuf_clear(visibility_buf_, data);
+  visibility_setup(instance_len);
 
   if (do_visibility_) {
     gpu::Shader *shader = DRW_shader_draw_visibility_compute_get();
     GPU_shader_bind(shader);
-    GPU_shader_uniform_1i(shader, "resource_len", resource_len);
     GPU_shader_uniform_1i(shader, "view_len", view_len_);
     GPU_shader_uniform_1i(shader, "visibility_word_per_draw", word_per_draw);
+    GPU_shader_uniform_1i(shader, "meshlet_instance_len", int(instance_len));
     GPU_storagebuf_bind(bounds, GPU_shader_get_ssbo_binding(shader, "bounds_buf"));
     GPU_storagebuf_bind(visibility_buf_, GPU_shader_get_ssbo_binding(shader, "visibility_buf"));
+    GPU_storagebuf_bind(meshlets, GPU_shader_get_ssbo_binding(shader, "meshlet_buf"));
+    GPU_storagebuf_bind(meshlet_instances,
+                        GPU_shader_get_ssbo_binding(shader, "meshlet_instance_buf"));
     GPU_uniformbuf_bind(frozen_ ? data_freeze_ : data_, DRW_VIEW_UBO_SLOT);
     GPU_uniformbuf_bind(frozen_ ? culling_freeze_ : culling_, DRW_VIEW_CULLING_UBO_SLOT);
-    GPU_compute_dispatch(shader, divide_ceil_u(resource_len, DRW_VISIBILITY_GROUP_SIZE), 1, 1);
+    GPU_compute_dispatch(shader, divide_ceil_u(instance_len, DRW_VISIBILITY_GROUP_SIZE), 1, 1);
     GPU_memory_barrier(GPU_BARRIER_SHADER_STORAGE);
   }
 

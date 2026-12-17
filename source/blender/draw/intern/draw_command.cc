@@ -12,6 +12,7 @@
 #include "GPU_debug.hh"
 
 #include "draw_command.hh"
+#include "draw_meshlet_shared.hh"
 #include "draw_pass.hh"
 #include "draw_shader.hh"
 #include "draw_view.hh"
@@ -252,18 +253,23 @@ void DrawMulti::execute(RecordingState &state) const
       GPU_batch_set_shader(batch, state.shader, state.specialization_constants_get());
 
       constexpr intptr_t stride = sizeof(DrawCommand);
-      /* We have 2 indirect command reserved per draw group. */
-      intptr_t offset = stride * group_index * 2;
+      const intptr_t offset = stride * group.command_start;
 
-      /* Draw negatively scaled geometry first. */
+      /* Draw negatively scaled geometry first. #group.command_slot_num is at least 1, so a
+       * count-1 multi-draw is a single indirect draw. */
       if (group.len - group.front_facing_len > 0) {
         state.front_facing_set(true);
-        GPU_batch_draw_indirect(batch, indirect_buf, offset);
+        GPU_batch_multi_draw_indirect(
+            batch, indirect_buf, int(group.command_slot_num), offset, stride);
       }
 
       if (group.front_facing_len > 0) {
         state.front_facing_set(false);
-        GPU_batch_draw_indirect(batch, indirect_buf, offset + stride);
+        GPU_batch_multi_draw_indirect(batch,
+                                      indirect_buf,
+                                      int(group.command_slot_num),
+                                      offset + stride * group.command_slot_num,
+                                      stride);
       }
     }
 
@@ -608,10 +614,10 @@ std::string DrawMulti::serialize(const std::string &line_prefix) const
 {
   DrawMultiBuf::DrawGroupBuf &groups = multi_draw_buf->group_buf_;
 
-  MutableSpan<DrawPrototype> prototypes(multi_draw_buf->prototype_buf_.data(),
-                                        multi_draw_buf->prototype_count_);
-
-  /* This emulates the GPU sorting but without the unstable draw order. */
+  /* Sort the recorded prototypes in place to emulate the GPU order. The manager rebuilds
+   * expanded prototypes from this list independently of the recorded order. */
+  MutableSpan<DrawPrototype> prototypes(multi_draw_buf->recorded_prototypes_.data(),
+                                        multi_draw_buf->recorded_prototypes_.size());
   std::ranges::sort(prototypes, [](const DrawPrototype &a, const DrawPrototype &b) {
     return (a.group_id < b.group_id) || (a.group_id == b.group_id && a.res_id > b.res_id);
   });
@@ -822,16 +828,15 @@ void DrawMultiBuf::generate_commands(Vector<Header, 0> & /*headers*/,
                                      VisibilityBuf &visibility_buf,
                                      int visibility_word_per_draw,
                                      int view_len,
-                                     bool use_custom_ids)
+                                     bool use_custom_ids,
+                                     MeshletBuf &meshlets,
+                                     MeshletInstanceBuf &meshlet_instances)
 {
   GPU_debug_group_begin("DrawMultiBuf.bind");
 
   resource_id_count_ = 0u;
+  uint command_slots = 0u;
   for (DrawGroup &group : MutableSpan<DrawGroup>(group_buf_.data(), group_count_)) {
-    /* Compute prefix sum of all instance of previous group. */
-    group.start = resource_id_count_;
-    resource_id_count_ += group.len;
-
     int batch_vert_len, batch_vert_first, batch_base_index, batch_inst_len;
     /* Now that GPUBatches are guaranteed to be finished, extract their parameters. */
     gpu::Batch *batch = group.desc.batch->gpu_batch();
@@ -858,23 +863,36 @@ void DrawMultiBuf::generate_commands(Vector<Header, 0> & /*headers*/,
 
       group.vertex_first = vert_range.start();
       group.vertex_len = vert_range.size();
-      /* Override base index to -1 as the generated draw-call will not use an index buffer and do
-       * the indirection manually inside the shader. */
-      group.base_index = -1;
+      /* -2 (not -1) marks the range as expanded: the original batch's meshlet sub-ranges do not
+       * apply, so the per-meshlet path draws the whole expanded range in the first slot. */
+      group.base_index = -2;
     }
+
+    const uint command_slot_num = (group.meshlet_count > 0 && group.base_index >= -1) ?
+                                      group.meshlet_count :
+                                      1u;
+    group.command_slot_num = command_slot_num;
+    group.command_start = command_slots;
+    command_slots += command_slot_num * 2u;
+    /* Compute prefix sum of all instance slots of previous groups. */
+    group.start = resource_id_count_;
+    resource_id_count_ += group.len * command_slot_num;
 
     /* Reset counters to 0 for the GPU. */
     group.total_counter = group.front_facing_counter = group.back_facing_counter = 0;
   }
 
+  command_slot_count_ = command_slots;
   group_buf_.push_update();
   prototype_buf_.push_update();
   /* Allocate enough for the expansion pass. */
-  resource_id_buf_.get_or_resize(resource_id_count_ * view_len * (use_custom_ids ? 2 : 1));
-  /* Two commands per group (inverted and non-inverted scale). */
-  command_buf_.get_or_resize(group_count_ * 2);
+  resource_id_entry_count_ = resource_id_count_ * uint(view_len) * (use_custom_ids ? 2u : 1u);
+  resource_id_buf_.get_or_resize(resource_id_entry_count_);
+  command_buf_.get_or_resize(command_slot_count_);
+  instance_count_buf_.get_or_resize(command_slot_count_);
 
   if (prototype_count_ > 0) {
+    GPU_storagebuf_clear(instance_count_buf_, 0);
     gpu::Shader *shader = DRW_shader_draw_command_generate_get();
     GPU_shader_bind(shader);
     GPU_shader_uniform_1i(shader, "prototype_len", prototype_count_);
@@ -886,6 +904,11 @@ void DrawMultiBuf::generate_commands(Vector<Header, 0> & /*headers*/,
     GPU_storagebuf_bind(visibility_buf, GPU_shader_get_ssbo_binding(shader, "visibility_buf"));
     GPU_storagebuf_bind(prototype_buf_, GPU_shader_get_ssbo_binding(shader, "prototype_buf"));
     GPU_storagebuf_bind(command_buf_, GPU_shader_get_ssbo_binding(shader, "command_buf"));
+    GPU_storagebuf_bind(meshlets, GPU_shader_get_ssbo_binding(shader, "meshlet_buf"));
+    GPU_storagebuf_bind(meshlet_instances,
+                        GPU_shader_get_ssbo_binding(shader, "meshlet_instance_buf"));
+    GPU_storagebuf_bind(instance_count_buf_,
+                        GPU_shader_get_ssbo_binding(shader, "instance_count_buf"));
     GPU_storagebuf_bind(resource_id_buf_, DRW_RESOURCE_ID_SLOT);
     GPU_compute_dispatch(shader, divide_ceil_u(prototype_count_, DRW_COMMAND_GROUP_SIZE), 1, 1);
     /* TODO(@fclem): Investigate moving the barrier in the bind function. */

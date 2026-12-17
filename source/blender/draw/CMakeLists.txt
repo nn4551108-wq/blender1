@@ -181,6 +181,8 @@ set(SRC
   intern/draw_handle.hh
   intern/draw_manager.hh
   intern/draw_manager_text.hh
+  intern/draw_meshlet_bounds.hh
+  intern/draw_meshlet_shared.hh
   intern/draw_pass.hh
   intern/draw_pbvh_allocator.hh
   intern/draw_pointcloud_private.hh
@@ -370,6 +372,7 @@ set(SHADER_SRC_DRAW
   intern/draw_curves_defines.hh
   intern/draw_debug_shared.hh
   intern/draw_defines.hh
+  intern/draw_meshlet_shared.hh
   intern/draw_shader_shared.hh
   intern/draw_subdiv_defines.hh
   intern/draw_subdiv_shader_shared.hh
