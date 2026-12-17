@@ -302,12 +302,46 @@ struct _mtl_sampler {
   template<int Ar = Array, bool At = Atomic, ENABLE_IF(Ar == 1), ENABLE_IF(At == false)>
 #define NON_ARRAY_FN \
   template<int Ar = Array, bool At = Atomic, ENABLE_IF(Ar == 0), ENABLE_IF(At == false)>
+/* Write functions are turned into no-ops for read only resources. Resources are declared read
+ * only for stages that cannot write (the vertex stage), and in the combined vertex and fragment
+ * compilation where the compatibility code is shared between the stages, the writable resources
+ * of the fragment part are declared read only in the vertex part. This keeps the calls
+ * compiling while behaving as no-ops, as with the stage separated compilation. */
+#define READ_ONLY_ARRAY_STORE_FN \
+  template<int Ar = Array, \
+           bool At = Atomic, \
+           access Acc = A, \
+           ENABLE_IF(Ar == 1), \
+           ENABLE_IF(At == false), \
+           ENABLE_IF(Acc == access::read)>
+#define READ_ONLY_NON_ARRAY_STORE_FN \
+  template<int Ar = Array, \
+           bool At = Atomic, \
+           access Acc = A, \
+           ENABLE_IF(Ar == 0), \
+           ENABLE_IF(At == false), \
+           ENABLE_IF(Acc == access::read)>
+#define WRITABLE_ARRAY_STORE_FN \
+  template<int Ar = Array, \
+           bool At = Atomic, \
+           access Acc = A, \
+           ENABLE_IF(Ar == 1), \
+           ENABLE_IF(At == false), \
+           ENABLE_IF(Acc != access::read)>
+#define WRITABLE_NON_ARRAY_STORE_FN \
+  template<int Ar = Array, \
+           bool At = Atomic, \
+           access Acc = A, \
+           ENABLE_IF(Ar == 0), \
+           ENABLE_IF(At == false), \
+           ENABLE_IF(Acc != access::read)>
 
   NON_ARRAY_FN DataVec load(IntCoord coord) const
   {
     return texture->read(UintCoord(coord), 0);
   }
-  NON_ARRAY_FN void store(DataVec data, IntCoord coord) const
+  READ_ONLY_NON_ARRAY_STORE_FN void store(DataVec /*data*/, IntCoord /*coord*/) const {}
+  WRITABLE_NON_ARRAY_STORE_FN void store(DataVec data, IntCoord coord) const
   {
     texture->write(data, UintCoord(coord), 0);
   }
@@ -316,18 +350,33 @@ struct _mtl_sampler {
   {
     return texture->read(uv_mask_img(coord), layer_mask_img(coord), 0);
   }
-  ARRAY_FN void store(DataVec data, IntCoord coord) const
+  READ_ONLY_ARRAY_STORE_FN void store(DataVec /*data*/, IntCoord /*coord*/) const {}
+  WRITABLE_ARRAY_STORE_FN void store(DataVec data, IntCoord coord) const
   {
     texture->write(data, uv_mask_img(coord), layer_mask_img(coord), 0);
   }
 
 #undef ARRAY_FN
 #undef NON_ARRAY_FN
+#undef READ_ONLY_ARRAY_STORE_FN
+#undef READ_ONLY_NON_ARRAY_STORE_FN
+#undef WRITABLE_ARRAY_STORE_FN
+#undef WRITABLE_NON_ARRAY_STORE_FN
 
 #ifndef MTL_SUPPORTS_TEXTURE_ATOMICS
   /* Atomic samplers only support `texelFetch` as the texture layout doesn't allow filtering. */
 
 #  define ATOMIC_FN template<bool At = Atomic, ENABLE_IF(At == true)>
+#  define READ_ONLY_ATOMIC_FN \
+    template<bool At = Atomic, \
+             access Acc = A, \
+             ENABLE_IF(At == true), \
+             ENABLE_IF(Acc == access::read)>
+#  define WRITABLE_ATOMIC_FN \
+    template<bool At = Atomic, \
+             access Acc = A, \
+             ENABLE_IF(At == true), \
+             ENABLE_IF(Acc != access::read)>
 
   ATOMIC_FN DataVec fetch(IntCoord coord) const
   {
@@ -345,7 +394,8 @@ struct _mtl_sampler {
     int2 coord_2d = atomic.to_internal_coord(texture, coord);
     return texture->read(uint2(coord_2d), 0);
   }
-  ATOMIC_FN void store(DataVec data, IntCoord coord) const
+  READ_ONLY_ATOMIC_FN void store(DataVec /*data*/, IntCoord /*coord*/) const {}
+  WRITABLE_ATOMIC_FN void store(DataVec data, IntCoord coord) const
   {
     int2 coord_2d = atomic.to_internal_coord(texture, coord);
     texture->write(data, uint2(coord_2d), 0);
@@ -353,48 +403,99 @@ struct _mtl_sampler {
 
 #  undef ATOMIC_FN
 
-  AtomicT atomic_min(IntCoord coord, AtomicT data) const
+  WRITABLE_ATOMIC_FN AtomicT atomic_min(IntCoord coord, AtomicT data) const
   {
     return atomicMin(atomic.buffer[atomic.to_linear_coord(texture, coord)], data);
   }
-  AtomicT atomic_max(IntCoord coord, AtomicT data) const
+  READ_ONLY_ATOMIC_FN AtomicT atomic_min(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
+  WRITABLE_ATOMIC_FN AtomicT atomic_max(IntCoord coord, AtomicT data) const
   {
     return atomicMax(atomic.buffer[atomic.to_linear_coord(texture, coord)], data);
   }
-  AtomicT atomic_add(IntCoord coord, AtomicT data) const
+  READ_ONLY_ATOMIC_FN AtomicT atomic_max(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
+  WRITABLE_ATOMIC_FN AtomicT atomic_add(IntCoord coord, AtomicT data) const
   {
     return atomicAdd(atomic.buffer[atomic.to_linear_coord(texture, coord)], data);
   }
-  AtomicT atomic_and(IntCoord coord, AtomicT data) const
+  READ_ONLY_ATOMIC_FN AtomicT atomic_add(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
+  WRITABLE_ATOMIC_FN AtomicT atomic_and(IntCoord coord, AtomicT data) const
   {
     return atomicAnd(atomic.buffer[atomic.to_linear_coord(texture, coord)], data);
   }
-  AtomicT atomic_or(IntCoord coord, AtomicT data) const
+  READ_ONLY_ATOMIC_FN AtomicT atomic_and(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
+  WRITABLE_ATOMIC_FN AtomicT atomic_or(IntCoord coord, AtomicT data) const
   {
     return atomicOr(atomic.buffer[atomic.to_linear_coord(texture, coord)], data);
   }
-  AtomicT atomic_xor(IntCoord coord, AtomicT data) const
+  READ_ONLY_ATOMIC_FN AtomicT atomic_or(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
+  WRITABLE_ATOMIC_FN AtomicT atomic_xor(IntCoord coord, AtomicT data) const
   {
     return atomicXor(atomic.buffer[atomic.to_linear_coord(texture, coord)], data);
   }
-  AtomicT atomic_exchange(IntCoord coord, AtomicT data) const
+  READ_ONLY_ATOMIC_FN AtomicT atomic_xor(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
+  WRITABLE_ATOMIC_FN AtomicT atomic_exchange(IntCoord coord, AtomicT data) const
   {
     return atomicExchange(atomic.buffer[atomic.to_linear_coord(texture, coord)], data);
   }
+  READ_ONLY_ATOMIC_FN AtomicT atomic_exchange(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
+
+#  undef READ_ONLY_ATOMIC_FN
+#  undef WRITABLE_ATOMIC_FN
 
 #else
 #  define NON_ARRAY_ATOMIC \
     template<typename U = T, \
              int Ar = Array, \
+             access Acc = A, \
              ENABLE_IF(metal::is_integral_v<U> == true), \
              ENABLE_IF(sizeof(U) == 4), \
-             ENABLE_IF(Ar == 0)>
+             ENABLE_IF(Ar == 0), \
+             ENABLE_IF(Acc != access::read)>
 #  define ARRAY_ATOMIC \
     template<typename U = T, \
              int Ar = Array, \
+             access Acc = A, \
              ENABLE_IF(metal::is_integral_v<U> == true), \
              ENABLE_IF(sizeof(U) == 4), \
-             ENABLE_IF(Ar == 1)>
+             ENABLE_IF(Ar == 1), \
+             ENABLE_IF(Acc != access::read)>
+#  define READ_ONLY_NON_ARRAY_ATOMIC \
+    template<typename U = T, \
+             int Ar = Array, \
+             access Acc = A, \
+             ENABLE_IF(metal::is_integral_v<U> == true), \
+             ENABLE_IF(sizeof(U) == 4), \
+             ENABLE_IF(Ar == 0), \
+             ENABLE_IF(Acc == access::read)>
+#  define READ_ONLY_ARRAY_ATOMIC \
+    template<typename U = T, \
+             int Ar = Array, \
+             access Acc = A, \
+             ENABLE_IF(metal::is_integral_v<U> == true), \
+             ENABLE_IF(sizeof(U) == 4), \
+             ENABLE_IF(Ar == 1), \
+             ENABLE_IF(Acc == access::read)>
 
 /* A compiler bug only inserts memory safety if there is another load after the write.
  * This can happen in any shader. Until this is fixed upstream, use this workaround. */
@@ -408,62 +509,120 @@ struct _mtl_sampler {
   {
     return SYNC_FIX(texture->atomic_fetch_min(UintCoord(coord), data).x);
   }
+  READ_ONLY_NON_ARRAY_ATOMIC AtomicT atomic_min(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
   NON_ARRAY_ATOMIC AtomicT atomic_max(IntCoord coord, AtomicT data) const
   {
     return SYNC_FIX(texture->atomic_fetch_max(UintCoord(coord), data).x);
+  }
+  READ_ONLY_NON_ARRAY_ATOMIC AtomicT atomic_max(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
   }
   NON_ARRAY_ATOMIC AtomicT atomic_add(IntCoord coord, AtomicT data) const
   {
     return SYNC_FIX(texture->atomic_fetch_add(UintCoord(coord), data).x);
   }
+  READ_ONLY_NON_ARRAY_ATOMIC AtomicT atomic_add(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
   NON_ARRAY_ATOMIC AtomicT atomic_and(IntCoord coord, AtomicT data) const
   {
     return SYNC_FIX(texture->atomic_fetch_and(UintCoord(coord), data).x);
+  }
+  READ_ONLY_NON_ARRAY_ATOMIC AtomicT atomic_and(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
   }
   NON_ARRAY_ATOMIC AtomicT atomic_or(IntCoord coord, AtomicT data) const
   {
     return SYNC_FIX(texture->atomic_fetch_or(UintCoord(coord), data).x);
   }
+  READ_ONLY_NON_ARRAY_ATOMIC AtomicT atomic_or(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
   NON_ARRAY_ATOMIC AtomicT atomic_xor(IntCoord coord, AtomicT data) const
   {
     return SYNC_FIX(texture->atomic_fetch_xor(UintCoord(coord), data).x);
   }
+  READ_ONLY_NON_ARRAY_ATOMIC AtomicT atomic_xor(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
   NON_ARRAY_ATOMIC AtomicT atomic_exchange(IntCoord coord, AtomicT data) const
   {
     return SYNC_FIX(texture->atomic_exchange(UintCoord(coord), data).x);
+  }
+  READ_ONLY_NON_ARRAY_ATOMIC AtomicT atomic_exchange(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
   }
 
   ARRAY_ATOMIC AtomicT atomic_min(IntCoord coord, AtomicT data) const
   {
     return SYNC_FIX(texture->atomic_fetch_min(uv_mask_img(coord), layer_mask_img(coord), data).x);
   }
+  READ_ONLY_ARRAY_ATOMIC AtomicT atomic_min(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
   ARRAY_ATOMIC AtomicT atomic_max(IntCoord coord, AtomicT data) const
   {
     return SYNC_FIX(texture->atomic_fetch_max(uv_mask_img(coord), layer_mask_img(coord), data).x);
+  }
+  READ_ONLY_ARRAY_ATOMIC AtomicT atomic_max(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
   }
   ARRAY_ATOMIC AtomicT atomic_add(IntCoord coord, AtomicT data) const
   {
     return SYNC_FIX(texture->atomic_fetch_add(uv_mask_img(coord), layer_mask_img(coord), data).x);
   }
+  READ_ONLY_ARRAY_ATOMIC AtomicT atomic_add(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
   ARRAY_ATOMIC AtomicT atomic_and(IntCoord coord, AtomicT data) const
   {
     return SYNC_FIX(texture->atomic_fetch_and(uv_mask_img(coord), layer_mask_img(coord), data).x);
+  }
+  READ_ONLY_ARRAY_ATOMIC AtomicT atomic_and(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
   }
   ARRAY_ATOMIC AtomicT atomic_or(IntCoord coord, AtomicT data) const
   {
     return SYNC_FIX(texture->atomic_fetch_or(uv_mask_img(coord), layer_mask_img(coord), data).x);
   }
+  READ_ONLY_ARRAY_ATOMIC AtomicT atomic_or(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
   ARRAY_ATOMIC AtomicT atomic_xor(IntCoord coord, AtomicT data) const
   {
     return SYNC_FIX(texture->atomic_fetch_xor(uv_mask_img(coord), layer_mask_img(coord), data).x);
+  }
+  READ_ONLY_ARRAY_ATOMIC AtomicT atomic_xor(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
   }
   ARRAY_ATOMIC AtomicT atomic_exchange(IntCoord coord, AtomicT data) const
   {
     return SYNC_FIX(texture->atomic_exchange(uv_mask_img(coord), layer_mask_img(coord), data).x);
   }
+  READ_ONLY_ARRAY_ATOMIC AtomicT atomic_exchange(IntCoord /*coord*/, AtomicT /*data*/) const
+  {
+    return AtomicT(0);
+  }
 
 #  undef NON_ARRAY_ATOMIC
 #  undef ARRAY_ATOMIC
+#  undef READ_ONLY_NON_ARRAY_ATOMIC
+#  undef READ_ONLY_ARRAY_ATOMIC
 #endif
 
   void fence()

@@ -64,23 +64,24 @@ const char *to_string(ShaderStage stage)
   return "Unknown Shader Stage";
 }
 
-std::string shader_stage_define(const ShaderStage stage)
+static const char *shader_stage_macro_get(const ShaderStage stage)
 {
-  std::string define = "#define ";
   switch (stage) {
     case ShaderStage::VERTEX:
-      define += "GPU_VERTEX_SHADER";
-      break;
+      return "GPU_VERTEX_SHADER";
     case ShaderStage::FRAGMENT:
-      define += "GPU_FRAGMENT_SHADER";
-      break;
+      return "GPU_FRAGMENT_SHADER";
     case ShaderStage::COMPUTE:
-      define += "GPU_COMPUTE_SHADER";
-      break;
+      return "GPU_COMPUTE_SHADER";
     default:
       BLI_assert_unreachable();
   }
-  return define;
+  return "";
+}
+
+std::string shader_stage_define(const ShaderStage stage)
+{
+  return std::string("#define ") + shader_stage_macro_get(stage);
 }
 
 /* -------------------------------------------------------------------- */
@@ -151,6 +152,10 @@ MTLShader::~MTLShader()
     if (shader_library_frag_ != nil) {
       [shader_library_frag_ release];
       shader_library_frag_ = nil;
+    }
+    if (shader_library_vert_frag_ != nil) {
+      [shader_library_vert_frag_ release];
+      shader_library_vert_frag_ = nil;
     }
     if (shader_library_comp_ != nil) {
       [shader_library_comp_ release];
@@ -242,62 +247,52 @@ static ::MTLCompileOptions *get_compile_options(const bool use_subpass_input,
   return options;
 }
 
-id<MTLLibrary> MTLShader::create_shader_library(const shader::ShaderCreateInfo &info,
-                                                const ShaderStage stage,
-                                                MutableSpan<StringRefNull> sources)
+/**
+ * Builds the content of the runtime generated "gpu_shader_msl_defines.msl" source.
+ *
+ * The stage macro define can be omitted with an empty name for combined sources where
+ * each stage part of the source defines it locally right before the code it guards.
+ */
+static std::string shader_msl_defines_source(const shader::ShaderCreateInfo &info,
+                                             StringRefNull stage_macro)
 {
-  std::pair<std::string, std::string> wrapper = generate_entry_point(
-      info, stage, entry_point_name_get(stage));
-
-  std::string shader_compat;
-  {
-    std::stringstream ss;
-    /* Shader stage needs to be defined before the compat part. */
-    ss << shader_stage_define(stage) << "\n";
-    ss << "#define MTL_WORKGROUP_SIZE_X " << info.compute_layout_.local_size_x << "\n";
-    ss << "#define MTL_WORKGROUP_SIZE_Y " << info.compute_layout_.local_size_y << "\n";
-    ss << "#define MTL_WORKGROUP_SIZE_Z " << info.compute_layout_.local_size_z << "\n";
-    ss << "#define GPU_PROVOKING_VERTEX_LAST\n";
-    if (flag_is_set(info.builtins_combined(), BuiltinBits::USE_SAMPLER_ARG_BUFFER)) {
-      ss << "#define MTL_USE_SAMPLER_ARGUMENT_BUFFER\n";
-    }
-
-    if (flag_is_set(info.builtins_combined(), BuiltinBits::TEXTURE_ATOMIC) &&
-        MTLBackend::get_capabilities().supports_texture_atomics)
-    {
-      ss << "#define MTL_SUPPORTS_TEXTURE_ATOMICS 1\n";
-    }
-
-    if (flag_is_set(info.builtins_combined(), BuiltinBits::RAY_QUERY)) {
-      ss << "#define MTL_USE_RAY_QUERY\n";
-    }
-
-    shader::GeneratedSource defines_src{"gpu_shader_msl_defines.msl", {}, ss.str()};
-    shader::GeneratedSource wrapper_src{
-        "gpu_shader_msl_wrapper.msl", {"gpu_shader_msl_types.msl"}, wrapper.first};
-    shader::GeneratedSourceList generated_sources{defines_src, wrapper_src};
-
-    /* Concatenate common source. */
-    Vector<StringRefNull> compatibility_src = gpu_shader_dependency_get_resolved_source(
-        "gpu_shader_compat_msl.msl", generated_sources);
-    shader_compat = fmt::to_string(fmt::join(compatibility_src, ""));
+  std::stringstream ss;
+  /* Shader stage needs to be defined before the compat part. */
+  if (!stage_macro.is_empty()) {
+    ss << "#define " << stage_macro << "\n";
+  }
+  ss << "#define MTL_WORKGROUP_SIZE_X " << info.compute_layout_.local_size_x << "\n";
+  ss << "#define MTL_WORKGROUP_SIZE_Y " << info.compute_layout_.local_size_y << "\n";
+  ss << "#define MTL_WORKGROUP_SIZE_Z " << info.compute_layout_.local_size_z << "\n";
+  ss << "#define GPU_PROVOKING_VERTEX_LAST\n";
+  if (flag_is_set(info.builtins_combined(), BuiltinBits::USE_SAMPLER_ARG_BUFFER)) {
+    ss << "#define MTL_USE_SAMPLER_ARGUMENT_BUFFER\n";
   }
 
-  sources[SOURCES_INDEX_VERSION] = shader_compat;
+  if (flag_is_set(info.builtins_combined(), BuiltinBits::TEXTURE_ATOMIC) &&
+      MTLBackend::get_capabilities().supports_texture_atomics)
+  {
+    ss << "#define MTL_SUPPORTS_TEXTURE_ATOMICS 1\n";
+  }
 
-  const std::string original_source = fmt::to_string(fmt::join(sources, "")) + wrapper.second;
+  if (flag_is_set(info.builtins_combined(), BuiltinBits::RAY_QUERY)) {
+    ss << "#define MTL_USE_RAY_QUERY\n";
+  }
+  return ss.str();
+}
 
-  dump_source_to_disk(
-      this->name_get(), this->entry_point_name_get(stage), ".msl", original_source);
+id<MTLLibrary> MTLShader::compile_msl_source(const shader::ShaderCreateInfo &info,
+                                             StringRef dump_name,
+                                             const char *stage_name,
+                                             const std::string &original_source)
+{
+  dump_source_to_disk(this->name_get(), dump_name, ".msl", original_source);
 
   std::string processed_source;
   if (!this->skip_preprocessor) {
     processed_source = run_preprocessor(original_source, G.debug & G_DEBUG_GPU_SHADER_NO_DCE);
 
-    dump_source_to_disk(this->name_get(),
-                        this->entry_point_name_get(stage) + ".expanded",
-                        ".msl",
-                        processed_source);
+    dump_source_to_disk(this->name_get(), dump_name + ".expanded", ".msl", processed_source);
   }
   else {
     processed_source = original_source;
@@ -340,9 +335,142 @@ id<MTLLibrary> MTLShader::create_shader_library(const shader::ShaderCreateInfo &
     [library release];
 
     MTLLogParser parser;
-    print_log({original_source}, [error_localized UTF8String], to_string(stage), true, &parser);
+    print_log({original_source}, [error_localized UTF8String], stage_name, true, &parser);
   }
   return nil;
+}
+
+id<MTLLibrary> MTLShader::create_shader_library(const shader::ShaderCreateInfo &info,
+                                                const ShaderStage stage,
+                                                MutableSpan<StringRefNull> sources)
+{
+  std::pair<std::string, std::string> wrapper = generate_entry_point(
+      info, stage, entry_point_name_get(stage));
+
+  std::string shader_compat;
+  {
+    shader::GeneratedSource defines_src{
+        "gpu_shader_msl_defines.msl",
+        {},
+        shader_msl_defines_source(info, shader_stage_macro_get(stage))};
+    shader::GeneratedSource wrapper_src{
+        "gpu_shader_msl_wrapper.msl", {"gpu_shader_msl_types.msl"}, wrapper.first};
+    shader::GeneratedSourceList generated_sources{defines_src, wrapper_src};
+
+    /* Concatenate common source. */
+    Vector<StringRefNull> compatibility_src = gpu_shader_dependency_get_resolved_source(
+        "gpu_shader_compat_msl.msl", generated_sources);
+    shader_compat = fmt::to_string(fmt::join(compatibility_src, ""));
+  }
+
+  sources[SOURCES_INDEX_VERSION] = shader_compat;
+
+  const std::string original_source = fmt::to_string(fmt::join(sources, "")) + wrapper.second;
+
+  return compile_msl_source(info, entry_point_name_get(stage), to_string(stage), original_source);
+}
+
+/**
+ * The #GPU_THREAD macro is defined by "gpu_shader_compat_msl.msl" based on the stage macro
+ * defined before it. In the combined vertex and fragment source, the compatibility part is
+ * shared between the two stages and no stage macro is defined at that point. So
+ * #GPU_THREAD is redefined here, scoped to each stage part of the combined source.
+ *
+ * NOTE: Keep in sync with "gpu_shader_compat_msl.msl".
+ */
+static std::string shader_stage_gpu_thread_define(const ShaderStage stage)
+{
+  switch (stage) {
+    case ShaderStage::VERTEX:
+      return "#undef GPU_THREAD\n#define GPU_THREAD uint3(gl_VertexID, gpu_InstanceIndex, 0)\n";
+    case ShaderStage::FRAGMENT:
+      return "#undef GPU_THREAD\n#define GPU_THREAD uint3(gl_FragCoord.x, gl_FragCoord.y, 0)\n";
+    default:
+      BLI_assert_unreachable();
+      return "";
+  }
+}
+
+id<MTLLibrary> MTLShader::create_combined_shader_library(const shader::ShaderCreateInfo &info,
+                                                         MutableSpan<StringRefNull> sources)
+{
+  std::pair<std::string, std::string> wrapper_vert = generate_entry_point(
+      info, ShaderStage::VERTEX, entry_point_name_get(ShaderStage::VERTEX));
+  /* The global scope declarations emitted before the wrapper class (compilation constants,
+   * specialization constants and the sampler argument buffer type) are identical for both
+   * stages. They are emitted once with the vertex wrapper and omitted from the fragment one
+   * to avoid duplicating them in the combined source. */
+  std::pair<std::string, std::string> wrapper_frag = generate_entry_point(
+      info, ShaderStage::FRAGMENT, entry_point_name_get(ShaderStage::FRAGMENT), false);
+
+  std::string shader_compat;
+  {
+    /* Note that no stage macro is defined before the compatibility part and that the
+     * compatibility part must not depend on one being defined while it is included. Each
+     * stage part of the combined source defines it around its own copy of the shader
+     * sources, so that the BSL stage guards select the same code as with the stage separated
+     * compilation. The compatibility part handles the missing stage macro on its own, based
+     * on the access qualifier of the resources. For example, the image store calls of the
+     * fragment part that get compiled in the vertex part (where writable resources are
+     * declared read only) are turned into no-ops, as with the stage separated compilation. */
+    shader::GeneratedSource defines_src{
+        "gpu_shader_msl_defines.msl", {}, shader_msl_defines_source(info, "")};
+    shader::GeneratedSource wrapper_src{
+        "gpu_shader_msl_wrapper.msl", {"gpu_shader_msl_types.msl"}, wrapper_vert.first};
+    shader::GeneratedSourceList generated_sources{defines_src, wrapper_src};
+
+    /* Concatenate common source. Ends with the opening of the vertex wrapper class. */
+    Vector<StringRefNull> compatibility_src = gpu_shader_dependency_get_resolved_source(
+        "gpu_shader_compat_msl.msl", generated_sources);
+    shader_compat = fmt::to_string(fmt::join(compatibility_src, ""));
+  }
+
+  /* The compatibility source replaces the version placeholder, while the rest of the
+   * sources is embedded in the wrapper class of each stage. */
+  sources[SOURCES_INDEX_VERSION] = shader_compat;
+  const Span<StringRefNull> stage_sources = sources.drop_front(SOURCES_INDEX_VERSION + 1);
+
+  const auto stage_section = [&](const ShaderStage stage,
+                                 const std::string &wrapper_class_open,
+                                 const std::string &wrapper_class_close) {
+    std::string section = wrapper_class_open;
+    section += shader_stage_define(stage);
+    section += "\n";
+    section += shader_stage_gpu_thread_define(stage);
+    for (const StringRefNull &source : stage_sources) {
+      section += source;
+    }
+    /* Route the wrapper class main() method toward the stage entry function, like in
+     * #ShaderCompiler::compile() for the stage separated compilation. */
+    const StringRefNull entry_fn = (stage == ShaderStage::VERTEX) ? info.vertex_entry_fn_ :
+                                                                    info.fragment_entry_fn_;
+    if (entry_fn != "main") {
+      section += "void main() { ";
+      section += entry_fn;
+      section += "(); }\n";
+    }
+    section += wrapper_class_close;
+    section += "\n#undef GPU_THREAD\n";
+    section += "#undef ";
+    section += shader_stage_macro_get(stage);
+    section += "\n";
+    /* The closing part of the wrapper class disables the dead code elimination parsing so
+     * that the entry point function is kept as is. Turn it back on so that the next stage
+     * part of the combined source is parsed by the dead code eliminator. Otherwise the
+     * reachability from the entry point of the next stage would be ignored, pruning symbols
+     * from the source parts shared between the two stages that are used only by that stage.
+     * Both copies of the shader code define the same symbol names, so a symbol is only
+     * pruned when unused from the entry points of both stages. */
+    section += "#pragma blender dead_code_elimination on\n";
+    return section;
+  };
+
+  std::string original_source = shader_compat;
+  original_source += stage_section(ShaderStage::VERTEX, "", wrapper_vert.second);
+  original_source += stage_section(ShaderStage::FRAGMENT, wrapper_frag.first, wrapper_frag.second);
+
+  return compile_msl_source(
+      info, this->name_get() + "_vert_frag", "Vertex/Fragment Shader", original_source);
 }
 
 void MTLShader::vertex_shader_from_glsl(const shader::ShaderCreateInfo &info,
@@ -369,6 +497,12 @@ void MTLShader::compute_shader_from_glsl(const shader::ShaderCreateInfo &info,
   shader_library_comp_ = create_shader_library(info, ShaderStage::COMPUTE, sources);
 }
 
+void MTLShader::vert_frag_shader_from_glsl(const shader::ShaderCreateInfo &info,
+                                           MutableSpan<StringRefNull> sources)
+{
+  shader_library_vert_frag_ = create_combined_shader_library(info, sources);
+}
+
 bool MTLShader::finalize(const shader::ShaderCreateInfo *info)
 {
   /* Check if Shader has already been finalized. */
@@ -378,15 +512,19 @@ bool MTLShader::finalize(const shader::ShaderCreateInfo *info)
   }
 
   if (this->shader_library_vert_ == nil && this->shader_library_frag_ == nil &&
-      this->shader_library_comp_ == nil)
+      this->shader_library_vert_frag_ == nil && this->shader_library_comp_ == nil)
   {
     /* All compilations failed. */
     return false;
   }
 
-  const bool is_compute = (this->shader_library_vert_ == nil && this->shader_library_frag_ == nil);
+  const bool is_compute = (this->shader_library_vert_ == nil &&
+                           this->shader_library_frag_ == nil &&
+                           this->shader_library_vert_frag_ == nil);
 
-  if (!is_compute && (this->shader_library_vert_ == nil || this->shader_library_frag_ == nil)) {
+  if (!is_compute && this->shader_library_vert_frag_ == nil &&
+      (this->shader_library_vert_ == nil || this->shader_library_frag_ == nil))
+  {
     /* One stage failed to compile. */
     return false;
   }
@@ -880,11 +1018,16 @@ MTLRenderPipelineStateInstance *MTLShader::bake_graphic_pipeline_state(
   }
 
   bool has_error = false;
+  /* The vertex and fragment functions might have been compiled into a single library. */
+  id<MTLLibrary> library_vert = (shader_library_vert_frag_ != nil) ? shader_library_vert_frag_ :
+                                                                     shader_library_vert_;
+  id<MTLLibrary> library_frag = (shader_library_vert_frag_ != nil) ? shader_library_vert_frag_ :
+                                                                     shader_library_frag_;
   {
     std::string function_name = entry_point_name_get(ShaderStage::VERTEX);
     NSError *error = nullptr;
 
-    desc.vertexFunction = [shader_library_vert_
+    desc.vertexFunction = [library_vert
         newFunctionWithName:[NSString stringWithUTF8String:function_name.c_str()]
              constantValues:values
                       error:&error];
@@ -902,7 +1045,7 @@ MTLRenderPipelineStateInstance *MTLShader::bake_graphic_pipeline_state(
     std::string function_name = entry_point_name_get(ShaderStage::FRAGMENT);
     NSError *error = nullptr;
 
-    desc.fragmentFunction = [shader_library_frag_
+    desc.fragmentFunction = [library_frag
         newFunctionWithName:[NSString stringWithUTF8String:function_name.c_str()]
              constantValues:values
                       error:&error];

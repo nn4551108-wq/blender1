@@ -1404,7 +1404,8 @@ static void generate_builtins(GeneratedStreams &ss,
 
 std::pair<std::string, std::string> generate_entry_point(const ShaderCreateInfo &info,
                                                          const ShaderStage stage,
-                                                         const StringRefNull entry_point_name)
+                                                         const StringRefNull entry_point_name,
+                                                         const bool with_global_declarations)
 {
   StringRefNull stage_out_class_name = get_stage_out_class_name(stage, info);
   StringRefNull stage_out_inst_name = get_stage_out_instance_name(stage);
@@ -1426,7 +1427,9 @@ std::pair<std::string, std::string> generate_entry_point(const ShaderCreateInfo 
   /* Note: The shader log class expect a `#line 1 "filename"` For correct filename. */
   prefix << "#line 1 \"" __FILE__ "\"\n";
   prefix << LINE;
-  prefix << generated.wrapper_class_prefix.str() << "\n\n";
+  if (with_global_declarations) {
+    prefix << generated.wrapper_class_prefix.str() << "\n\n";
+  }
   prefix << "struct " << stage_class_name << " {\n";
 
   /* User generated code goes here. */

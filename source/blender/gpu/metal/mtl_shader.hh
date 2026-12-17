@@ -137,6 +137,12 @@ class MTLShader : public Shader {
   /** Compiled shader resources. */
   id<MTLLibrary> shader_library_vert_ = nil;
   id<MTLLibrary> shader_library_frag_ = nil;
+  /**
+   * Contains both the vertex and fragment functions compiled together. Only used when the
+   * shader defines both entry points in the same source file, saving to compile the source
+   * twice. When set, #shader_library_vert_ and #shader_library_frag_ are left empty.
+   */
+  id<MTLLibrary> shader_library_vert_frag_ = nil;
   id<MTLLibrary> shader_library_comp_ = nil;
   bool valid_ = false;
 
@@ -182,6 +188,8 @@ class MTLShader : public Shader {
                                  MutableSpan<StringRefNull> sources) override;
   void compute_shader_from_glsl(const shader::ShaderCreateInfo &info,
                                 MutableSpan<StringRefNull> sources) override;
+  void vert_frag_shader_from_glsl(const shader::ShaderCreateInfo &info,
+                                  MutableSpan<StringRefNull> sources) override;
 
   /* Compile and build - Return true if successful. */
   bool finalize(const shader::ShaderCreateInfo *info = nullptr) override;
@@ -273,6 +281,19 @@ class MTLShader : public Shader {
   id<MTLLibrary> create_shader_library(const shader::ShaderCreateInfo &info,
                                        ShaderStage stage,
                                        MutableSpan<StringRefNull> sources);
+
+  /**
+   * Compile the vertex and fragment entry points together as a single library from the
+   * combined sources of a shader defining both entry points in the same source file.
+   */
+  id<MTLLibrary> create_combined_shader_library(const shader::ShaderCreateInfo &info,
+                                                MutableSpan<StringRefNull> sources);
+
+  /** Dump, preprocess and compile a final MSL source into a Metal library. */
+  id<MTLLibrary> compile_msl_source(const shader::ShaderCreateInfo &info,
+                                    StringRef dump_name,
+                                    const char *stage_name,
+                                    const std::string &original_source);
 
   std::string entry_point_name_get(const ShaderStage stage);
 

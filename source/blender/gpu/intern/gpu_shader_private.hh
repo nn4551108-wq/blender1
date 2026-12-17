@@ -101,6 +101,18 @@ class Shader {
                                          MutableSpan<StringRefNull> sources) = 0;
   virtual void compute_shader_from_glsl(const shader::ShaderCreateInfo &info,
                                         MutableSpan<StringRefNull> sources) = 0;
+  /**
+   * Optional hook used when #GPUCapabilities::combined_vert_frag_shader_support is set and
+   * the vertex and fragment entry points are defined in the same source file.
+   *
+   * The sources are given once for the two stages. Unlike the per-stage sources, they don't
+   * contain any interface declaration (the backend is expected to emit the stage interface
+   * itself) and the stage macros (`GPU_VERTEX_SHADER` and `GPU_FRAGMENT_SHADER`) are not
+   * defined, letting the backend scope them to each stage part of the source. Backends
+   * reporting the capability are expected to override this.
+   */
+  virtual void vert_frag_shader_from_glsl(const shader::ShaderCreateInfo &info,
+                                          MutableSpan<StringRefNull> sources);
   virtual bool finalize(const shader::ShaderCreateInfo *info = nullptr) = 0;
   /* Pre-warms PSOs using parent shader's cached PSO descriptors. Limit specifies maximum PSOs to
    * warm. If -1, compiles all PSO permutations in parent shader.

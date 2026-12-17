@@ -68,9 +68,23 @@ struct PatchedShaderCreateInfo;
 
 uint32_t available_buffer_slots(const shader::ShaderCreateInfo &info);
 
-std::pair<std::string, std::string> generate_entry_point(const shader::ShaderCreateInfo &info,
-                                                         const ShaderStage stage,
-                                                         const StringRefNull entry_point_name);
+/**
+ * Generate the wrapper class and entry point function of a shader stage.
+ *
+ * \param with_global_declarations:
+ * When false, the shader global scope declarations that are identical for every stage
+ * (compilation constants, specialization constants and the sampler argument buffer type)
+ * are omitted from the generated prefix. Use this when adding a stage entry point to a
+ * source that already declares them (combined vertex and fragment compilation).
+ *
+ * \return The wrapper class opening (first) and its closing along with the entry point
+ * function (second).
+ */
+std::pair<std::string, std::string> generate_entry_point(
+    const shader::ShaderCreateInfo &info,
+    const ShaderStage stage,
+    const StringRefNull entry_point_name,
+    const bool with_global_declarations = true);
 
 /**
  * \return Bitmask of SSBO slots the workaround storage buffers were added to, for bind

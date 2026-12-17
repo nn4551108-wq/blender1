@@ -566,6 +566,10 @@ void MTLBackend::capabilities_init(MTLContext *ctx)
 
   GCaps.geometry_shader_support = false;
 
+  /* The Metal backend compiles the vertex and fragment entry points into a single library
+   * when they are defined in the same source file. */
+  GCaps.combined_vert_frag_shader_support = true;
+
   /* Apple GPUs can write to an sRGB texture as a storage image directly, with the hardware doing
    * the sRGB conversion. Use this for sRGB mipmap generation instead of a temporary non-sRGB
    * texture. */

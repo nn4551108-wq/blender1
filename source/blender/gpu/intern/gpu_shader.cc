@@ -23,6 +23,7 @@
 #include "shader_tool/processor.hh"
 
 #include "gpu_backend.hh"
+#include "gpu_capabilities_private.hh"
 #include "gpu_context_private.hh"
 #include "gpu_profile_report.hh"
 #include "gpu_shader_create_info.hh"
@@ -131,6 +132,18 @@ Shader::~Shader()
   BLI_assert_msg(Context::get() == nullptr || Context::get()->shader != this,
                  "Shader must be unbound from context before being freed");
   delete interface;
+}
+
+/**
+ * Only backends that report #GPUCapabilities::combined_vert_frag_shader_support receive
+ * combined sources and are expected to override this. The default implementation cannot
+ * re-split the combined sources into per-stage compilations as the stage interface
+ * declarations are not part of them.
+ */
+void Shader::vert_frag_shader_from_glsl(const shader::ShaderCreateInfo & /*info*/,
+                                        MutableSpan<StringRefNull> /*sources*/)
+{
+  BLI_assert_unreachable();
 }
 
 static void standard_defines(Vector<StringRefNull> &sources)
@@ -969,7 +982,29 @@ Shader *ShaderCompiler::compile(const shader::ShaderCreateInfo &orig_info, bool 
 
   defines += "#define USE_GPU_SHADER_CREATE_INFO\n";
 
-  if (!info.vertex_source_.is_empty()) {
+  /* When the backend can compile both stages as a single program and the two entry points
+   * are defined in the same source file, only provide one concatenated source. This saves
+   * compiling the same source file twice. */
+  const bool combined_vert_frag = GCaps.combined_vert_frag_shader_support &&
+                                  info.geometry_source_.is_empty() &&
+                                  !info.vertex_source_.is_empty() &&
+                                  !info.fragment_source_.is_empty() &&
+                                  info.vertex_source_ == info.fragment_source_;
+
+  if (combined_vert_frag) {
+    Vector<StringRefNull> code = gpu_shader_dependency_get_resolved_source(
+        info.vertex_source_, info.generated_sources, info.name_);
+
+    Vector<StringRefNull> sources;
+    standard_defines(sources);
+    sources.append(defines);
+    sources.append(resources);
+    sources.extend(code);
+
+    shader->vert_frag_shader_from_glsl(info, sources);
+  }
+
+  if (!combined_vert_frag && !info.vertex_source_.is_empty()) {
     Vector<StringRefNull> code = gpu_shader_dependency_get_resolved_source(
         info.vertex_source_, info.generated_sources, info.name_);
     std::string interface = shader->vertex_interface_declare(info);
@@ -993,7 +1028,7 @@ Shader *ShaderCompiler::compile(const shader::ShaderCreateInfo &orig_info, bool 
     shader->vertex_shader_from_glsl(info, sources);
   }
 
-  if (!info.fragment_source_.is_empty()) {
+  if (!combined_vert_frag && !info.fragment_source_.is_empty()) {
     Vector<StringRefNull> code = gpu_shader_dependency_get_resolved_source(
         info.fragment_source_, info.generated_sources, info.name_);
     std::string interface = shader->fragment_interface_declare(info);

@@ -49,6 +49,11 @@ struct GPUCapabilities {
   bool stencil_export_support = false;
   bool ray_query_support = false;
   bool vertex_pipeline_stores_and_atomics_support = false;
+  /**
+   * The backend is able to compile a single source unit containing both the vertex and
+   * fragment entry points. See #Shader::vert_frag_shader_from_glsl().
+   */
+  bool combined_vert_frag_shader_support = false;
 
   /** Can an sRGB texture be written, with the hardware performing conversion to sRGB? */
   bool srgb_write_direct_support = false;
