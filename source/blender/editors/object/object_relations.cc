@@ -1155,6 +1155,9 @@ static wmOperatorStatus parent_noinv_set_exec(bContext *C, wmOperator *op)
   Object *par = context_active_object(C);
 
   const bool keep_transform = RNA_boolean_get(op->ptr, "keep_transform");
+  const bool reset_location = RNA_boolean_get(op->ptr, "reset_location");
+  const bool reset_rotation = RNA_boolean_get(op->ptr, "reset_rotation");
+  const bool reset_scale = RNA_boolean_get(op->ptr, "reset_scale");
 
   DEG_id_tag_update(&par->id, ID_RECALC_TRANSFORM);
 
@@ -1179,7 +1182,15 @@ static wmOperatorStatus parent_noinv_set_exec(bContext *C, wmOperator *op)
 
         /* clear inverse matrix and also the object location */
         unit_m4(ob->parentinv);
-        memset(ob->loc, 0, sizeof(float[3]));
+        if (reset_location) {
+           memset(ob->loc, 0, sizeof(float[3]));
+        }
+        if (reset_rotation) {
+           memset(ob->rot, 0, sizeof(float[3]));
+        }
+        if (reset_scale) {
+           ob->scale[0] = ob->scale[1] = ob->scale[2] = 1.0f;
+        }
       }
     }
   }
@@ -1212,6 +1223,16 @@ void OBJECT_OT_parent_no_inverse_set(wmOperatorType *ot)
   srna.add_bool("keep_transform")
       .label("Keep Transform")
       .description("Preserve the world transform throughout parenting");
+  srna.add_bool("reset_location")
+      .label("Reset Location")
+      .description("Resets the childs location").default_value(true);
+  srna.add_bool("reset_rotation")
+      .label("Reset Rotation")
+      .description("Resets the childs rotation");
+  srna.add_bool("reset_scale")
+      .label("Reset Scale")
+      .description("Resets the childs scale");
+
 }
 
 /** \} */
