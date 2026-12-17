@@ -680,7 +680,7 @@ Block *popup_block_refresh(bContext *C, PopupBlockHandle *handle, ARegion *butre
   wmWindow *window = CTX_wm_window(C);
   ARegion *region = handle->region;
 
-  const PopupBlockCreateFunc create_func = handle->popup_create_vars.create_func;
+  const BlockCreateFunc create_func = handle->popup_create_vars.create_func;
   const BlockHandleCreateFunc handle_create_func = handle->popup_create_vars.handle_create_func;
   void *arg = handle->popup_create_vars.arg;
 
@@ -924,7 +924,7 @@ Block *popup_block_refresh(bContext *C, PopupBlockHandle *handle, ARegion *butre
 PopupBlockHandle *popup_block_create(bContext *C,
                                      ARegion *butregion,
                                      Button *but,
-                                     PopupBlockCreateFunc create_func,
+                                     BlockCreateFunc create_func,
                                      BlockHandleCreateFunc handle_create_func,
                                      void *arg,
                                      FreeArgFunc arg_free,
@@ -1058,7 +1058,7 @@ void popup_block_free(bContext *C, PopupBlockHandle *handle)
   MEM_delete(handle);
 
 #ifdef WITH_INPUT_IME
-  WM_window_IME_region_refresh(CTX_wm_window(C), CTX_wm_area(C), CTX_wm_region(C));
+  WM_window_IME_region_refresh(CTX_wm_window(C), CTX_wm_area(C), CTX_wm_region(C), false);
 #endif
 }
 
@@ -1115,17 +1115,16 @@ static Block *alert_create(bContext *C, ARegion *region, void *user_data)
 
   const uiFontStyle *fstyle = UI_FSTYLE_WIDGET;
 
-  fontstyle_set(&style->widget);
+  const BLFStyle blf_style = fontstyle_blf(&style->widget);
   /* Width based on the text lengths. */
-  int text_width = BLF_width(style->widget.uifont_id, data->title.c_str(), data->title.size());
+  int text_width = BLF_width(blf_style, data->title);
 
   Vector<StringRef> messages = BLF_string_wrap(
-      fstyle->uifont_id, data->message, max_width, BLFWrapMode::Typographical);
+      fontstyle_blf(fstyle), data->message, max_width, BLFWrapMode::Typographical);
 
   for (auto &st_ref : messages) {
     const std::string &st = st_ref;
-    text_width = std::max(text_width,
-                          int(BLF_width(style->widget.uifont_id, st.c_str(), st.size())));
+    text_width = std::max(text_width, int(BLF_width(blf_style, st)));
   }
 
   int dialog_width = std::max(text_width + int(style->columnspace * 2.5), min_width);
@@ -1152,8 +1151,12 @@ static Block *alert_create(bContext *C, ARegion *region, void *user_data)
     /* Clear so the OK button is left alone. */
     block_func_set(block, nullptr, nullptr, nullptr);
 
-    const float pad = std::max((1.0f - ((200.0f * UI_SCALE_FAC) / float(text_width))) / 2.0f,
-                               0.01f);
+    const float pad_min = 0.01f;
+    /* Zero width is unlikely but possible when none of the glyphs can be drawn, see: #167687. */
+    const float pad = (text_width > 0) ?
+                          std::max((1.0f - ((200.0f * UI_SCALE_FAC) / float(text_width))) / 2.0f,
+                                   pad_min) :
+                          pad_min;
     Layout &split = layout.split(pad, true);
     split.column(true);
     Layout &buttons = split.split(1.0f - (pad * 2.0f), true);

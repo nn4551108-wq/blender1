@@ -251,6 +251,7 @@ set(SRC
   BLI_generic_virtual_array.hh
   BLI_generic_virtual_vector_array.hh
   BLI_ghash.hh
+  BLI_group_values.hh
   BLI_gsqueue.hh
   BLI_hash.hh
   BLI_hash_c.hh
@@ -360,6 +361,7 @@ set(SRC
   BLI_radial_tiling.hh
   BLI_rand.hh
   BLI_rand_c.hh
+  BLI_ranked_bit_span.hh
   BLI_random_access_iterator_mixin.hh
   BLI_rect.hh
   BLI_resource_scope.hh

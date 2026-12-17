@@ -460,6 +460,11 @@ const char *GPU_shader_get_name(gpu::Shader *shader)
   return shader->name_get().c_str();
 }
 
+bool GPU_shader_is_point_shader(const gpu::Shader *shader)
+{
+  return shader->interface == nullptr || shader->interface->is_point_shader();
+}
+
 /** \} */
 
 /* -------------------------------------------------------------------- */
@@ -579,6 +584,13 @@ int GPU_shader_get_tlas_binding(gpu::Shader *shader, const char *name)
   const ShaderInterface *interface = shader->interface;
   const ShaderInput *tlas = interface->tlas_get(name);
   return tlas ? tlas->location : -1;
+}
+
+int GPU_shader_get_buffer_binding_array_binding(gpu::Shader *shader, const char *name)
+{
+  const ShaderInterface *interface = shader->interface;
+  const ShaderInput *array = interface->buffer_binding_array_get(name);
+  return array ? array->binding : -1;
 }
 
 uint GPU_shader_get_attribute_len(const gpu::Shader *shader)
@@ -829,7 +841,7 @@ Shader *ShaderCompiler::compile(const shader::ShaderCreateInfo &orig_info, bool 
 
   ShaderCreateInfo specialized_info = orig_info;
 
-  if (!specialized_info.compilation_constants_.is_empty()) {
+  {
     auto predicate = [&](const ShaderCreateInfo::Resource &res) {
       return !res.conditions.evaluate(specialized_info.compilation_constants_);
     };

@@ -126,10 +126,10 @@ class Cameras : Overlay {
       auto init_pass = [&](PassMain &pass, DRWState draw_state) {
         pass.init();
         pass.state_set(draw_state, state.clipping_plane_count);
-        pass.shader_set(res.shaders->image_plane_depth_bias.get());
+        pass.shader_set(res.shaders->image_plane.get());
         pass.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
         pass.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
-        pass.push_constant("depth_bias_winmat", &depth_bias_winmat_);
+        pass.push_constant("winmat", &depth_bias_winmat_);
         res.select_bind(pass);
       };
 
@@ -621,7 +621,7 @@ class Cameras : Overlay {
         pass.push_constant("img_alpha_blend", true);
         pass.push_constant("is_camera_background", true);
         pass.push_constant("depth_set", true);
-        pass.push_constant("ucolor", color_premult_alpha);
+        pass.push_constant("color", color_premult_alpha);
         ResourceHandleRange res_handle = manager.resource_handle(mat);
         pass.draw(res.shapes.quad_solid.get(), res_handle, select_id.get());
       }
@@ -711,7 +711,25 @@ class Cameras : Overlay {
     r_use_view_transform = false;
 
     switch (bgpic->source) {
+      case CAM_BGIMG_SOURCE_RENDER_RESULT:
+      case CAM_BGIMG_SOURCE_VIEWER_NODE:
       case CAM_BGIMG_SOURCE_IMAGE: {
+        /* Scene images are runtime data of the original scene, not referenced by the camera.
+         * Show the final output, like the compositor stage of the Render Viewer. */
+        ImageUser scene_iuser;
+        if (bgpic->source != CAM_BGIMG_SOURCE_IMAGE) {
+          const Scene *scene = DEG_get_original(state.scene);
+          image = (bgpic->source == CAM_BGIMG_SOURCE_RENDER_RESULT) ?
+                      BKE_image_scene_render_get(scene) :
+                      BKE_image_scene_viewer_get(scene);
+
+          scene_iuser = bgpic->iuser;
+          scene_iuser.layer = 0;
+          scene_iuser.pass = 0;
+          scene_iuser.render_stage = IMA_RENDER_STAGE_COMPOSITOR;
+          iuser = &scene_iuser;
+        }
+
         if (image == nullptr) {
           return nullptr;
         }
@@ -729,9 +747,7 @@ class Cameras : Overlay {
 
         Images::stereo_setup(state.scene, state.v3d, image, iuser);
 
-        iuser->scene = const_cast<Scene *>(state.scene);
         tex = BKE_image_acquire_gpu_viewer_texture(image, iuser);
-        iuser->scene = nullptr;
 
         if (tex == nullptr) {
           return nullptr;
@@ -741,8 +757,8 @@ class Cameras : Overlay {
         width = GPU_texture_original_width(tex);
         height = GPU_texture_original_height(tex);
 
-        aspect_x = bgpic->ima->aspx;
-        aspect_y = bgpic->ima->aspy;
+        aspect_x = image->aspx;
+        aspect_y = image->aspy;
         break;
       }
 
