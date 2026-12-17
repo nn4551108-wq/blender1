@@ -12,7 +12,7 @@ CCL_NAMESPACE_BEGIN
 
 __device__ void gpu_parallel_prefix_sum(const int global_id,
                                         ccl_global int *ccl_restrict counter,
-                                        ccl_global int *ccl_restrict prefix_sum,
+                                        ccl_global int *prefix_sum,
                                         const int num_values)
 {
   int partition_start = 0;
