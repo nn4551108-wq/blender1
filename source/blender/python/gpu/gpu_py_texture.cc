@@ -26,6 +26,7 @@
 #include "BKE_image.hh"
 #include "BKE_image_gpu.hh"
 
+#include "../generic/py_capi_image_user.hh"
 #include "../generic/py_capi_utils.hh"
 #include "../generic/python_compat.hh" /* IWYU pragma: keep. */
 
@@ -1063,31 +1064,63 @@ PyTypeObject BPyGPUTexture_Type = {
 PyDoc_STRVAR(
     /* Wrap. */
     pygpu_texture_from_image_doc,
-    ".. function:: from_image(image)\n"
+    ".. function:: from_image(image, *, layer_name=None, pass_name=None, view_name=None, "
+    "tile=1001, frame=None)\n"
     "\n"
     "   Get GPUTexture corresponding to an Image data-block. The GPUTexture "
     "memory is "
     "shared with Blender.\n"
     "   Note: Colors read from the texture will be in scene linear color space and have "
     "premultiplied or straight alpha matching the image alpha mode.\n"
+    "   Note: Call this function every redraw instead of keeping the texture, since Blender "
+    "replaces it when the image changes, and frees it when unused.\n"
     "\n"
     "   :param image: The Image data-block.\n"
-    "   :type image: :class:`bpy.types.Image`\n"
+    "   :type image: :class:`bpy.types.Image`\n" PYC_IMAGE_USER_ARGS_DOC
     "   :return: The GPUTexture used by the image.\n"
     "   :rtype: :class:`gpu.types.GPUTexture`\n");
-static PyObject *pygpu_texture_from_image(PyObject * /*self*/, PyObject *arg)
+static PyObject *pygpu_texture_from_image(PyObject * /*self*/, PyObject *args, PyObject *kwds)
 {
-  Image *ima = static_cast<Image *>(PyC_RNA_AsPointer(arg, "Image"));
+  PyObject *py_image;
+  PyC_ImageUserArgs iuser_args;
+
+  static const char *_keywords[] = {
+      "image", "layer_name", "pass_name", "view_name", "tile", "frame", nullptr};
+  static _PyArg_Parser _parser = {
+      "O"  /* `image` */
+      "|$" /* Optional, keyword only arguments. */
+      "z"  /* `layer_name` */
+      "z"  /* `pass_name` */
+      "z"  /* `view_name` */
+      "i"  /* `tile` */
+      "O&" /* `frame` */
+      ":from_image",
+      _keywords,
+      nullptr,
+  };
+  if (!_PyArg_ParseTupleAndKeywordsFast(args,
+                                        kwds,
+                                        &_parser,
+                                        &py_image,
+                                        &iuser_args.layer_name,
+                                        &iuser_args.pass_name,
+                                        &iuser_args.view_name,
+                                        &iuser_args.tile,
+                                        PyC_ParseOptionalInt,
+                                        &iuser_args.frame))
+  {
+    return nullptr;
+  }
+
+  Image *ima = static_cast<Image *>(PyC_RNA_AsPointer(py_image, "Image"));
   if (ima == nullptr) {
     return nullptr;
   }
 
   ImageUser iuser;
-  BKE_imageuser_default(&iuser);
-
-  /* Use the last loaded frame for API backwards compatibility, ideally it would
-   * also possible to specify all the image user parameters explicitly. */
-  iuser.framenr = ima->lastframe;
+  if (!PyC_ImageUser_FromArgs(ima, iuser_args, "from_image", iuser)) {
+    return nullptr;
+  }
 
   gpu::Texture *tex = BKE_image_acquire_gpu_texture(ima, &iuser);
 
@@ -1098,13 +1131,31 @@ static PyObject *pygpu_texture_from_image(PyObject * /*self*/, PyObject *arg)
   return result;
 }
 
+#ifdef __GNUC__
+#  ifdef __clang__
+#    pragma clang diagnostic push
+#    pragma clang diagnostic ignored "-Wcast-function-type"
+#  else
+#    pragma GCC diagnostic push
+#    pragma GCC diagnostic ignored "-Wcast-function-type"
+#  endif
+#endif
+
 static PyMethodDef pygpu_texture__m_methods[] = {
     {"from_image",
-     static_cast<PyCFunction>(pygpu_texture_from_image),
-     METH_O,
+     reinterpret_cast<PyCFunction>(pygpu_texture_from_image),
+     METH_VARARGS | METH_KEYWORDS,
      pygpu_texture_from_image_doc},
     {nullptr, nullptr, 0, nullptr},
 };
+
+#ifdef __GNUC__
+#  ifdef __clang__
+#    pragma clang diagnostic pop
+#  else
+#    pragma GCC diagnostic pop
+#  endif
+#endif
 
 PyDoc_STRVAR(
     /* Wrap. */
