@@ -71,6 +71,43 @@ struct SVMNodeBooleanMath {
 static_assert(alignof(SVMNodeBooleanMath) <= alignof(uint));
 static_assert(sizeof(SVMNodeBooleanMath) % sizeof(uint) == 0);
 
+/* NODE_COMPARE_FLOAT */
+struct SVMNodeCompareFloat {
+  NodeCompareOperation operation;
+  SVMInputFloat a;
+  SVMInputFloat b;
+  SVMInputFloat epsilon;
+  SVMStackOffset result_offset;
+  uint8_t _pad[3];
+};
+static_assert(alignof(SVMNodeCompareFloat) <= alignof(uint));
+static_assert(sizeof(SVMNodeCompareFloat) % sizeof(uint) == 0);
+
+/* NODE_COMPARE_INT */
+struct SVMNodeCompareInt {
+  NodeCompareOperation operation;
+  SVMInputInt a;
+  SVMInputInt b;
+  SVMStackOffset result_offset;
+  uint8_t _pad[3];
+};
+static_assert(alignof(SVMNodeCompareInt) <= alignof(uint));
+static_assert(sizeof(SVMNodeCompareInt) % sizeof(uint) == 0);
+
+/* NODE_COMPARE_VECTOR */
+struct SVMNodeCompareVector {
+  NodeCompareOperation operation;
+  NodeCompareMode mode;
+  SVMInputFloat3 a;
+  SVMInputFloat3 b;
+  SVMInputFloat threshold;
+  SVMInputFloat epsilon;
+  SVMStackOffset result_offset;
+  uint8_t _pad[3];
+};
+static_assert(alignof(SVMNodeCompareVector) <= alignof(uint));
+static_assert(sizeof(SVMNodeCompareVector) % sizeof(uint) == 0);
+
 /* NODE_INTEGER_MATH */
 struct SVMNodeIntegerMath {
   NodeIntegerMathType math_type;
