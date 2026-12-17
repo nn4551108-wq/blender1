@@ -46,6 +46,11 @@ static void node_declare(NodeDeclarationBuilder &b)
       .is_default_link_socket()
       .description("Mesh to simplify");
   b.add_output<decl::Geometry>("Mesh"_ustr).propagate_all().align_with_previous();
+  b.add_input<decl::Bool>("Selection"_ustr)
+      .default_value(true)
+      .evaluated_geometry_field()
+      .hide_value()
+      .description("Faces to simplify. Other faces are kept as they are");
   b.add_input<decl::Float>("Ratio"_ustr)
       .default_value(0.5f)
       .min(0.0f)
@@ -61,25 +66,20 @@ static void node_declare(NodeDeclarationBuilder &b)
       .subtype(PROP_DISTANCE)
       .description(
           "Largest allowed change of the shape. Simplification stops before the change gets "
-          "larger, even when Ratio is not reached. Texture distortion from UV Weight counts too");
+          "larger, even when Ratio is not reached. UV distortion from UV Weight counts too");
   b.add_input<decl::Float>("UV Weight"_ustr)
       .default_value(4.0f)
       .min(0.0f)
       .max(10.0f)
       .description(
-          "How strongly to avoid texture distortion compared to shape error. Zero ignores the "
-          "texture when choosing which edges to collapse");
-  b.add_input<decl::Bool>("Selection"_ustr)
-      .default_value(true)
-      .evaluated_geometry_field()
-      .hide_value()
-      .description("Faces to simplify. Other faces are kept as they are");
+          "How strongly to avoid UV distortion compared to shape error. Zero ignores the UV "
+          "maps when choosing which edges to collapse");
   b.add_input<decl::Bool>("Lock Vertex"_ustr)
       .default_value(false)
       .evaluated_geometry_field()
       .hide_value()
       .description("Vertices that are not moved or removed");
-  b.add_input<decl::Bool>("Protected Edges"_ustr)
+  b.add_input<decl::Bool>("Protected Edge"_ustr)
       .default_value(false)
       .evaluated_geometry_field()
       .hide_value()
@@ -89,12 +89,12 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Bool>("Regularize"_ustr)
       .description(
           "Prefer triangles of even size and shape, at the cost of a slightly less accurate "
-          "shape and texture");
+          "shape and UV maps");
   b.add_input<decl::Bool>("Keep UV Islands"_ustr)
       .default_value(true)
       .description(
           "Do not merge faces across the borders of UV islands, materials and other face corner "
-          "data. When disabled, the mesh can be simplified further, but the texture can stretch "
+          "data. When disabled, the mesh can be simplified further, but the UV maps can stretch "
           "where islands are merged. Protected Edges are kept either way");
 }
 
@@ -237,7 +237,7 @@ static CornerFans build_corner_fans(const Mesh &mesh, const Span<GVArraySpan> va
 }
 
 /**
- * The UV maps whose texture is kept, the active one first. UV maps that are not copied to the
+ * The UV maps that are kept, the active one first. UV maps that are not copied to the
  * result (anonymous attributes that nothing reads later) must not change it.
  */
 static Vector<VArraySpan<float2>> uv_maps(const Mesh &mesh,
@@ -787,7 +787,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   const float uv_weight = std::max(0.0f, params.extract_input<float>("UV Weight"_ustr));
   const Field<bool> lock_vertex_field = params.extract_input<Field<bool>>("Lock Vertex"_ustr);
   const Field<bool> protected_edges_field = params.extract_input<Field<bool>>(
-      "Protected Edges"_ustr);
+      "Protected Edge"_ustr);
   const bool regularize = params.extract_input<bool>("Regularize"_ustr);
   const bool keep_uv_islands = params.extract_input<bool>("Keep UV Islands"_ustr);
 

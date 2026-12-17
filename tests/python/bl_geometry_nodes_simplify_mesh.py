@@ -523,7 +523,7 @@ class SimplifyMeshProtectedTest(SimplifyMeshTestBase):
         named = tree.nodes.new('GeometryNodeInputNamedAttribute')
         named.data_type = 'BOOLEAN'
         named.inputs["Name"].default_value = attribute
-        tree.links.new(named.outputs["Attribute"], tree.simplify.inputs["Protected Edges"])
+        tree.links.new(named.outputs["Attribute"], tree.simplify.inputs["Protected Edge"])
         return tree
 
     def add_sphere_with_line(self, keep_vertex):
