@@ -1,0 +1,154 @@
+/* SPDX-FileCopyrightText: 2026 Blender Authors
+ *
+ * SPDX-License-Identifier: Apache-2.0 */
+ 
+#include "node_math.h"
+#include "stdcycles.h"
+
+int compare_float(float a, float b, string operation, float epsilon)
+{
+  if (operation == "LESS_THAN") {
+    return a < b;
+  }
+  if (operation == "LESS_EQUAL") {
+    return a <= b;
+  }
+  if (operation == "GREATER_THAN") {
+    return a > b;
+  }
+  if (operation == "GREATER_EQUAL") {
+    return a >= b;
+  }
+  if (operation == "EQUAL") {
+    return abs(a - b) <= epsilon;
+  }
+  if (operation == "NOT_EQUAL") {
+    return abs(a - b) > epsilon;
+  }
+  return 0;
+}
+
+int compare_int(int a, int b, string operation)
+{
+  /* Keep the comparison in integer arithmetic, including values above 2^24. */
+  if (operation == "LESS_THAN") {
+    return a < b;
+  }
+  if (operation == "LESS_EQUAL") {
+    return a <= b;
+  }
+  if (operation == "GREATER_THAN") {
+    return a > b;
+  }
+  if (operation == "GREATER_EQUAL") {
+    return a >= b;
+  }
+  if (operation == "EQUAL") {
+    return a == b;
+  }
+  if (operation == "NOT_EQUAL") {
+    return a != b;
+  }
+  return 0;
+}
+
+int compare_components(vector a, vector b, string operation, float epsilon)
+{
+  int x = compare_float(a[0], b[0], operation, epsilon);
+  int y = compare_float(a[1], b[1], operation, epsilon);
+  int z = compare_float(a[2], b[2], operation, epsilon);
+  return operation == "NOT_EQUAL" ? (x || y || z) : (x && y && z);
+}
+
+int compare_vector(vector a, vector b, string operation, string mode,
+                   float c, float angle, float epsilon)
+{
+  if (mode == "ELEMENT") {
+    return compare_components(a, b, operation, epsilon);
+  }
+  if (mode == "LENGTH") {
+    return compare_float(length(a), length(b), operation, epsilon);
+  }
+  if (mode == "AVERAGE") {
+    return compare_float(average(a), average(b), operation, epsilon);
+  }
+  if (mode == "DOT_PRODUCT") {
+    return compare_float(dot(a, b), c, operation, epsilon);
+  }
+  if (mode == "DIRECTION") {
+    int valid_a = dot(a, a) > 1.0e-35;
+    int valid_b = dot(b, b) > 1.0e-35;
+    float theta;
+    if (valid_a && valid_b) {
+      vector dir_a = normalize(a);
+      vector dir_b = normalize(b);
+      theta = atan2(length(cross(dir_a, dir_b)), dot(dir_a, dir_b));
+    }
+    else {
+      /* Match Blender's angle_v3v3 for one or two degenerate vectors. */
+      theta = (valid_a || valid_b) ? M_PI / 3.0 : 0.0;
+    }
+    return compare_float(theta, angle, operation, epsilon);
+  }
+  return 0;
+}
+
+int compare_color(color a, color b, string operation, float epsilon, vector coefficients)
+{
+  if (operation == "EQUAL" || operation == "NOT_EQUAL") {
+    return compare_components(vector(a), vector(b), operation, epsilon);
+  }
+  float luma_a = dot(vector(a), coefficients);
+  float luma_b = dot(vector(b), coefficients);
+  if (operation == "BRIGHTER") {
+    return luma_a > luma_b;
+  }
+  if (operation == "DARKER") {
+    return luma_a < luma_b;
+  }
+  return 0;
+}
+
+shader node_compare(
+    string data_type = "FLOAT" [[ string label = "Data Type" ]],
+    string mode = "ELEMENT" [[ string label = "Mode" ]],
+    string operation = "GREATER_THAN" [[ string label = "Operation" ]],
+    float A_FLOAT = 0.0 [[ string label = "A (Float)" ]],
+    float B_FLOAT = 0.0 [[ string label = "B (Float)" ]],
+    int A_INT = 0 [[ string label = "A (Integer)" ]],
+    int B_INT = 0 [[ string label = "B (Integer)" ]],
+    vector A_VEC = vector(0.0) [[ string label = "A (Vector)" ]],
+    vector B_VEC = vector(0.0) [[ string label = "B (Vector)" ]],
+    color A_COLOR = color(0.8) [[ string label = "A (Color)" ]],
+    color B_COLOR = color(0.8) [[ string label = "B (Color)" ]],
+    string A_STRING = "" [[ string label = "A (String)" ]],
+    string B_STRING = "" [[ string label = "B (String)" ]],
+    float C = 0.9,
+    float Angle = 0.0872665 [[ string unit = "radians" ]],
+    float Epsilon = 0.001,
+    vector LuminanceCoefficients = vector(0.2126, 0.7152, 0.0722),
+    output int Result = 0 [[ string widget = "boolean" ]])
+{
+  Result = 0;
+  if (data_type == "FLOAT") {
+    Result = compare_float(A_FLOAT, B_FLOAT, operation, Epsilon);
+  }
+  else if (data_type == "INT") {
+    Result = compare_int(A_INT, B_INT, operation);
+  }
+  else if (data_type == "VECTOR") {
+    Result = compare_vector(A_VEC, B_VEC, operation, mode, C, Angle, Epsilon);
+  }
+  else if (data_type == "RGBA") {
+    Result = compare_color(A_COLOR, B_COLOR, operation, Epsilon, LuminanceCoefficients);
+  }
+  else if (data_type == "STRING") {
+    /* Native Compare is normally folded by the inliner. Script nodes can use strings directly. */
+    if (operation == "EQUAL") {
+      Result = A_STRING == B_STRING;
+    }
+    else if (operation == "NOT_EQUAL") {
+      Result = A_STRING != B_STRING;
+    }
+  }
+}
