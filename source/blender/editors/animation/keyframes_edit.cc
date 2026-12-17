@@ -861,7 +861,7 @@ static short snap_bezier_nearestsec(KeyframeEditData *ked, BezTriple *bezt)
 {
   const Scene *scene = ked->scene;
   const float fps = float(scene->frames_per_second());
-  /* Snap in to seconds in scene time. */
+  /* Snap to seconds in scene time. */
   const float key_scene_time = ked->fcurve_to_scene_time.map(bezt->vec[1][0]);
   const float key_time_snapped = floorf(key_scene_time / fps + 0.5f) * fps;
 

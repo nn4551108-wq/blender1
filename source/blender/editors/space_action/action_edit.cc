@@ -2689,7 +2689,8 @@ static void snap_action_keys(bAnimContext *ac, short mode)
 
 static wmOperatorStatus actkeys_snap_exec(bContext *C, wmOperator *op)
 {
-  const eEditKeyframes_Snap mode = RNA_enum_get<eEditKeyframes_Snap>(op->ptr, "type");
+  /* This could be refactored to just be eEditKeyframes_Snap. */
+  const eActKeys_Snap_Mode mode = RNA_enum_get<eActKeys_Snap_Mode>(op->ptr, "type");
 
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
@@ -2732,7 +2733,7 @@ static wmOperatorStatus actkeys_snap_exec(bContext *C, wmOperator *op)
           Layer &layer = gp_layer_ptr.data_as<GreasePencilLayer>()->wrap();
           GreasePencil *grease_pencil = id_cast<GreasePencil *>(gp_layer_ptr.owner_id);
           const bool changed = ed::greasepencil::snap_selected_frames(
-              *grease_pencil, layer, *ked.scene, mode);
+              *grease_pencil, layer, *ked.scene, eEditKeyframes_Snap(mode));
 
           if (changed) {
             DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
