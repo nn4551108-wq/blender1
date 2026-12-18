@@ -15,3 +15,4 @@ Referenced by issue #109460, Vertex weight slider not functional in a smooth way
 Referenced by issue #108198, Regression: Particle hair crash when using Hair Dynamisc
 Referenced by issue #106907, Geometry: Use implicit sharing for curve and mesh offsets
 Referenced by issue #95845, Use Copy on Write in more places.
+Referenced by pull request #168322, Fix #140453: Separate By Loose Parts loses multires sculpt data
