@@ -33,11 +33,9 @@ class Manager;
 using ObjectMatricesBuf = StorageArrayBuffer<ObjectMatrices, 128>;
 using ObjectBoundsBuf = StorageArrayBuffer<ObjectBounds, 128>;
 using ObjectInfosBuf = StorageArrayBuffer<ObjectInfos, 128>;
-using ObjectAttributeBuf = StorageArrayBuffer<ObjectAttribute, 128>;
 using VisibilityBuf = StorageArrayBuffer<uint, 4, true>;
 using MeshletBuf = StorageArrayBuffer<DrawMeshlet, 128>;
 using MeshletInstanceBuf = StorageArrayBuffer<MeshletInstance, 128>;
-using LayerAttributeBuf = UniformArrayBuffer<LayerAttribute, 512>;
 
 class View {
   friend Manager;
@@ -260,6 +258,14 @@ class View {
                                   uint instance_len,
                                   bool debug_freeze);
   virtual VisibilityBuf &get_visibility_buffer();
+  /** Number of 32-bit words the visibility layout needs for #instance_len instances: one packed
+   * bit per instance in single-view, one word per view per instance in multi-view. */
+  uint visibility_words_len(uint instance_len) const
+  {
+    const uint words = (view_len_ == 1) ? divide_ceil_u(instance_len, 32u) :
+                                          instance_len * divide_ceil_u(view_len_, 32u);
+    return ceil_to_multiple_u(max_ii(1, words), 4);
+  }
   /** Size #visibility_buf_ (grow-only within a sync) for #instance_len instances and clear it
    * to all-visible. */
   void visibility_setup(uint instance_len);

@@ -374,11 +374,10 @@ void Manager::submit_only(PassMain &pass, View &view)
     for (const command::DrawPrototype &prototype : buf.recorded_prototypes_) {
       const command::DrawGroup &group = buf.group_buf_[prototype.group_id];
       if (group.desc.batch != nullptr) {
-        BLI_assert_msg(
-            meshlet_instance_map_.lookup_ptr(std::pair<const Batch *, uint>(
-                group.desc.batch, ResourceID(prototype.res_id & 0x7FFFFFFFu).index())) != nullptr,
-            "The pass's instances are not registered in this sync; "
-            "call generate_commands first");
+        BLI_assert_msg(meshlet_instance_map_.lookup_ptr(std::pair<const Batch *, uint>(
+                           group.desc.batch, ResourceID(prototype.res_id).index())) != nullptr,
+                       "The pass's instances are not registered in this sync; "
+                       "call generate_commands first");
       }
     }
   }
@@ -520,7 +519,7 @@ Manager::DataDebugOutput Manager::data_debug()
   return output;
 }
 
-MeshletID Manager::meshlet_register(Batch *batch, ResourceID resource_id)
+void Manager::meshlet_register(Batch *batch, ResourceID resource_id)
 {
   if (batch->meshlet_registered_sync_ != sync_counter_) {
     if (batch->batch_prim_ != GPU_PRIM_NONE) {
@@ -554,7 +553,7 @@ MeshletID Manager::meshlet_register(Batch *batch, ResourceID resource_id)
    * instance last for split batches. */
   const uint meshlet_count = uint(batch->meshlets().size()) +
                              (batch->meshlets_.is_empty() ? 0u : 1u);
-  MeshletID &first = meshlet_instance_map_.lookup_or_add(
+  const MeshletID first = meshlet_instance_map_.lookup_or_add(
       std::pair<const Batch *, uint>(batch, resource_id.index()), meshlet_instance_len_);
   if (first == meshlet_instance_len_) {
     for (uint j = 0; j < meshlet_count; j++) {
@@ -564,7 +563,6 @@ MeshletID Manager::meshlet_register(Batch *batch, ResourceID resource_id)
     }
     meshlet_count_max_ = max_uu(meshlet_count_max_, meshlet_count);
   }
-  return first;
 }
 
 bool Manager::group_uses_meshlets(const command::DrawGroup &group)
@@ -598,8 +596,7 @@ void Manager::meshlet_prototypes_expand(PassMain &pass)
       use_meshlets = true;
     }
 
-    const auto key = std::pair<const Batch *, uint>(
-        batch, ResourceID(prototype.res_id & 0x7FFFFFFFu).index());
+    const auto key = std::pair<const Batch *, uint>(batch, ResourceID(prototype.res_id).index());
     const uint *first_ptr = batch != nullptr ? meshlet_instance_map_.lookup_ptr(key) : nullptr;
     BLI_assert_msg(batch == nullptr || first_ptr != nullptr,
                    "The pass's instances are not registered in this sync; generate_commands "
@@ -634,25 +631,27 @@ void Manager::meshlets_register_pass(PassMain &pass)
       continue;
     }
     Batch *mesh = group.desc.batch;
+    /* Register this batch's meshlets and this resource's meshlet instances. The manager's
+     * buffers may grow, which the re-upload below accounts for. */
     meshlet_register(mesh, prototype.res_id);
-    /* The manager's meshlet and instance buffers may have grown (procedural batches register
-     * their whole-mesh instance too), and re-upload them so the GPU passes read the new data. */
     registered = true;
     /* Fallback groups (custom vertex range, procedural batch, expanded draw) keep the
-     * whole-batch range, and their prototypes gate on the batch's whole-mesh instance. */
+     * whole-batch range and gate on the batch's whole-mesh instance, so they have no per-meshlet
+     * list to refresh. */
     if (group_uses_meshlets(group)) {
       /* All instances of the group share the batch, so the group's meshlet list is the batch's
        * (whole-mesh instance excluded): one meshlet slot per (facing, meshlet), with every
        * visible instance of the group compacted into the slot's single instanced draw. Refresh
-       * on every registration: the batch's offset in the dense meshlet array depends on this
-       * sync's registration order, which is not stable across syncs. */
+       * the offset on every registration: the batch's offset in the dense meshlet array depends
+       * on this sync's registration order, which is not stable across syncs. */
       group.meshlet_offset = mesh->meshlet_id_;
       group.meshlet_count = uint(mesh->meshlets().size());
     }
   }
   if (registered) {
-    /* The group's meshlet list was rewritten on the CPU, and re-upload so the GPU #command_gen
-     * reads the updated values instead of the stale whole-batch fallback. */
+    /* The group's meshlet list and the manager's meshlet/instance buffers were rewritten on the
+     * CPU; re-upload so the GPU #command_gen and visibility passes read the updated values
+     * instead of stale data. */
     pass.draw_commands_buf_.group_buf_.push_update();
     meshlet_buf.current().push_update();
     meshlet_instance_buf.current().push_update();

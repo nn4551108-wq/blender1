@@ -28,7 +28,6 @@ struct Visibility {
   [[push_constant]] int view_len;
   [[push_constant]] int visibility_word_per_draw;
   /** Number of registered #MeshletInstance this frame, the per-instance cull's grid. */
-  /* Size of meshlet_instance_buf. */
   [[push_constant]] int meshlet_instance_len;
 
   /* Mask the instance's culled bit: a packed single bit in single-view, or one bit per view
@@ -56,11 +55,11 @@ struct Visibility {
   }
 };
 
-/** Cull one meshlet against a single view, returning true when it intersects. Its quantized
- * object-space bounds decode against #object's world-space box, and a full-span meshlet decodes
- * to the resource's world AABB. */
-bool meshlet_visible_in_view(const blender::draw::DrawMeshlet &meshlet,
-                             const ObjectBounds &object,
+/** Cull one meshlet against a single view using its pre-decoded world-space bounding volumes,
+ * returning true when it intersects. The volumes are view-independent, so the caller decodes them
+ * once and reuses them across views. */
+bool meshlet_visible_in_view(const Sphere &world_sphere,
+                             const IsectBox &box,
                              const ViewCulling &culling,
                              uint view_id)
 {
@@ -69,19 +68,10 @@ bool meshlet_visible_in_view(const blender::draw::DrawMeshlet &meshlet,
     return false;
   }
 
-  /* World-space bounding sphere whose radius is the half-diagonal of the decoded box. */
-  auto [box_min, box_max] = meshlet.bounds(object);
-  float3 center = (box_min + box_max) * 0.5f;
-  float radius = length((box_max - box_min) * 0.5f);
-  Sphere world_sphere = shape_sphere(center, radius);
   if (culling.intersect_view(world_sphere, view_id) == false) {
     return false;
   }
 
-  IsectBox box = isect_box_setup(box_min,
-                                 float3(box_max.x - box_min.x, 0.0f, 0.0f),
-                                 float3(0.0f, box_max.y - box_min.y, 0.0f),
-                                 float3(0.0f, 0.0f, box_max.z - box_min.z));
   if (culling.intersect_view(box, view_id) == false) {
     return false;
   }
@@ -112,8 +102,20 @@ void visibility([[resource_table]] Visibility &srt,
     return;
   }
 
+  /* Decode the meshlet's world-space bounding volumes once: they do not depend on the view. The
+   * bounding sphere's radius is the half-diagonal of the decoded box, and a full-span meshlet
+   * decodes to the resource's world AABB. */
+  auto [box_min, box_max] = meshlet.bounds(bounds);
+  float3 center = (box_min + box_max) * 0.5f;
+  float radius = length((box_max - box_min) * 0.5f);
+  const Sphere world_sphere = shape_sphere(center, radius);
+  const IsectBox box = isect_box_setup(box_min,
+                                       float3(box_max.x - box_min.x, 0.0f, 0.0f),
+                                       float3(0.0f, box_max.y - box_min.y, 0.0f),
+                                       float3(0.0f, 0.0f, box_max.z - box_min.z));
+
   for (uint view_id = 0u; view_id < uint(srt.view_len); view_id++) {
-    if (meshlet_visible_in_view(meshlet, bounds, culling, view_id) == false) {
+    if (meshlet_visible_in_view(world_sphere, box, culling, view_id) == false) {
       srt.mask_visibility_bit(instance_id, view_id);
     }
   }

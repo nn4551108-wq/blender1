@@ -256,10 +256,7 @@ void View::compute_procedural_bounds()
 
 void View::visibility_setup(uint instance_len)
 {
-  uint words = (view_len_ == 1) ? divide_ceil_u(instance_len, 32u) :
-                                  instance_len * divide_ceil_u(view_len_, 32u);
-  words = ceil_to_multiple_u(max_ii(1, words), 4);
-  words = max_ii(words, visibility_usage_words_);
+  const uint words = max_ii(visibility_words_len(instance_len), visibility_usage_words_);
   if (visibility_buf_.size() < words) {
     visibility_buf_.resize(words);
   }

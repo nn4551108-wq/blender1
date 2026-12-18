@@ -56,6 +56,11 @@ using PassSimple = detail::Pass<command::DrawCommandBuf>;
 using PassMain = detail::Pass<command::DrawMultiBuf>;
 class PassSortable;
 
+/* Manager-only attribute buffers, kept out of #draw_view.hh where the other buffer aliases
+ * (shared with views) live. */
+using ObjectAttributeBuf = StorageArrayBuffer<ObjectAttribute, 128>;
+using LayerAttributeBuf = UniformArrayBuffer<LayerAttribute, 512>;
+
 class Manager {
  public:
   struct SubmitDebugOutput {
@@ -365,15 +370,6 @@ class Manager {
     return resource_len_;
   }
 
-  /**
-   * Register the meshlets of #batch under #resource_id: copy the meshlets into #meshlet_buf
-   * once per mesh, and append one MeshletInstance per meshlet for this resource. Called at
-   * submit time, after sync, once #resource_id exists.
-   *
-   * Returns the first #MeshletID of the registered range.
-   */
-  MeshletID meshlet_register(Batch *batch, ResourceID resource_id);
-
   /** TODO(fclem): The following should become private at some point. */
   void begin_sync(Object *object_active = nullptr);
   void end_sync();
@@ -385,6 +381,10 @@ class Manager {
 
  private:
   void sync_layer_attributes();
+  /* Register the meshlets of #batch under #resource_id: copy the meshlets into #meshlet_buf once
+   * per mesh, and append one MeshletInstance per meshlet for this resource. Called at submit time,
+   * after sync, once #resource_id exists. */
+  void meshlet_register(Batch *batch, ResourceID resource_id);
   void meshlets_register_pass(PassMain &pass);
   /* Expand the recorded (group, resource) prototypes of #pass into one per meshlet before
    * command generation. */

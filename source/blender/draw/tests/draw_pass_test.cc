@@ -357,9 +357,7 @@ static void test_meshlet_register_dedup()
   /* The mesh wrappers are the frame-to-frame identity the dedup rule relies on, as in the
    * caches that reuse them. */
   Batch mesh_a(batch_a, /*owns_batch=*/false);
-  mesh_a.meshlet_resync();
   Batch mesh_b(batch_b, /*owns_batch=*/false);
-  mesh_b.meshlet_resync();
 
   /* Frame 1: mesh A drawn by two resources. Its meshlet is stored once, and both resources
    * point at the same dense range. */
@@ -442,6 +440,7 @@ static void test_meshlet_register_dedup()
   DRW_shaders_free();
 }
 DRAW_TEST(meshlet_register_dedup)
+
 static void test_meshlet_register_lazy_resync()
 {
   GPU_render_begin();
@@ -698,7 +697,6 @@ static void test_draw_visibility()
   pass.draw_procedural(GPU_PRIM_TRIS, 1, -1, -1, handle_3);
 
   Manager::SubmitDebugOutput debug = drw.submit_debug(pass, view);
-  Vector<uint32_t> expected_visibility = {0};
 
   std::stringstream result;
   for (auto val : debug.visibility) {
@@ -735,7 +733,6 @@ static void test_draw_visibility_meshlet()
 
   gpu::Batch *batch = make_meshlet_test_batch(6);
   Batch mesh(batch, /*owns_batch=*/false);
-  mesh.meshlet_resync();
 
   float4x4 obmat_1 = math::from_scale<float4x4>(float3(-0.5f));
   float4x4 obmat_2 = math::from_scale<float4x4>(float3(0.5f));
@@ -823,10 +820,8 @@ static void test_draw_visibility_meshlet_redispatch()
 
   gpu::Batch *batch_a = make_meshlet_test_batch(6);
   Batch mesh_a(batch_a, /*owns_batch=*/false);
-  mesh_a.meshlet_resync();
   gpu::Batch *batch_b = make_meshlet_test_batch(6);
   Batch mesh_b(batch_b, /*owns_batch=*/false);
-  mesh_b.meshlet_resync();
 
   float4x4 obmat_in = math::from_scale<float4x4>(float3(0.5f)); /* In view. */
 
@@ -905,7 +900,6 @@ static void test_meshlet_instance_dedup()
 
   gpu::Batch *batch = make_meshlet_test_batch(6);
   Batch mesh(batch, /*owns_batch=*/false);
-  mesh.meshlet_resync();
 
   float4x4 obmat_in = math::from_scale<float4x4>(float3(0.5f)); /* In view. */
   drw.begin_sync();
@@ -948,6 +942,7 @@ static void test_meshlet_instance_dedup()
   DRW_shaders_free();
 }
 DRAW_TEST(meshlet_instance_dedup)
+
 /* Exposes the view's UBOs so the visibility pass can be dispatched manually. */
 class CullingTestView : public View {
  public:
@@ -1211,7 +1206,6 @@ static void test_draw_command_custom_ids()
 
   gpu::Batch *batch = make_meshlet_test_batch(6);
   Batch mesh(batch, /*owns_batch=*/false);
-  mesh.meshlet_resync();
 
   float4x4 obmat = math::from_scale<float4x4>(float3(0.5f));
   drw.begin_sync();
@@ -1308,7 +1302,6 @@ static void test_draw_pass_multidraw_n1()
 
   gpu::Batch *batch = make_screen_triangle_batch();
   Batch mesh(batch, /*owns_batch=*/false);
-  mesh.meshlet_resync();
 
   float4x4 obmat = math::from_scale<float4x4>(float3(0.5f));
   drw.begin_sync();
@@ -1352,30 +1345,29 @@ static void test_draw_pass_multidraw_n1()
 }
 DRAW_TEST(draw_pass_multidraw_n1)
 
-static void test_command_gen_meshlets()
+/* The command generation tests hand-build the GPU buffers the #command_gen shader reads and
+ * dispatch the shader directly. These tests share the same layout, so this helper owns the
+ * buffer set and fills the parts that are identical; each test keeps its own meshlet and
+ * visibility contents and its assertions. */
+struct CommandGenTestBuffers {
+  StorageArrayBuffer<DrawGroup, 2> group_buf{"group_buf"};
+  StorageArrayBuffer<DrawPrototype, 8> prototype_buf{"prototype_buf"};
+  StorageArrayBuffer<DrawCommand, 8> command_buf{"command_buf"};
+  StorageArrayBuffer<DrawMeshlet, 4> meshlet_buf{"meshlet_buf"};
+  StorageArrayBuffer<MeshletInstance, 4> meshlet_instance_buf{"meshlet_instance_buf"};
+  StorageArrayBuffer<uint, 4> visibility_buf{"visibility_buf"};
+  StorageArrayBuffer<uint, 8> resource_id_buf{"resource_id_buf"};
+  StorageArrayBuffer<uint, 8> instance_count_buf{"instance_count_buf"};
+};
+
+/* Fill the group, prototype and meshlet-instance buffers shared by the meshlet command generation
+ * tests: group 0 holds two front-facing instances of resource 0 expanded one prototype per
+ * meshlet (ids 0, 1 twice), group 1 holds one of resource 1 (ids 2, 3), and one meshlet instance
+ * per (resource, meshlet) in registration order. */
+static void command_gen_fill_shared(CommandGenTestBuffers &buf)
 {
-  GPU_render_begin();
-  Texture color_attachment;
-  Framebuffer framebuffer;
-  color_attachment.ensure_2d(gpu::TextureFormat::SFLOAT_32_32_32_32, int2(1));
-  framebuffer.ensure(GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(color_attachment));
-  framebuffer.bind();
-
-  /* Dispatch #command_gen directly with hand-built buffers: two groups of one mesh each, two
-   * meshlets per resource (command_slot_num 2), covering per-meshlet culling, an empty
-   * meshlet, and instance compaction of several prototypes into one meshlet command. */
-
-  StorageArrayBuffer<DrawGroup, 2> group_buf = {"group_buf"};
-  StorageArrayBuffer<DrawPrototype, 8> prototype_buf = {"prototype_buf"};
-  StorageArrayBuffer<DrawCommand, 8> command_buf = {"command_buf"};
-  StorageArrayBuffer<DrawMeshlet, 4> meshlet_buf = {"meshlet_buf"};
-  StorageArrayBuffer<MeshletInstance, 4> meshlet_instance_buf = {"meshlet_instance_buf"};
-  StorageArrayBuffer<uint, 4> visibility_buf = {"visibility_buf"};
-  StorageArrayBuffer<uint, 8> resource_id_buf = {"resource_id_buf"};
-  StorageArrayBuffer<uint, 8> instance_count_buf = {"instance_count_buf"};
-
   {
-    DrawGroup &g0 = group_buf[0];
+    DrawGroup &g0 = buf.group_buf[0];
     g0.next = 1;
     g0.start = 0;
     g0.len = 2;
@@ -1390,11 +1382,13 @@ static void test_command_gen_meshlets()
     g0.command_slot_num = 2;
     g0.total_counter = g0.front_facing_counter = g0.back_facing_counter = 0;
 
-    DrawGroup &g1 = group_buf[1];
+    DrawGroup &g1 = buf.group_buf[1];
     g1.next = uint(-1);
     g1.start = 4;
     g1.len = 1;
     g1.front_facing_len = 1;
+    g1.vertex_len = 8;
+    g1.vertex_first = 0;
     g1.base_index = 0;
     g1.meshlet_offset = 2;
     g1.meshlet_count = 2;
@@ -1402,100 +1396,80 @@ static void test_command_gen_meshlets()
     g1.command_start = 4;
     g1.command_slot_num = 2;
     g1.total_counter = g1.front_facing_counter = g1.back_facing_counter = 0;
-    group_buf.push_update();
+    buf.group_buf.push_update();
   }
   {
-    /* Group 0: two front-facing instances of resource 0, expanded into one prototype per meshlet
-     * (ids 0, 1 twice). Group 1: one of resource 1, expanded into two prototypes (ids 2, 3). */
-    DrawPrototype &p0 = prototype_buf[0];
+    DrawPrototype &p0 = buf.prototype_buf[0];
     p0.group_id = 0;
     p0.res_id = 0;
     p0.custom_id = 0;
     p0.instance_len = 1;
     p0.meshlet_instance_id = 0;
-    DrawPrototype &p1 = prototype_buf[1];
+    DrawPrototype &p1 = buf.prototype_buf[1];
     p1.group_id = 0;
     p1.res_id = 0;
     p1.custom_id = 0;
     p1.instance_len = 1;
     p1.meshlet_instance_id = 1;
-    DrawPrototype &p2 = prototype_buf[2];
+    DrawPrototype &p2 = buf.prototype_buf[2];
     p2.group_id = 0;
     p2.res_id = 0;
     p2.custom_id = 0;
     p2.instance_len = 1;
     p2.meshlet_instance_id = 0;
-    DrawPrototype &p3 = prototype_buf[3];
+    DrawPrototype &p3 = buf.prototype_buf[3];
     p3.group_id = 0;
     p3.res_id = 0;
     p3.custom_id = 0;
     p3.instance_len = 1;
     p3.meshlet_instance_id = 1;
-    DrawPrototype &p4 = prototype_buf[4];
+    DrawPrototype &p4 = buf.prototype_buf[4];
     p4.group_id = 1;
     p4.res_id = 1;
     p4.custom_id = 0;
     p4.instance_len = 1;
     p4.meshlet_instance_id = 2;
-    DrawPrototype &p5 = prototype_buf[5];
+    DrawPrototype &p5 = buf.prototype_buf[5];
     p5.group_id = 1;
     p5.res_id = 1;
     p5.custom_id = 0;
     p5.instance_len = 1;
     p5.meshlet_instance_id = 3;
-    prototype_buf.push_update();
+    buf.prototype_buf.push_update();
   }
   {
-    DrawMeshlet &m0 = meshlet_buf[0];
-    m0.vertex_start = 0;
-    m0.vertex_count = 4;
-    m0.base_index = 0;
-    DrawMeshlet &m1 = meshlet_buf[1];
-    m1.vertex_start = 4;
-    m1.vertex_count = 4;
-    m1.base_index = 0;
-    DrawMeshlet &m2 = meshlet_buf[2];
-    m2.vertex_start = 0;
-    m2.vertex_count = 8;
-    m2.base_index = 0;
-    DrawMeshlet &m3 = meshlet_buf[3];
-    m3.vertex_start = 8;
-    m3.vertex_count = 0; /* Empty meshlet: visible bit set, but draws nothing. */
-    m3.base_index = 0;
-    meshlet_buf.push_update();
+    /* Contiguous: instance id -> (group offset + local meshlet slot), matching the manager's
+     * registration order the #command_gen slot derivation (meshlet_id - meshlet_offset) relies
+     * on. */
+    buf.meshlet_instance_buf.get_or_resize(0) = MeshletInstance{0, 0};
+    buf.meshlet_instance_buf.get_or_resize(1) = MeshletInstance{1, 0};
+    buf.meshlet_instance_buf.get_or_resize(2) = MeshletInstance{2, 1};
+    buf.meshlet_instance_buf.get_or_resize(3) = MeshletInstance{3, 1};
+    buf.meshlet_instance_buf.push_update();
   }
-  {
-    /* One instance per (resource, meshlet), contiguous: resource 0 (meshlets 0, 1), then
-     * resource 1 (meshlets 0, 1). The instance index is the per-resource bit index. */
-    meshlet_instance_buf.get_or_resize(0) = MeshletInstance{0, 0};
-    meshlet_instance_buf.get_or_resize(1) = MeshletInstance{1, 0};
-    meshlet_instance_buf.get_or_resize(2) = MeshletInstance{2, 1};
-    meshlet_instance_buf.get_or_resize(3) = MeshletInstance{3, 1};
-    meshlet_instance_buf.push_update();
-  }
-  {
-    /* One bit per instance, contiguous. Instance 0 (meshlet 0) visible, instance 1 (meshlet 1)
-     * culled, instances 2, 3 (resource 1) visible. */
-    visibility_buf[0] = 0b1101u;
-    visibility_buf.push_update();
-  }
+}
 
-  GPU_storagebuf_clear(command_buf, 0);
-  GPU_storagebuf_clear(resource_id_buf, 0xFFFFFFFFu);
-  GPU_storagebuf_clear(instance_count_buf, 0);
+/* Clear the output buffers, bind the #command_gen shader with the standard push constants (six
+ * prototypes, single view, no custom ids), dispatch one thread per prototype, and submit. Returns
+ * the shader so the caller can free it. */
+static gpu::Shader *command_gen_dispatch(CommandGenTestBuffers &buf, const char *pass_name)
+{
+  GPU_storagebuf_clear(buf.command_buf, 0);
+  GPU_storagebuf_clear(buf.resource_id_buf, 0xFFFFFFFFu);
+  GPU_storagebuf_clear(buf.instance_count_buf, 0);
 
-  PassSimple pass("test.command_gen_meshlets");
+  PassSimple pass(pass_name);
   pass.init();
   gpu::Shader *sh = GPU_shader_create_from_info_name("draw_command_generate");
   pass.shader_set(sh);
-  pass.bind_ssbo("group_buf", group_buf);
-  pass.bind_ssbo("prototype_buf", prototype_buf);
-  pass.bind_ssbo("command_buf", command_buf);
-  pass.bind_ssbo("meshlet_buf", meshlet_buf);
-  pass.bind_ssbo("meshlet_instance_buf", meshlet_instance_buf);
-  pass.bind_ssbo("visibility_buf", visibility_buf);
-  pass.bind_ssbo("resource_id_buf", resource_id_buf);
-  pass.bind_ssbo("instance_count_buf", instance_count_buf);
+  pass.bind_ssbo("group_buf", buf.group_buf);
+  pass.bind_ssbo("prototype_buf", buf.prototype_buf);
+  pass.bind_ssbo("command_buf", buf.command_buf);
+  pass.bind_ssbo("meshlet_buf", buf.meshlet_buf);
+  pass.bind_ssbo("meshlet_instance_buf", buf.meshlet_instance_buf);
+  pass.bind_ssbo("visibility_buf", buf.visibility_buf);
+  pass.bind_ssbo("resource_id_buf", buf.resource_id_buf);
+  pass.bind_ssbo("instance_count_buf", buf.instance_count_buf);
   pass.push_constant("prototype_len", 6);
   pass.push_constant("visibility_word_per_draw", 0);
   pass.push_constant("view_len", 1);
@@ -1506,67 +1480,111 @@ static void test_command_gen_meshlets()
 
   Manager manager;
   manager.submit(pass);
+  return sh;
+}
 
-  command_buf.read();
-  resource_id_buf.read();
+static void test_command_gen_meshlets()
+{
+  GPU_render_begin();
+  Texture color_attachment;
+  Framebuffer framebuffer;
+  color_attachment.ensure_2d(gpu::TextureFormat::SFLOAT_32_32_32_32, int2(1));
+  framebuffer.ensure(GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(color_attachment));
+  framebuffer.bind();
+
+  /* Dispatch #command_gen directly with hand-built buffers: two groups of one mesh each, two
+   * meshlets per resource (command_slot_num 2), covering per-meshlet culling, an empty
+   * meshlet, and instance compaction of several prototypes into one meshlet command. */
+  CommandGenTestBuffers buf;
+  command_gen_fill_shared(buf);
+  {
+    DrawMeshlet &m0 = buf.meshlet_buf[0];
+    m0.vertex_start = 0;
+    m0.vertex_count = 4;
+    m0.base_index = 0;
+    DrawMeshlet &m1 = buf.meshlet_buf[1];
+    m1.vertex_start = 4;
+    m1.vertex_count = 4;
+    m1.base_index = 0;
+    DrawMeshlet &m2 = buf.meshlet_buf[2];
+    m2.vertex_start = 0;
+    m2.vertex_count = 8;
+    m2.base_index = 0;
+    DrawMeshlet &m3 = buf.meshlet_buf[3];
+    m3.vertex_start = 8;
+    m3.vertex_count = 0; /* Empty meshlet: visible bit set, but draws nothing. */
+    m3.base_index = 0;
+    buf.meshlet_buf.push_update();
+  }
+  {
+    /* One bit per instance, contiguous. Instance 0 (meshlet 0) visible, instance 1 (meshlet 1)
+     * culled, instances 2, 3 (resource 1) visible. */
+    buf.visibility_buf[0] = 0b1101u;
+    buf.visibility_buf.push_update();
+  }
+
+  gpu::Shader *sh = command_gen_dispatch(buf, "test.command_gen_meshlets");
+
+  buf.command_buf.read();
+  buf.resource_id_buf.read();
 
   /* Layout: one command per (group, facing, meshlet), back-facing slots first: group 0 owns
    * [0, 4) ([0] back m0, [1] back m1, [2] front m0, [3] front m1), group 1 owns [4, 8)
    * ([4] back m0, [5] back m1, [6] front m0, [7] front m1). The back slots draw no instances
    * (no back-facing prototype). */
-  ASSERT_EQ(command_buf.size(), 8);
+  ASSERT_EQ(buf.command_buf.size(), 8);
 
   {
     /* Group 0 back-facing: no instances, meshlet ranges still filled. */
-    EXPECT_EQ(command_buf[0].indexed.vertex_len, 4);
-    EXPECT_EQ(command_buf[0].indexed.vertex_first, 0);
-    EXPECT_EQ(command_buf[0].indexed.base_index, 0);
-    EXPECT_EQ(command_buf[0].indexed.instance_len, 0);
-    EXPECT_EQ(command_buf[0].indexed.instance_first, 0);
-    EXPECT_EQ(command_buf[1].indexed.vertex_len, 4);
-    EXPECT_EQ(command_buf[1].indexed.vertex_first, 4);
-    EXPECT_EQ(command_buf[1].indexed.instance_len, 0);
-    EXPECT_EQ(command_buf[1].indexed.instance_first, 0);
+    EXPECT_EQ(buf.command_buf[0].indexed.vertex_len, 4);
+    EXPECT_EQ(buf.command_buf[0].indexed.vertex_first, 0);
+    EXPECT_EQ(buf.command_buf[0].indexed.base_index, 0);
+    EXPECT_EQ(buf.command_buf[0].indexed.instance_len, 0);
+    EXPECT_EQ(buf.command_buf[0].indexed.instance_first, 0);
+    EXPECT_EQ(buf.command_buf[1].indexed.vertex_len, 4);
+    EXPECT_EQ(buf.command_buf[1].indexed.vertex_first, 4);
+    EXPECT_EQ(buf.command_buf[1].indexed.instance_len, 0);
+    EXPECT_EQ(buf.command_buf[1].indexed.instance_first, 0);
   }
   {
     /* Group 0 front-facing: both instances compact into the meshlet 0 command, the culled
      * meshlet 1 command keeps its meshlet range but draws no instance. */
-    EXPECT_EQ(command_buf[2].indexed.vertex_len, 4);
-    EXPECT_EQ(command_buf[2].indexed.vertex_first, 0);
-    EXPECT_EQ(command_buf[2].indexed.base_index, 0);
-    EXPECT_EQ(command_buf[2].indexed.instance_len, 2);
-    EXPECT_EQ(command_buf[2].indexed.instance_first, 0);
-    EXPECT_EQ(command_buf[3].indexed.vertex_len, 4);
-    EXPECT_EQ(command_buf[3].indexed.vertex_first, 4);
-    EXPECT_EQ(command_buf[3].indexed.instance_len, 0);
-    EXPECT_EQ(command_buf[3].indexed.instance_first, 2);
+    EXPECT_EQ(buf.command_buf[2].indexed.vertex_len, 4);
+    EXPECT_EQ(buf.command_buf[2].indexed.vertex_first, 0);
+    EXPECT_EQ(buf.command_buf[2].indexed.base_index, 0);
+    EXPECT_EQ(buf.command_buf[2].indexed.instance_len, 2);
+    EXPECT_EQ(buf.command_buf[2].indexed.instance_first, 0);
+    EXPECT_EQ(buf.command_buf[3].indexed.vertex_len, 4);
+    EXPECT_EQ(buf.command_buf[3].indexed.vertex_first, 4);
+    EXPECT_EQ(buf.command_buf[3].indexed.instance_len, 0);
+    EXPECT_EQ(buf.command_buf[3].indexed.instance_first, 2);
   }
   {
     /* Group 1: the back slots draw nothing. Front-facing, the whole-range meshlet draws its one
      * instance, and the empty meshlet draws nothing although its visibility bit is set. */
-    EXPECT_EQ(command_buf[4].indexed.instance_len, 0);
-    EXPECT_EQ(command_buf[4].indexed.instance_first, 4);
-    EXPECT_EQ(command_buf[5].indexed.instance_len, 0);
-    EXPECT_EQ(command_buf[5].indexed.instance_first, 4);
-    EXPECT_EQ(command_buf[6].indexed.vertex_len, 8);
-    EXPECT_EQ(command_buf[6].indexed.vertex_first, 0);
-    EXPECT_EQ(command_buf[6].indexed.base_index, 0);
-    EXPECT_EQ(command_buf[6].indexed.instance_len, 1);
-    EXPECT_EQ(command_buf[6].indexed.instance_first, 4);
-    EXPECT_EQ(command_buf[7].indexed.vertex_len, 0);
-    EXPECT_EQ(command_buf[7].indexed.instance_len, 0);
-    EXPECT_EQ(command_buf[7].indexed.instance_first, 5);
+    EXPECT_EQ(buf.command_buf[4].indexed.instance_len, 0);
+    EXPECT_EQ(buf.command_buf[4].indexed.instance_first, 4);
+    EXPECT_EQ(buf.command_buf[5].indexed.instance_len, 0);
+    EXPECT_EQ(buf.command_buf[5].indexed.instance_first, 4);
+    EXPECT_EQ(buf.command_buf[6].indexed.vertex_len, 8);
+    EXPECT_EQ(buf.command_buf[6].indexed.vertex_first, 0);
+    EXPECT_EQ(buf.command_buf[6].indexed.base_index, 0);
+    EXPECT_EQ(buf.command_buf[6].indexed.instance_len, 1);
+    EXPECT_EQ(buf.command_buf[6].indexed.instance_first, 4);
+    EXPECT_EQ(buf.command_buf[7].indexed.vertex_len, 0);
+    EXPECT_EQ(buf.command_buf[7].indexed.instance_len, 0);
+    EXPECT_EQ(buf.command_buf[7].indexed.instance_first, 5);
   }
 
   /* Culled and empty meshlet slots keep the clear value, and drawn slots hold the resource id. */
   /* Six slots are used (group 0 owns [0,4), group 1 owns [4,6)), and the buffer is padded to a
    * float4-aligned length. */
-  EXPECT_EQ(resource_id_buf[0], 0);
-  EXPECT_EQ(resource_id_buf[1], 0);
-  EXPECT_EQ(resource_id_buf[2], 0xFFFFFFFFu);
-  EXPECT_EQ(resource_id_buf[3], 0xFFFFFFFFu);
-  EXPECT_EQ(resource_id_buf[4], 1);
-  EXPECT_EQ(resource_id_buf[5], 0xFFFFFFFFu);
+  EXPECT_EQ(buf.resource_id_buf[0], 0);
+  EXPECT_EQ(buf.resource_id_buf[1], 0);
+  EXPECT_EQ(buf.resource_id_buf[2], 0xFFFFFFFFu);
+  EXPECT_EQ(buf.resource_id_buf[3], 0xFFFFFFFFu);
+  EXPECT_EQ(buf.resource_id_buf[4], 1);
+  EXPECT_EQ(buf.resource_id_buf[5], 0xFFFFFFFFu);
 
   GPU_render_end();
   GPU_shader_unbind();
@@ -1586,189 +1604,73 @@ static void test_command_gen_meshlet_resource_gate()
 
   /* Dispatch #command_gen directly with two split groups, and resource 0's instance bits are
    * cleared so nothing of resource 0 draws while resource 1 stays set as a control. */
-
-  StorageArrayBuffer<DrawGroup, 2> group_buf = {"group_buf"};
-  StorageArrayBuffer<DrawPrototype, 8> prototype_buf = {"prototype_buf"};
-  StorageArrayBuffer<DrawCommand, 8> command_buf = {"command_buf"};
-  StorageArrayBuffer<DrawMeshlet, 4> meshlet_buf = {"meshlet_buf"};
-  StorageArrayBuffer<MeshletInstance, 4> meshlet_instance_buf = {"meshlet_instance_buf"};
-  StorageArrayBuffer<uint, 4> visibility_buf = {"visibility_buf"};
-  StorageArrayBuffer<uint, 8> resource_id_buf = {"resource_id_buf"};
-  StorageArrayBuffer<uint, 8> instance_count_buf = {"instance_count_buf"};
-
+  CommandGenTestBuffers buf;
+  command_gen_fill_shared(buf);
   {
-    DrawGroup &g0 = group_buf[0];
-    g0.next = 1;
-    g0.start = 0;
-    g0.len = 2;
-    g0.front_facing_len = 2;
-    g0.vertex_len = 8;
-    g0.vertex_first = 0;
-    g0.base_index = 0;
-    g0.meshlet_offset = 0;
-    g0.meshlet_count = 2;
-    g0.prototype_total = 4;
-    g0.command_start = 0;
-    g0.command_slot_num = 2;
-    g0.total_counter = g0.front_facing_counter = g0.back_facing_counter = 0;
-
-    DrawGroup &g1 = group_buf[1];
-    g1.next = uint(-1);
-    g1.start = 4;
-    g1.len = 1;
-    g1.front_facing_len = 1;
-    g1.vertex_len = 8;
-    g1.vertex_first = 0;
-    g1.base_index = 0;
-    g1.meshlet_offset = 2;
-    g1.meshlet_count = 2;
-    g1.prototype_total = 2;
-    g1.command_start = 4;
-    g1.command_slot_num = 2;
-    g1.total_counter = g1.front_facing_counter = g1.back_facing_counter = 0;
-    group_buf.push_update();
-  }
-  {
-    /* Group 0: two front-facing instances of resource 0, expanded into one prototype per meshlet
-     * (ids 0, 1 twice). Group 1: one of resource 1, expanded into two prototypes (ids 2, 3). */
-    DrawPrototype &p0 = prototype_buf[0];
-    p0.group_id = 0;
-    p0.res_id = 0;
-    p0.custom_id = 0;
-    p0.instance_len = 1;
-    p0.meshlet_instance_id = 0;
-    DrawPrototype &p1 = prototype_buf[1];
-    p1.group_id = 0;
-    p1.res_id = 0;
-    p1.custom_id = 0;
-    p1.instance_len = 1;
-    p1.meshlet_instance_id = 1;
-    DrawPrototype &p2 = prototype_buf[2];
-    p2.group_id = 0;
-    p2.res_id = 0;
-    p2.custom_id = 0;
-    p2.instance_len = 1;
-    p2.meshlet_instance_id = 0;
-    DrawPrototype &p3 = prototype_buf[3];
-    p3.group_id = 0;
-    p3.res_id = 0;
-    p3.custom_id = 0;
-    p3.instance_len = 1;
-    p3.meshlet_instance_id = 1;
-    DrawPrototype &p4 = prototype_buf[4];
-    p4.group_id = 1;
-    p4.res_id = 1;
-    p4.custom_id = 0;
-    p4.instance_len = 1;
-    p4.meshlet_instance_id = 2;
-    DrawPrototype &p5 = prototype_buf[5];
-    p5.group_id = 1;
-    p5.res_id = 1;
-    p5.custom_id = 0;
-    p5.instance_len = 1;
-    p5.meshlet_instance_id = 3;
-    prototype_buf.push_update();
-  }
-  {
-    DrawMeshlet &m0 = meshlet_buf[0];
+    DrawMeshlet &m0 = buf.meshlet_buf[0];
     m0.vertex_start = 0;
     m0.vertex_count = 4;
     m0.base_index = 0;
-    DrawMeshlet &m1 = meshlet_buf[1];
+    DrawMeshlet &m1 = buf.meshlet_buf[1];
     m1.vertex_start = 4;
     m1.vertex_count = 4;
     m1.base_index = 0;
-    DrawMeshlet &m2 = meshlet_buf[2];
+    DrawMeshlet &m2 = buf.meshlet_buf[2];
     m2.vertex_start = 0;
     m2.vertex_count = 4;
     m2.base_index = 0;
-    DrawMeshlet &m3 = meshlet_buf[3];
+    DrawMeshlet &m3 = buf.meshlet_buf[3];
     m3.vertex_start = 4;
     m3.vertex_count = 4;
     m3.base_index = 0;
-    meshlet_buf.push_update();
-  }
-  {
-    /* Contiguous: instance id -> (group offset + local meshlet slot), matching the manager's
-     * registration order the #command_gen slot derivation (meshlet_id - meshlet_offset) relies on.
-     */
-    meshlet_instance_buf.get_or_resize(0) = MeshletInstance{0, 0};
-    meshlet_instance_buf.get_or_resize(1) = MeshletInstance{1, 0};
-    meshlet_instance_buf.get_or_resize(2) = MeshletInstance{2, 1};
-    meshlet_instance_buf.get_or_resize(3) = MeshletInstance{3, 1};
-    meshlet_instance_buf.push_update();
+    buf.meshlet_buf.push_update();
   }
   {
     /* Instances 0, 1 (resource 0) culled, and instances 2, 3 (resource 1) visible. The instance
      * bit is the sole gate, so nothing of resource 0 draws while resource 1 draws both meshlets.
      */
-    visibility_buf[0] = 0b1100u;
-    visibility_buf.push_update();
+    buf.visibility_buf[0] = 0b1100u;
+    buf.visibility_buf.push_update();
   }
 
-  GPU_storagebuf_clear(command_buf, 0);
-  GPU_storagebuf_clear(resource_id_buf, 0xFFFFFFFFu);
-  GPU_storagebuf_clear(instance_count_buf, 0);
+  gpu::Shader *sh = command_gen_dispatch(buf, "test.command_gen_meshlet_resource_gate");
 
-  PassSimple pass("test.command_gen_meshlet_resource_gate");
-  pass.init();
-  gpu::Shader *sh = GPU_shader_create_from_info_name("draw_command_generate");
-  pass.shader_set(sh);
-  pass.bind_ssbo("group_buf", group_buf);
-  pass.bind_ssbo("prototype_buf", prototype_buf);
-  pass.bind_ssbo("command_buf", command_buf);
-  pass.bind_ssbo("meshlet_buf", meshlet_buf);
-  pass.bind_ssbo("meshlet_instance_buf", meshlet_instance_buf);
-  pass.bind_ssbo("visibility_buf", visibility_buf);
-  pass.bind_ssbo("resource_id_buf", resource_id_buf);
-  pass.bind_ssbo("instance_count_buf", instance_count_buf);
-  pass.push_constant("prototype_len", 6);
-  pass.push_constant("visibility_word_per_draw", 0);
-  pass.push_constant("view_len", 1);
-  pass.push_constant("view_shift", 0);
-  pass.push_constant("use_custom_ids", false);
-  pass.dispatch(int3(6, 1, 1));
-  pass.barrier(GPU_BARRIER_SHADER_STORAGE);
+  buf.command_buf.read();
+  buf.resource_id_buf.read();
 
-  Manager manager;
-  manager.submit(pass);
-
-  command_buf.read();
-  resource_id_buf.read();
-
-  ASSERT_EQ(command_buf.size(), 8);
+  ASSERT_EQ(buf.command_buf.size(), 8);
 
   {
     /* Group 0: instances culled — every slot draws nothing although the
      * commands carry their meshlet ranges. */
-    EXPECT_EQ(command_buf[0].indexed.vertex_len, 4);
-    EXPECT_EQ(command_buf[0].indexed.instance_len, 0);
-    EXPECT_EQ(command_buf[1].indexed.vertex_len, 4);
-    EXPECT_EQ(command_buf[1].indexed.instance_len, 0);
-    EXPECT_EQ(command_buf[2].indexed.vertex_len, 4);
-    EXPECT_EQ(command_buf[2].indexed.vertex_first, 0);
-    EXPECT_EQ(command_buf[2].indexed.instance_len, 0);
-    EXPECT_EQ(command_buf[3].indexed.vertex_len, 4);
-    EXPECT_EQ(command_buf[3].indexed.vertex_first, 4);
-    EXPECT_EQ(command_buf[3].indexed.instance_len, 0);
+    EXPECT_EQ(buf.command_buf[0].indexed.vertex_len, 4);
+    EXPECT_EQ(buf.command_buf[0].indexed.instance_len, 0);
+    EXPECT_EQ(buf.command_buf[1].indexed.vertex_len, 4);
+    EXPECT_EQ(buf.command_buf[1].indexed.instance_len, 0);
+    EXPECT_EQ(buf.command_buf[2].indexed.vertex_len, 4);
+    EXPECT_EQ(buf.command_buf[2].indexed.vertex_first, 0);
+    EXPECT_EQ(buf.command_buf[2].indexed.instance_len, 0);
+    EXPECT_EQ(buf.command_buf[3].indexed.vertex_len, 4);
+    EXPECT_EQ(buf.command_buf[3].indexed.vertex_first, 4);
+    EXPECT_EQ(buf.command_buf[3].indexed.instance_len, 0);
   }
   {
     /* Group 1 (control): resource visible — both meshlet slots draw their instance. */
-    EXPECT_EQ(command_buf[6].indexed.vertex_len, 4);
-    EXPECT_EQ(command_buf[6].indexed.instance_len, 1);
-    EXPECT_EQ(command_buf[6].indexed.instance_first, 4);
-    EXPECT_EQ(command_buf[7].indexed.vertex_len, 4);
-    EXPECT_EQ(command_buf[7].indexed.instance_len, 1);
-    EXPECT_EQ(command_buf[7].indexed.instance_first, 5);
+    EXPECT_EQ(buf.command_buf[6].indexed.vertex_len, 4);
+    EXPECT_EQ(buf.command_buf[6].indexed.instance_len, 1);
+    EXPECT_EQ(buf.command_buf[6].indexed.instance_first, 4);
+    EXPECT_EQ(buf.command_buf[7].indexed.vertex_len, 4);
+    EXPECT_EQ(buf.command_buf[7].indexed.instance_len, 1);
+    EXPECT_EQ(buf.command_buf[7].indexed.instance_first, 5);
   }
 
   /* Group 0's slots stay cleared, and group 1's two instances hold the resource id. */
-  EXPECT_EQ(resource_id_buf[0], 0xFFFFFFFFu);
-  EXPECT_EQ(resource_id_buf[1], 0xFFFFFFFFu);
-  EXPECT_EQ(resource_id_buf[2], 0xFFFFFFFFu);
-  EXPECT_EQ(resource_id_buf[3], 0xFFFFFFFFu);
-  EXPECT_EQ(resource_id_buf[4], 1);
-  EXPECT_EQ(resource_id_buf[5], 1);
+  EXPECT_EQ(buf.resource_id_buf[0], 0xFFFFFFFFu);
+  EXPECT_EQ(buf.resource_id_buf[1], 0xFFFFFFFFu);
+  EXPECT_EQ(buf.resource_id_buf[2], 0xFFFFFFFFu);
+  EXPECT_EQ(buf.resource_id_buf[3], 0xFFFFFFFFu);
+  EXPECT_EQ(buf.resource_id_buf[4], 1);
+  EXPECT_EQ(buf.resource_id_buf[5], 1);
 
   GPU_render_end();
   GPU_shader_unbind();
@@ -2512,9 +2414,7 @@ static void test_meshlet_multi_mesh_resource()
 
   /* The mesh wrappers are the frame-to-frame identity the dedup rule relies on. */
   Batch mesh_a(batch_a, /*owns_batch=*/false);
-  mesh_a.meshlet_resync();
   Batch mesh_b(batch_b, /*owns_batch=*/false);
-  mesh_b.meshlet_resync();
 
   float4x4 obmat = math::from_scale<float4x4>(float3(0.5f));
   drw.begin_sync();
@@ -2554,6 +2454,8 @@ static void test_meshlet_multi_mesh_resource()
   GPU_render_end();
   DRW_shaders_free();
 }
+DRAW_TEST(meshlet_multi_mesh_resource)
+
 /* Same setup as #test_meshlet_multi_mesh_resource but the two meshes are recorded into two
  * separate draw commands (a state change splits the command stream), mirroring Workbench
  * material mode where each material slot is its own subpass/command under one resource. */
@@ -2578,9 +2480,7 @@ static void test_meshlet_multi_mesh_two_commands()
   gpu::Shader *sh = GPU_shader_get_builtin_shader(GPU_SHADER_3D_UNIFORM_COLOR);
 
   Batch mesh_a(batch_a, /*owns_batch=*/false);
-  mesh_a.meshlet_resync();
   Batch mesh_b(batch_b, /*owns_batch=*/false);
-  mesh_b.meshlet_resync();
 
   float4x4 obmat = math::from_scale<float4x4>(float3(0.5f));
   drw.begin_sync();
@@ -2627,6 +2527,8 @@ static void test_meshlet_multi_mesh_two_commands()
   GPU_render_end();
   DRW_shaders_free();
 }
+DRAW_TEST(meshlet_multi_mesh_two_commands)
+
 /* Reproduce the Workbench prepass shape: per-material batches under one resource with
  * #use_custom_ids set, and the per-instance slot must carry a valid resource id and the
  * per-material #custom_id. */
@@ -2651,9 +2553,7 @@ static void test_meshlet_multi_mesh_custom_ids()
   gpu::Shader *sh = GPU_shader_get_builtin_shader(GPU_SHADER_3D_UNIFORM_COLOR);
 
   Batch mesh_a(batch_a, /*owns_batch=*/false);
-  mesh_a.meshlet_resync();
   Batch mesh_b(batch_b, /*owns_batch=*/false);
-  mesh_b.meshlet_resync();
 
   float4x4 obmat = math::from_scale<float4x4>(float3(0.5f));
   drw.begin_sync();
@@ -2708,8 +2608,6 @@ static void test_meshlet_multi_mesh_custom_ids()
   DRW_shaders_free();
 }
 DRAW_TEST(meshlet_multi_mesh_custom_ids)
-DRAW_TEST(meshlet_multi_mesh_two_commands)
-DRAW_TEST(meshlet_multi_mesh_resource)
 
 static void test_draw_manager_sync()
 {

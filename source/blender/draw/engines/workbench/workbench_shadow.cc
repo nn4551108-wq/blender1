@@ -217,12 +217,10 @@ void ShadowPass::ShadowView::compute_visibility(ObjectBoundsBuf &bounds,
 
   GPU_debug_group_begin("ShadowView.compute_visibility");
 
-  /* Single-view layout: one bit per instance. */
-  uint words_len = ceil_to_multiple_u(max_ii(1, divide_ceil_u(instance_len, 32u)), 4);
-  const uint32_t data = 0xFFFFFFFFu;
-
   if (current_pass_type_ == ShadowPass::PASS) {
     /* TODO(fclem): Resize to nearest pow2 to reduce fragmentation. */
+    const uint words_len = visibility_words_len(instance_len);
+    const uint32_t data = 0xFFFFFFFFu;
     pass_visibility_buf_.resize(words_len);
     GPU_storagebuf_clear(pass_visibility_buf_, data);
     fail_visibility_buf_.resize(words_len);

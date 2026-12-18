@@ -107,6 +107,9 @@ struct DrawGroup {
 };
 #ifndef GPU_SHADER
 BLI_STATIC_ASSERT_ALIGN(DrawGroup, 16)
+/* The GPU stride is maintained to match this size by the reserved uints above; assert it so a
+ * field addition cannot silently desync the host and GPU layouts. */
+BLI_STATIC_ASSERT(sizeof(DrawGroup) == 80, "GPU stride mirrors the host layout")
 #endif
 
 /**

@@ -87,6 +87,7 @@ struct [[host_shared]] MeshletInstance {
 };
 
 #ifndef GPU_SHADER
+BLI_STATIC_ASSERT(sizeof(DrawMeshlet) == 16, "DrawMeshlet must be exactly 16 bytes")
 BLI_STATIC_ASSERT(sizeof(MeshletInstance) == 8, "MeshletInstance must be exactly 8 bytes")
 using MeshletID = uint;
 #endif

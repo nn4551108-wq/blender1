@@ -92,8 +92,13 @@ struct GenerateCommand {
         }
 
         const uint cmd_index = command_index(group, facing, m);
-        /* The binning threads accumulate the slot's count with relaxed atomics. Read it back
-         * atomically so the completion thread observes every binning thread's increment. */
+        /* The binning threads accumulate the slot's count with relaxed atomics. Reading it back
+         * atomically is a best-effort improvement over a plain load, but note that relaxed atomics
+         * on different addresses carry no formal happens-before edge: nothing in the Vulkan memory
+         * model guarantees this thread observes every binning thread's increment, even though the
+         * #total_counter RMW that made us the last thread is program-ordered after them in each
+         * binning thread. A correct fix would need release/acquire semantics on the count itself,
+         * or a memory barrier, which the previous plain-load code also lacked. */
         const uint instance_len = atomicAdd(instance_count_buf[cmd_index], 0u);
         const uint instance_first = instance_region(group, m, facing == 0u);
 

@@ -1267,7 +1267,7 @@ void ShadowModule::ShadowView::compute_visibility(ObjectBoundsBuf &bounds,
 {
   GPU_debug_group_begin("View.compute_visibility");
 
-  /* Multi-view layout: one word per instance (view_len = SHADOW_VIEW_MAX). */
+  /* Multi-view layout: see #View::visibility_setup. */
   visibility_setup(instance_len);
   if (do_visibility_) {
     gpu::Shader *shader = inst_.shaders.static_shader_get(SHADOW_VIEW_VISIBILITY);
