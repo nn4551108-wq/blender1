@@ -5,3 +5,4 @@ Referenced by issue #167051, Vertex Paint: Broken Color randomization with Accum
 Referenced by issue #167064, Python gpu shader parsing on openGL backend issue
 Referenced by issue #167066, Compositor: freeze if render.render is called during a frame change handler
 Referenced by issue #167087, Math node rounds input value incorrectly when clicking to edit a decimal value
+Referenced by issue #168362, Wayland: Numpad period is detected as Period with the French (alt.) fr(oss) keyboard layout
