@@ -1,0 +1,307 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Brecht Van Lommel <brecht@blender.org>
+Date: Fri, 18 Dec 2026 22:34:15 +0100
+Subject: [PATCH] hgiVulkan: TEMPORARY debug options for GPU hangs
+
+Not for landing.
+
+HGIVULKAN_DEBUG_SUBMIT=<ms>: wait for every queue submission, and print the
+submissions that fail or take at least <ms> milliseconds, with the debug
+labels recorded in their command buffers.
+
+HGIVULKAN_ENABLE_ROBUSTNESS=1: enable robustBufferAccess and, if supported,
+robustBufferAccess2 and robustImageAccess2.
+---
+ pxr/imaging/hgiVulkan/commandBuffer.cpp | 13 ++++++
+ pxr/imaging/hgiVulkan/commandBuffer.h   | 10 +++++
+ pxr/imaging/hgiVulkan/commandQueue.cpp  | 53 ++++++++++++++++++++++---
+ pxr/imaging/hgiVulkan/device.cpp        | 39 ++++++++++++++++++
+ pxr/imaging/hgiVulkan/diagnostic.cpp    | 18 +++++++++
+ pxr/imaging/hgiVulkan/diagnostic.h      |  6 +++
+ 6 files changed, 133 insertions(+), 6 deletions(-)
+
+diff --git a/pxr/imaging/hgiVulkan/commandBuffer.cpp b/pxr/imaging/hgiVulkan/commandBuffer.cpp
+index 8edec1696..46a71e767 100644
+--- a/pxr/imaging/hgiVulkan/commandBuffer.cpp
++++ b/pxr/imaging/hgiVulkan/commandBuffer.cpp
+@@ -79,6 +79,19 @@ HgiVulkanCommandBuffer::BeginCommandBuffer(uint8_t inflightId)
+     _inflightId = inflightId;
+     _isInFlight = true;
+     _isReset = false;
++    _debugLabels.clear();
++}
++
++void
++HgiVulkanCommandBuffer::AddDebugLabel(const char* label)
++{
++    _debugLabels.emplace_back(label);
++}
++
++const std::vector<std::string>&
++HgiVulkanCommandBuffer::GetDebugLabels() const
++{
++    return _debugLabels;
+ }
+ 
+ bool
+diff --git a/pxr/imaging/hgiVulkan/commandBuffer.h b/pxr/imaging/hgiVulkan/commandBuffer.h
+index d485b74b7..900ef1057 100644
+--- a/pxr/imaging/hgiVulkan/commandBuffer.h
++++ b/pxr/imaging/hgiVulkan/commandBuffer.h
+@@ -12,6 +12,7 @@
+ #include "pxr/imaging/hgiVulkan/api.h"
+ #include "pxr/imaging/hgiVulkan/vulkan.h"
+ #include <functional>
++#include <string>
+ #include <vector>
+ 
+ PXR_NAMESPACE_OPEN_SCOPE
+@@ -139,6 +140,14 @@ public:
+     HGIVULKAN_API
+     void RunAndClearCompletedHandlers();
+ 
++    /// Record a debug label, for reporting with HGIVULKAN_DEBUG_SUBMIT.
++    HGIVULKAN_API
++    void AddDebugLabel(const char* label);
++
++    /// Debug labels recorded since the command buffer began.
++    HGIVULKAN_API
++    const std::vector<std::string>& GetDebugLabels() const;
++
+ private:
+     HgiVulkanCommandBuffer() = delete;
+     HgiVulkanCommandBuffer & operator= (const HgiVulkanCommandBuffer&) = delete;
+@@ -152,6 +161,7 @@ private:
+     VkCommandBuffer _vkCommandBuffer;
+ 
+     HgiVulkanCompletedHandlerVector _completedHandlers;
++    std::vector<std::string> _debugLabels;
+ 
+     bool _isReset;
+     bool _isInFlight;
+diff --git a/pxr/imaging/hgiVulkan/commandQueue.cpp b/pxr/imaging/hgiVulkan/commandQueue.cpp
+index ce9f67197..491f6286c 100644
+--- a/pxr/imaging/hgiVulkan/commandQueue.cpp
++++ b/pxr/imaging/hgiVulkan/commandQueue.cpp
+@@ -12,6 +12,10 @@
+ #include "pxr/base/tf/diagnostic.h"
+ #include "pxr/base/tf/smallVector.h"
+ 
++#include <chrono>
++#include <cstdio>
++#include <string>
++
+ PXR_NAMESPACE_OPEN_SCOPE
+ 
+ static HgiVulkanCommandQueue::HgiVulkan_CommandPool*
+@@ -129,7 +133,8 @@ HgiVulkanCommandQueue::SubmitToQueue(
+     _queuedBuffers.push_back(cb);
+ 
+     // Optional blocking flush and wait.
+-    if (wait == HgiSubmitWaitTypeWaitUntilCompleted) {
++    if (wait == HgiSubmitWaitTypeWaitUntilCompleted ||
++        HgiVulkanSubmitDebugThreshold() > 0) {
+         Flush(wait);
+     }
+ }
+@@ -245,6 +250,14 @@ HgiVulkanCommandQueue::Flush(
+ {
+     _FlushResourceCommandBuffer();
+ 
++    // Debug: wait on every submission, to find which one hangs the GPU.
++    const int debugSubmitThreshold = HgiVulkanSubmitDebugThreshold();
++    if (debugSubmitThreshold > 0) {
++        wait = HgiSubmitWaitTypeWaitUntilCompleted;
++    }
++    const auto debugSubmitStart = std::chrono::steady_clock::now();
++    VkResult debugSubmitResult = VK_SUCCESS;
++
+     std::vector<VkCommandBuffer> commandBuffers;
+     commandBuffers.reserve(_queuedBuffers.size());
+     for (auto& buffer : _queuedBuffers) {
+@@ -281,8 +294,9 @@ HgiVulkanCommandQueue::Flush(
+     workInfo.signalSemaphoreCount = semaphoreSignalCount;
+     workInfo.pSignalSemaphores = parsedSignalSemaphores.data();
+ 
+-    HGIVULKAN_VERIFY_VK_RESULT(
+-        vkQueueSubmit(_vkGfxQueue, 1, &workInfo, VK_NULL_HANDLE));
++    debugSubmitResult =
++        vkQueueSubmit(_vkGfxQueue, 1, &workInfo, VK_NULL_HANDLE);
++    HGIVULKAN_VERIFY_VK_RESULT(debugSubmitResult);
+     
+     if (wait == HgiSubmitWaitTypeWaitUntilCompleted) {
+         VkSemaphoreWaitInfo waitInfo;
+@@ -292,9 +306,12 @@ HgiVulkanCommandQueue::Flush(
+         waitInfo.semaphoreCount = 1;
+         waitInfo.pSemaphores = &_timelineSemaphore;
+         waitInfo.pValues = &_timelineNextVal;
+-        HGIVULKAN_VERIFY_VK_RESULT(
+-            vkWaitSemaphores(_device->GetVulkanDevice(),
+-                &waitInfo, UINT64_MAX));
++        const VkResult waitResult = vkWaitSemaphores(
++            _device->GetVulkanDevice(), &waitInfo, UINT64_MAX);
++        HGIVULKAN_VERIFY_VK_RESULT(waitResult);
++        if (debugSubmitResult == VK_SUCCESS) {
++            debugSubmitResult = waitResult;
++        }
+ 
+         for (auto& buffer : _queuedBuffers) {
+             // When the client waits for the cmd buf to finish on GPU they will
+@@ -305,6 +322,30 @@ HgiVulkanCommandQueue::Flush(
+ 
+         _timelineCachedVal = _timelineNextVal;
+     }
++
++    if (debugSubmitThreshold > 0) {
++        const double ms = std::chrono::duration<double, std::milli>(
++            std::chrono::steady_clock::now() - debugSubmitStart).count();
++        if (debugSubmitResult != VK_SUCCESS || ms >= debugSubmitThreshold) {
++            std::string labels;
++            for (HgiVulkanCommandBuffer* buffer : _queuedBuffers) {
++                labels += " [";
++                bool first = true;
++                for (const std::string& label : buffer->GetDebugLabels()) {
++                    labels += (first ? "" : " | ") + label;
++                    first = false;
++                }
++                labels += "]";
++            }
++            fprintf(stderr,
++                    "HGIVULKAN_DEBUG_SUBMIT: submit %llu %s %.1f ms:%s\n",
++                    (unsigned long long)_timelineNextVal,
++                    HgiVulkanResultString(debugSubmitResult), ms,
++                    labels.c_str());
++            fflush(stderr);
++        }
++    }
++
+     _queuedBuffers.clear();
+ 
+     _timelineNextVal++;
+diff --git a/pxr/imaging/hgiVulkan/device.cpp b/pxr/imaging/hgiVulkan/device.cpp
+index 8a15329b1..e7986fe17 100644
+--- a/pxr/imaging/hgiVulkan/device.cpp
++++ b/pxr/imaging/hgiVulkan/device.cpp
+@@ -14,6 +14,7 @@
+ 
+ #include "pxr/base/tf/diagnostic.h"
+ 
++#include <cstdio>
+ #include <fstream>
+ 
+ #define VMA_IMPLEMENTATION
+@@ -25,6 +26,9 @@ PXR_NAMESPACE_OPEN_SCOPE
+ TF_DEFINE_ENV_SETTING(HGIVULKAN_PREFERRED_DEVICE_TYPE,
+     VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU,
+     "Preferred device type. Use VkPhysicalDeviceType enum values.");
++TF_DEFINE_ENV_SETTING(HGIVULKAN_ENABLE_ROBUSTNESS, false,
++    "Debug: enable robust buffer and image access, to test if a GPU hang is "
++    "caused by out of bounds access.");
+ 
+ // VMA links this to the interop pool
+ static VkExportMemoryAllocateInfoKHR _exportInfo =
+@@ -394,6 +398,41 @@ HgiVulkanDevice::HgiVulkanDevice(HgiVulkanInstance* instance)
+         features2.pNext = &hostImageCopyFeatures;
+     }
+ 
++    // Debug: robust buffer and image access, so out of bounds reads return
++    // zero instead of potentially causing a GPU page fault.
++    VkPhysicalDeviceRobustness2FeaturesEXT robustness2Features {
++        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT };
++    if (TfGetEnvSetting(HGIVULKAN_ENABLE_ROBUSTNESS)) {
++        features2.features.robustBufferAccess =
++            _capabilities->vkDeviceFeatures2.features.robustBufferAccess;
++
++        if (IsSupportedExtension(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME)) {
++            VkPhysicalDeviceRobustness2FeaturesEXT supported {
++                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT };
++            VkPhysicalDeviceFeatures2 query {
++                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
++            query.pNext = &supported;
++            vkGetPhysicalDeviceFeatures2(_vkPhysicalDevice, &query);
++
++            // robustBufferAccess2 requires robustBufferAccess.
++            robustness2Features.robustBufferAccess2 =
++                supported.robustBufferAccess2 &&
++                features2.features.robustBufferAccess;
++            robustness2Features.robustImageAccess2 =
++                supported.robustImageAccess2;
++            extensions.push_back(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME);
++            robustness2Features.pNext = features2.pNext;
++            features2.pNext = &robustness2Features;
++        }
++
++        fprintf(stderr,
++                "HGIVULKAN_ENABLE_ROBUSTNESS: robustBufferAccess=%d "
++                "robustBufferAccess2=%d robustImageAccess2=%d\n",
++                int(features2.features.robustBufferAccess),
++                int(robustness2Features.robustBufferAccess2),
++                int(robustness2Features.robustImageAccess2));
++    }
++
+     VkDeviceCreateInfo createInfo = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+     createInfo.queueCreateInfoCount = 1;
+     createInfo.pQueueCreateInfos = &queueInfo;
+diff --git a/pxr/imaging/hgiVulkan/diagnostic.cpp b/pxr/imaging/hgiVulkan/diagnostic.cpp
+index 8b5e555fc..d0ee52734 100644
+--- a/pxr/imaging/hgiVulkan/diagnostic.cpp
++++ b/pxr/imaging/hgiVulkan/diagnostic.cpp
+@@ -28,6 +28,16 @@ TF_DEFINE_ENV_SETTING(HGIVULKAN_DEBUG, 0, "Enable debugging for HgiVulkan. "
+     ">1: Only enable debug logging/tagging (for other tools)");
+ TF_DEFINE_ENV_SETTING(HGIVULKAN_DEBUG_VERBOSE, 0,
+     "Enable verbose debugging for HgiVulkan");
++TF_DEFINE_ENV_SETTING(HGIVULKAN_DEBUG_SUBMIT, 0,
++    "Wait for every queue submission to complete, and report submissions "
++    "that fail or take at least this many milliseconds. 0: disabled.");
++
++int
++HgiVulkanSubmitDebugThreshold()
++{
++    static int _v = TfGetEnvSetting(HGIVULKAN_DEBUG_SUBMIT);
++    return (_v > 0) ? _v : 0;
++}
+ 
+ bool
+ HgiVulkanIsDebugEnabled()
+@@ -234,6 +244,10 @@ HgiVulkanBeginLabel(
+     const char* label,
+     const GfVec4f& color)
+ {
++    if (label && HgiVulkanSubmitDebugThreshold() > 0) {
++        cb->AddDebugLabel(label);
++    }
++
+     if (!HgiVulkanIsDebugEnabled() || !label) {
+         return;
+     }
+@@ -276,6 +290,10 @@ HgiVulkanInsertDebugMarker(
+     const char* label,
+     const GfVec4f& color)
+ {
++    if (label && HgiVulkanSubmitDebugThreshold() > 0) {
++        cb->AddDebugLabel(label);
++    }
++
+     if (!HgiVulkanIsDebugEnabled() || !label) {
+         return;
+     }
+diff --git a/pxr/imaging/hgiVulkan/diagnostic.h b/pxr/imaging/hgiVulkan/diagnostic.h
+index fd7774670..3fe6cf289 100644
+--- a/pxr/imaging/hgiVulkan/diagnostic.h
++++ b/pxr/imaging/hgiVulkan/diagnostic.h
+@@ -49,6 +49,12 @@ void HgiVulkanSetDebugName(
+     VkObjectType objectType,
+     const char* name);
+ 
++/// Returns the HGIVULKAN_DEBUG_SUBMIT threshold in milliseconds, 0 if disabled.
++/// When enabled every queue submission waits for completion, and submissions
++/// that fail or take longer than the threshold are reported with their labels.
++HGIVULKAN_API
++int HgiVulkanSubmitDebugThreshold();
++
+ /// Begin a label in a vulkan command buffer
+ HGIVULKAN_API
+ void HgiVulkanBeginLabel(
+-- 
+2.47.3
+
