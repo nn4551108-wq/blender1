@@ -5,6 +5,7 @@
 #pragma once
 
 #include "gpu_shader_common_color_utils.bsl.hh"
+#include "gpu_shader_math_constants.bsl.hh"
 #include "gpu_shader_math_vector.bsl.hh"
 #include "gpu_shader_math_vector_reduce.bsl.hh"
 
@@ -84,6 +85,20 @@ void compare_int_not_equal(int a, int b, bool &result)
   result = (a != b);
 }
 
+/* Vector - Direction */
+
+float compare_vector_direction_angle(float3 a, float3 b)
+{
+  const bool valid_a = dot(a, a) > 1.0e-35f;
+  const bool valid_b = dot(b, b) > 1.0e-35f;
+  if (!valid_a || !valid_b) {
+    /* Return 60 degrees for one degenerate vector and zero for two. */
+    return (valid_a || valid_b) ? M_PI / 3.0f : 0.0f;
+  }
+
+  return angle_normalized(a, b);
+}
+
 /* Vector - Less Than */
 
 [[node]]
@@ -101,7 +116,7 @@ void compare_vector_dot_less_than(float3 a, float3 b, float comp, bool &result)
 [[node]]
 void compare_vector_direction_less_than(float3 a, float3 b, float angle, bool &result)
 {
-  result = (angle_normalized(a, b) < angle);
+  result = (compare_vector_direction_angle(a, b) < angle);
 }
 
 [[node]]
@@ -133,7 +148,7 @@ void compare_vector_dot_less_equal(float3 a, float3 b, float comp, bool &result)
 [[node]]
 void compare_vector_direction_less_equal(float3 a, float3 b, float angle, bool &result)
 {
-  result = (angle_normalized(a, b) <= angle);
+  result = (compare_vector_direction_angle(a, b) <= angle);
 }
 
 [[node]]
@@ -165,7 +180,7 @@ void compare_vector_dot_greater_than(float3 a, float3 b, float comp, bool &resul
 [[node]]
 void compare_vector_direction_greater_than(float3 a, float3 b, float angle, bool &result)
 {
-  result = (angle_normalized(a, b) > angle);
+  result = (compare_vector_direction_angle(a, b) > angle);
 }
 
 [[node]]
@@ -197,7 +212,7 @@ void compare_vector_dot_greater_equal(float3 a, float3 b, float comp, bool &resu
 [[node]]
 void compare_vector_direction_greater_equal(float3 a, float3 b, float angle, bool &result)
 {
-  result = (angle_normalized(a, b) >= angle);
+  result = (compare_vector_direction_angle(a, b) >= angle);
 }
 
 [[node]]
@@ -229,7 +244,7 @@ void compare_vector_dot_equal(float3 a, float3 b, float comp, float epsilon, boo
 [[node]]
 void compare_vector_direction_equal(float3 a, float3 b, float angle, float epsilon, bool &result)
 {
-  result = (abs(angle_normalized(a, b) - angle) <= epsilon);
+  result = (abs(compare_vector_direction_angle(a, b) - angle) <= epsilon);
 }
 
 [[node]]
@@ -262,7 +277,7 @@ void compare_vector_dot_not_equal(float3 a, float3 b, float comp, float epsilon,
 void compare_vector_direction_not_equal(
     float3 a, float3 b, float angle, float epsilon, bool &result)
 {
-  result = (abs(angle_normalized(a, b) - angle) > epsilon);
+  result = (abs(compare_vector_direction_angle(a, b) - angle) > epsilon);
 }
 
 [[node]]
