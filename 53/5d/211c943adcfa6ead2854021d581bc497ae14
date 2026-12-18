@@ -1,3 +1,4 @@
 Referenced by issue #145714, Assert running mesh.validate() editing layer that isn't mutable
 Referenced by issue #133177, Assert when calling Mesh.validate()
 Referenced by issue #109399, Blender LTS: Maintenance Task 3.6
+Referenced by pull request #168322, Fix #140453: Separate By Loose Parts loses multires sculpt data
