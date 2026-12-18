@@ -37,7 +37,6 @@
 #include "DNA_world_types.h"
 
 #include "BLI_color_types.hh"
-#include "BLI_ghash.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
 #include "BLI_math_rotation.hh"
@@ -84,6 +83,7 @@
 #include "NOD_geometry_nodes_closure.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -1958,7 +1958,7 @@ static void direct_link_node_socket(BlendDataReader *reader, const bNode *node, 
   BLO_read_struct(reader, IDProperty, &sock->prop);
   IDP_BlendDataRead(reader, &sock->prop);
 
-  BLO_read_struct(reader, bNodeLink, &sock->link);
+  BLO_read_struct_multi_users(reader, bNodeLink, &sock->link);
   sock->typeinfo = nullptr;
 
   direct_link_node_socket_storage(reader, node, sock);
@@ -2142,7 +2142,7 @@ void node_tree_blend_read_data(BlendDataReader *reader, bNodeTree *ntree)
 
   /* and we connect the rest */
   for (bNode &node : ntree->nodes) {
-    BLO_read_struct(reader, bNode, &node.parent);
+    BLO_read_struct_multi_users(reader, bNode, &node.parent);
 
     for (bNodeSocket &sock : node.inputs.items_mutable()) {
       direct_link_node_socket(reader, &node, &sock);
@@ -2165,10 +2165,10 @@ void node_tree_blend_read_data(BlendDataReader *reader, bNodeTree *ntree)
   ntree->tree_interface.read_data(reader);
 
   for (bNodeLink &link : ntree->links) {
-    BLO_read_struct(reader, bNode, &link.fromnode);
-    BLO_read_struct(reader, bNode, &link.tonode);
-    BLO_read_struct(reader, bNodeSocket, &link.fromsock);
-    BLO_read_struct(reader, bNodeSocket, &link.tosock);
+    BLO_read_struct_multi_users(reader, bNode, &link.fromnode);
+    BLO_read_struct_multi_users(reader, bNode, &link.tonode);
+    BLO_read_struct_multi_users(reader, bNodeSocket, &link.fromsock);
+    BLO_read_struct_multi_users(reader, bNodeSocket, &link.tosock);
   }
 
   for (bNode &node : ntree->nodes) {
@@ -2529,6 +2529,7 @@ IDTypeInfo IDType_ID_NT = {
     .init_data = bke::ntree_init_data,
     .copy_data = bke::ntree_copy_data,
     .free_data = bke::ntree_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = bke::node_foreach_id,
     .foreach_cache = nullptr,
@@ -2913,7 +2914,9 @@ void node_register_type(bNodeType &nt)
   BLI_assert(!nt.idname.is_empty());
   BLI_assert(nt.poll != nullptr);
 
-  RNA_def_struct_ui_text(nt.rna_ext.srna, nt.ui_name.c_str(), nt.ui_description.c_str());
+  rna::StructBuilder(nt.rna_ext.srna)
+      .label(nt.ui_name.c_str())
+      .description(nt.ui_description.c_str());
 
   if (!nt.enum_name_legacy) {
     /* For new nodes, use the idname as a unique identifier. */
@@ -4469,6 +4472,10 @@ bNode *node_copy_with_mapping(bNodeTree *dst_tree,
     return true;
   }
   if (node.is_type("GeometryNodeInputFont"_ustr)) {
+    node.id = *static_cast<ID *const *>(value);
+    return true;
+  }
+  if (node.is_type("GeometryNodeInputSound"_ustr)) {
     node.id = *static_cast<ID *const *>(value);
     return true;
   }

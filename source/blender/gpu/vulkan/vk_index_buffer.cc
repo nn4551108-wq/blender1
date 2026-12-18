@@ -44,30 +44,32 @@ void VKIndexBuffer::ensure_updated()
     return;
   }
 
+  /* Unused buffers can be updated immediately. */
   if (!data_uploaded_ && buffer_.is_mapped()) {
     buffer_.update_immediately(data_);
+    buffer_.flush();
     MEM_SAFE_DELETE_VOID(data_);
-  }
-  else {
-    VKContext &context = *VKContext::get();
-    VKStagingBuffer staging_buffer(buffer_, VKStagingBuffer::Direction::HostToDevice);
-    VKBuffer &buffer = staging_buffer.host_buffer_get();
-    if (buffer.is_allocated()) {
-      staging_buffer.host_buffer_get().update_immediately(data_);
-      staging_buffer.copy_to_device(context);
-    }
-    else {
-      buffer_.clear(context, 0u);
-      CLOG_ERROR(
-          &LOG,
-          "Unable to upload data to index buffer via a staging buffer as the staging buffer "
-          "could not be allocated. Index buffer will be filled with on zeros to reduce "
-          "drawing artifacts due to read from uninitialized memory.");
-      buffer_.clear(context, 0u);
-    }
-    MEM_SAFE_DELETE_VOID(data_);
+    data_uploaded_ = true;
+    return;
   }
 
+  /* Upload via staging buffer. */
+  VKContext &context = *VKContext::get();
+  VKStagingBuffer staging_buffer(buffer_, VKStagingBuffer::Direction::HostToDevice);
+  VKBuffer &buffer = staging_buffer.host_buffer_get();
+  if (buffer.is_allocated()) {
+    staging_buffer.host_buffer_get().update_immediately(data_);
+    staging_buffer.copy_to_device(context);
+  }
+  else {
+    buffer_.clear(context, 0u);
+    CLOG_ERROR(&LOG,
+               "Unable to upload data to index buffer via a staging buffer as the staging buffer "
+               "could not be allocated. Index buffer will be filled with on zeros to reduce "
+               "drawing artifacts due to read from uninitialized memory.");
+    buffer_.clear(context, 0u);
+  }
+  MEM_SAFE_DELETE_VOID(data_);
   data_uploaded_ = true;
 }
 
@@ -131,6 +133,7 @@ void VKIndexBuffer::update_sub(uint start, uint len, const void *data)
 void VKIndexBuffer::copy_sub(IndexBuf &source_buf, Span<IndexBufCopyRange> ranges)
 {
   VKIndexBuffer &src = static_cast<VKIndexBuffer &>(source_buf);
+#ifndef NDEBUG
   for (const IndexBufCopyRange &range : ranges) {
     BLI_assert(!is_subrange_);
     BLI_assert(!src.is_subrange_);
@@ -143,6 +146,11 @@ void VKIndexBuffer::copy_sub(IndexBuf &source_buf, Span<IndexBufCopyRange> range
   }
   BLI_assert_msg(buffer_.is_allocated(), "GPU_indexbuf_use() not called on this buffer");
   BLI_assert_msg(src.buffer_.is_allocated(), "GPU_indexbuf_use() not called on the source buffer");
+#endif
+  /* Allocating huge buffers can fail, in that case we skip copying data. */
+  if (!buffer_.is_allocated() || !src.buffer_.is_allocated()) {
+    return;
+  }
 
   if (G.debug & G_DEBUG_GPU) {
     gpu_indexbuf_validate_non_overlapping_copy_ranges(*this, source_buf, ranges);
@@ -193,7 +201,8 @@ void VKIndexBuffer::allocate()
   buffer_.create(size_get(),
                  vk_buffer_usage,
                  VMA_MEMORY_USAGE_AUTO,
-                 VmaAllocationCreateFlags(0),
+                 VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                     VMA_ALLOCATION_CREATE_HOST_ACCESS_ALLOW_TRANSFER_INSTEAD_BIT,
                  0.8f,
                  false,
                  "IndexBuffer");

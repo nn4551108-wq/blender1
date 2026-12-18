@@ -46,6 +46,7 @@ set(DEFSRC
   rna_curveprofile.cc
   rna_curves.cc
   rna_depsgraph.cc
+  rna_dynamic_override.cc
   rna_dynamicpaint.cc
   rna_fcurve.cc
   rna_fluid.cc
@@ -218,6 +219,7 @@ unset(CMAKE_CXX_CLANG_TIDY)
 
 set(SRC_RNA_INC
   ../RNA_access.hh
+  ../RNA_builder.hh
   ../RNA_define.hh
   ../RNA_documentation.hh
   ../RNA_enum_items.hh
@@ -416,6 +418,7 @@ blender_target_include_dirs_sys(makesrna ${INC_SYS})
 
 target_link_libraries(makesrna PRIVATE bf_dna)
 target_link_libraries(makesrna PRIVATE bf::intern::guardedalloc)
+target_link_libraries(makesrna PRIVATE bf::intern::profile)
 target_link_libraries(makesrna PRIVATE bf_dna_blenlib)
 target_link_libraries(makesrna PRIVATE bf_dna_defaults)
 target_link_libraries(makesrna PRIVATE bf::dependencies::optional::openvdb)
