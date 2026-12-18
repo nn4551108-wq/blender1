@@ -1068,6 +1068,8 @@ struct ccl_align(SHADER_DATA_ALIGNMENT) ShaderData {
   float3 N;
   /* true geometric normal */
   float3 Ng;
+  /* smooth normal without bump */
+  float3 Ns;
   /* view/incoming direction */
   float3 wi;
 

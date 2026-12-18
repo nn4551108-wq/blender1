@@ -126,6 +126,8 @@ ccl_device_inline
     sd->dPdv = -sd->dPdv;
 #endif
   }
+      
+  sd->Ns = sd->N;
 
 #ifdef __RAY_DIFFERENTIALS__
   /* differentials */
