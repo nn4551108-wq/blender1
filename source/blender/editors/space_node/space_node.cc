@@ -485,6 +485,9 @@ const ComputeContext *compute_context_for_zone(const bke::bNodeTreeZone &zone,
                                                     compute_context_cache,
                                                     source_location);
     }
+    case NODE_PORTAL_OUTPUT: {
+      return parent_compute_context;
+    }
   }
   return nullptr;
 }

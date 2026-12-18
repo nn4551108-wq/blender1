@@ -16,6 +16,8 @@
 #include "NOD_trace_values.hh"
 
 #include "BKE_compute_context_cache.hh"
+#include "BKE_node.hh"
+#include "BKE_node_legacy_types.hh"
 #include "BKE_node_tree_zones.hh"
 
 #include "ED_node.hh"
@@ -140,6 +142,19 @@ static Vector<SocketInContext> find_target_sockets_through_contexts(
       }
       if (node->is_reroute()) {
         add_if_new(node.output_socket(0), bundle_path);
+        continue;
+      }
+      if (node->type_legacy == NODE_PORTAL_INPUT) {
+        const bke::bNodeZoneType *zone_type = bke::zone_type_by_node_type(node->type_legacy);
+        const bNode *output_node =
+            zone_type ? zone_type->get_corresponding_output(node->owner_tree(), *node) : nullptr;
+        if (output_node != nullptr) {
+          if (const bNodeSocket *output_socket = output_node->output_by_identifier(
+                  socket->identifier_ustr()))
+          {
+            add_if_new({socket.context, output_socket}, bundle_path);
+          }
+        }
         continue;
       }
       if (node->is_group()) {
@@ -459,6 +474,19 @@ static Vector<SocketInContext> find_origin_sockets_through_contexts(
       }
       if (node->is_reroute()) {
         add_if_new(node.input_socket(0), bundle_path);
+        continue;
+      }
+      if (node->type_legacy == NODE_PORTAL_OUTPUT) {
+        const bke::bNodeZoneType *zone_type = bke::zone_type_by_node_type(node->type_legacy);
+        const bNode *input_node =
+            zone_type ? zone_type->get_corresponding_input(node->owner_tree(), *node) : nullptr;
+        if (input_node != nullptr) {
+          if (const bNodeSocket *input_socket = input_node->input_by_identifier(
+                  socket->identifier_ustr()))
+          {
+            add_if_new({socket.context, input_socket}, bundle_path);
+          }
+        }
         continue;
       }
       if (node->is_group()) {

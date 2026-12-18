@@ -3548,7 +3548,9 @@ static rctf calc_node_frame_dimensions(const bContext &C,
     float extra_row_padding = 0;
 
     /* Pad if the node type is a zone input or output. */
-    if (bke::zone_type_by_node_type(node.type_legacy) != nullptr) {
+    if (bke::zone_type_by_node_type(node.type_legacy) != nullptr &&
+        !ELEM(node.type_legacy, NODE_PORTAL_INPUT, NODE_PORTAL_OUTPUT))
+    {
       zone_padding = NODE_ZONE_PADDING;
     }
 
@@ -4304,6 +4306,20 @@ static void find_bounds_by_zone_recursive(const SpaceNode &snode,
 
   Vector<float2> possible_bounds;
   for (const bNodeTreeZone *child_zone : zone.child_zones) {
+    if (child_zone->output_node() &&
+        child_zone->output_node()->type_legacy == NODE_PORTAL_OUTPUT)
+    {
+      /* Portal nodes are not part of the parent's child_node_ids, so include them here. */
+      for (const bNode *zone_node : {child_zone->input_node(), child_zone->output_node()}) {
+        if (zone_node == nullptr) {
+          continue;
+        }
+        rctf rect = zone_node->runtime->draw_bounds;
+        BLI_rctf_pad(&rect, node_padding, node_padding);
+        add_rect_corner_positions(possible_bounds, rect);
+      }
+      continue;
+    }
     find_bounds_by_zone_recursive(snode, *child_zone, all_zones, r_bounds_by_zone);
     const Span<float2> child_bounds = r_bounds_by_zone[child_zone->index];
     for (const float2 &pos : child_bounds) {
@@ -4380,6 +4396,9 @@ static void node_draw_zones_and_frames(const ARegion &region,
 
   for (const int zone_i : IndexRange(zones_num)) {
     const bNodeTreeZone &zone = *zones->zones[zone_i];
+    if (zone.output_node() && zone.output_node()->type_legacy == NODE_PORTAL_OUTPUT) {
+      continue;
+    }
 
     find_bounds_by_zone_recursive(snode, zone, zones->zones, bounds_by_zone);
     const Span<float2> boundary_positions = bounds_by_zone[zone_i];
@@ -4743,6 +4762,33 @@ static void node_draw_nodetree(const bContext &C,
   for (const bNodeLink *link : ntree.all_links()) {
     if (!bke::node_link_is_hidden(*link) && bke::node_link_is_selected(*link)) {
       node_draw_link(C, region.v2d, snode, *link, true);
+    }
+  }
+
+  /* Draw virtual links between paired portal nodes. */
+  ntree.ensure_topology_cache();
+  for (const bNode *input_node : ntree.nodes_by_type("NodePortalInput"_ustr)) {
+    const auto &storage = *static_cast<const NodePortalInput *>(input_node->storage);
+    const bNode *output_node = ntree.node_by_id(storage.output_node_id);
+    if (output_node == nullptr || output_node->type_legacy != NODE_PORTAL_OUTPUT) {
+      continue;
+    }
+    if (!input_node->is_selected() && !output_node->is_selected()) {
+      continue;
+    }
+    for (const bNodeSocket *output_socket : output_node->output_sockets()) {
+      if (output_socket->typeinfo->idname == "NodeSocketVirtual"_ustr) {
+        continue;
+      }
+      const bNodeSocket *input_socket = input_node->input_by_identifier(
+          output_socket->identifier_ustr());
+      if (input_socket == nullptr ||
+          input_socket->typeinfo->idname == "NodeSocketVirtual"_ustr)
+      {
+        continue;
+      }
+      node_draw_portal_link(
+          C, region.v2d, snode, *input_node, *output_node, *input_socket, *output_socket);
     }
   }
 

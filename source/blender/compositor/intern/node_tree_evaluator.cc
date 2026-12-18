@@ -31,6 +31,7 @@
 #include "COM_scheduler.hh"
 #include "COM_shader_operation.hh"
 #include "COM_single_value_node_input_operation.hh"
+#include "COM_portal_zone_operation.hh"
 #include "COM_undefined_node_operation.hh"
 #include "COM_utilities.hh"
 #include "COM_zone_tree_operation.hh"
@@ -376,6 +377,9 @@ ZoneOperation *NodeTreeEvaluator::create_zone_operation(const bke::bNodeTreeZone
   }
   if (zone.output_node()->is_type("NodeClosureOutput"_ustr)) {
     return new ClosureZoneOperation(this->context(), zone, compute_context_);
+  }
+  if (zone.output_node()->is_type("NodePortalOutput"_ustr)) {
+    return new PortalZoneOperation(this->context(), zone, compute_context_);
   }
 
   BLI_assert_unreachable();

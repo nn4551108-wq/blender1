@@ -271,6 +271,10 @@ class SocketUsageInferencerImpl {
         this->usage_task__input__repeat_input_node(socket);
         break;
       }
+      case NODE_PORTAL_INPUT: {
+        this->usage_task__input__portal_input_node(socket);
+        break;
+      }
       case GEO_NODE_FOREACH_GEOMETRY_ELEMENT_INPUT: {
         this->usage_task__input__foreach_element_input_node(socket);
         break;
@@ -452,6 +456,27 @@ class SocketUsageInferencerImpl {
     dependent_sockets.extend(node->output_sockets());
     dependent_sockets.extend(repeat_output_node->output_sockets());
     this->usage_task__with_dependent_sockets(socket, dependent_sockets, {}, socket.context);
+  }
+
+  void usage_task__input__portal_input_node(const SocketInContext &socket)
+  {
+    const NodeInContext node = socket.owner_node();
+    const bNodeTree &tree = socket->owner_tree();
+    const auto &storage = *static_cast<const NodePortalInput *>(node->storage);
+    const bNode *portal_output_node = tree.node_by_id(storage.output_node_id);
+    if (portal_output_node == nullptr ||
+        portal_output_node->type_legacy != NODE_PORTAL_OUTPUT)
+    {
+      all_socket_usages_.add_new(socket, false);
+      return;
+    }
+    const bNodeSocket *output_socket = portal_output_node->output_by_identifier(
+        socket->identifier_ustr());
+    if (output_socket == nullptr) {
+      all_socket_usages_.add_new(socket, false);
+      return;
+    }
+    this->usage_task__with_dependent_sockets(socket, {output_socket}, {}, socket.context);
   }
 
   void usage_task__input__foreach_element_output_node(const SocketInContext &socket)

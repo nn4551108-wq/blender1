@@ -530,6 +530,28 @@ static bool pass_left_to_right(const bNodeTree &tree,
         }
         break;
       }
+      case NODE_PORTAL_OUTPUT: {
+        const bNodeTreeZone *zone = get_zone_of_node_if_full(zones, *node);
+        if (!zone) {
+          break;
+        }
+        const bNode &input_node = *zone->input_node();
+        for (const bNodeSocket *output_socket : node->output_sockets()) {
+          if (output_socket->typeinfo->idname == "NodeSocketVirtual"_ustr) {
+            continue;
+          }
+          const bNodeSocket *input_socket = input_node.input_by_identifier(
+              output_socket->identifier_ustr());
+          if (input_socket == nullptr) {
+            continue;
+          }
+          const int src_index = input_socket->index_in_tree();
+          const int dst_index = output_socket->index_in_tree();
+          r_potential_data_by_socket[dst_index] |= r_potential_data_by_socket[src_index];
+          r_potential_reference_by_socket[dst_index] |= r_potential_reference_by_socket[src_index];
+        }
+        break;
+      }
       case NODE_EVALUATE_CLOSURE: {
         BitVector<> potential_input_references(r_potential_reference_by_socket.group_size());
         BitVector<> potential_input_data(r_potential_data_by_socket.group_size());
@@ -831,6 +853,27 @@ static bool pass_right_to_left(const bNodeTree &tree,
             r_required_data_by_socket[output_socket.index_in_tree()];
         for (const bNodeSocket *input_socket : node->input_sockets()) {
           r_required_data_by_socket[input_socket->index_in_tree()] |= required_data;
+        }
+        break;
+      }
+      case NODE_PORTAL_OUTPUT: {
+        const bNodeTreeZone *zone = get_zone_of_node_if_full(zones, *node);
+        if (!zone) {
+          break;
+        }
+        const bNode &input_node = *zone->input_node();
+        for (const bNodeSocket *output_socket : node->output_sockets()) {
+          if (output_socket->typeinfo->idname == "NodeSocketVirtual"_ustr) {
+            continue;
+          }
+          const bNodeSocket *input_socket = input_node.input_by_identifier(
+              output_socket->identifier_ustr());
+          if (input_socket == nullptr) {
+            continue;
+          }
+          const int src_index = output_socket->index_in_tree();
+          const int dst_index = input_socket->index_in_tree();
+          r_required_data_by_socket[dst_index] |= r_required_data_by_socket[src_index];
         }
         break;
       }

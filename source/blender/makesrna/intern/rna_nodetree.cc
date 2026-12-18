@@ -438,6 +438,7 @@ const Span<EnumPropertyItem> prop_shader_output_target_items =
 #  include "NOD_geo_closure.hh"
 #  include "NOD_geometry.hh"
 #  include "NOD_geometry_nodes_lazy_function.hh"
+#  include "NOD_geo_portal.hh"
 #  include "NOD_shader.h"
 #  include "NOD_texture.h"
 
@@ -449,6 +450,7 @@ using nodes::CombineBundleItemsAccessor;
 using nodes::EvaluateClosureInputItemsAccessor;
 using nodes::EvaluateClosureOutputItemsAccessor;
 using nodes::SeparateBundleItemsAccessor;
+using nodes::PortalItemsAccessor;
 
 extern FunctionRNA *rna_NodeTree_poll_func;
 extern FunctionRNA *rna_NodeTree_update_func;
@@ -3434,6 +3436,63 @@ static void def_closure_input(BlenderRNA *brna, rna::StructBuilder srna)
   def_common_zone_input(brna, srna);
 }
 
+static void def_portal_input(BlenderRNA *brna, rna::StructBuilder srna)
+{
+  srna.sdna_from("NodePortalInput", "storage");
+
+  def_common_zone_input(brna, srna);
+}
+
+static void rna_def_portal_item(BlenderRNA *brna)
+{
+  rna::StructBuilder srna = rna::add_struct(brna, "NodePortalItem");
+  srna.label("Portal Item").sdna("NodePortalItem");
+
+  rna_def_node_item_array_socket_item_common(srna, "PortalItemsAccessor", true, true);
+}
+
+static void rna_def_portal_items(BlenderRNA *brna)
+{
+  rna::StructBuilder srna = rna::add_struct(brna, "NodePortalOutputItems");
+  srna.sdna("bNode").label("Items").description("Collection of portal items");
+
+  rna_def_node_item_array_new_with_socket_and_name(
+      srna, "NodePortalItem", "PortalItemsAccessor");
+  rna_def_node_item_array_common_functions(srna, "NodePortalItem", "PortalItemsAccessor");
+}
+
+static void def_portal_output(BlenderRNA *brna, rna::StructBuilder srna)
+{
+  rna_def_portal_item(brna);
+  rna_def_portal_items(brna);
+
+  srna.sdna_from("NodePortalOutput", "storage");
+
+  srna.add_collection("portal_items")
+      .sdna("items", "items_num")
+      .struct_type("NodePortalItem")
+      .label("Items")
+      .srna("NodePortalOutputItems");
+
+  srna.add_int("active_index", PROP_UNSIGNED)
+      .sdna("active_index")
+      .label("Active Item Index")
+      .description("Index of the active item")
+      .animatable(false)
+      .no_deg_update()
+      .update(NC_NODE);
+
+  srna.add_pointer("active_item")
+      .struct_type("NodePortalItem")
+      .funcs("rna_Node_ItemArray_active_get<PortalItemsAccessor>",
+             "rna_Node_ItemArray_active_set<PortalItemsAccessor>")
+      .editable()
+      .no_deg_update()
+      .label("Active Item Index")
+      .description("Index of the active item")
+      .update(NC_NODE);
+}
+
 static void rna_def_closure_input_item(BlenderRNA *brna)
 {
   rna::StructBuilder srna = rna::add_struct(brna, "NodeClosureInputItem");
@@ -5048,6 +5107,8 @@ static void rna_def_nodes(BlenderRNA *brna)
   define("NodeInternal", "NodeJoinBundle");
   define("NodeInternal", "NodeSeparateBundle", def_separate_bundle);
   define("NodeInternal", "NodeStoreBundleItem");
+  define("NodeInternal", "NodePortalInput", def_portal_input);
+  define("NodeInternal", "NodePortalOutput", def_portal_output);
 
   /* Node group types are currently defined for each tree type individually. */
 

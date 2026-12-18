@@ -2082,6 +2082,9 @@ struct GeometryNodesLazyFunctionBuilder {
         case NODE_CLOSURE_OUTPUT:
           this->build_closure_zone_function(zone);
           break;
+        case NODE_PORTAL_OUTPUT:
+          this->build_portal_zone_function(zone);
+          break;
         default: {
           BLI_assert_unreachable();
           break;
@@ -2269,6 +2272,82 @@ struct GeometryNodesLazyFunctionBuilder {
     auto &zone_fn = build_closure_zone_lazy_function(
         scope_, btree_, zone, zone_info, body_fn, lf_graph_info_);
     zone_info.lazy_function = &zone_fn;
+  }
+
+  void build_portal_zone_function(const bNodeTreeZone &zone)
+  {
+    ZoneBuildInfo &zone_info = zone_build_infos_[zone.index];
+    lf::Graph &lf_graph = scope_.construct<lf::Graph>("Portal Zone");
+
+    Vector<lf::GraphInputSocket *> lf_inputs;
+    Vector<lf::GraphOutputSocket *> lf_outputs;
+    Vector<const bNodeSocket *> main_output_bsockets;
+
+    for (const bNodeSocket *bsocket : zone.input_node()->input_sockets()) {
+      if (ignore_zone_bsocket(*bsocket)) {
+        continue;
+      }
+      zone_info.indices.inputs.main.append(lf_inputs.append_and_get_index(
+          &lf_graph.add_input(CPPType::get<SocketValueVariant>(), bsocket->name)));
+    }
+
+    for (const bNodeSocket *bsocket : zone.output_node()->output_sockets()) {
+      if (ignore_zone_bsocket(*bsocket)) {
+        continue;
+      }
+      main_output_bsockets.append(bsocket);
+      zone_info.indices.outputs.main.append(lf_outputs.append_and_get_index(
+          &lf_graph.add_output(CPPType::get<SocketValueVariant>(), bsocket->name)));
+      zone_info.indices.inputs.output_usages.append(lf_inputs.append_and_get_index(
+          &lf_graph.add_input(CPPType::get<bool>(), "Usage: " + StringRef(bsocket->name))));
+    }
+
+    for (const bNodeSocket *bsocket : zone.input_node()->input_sockets()) {
+      if (ignore_zone_bsocket(*bsocket)) {
+        continue;
+      }
+      zone_info.indices.outputs.input_usages.append(lf_outputs.append_and_get_index(
+          &lf_graph.add_output(CPPType::get<bool>(), "Usage: " + StringRef(bsocket->name))));
+    }
+
+    for (const int i : zone_info.indices.outputs.main.index_range()) {
+      const int lf_output_i = zone_info.indices.outputs.main[i];
+      if (i < zone_info.indices.inputs.main.size()) {
+        const int lf_input_i = zone_info.indices.inputs.main[i];
+        lf_graph.add_link(*lf_inputs[lf_input_i], *lf_outputs[lf_output_i]);
+      }
+      else {
+        const bNodeSocket &bsocket = *main_output_bsockets[i];
+        if (bsocket.typeinfo->geometry_nodes_default_value) {
+          lf_outputs[lf_output_i]->set_default_value(
+              bsocket.typeinfo->geometry_nodes_default_value);
+        }
+      }
+    }
+
+    for (const int i : zone_info.indices.outputs.input_usages.index_range()) {
+      const int lf_usage_output_i = zone_info.indices.outputs.input_usages[i];
+      if (i < zone_info.indices.inputs.output_usages.size()) {
+        const int lf_usage_input_i = zone_info.indices.inputs.output_usages[i];
+        lf_graph.add_link(*lf_inputs[lf_usage_input_i], *lf_outputs[lf_usage_output_i]);
+      }
+      else {
+        static const bool static_false = false;
+        lf_outputs[lf_usage_output_i]->set_default_value(&static_false);
+      }
+    }
+
+    lf_graph.update_node_indices();
+
+    auto &logger = scope_.construct<GeometryNodesLazyFunctionLogger>(*lf_graph_info_);
+    auto &side_effect_provider = scope_.construct<GeometryNodesLazyFunctionSideEffectProvider>();
+    zone_info.lazy_function = &scope_.construct<lf::GraphExecutor>(lf_graph,
+                                                                   lf_inputs.as_span(),
+                                                                   lf_outputs.as_span(),
+                                                                   &logger,
+                                                                   &side_effect_provider,
+                                                                   nullptr);
+    lf_graph_info_->debug_zone_body_graphs.add(zone.output_node()->identifier, &lf_graph);
   }
 
   /**

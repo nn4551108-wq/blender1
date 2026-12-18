@@ -451,6 +451,32 @@ static ZoneInOutChange repeat_zone_requirements_propagate(
   return change;
 }
 
+static ZoneInOutChange portal_zone_requirements_propagate(
+    const bNode &input_node,
+    const bNode &output_node,
+    MutableSpan<DataRequirement> input_requirements)
+{
+  ZoneInOutChange change = ZoneInOutChange::None;
+  for (const bNodeSocket *input_socket : input_node.input_sockets()) {
+    if (input_socket->typeinfo->idname == "NodeSocketVirtual"_ustr) {
+      continue;
+    }
+    const bNodeSocket *output_socket = output_node.output_by_identifier(
+        input_socket->identifier_ustr());
+    if (output_socket == nullptr) {
+      continue;
+    }
+    const DataRequirement new_value = merge(
+        input_requirements[input_socket->index_in_all_inputs()],
+        calc_output_socket_requirement(*output_socket, input_requirements));
+    if (input_requirements[input_socket->index_in_all_inputs()] != new_value) {
+      input_requirements[input_socket->index_in_all_inputs()] = new_value;
+      change |= ZoneInOutChange::In;
+    }
+  }
+  return change;
+}
+
 static bool propagate_zone_data_requirements(const bNodeTree &tree,
                                              const bNode &node,
                                              MutableSpan<DataRequirement> input_requirements)
@@ -497,6 +523,33 @@ static bool propagate_zone_data_requirements(const bNodeTree &tree,
         const auto &data = *static_cast<const NodeGeometryRepeatInput *>(input_node->storage);
         if (node.identifier == data.output_node_id) {
           const ZoneInOutChange change = repeat_zone_requirements_propagate(
+              *input_node, node, input_requirements);
+          if (flag_is_set(change, ZoneInOutChange::In)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+    case NODE_PORTAL_INPUT: {
+      const auto &data = *static_cast<const NodePortalInput *>(node.storage);
+      if (const bNode *output_node = tree.node_by_id(data.output_node_id)) {
+        if (output_node->type_legacy != NODE_PORTAL_OUTPUT) {
+          return false;
+        }
+        const ZoneInOutChange change = portal_zone_requirements_propagate(
+            node, *output_node, input_requirements);
+        if (flag_is_set(change, ZoneInOutChange::In)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    case NODE_PORTAL_OUTPUT: {
+      for (const bNode *input_node : tree.nodes_by_type("NodePortalInput"_ustr)) {
+        const auto &data = *static_cast<const NodePortalInput *>(input_node->storage);
+        if (node.identifier == data.output_node_id) {
+          const ZoneInOutChange change = portal_zone_requirements_propagate(
               *input_node, node, input_requirements);
           if (flag_is_set(change, ZoneInOutChange::In)) {
             return true;
@@ -680,6 +733,31 @@ static ZoneInOutChange repeat_zone_status_propagate(const bNode &input_node,
   return change;
 }
 
+static ZoneInOutChange portal_zone_status_propagate(const bNode &input_node,
+                                                      const bNode &output_node,
+                                                      MutableSpan<StructureType> structure_types)
+{
+  ZoneInOutChange change = ZoneInOutChange::None;
+  for (const bNodeSocket *input_socket : input_node.input_sockets()) {
+    if (input_socket->typeinfo->idname == "NodeSocketVirtual"_ustr) {
+      continue;
+    }
+    const bNodeSocket *output_socket = output_node.output_by_identifier(
+        input_socket->identifier_ustr());
+    if (output_socket == nullptr) {
+      continue;
+    }
+    /* Portal is one-way: the output mirrors the structure type of the input. */
+    const StructureType new_output_value = ensure_supported_structure_type(
+        *output_socket, structure_types[input_socket->index_in_tree()]);
+    if (structure_types[output_socket->index_in_tree()] != new_output_value) {
+      structure_types[output_socket->index_in_tree()] = new_output_value;
+      change |= ZoneInOutChange::Out;
+    }
+  }
+  return change;
+}
+
 static bool propagate_zone_status(const bNodeTree &tree,
                                   const bNode &node,
                                   MutableSpan<StructureType> structure_types)
@@ -734,6 +812,15 @@ static bool propagate_zone_status(const bNodeTree &tree,
       }
       return false;
     }
+    case NODE_PORTAL_OUTPUT: {
+      for (const bNode *input_node : tree.nodes_by_type("NodePortalInput"_ustr)) {
+        const auto &data = *static_cast<const NodePortalInput *>(input_node->storage);
+        if (node.identifier == data.output_node_id) {
+          portal_zone_status_propagate(*input_node, node, structure_types);
+        }
+      }
+      return false;
+    }
   }
 
   return false;
@@ -770,7 +857,9 @@ static void propagate_left_to_right(const bNodeTree &tree,
   for (const UString idname : {"GeometryNodeRepeatInput"_ustr,
                                "GeometryNodeRepeatOutput"_ustr,
                                "GeometryNodeSimulationInput"_ustr,
-                               "GeometryNodeSimulationOutput"_ustr})
+                               "GeometryNodeSimulationOutput"_ustr,
+                               "NodePortalInput"_ustr,
+                               "NodePortalOutput"_ustr})
   {
     for (const bNode *node : tree.nodes_by_type(idname)) {
       for (const bNodeSocket *socket : node->output_sockets()) {

@@ -720,6 +720,10 @@ class ShaderNodesInliner {
       this->handle_output_socket__closure_input(socket);
       return;
     }
+    if (node->is_type("NodePortalOutput"_ustr)) {
+      this->handle_output_socket__portal_output(socket);
+      return;
+    }
     if (node->is_type("NodeEvaluateClosure"_ustr)) {
       this->handle_output_socket__evaluate_closure(socket);
       return;
@@ -1240,6 +1244,34 @@ class ShaderNodesInliner {
       return;
     }
     this->store_socket_value_fallback(socket);
+  }
+
+  void handle_output_socket__portal_output(const SocketInContext &socket)
+  {
+    const bNode &node = socket->owner_node();
+    const bNodeTree &tree = node.owner_tree();
+    const bke::bNodeTreeZones *zones = tree.zones();
+    if (!zones) {
+      this->store_socket_value_fallback(socket);
+      return;
+    }
+    const bke::bNodeTreeZone *zone = zones->get_zone_by_node(node.identifier);
+    if (!zone) {
+      this->store_socket_value_fallback(socket);
+      return;
+    }
+    const bNode *input_node = zone->input_node();
+    if (!input_node) {
+      this->store_socket_value_fallback(socket);
+      return;
+    }
+    const bNodeSocket *input_socket = input_node->input_by_identifier(socket->identifier_ustr());
+    if (input_socket == nullptr) {
+      this->store_socket_value_fallback(socket);
+      return;
+    }
+    const SocketInContext origin_socket{socket.context, input_socket};
+    this->forward_value_or_schedule(socket, origin_socket);
   }
 
   void handle_output_socket__combine_bundle(const SocketInContext &socket)

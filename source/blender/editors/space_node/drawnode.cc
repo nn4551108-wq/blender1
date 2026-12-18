@@ -2543,6 +2543,38 @@ void node_draw_link_bezier(const bContext &C,
   node_draw_link_bezier_ex(snode, draw_config, points);
 }
 
+void node_draw_portal_link(const bContext &C,
+                             const View2D &v2d,
+                             const SpaceNode &snode,
+                             const bNode &input_node,
+                             const bNode &output_node,
+                             const bNodeSocket &input_sock,
+                             const bNodeSocket &output_sock)
+{
+  const rctf &input_bounds = input_node.runtime->draw_bounds;
+  const rctf &output_bounds = output_node.runtime->draw_bounds;
+
+  std::array<float2, 4> points;
+  points[0] = float2(input_bounds.xmax, input_sock.runtime->location.y);
+  points[3] = float2(output_bounds.xmin, output_sock.runtime->location.y);
+  calculate_inner_link_bezier_points(points);
+  if (!node_link_draw_is_visible(v2d, points)) {
+    return;
+  }
+
+  bNodeLink link{};
+  link.fromnode = const_cast<bNode *>(&input_node);
+  link.tonode = const_cast<bNode *>(&output_node);
+  link.fromsock = const_cast<bNodeSocket *>(&input_sock);
+  link.tosock = const_cast<bNodeSocket *>(&output_sock);
+  link.flag |= NODE_LINK_VALID;
+
+  const bool selected = input_node.is_selected() || output_node.is_selected();
+  const NodeLinkDrawConfig draw_config = nodelink_get_draw_config(
+      C, v2d, snode, link, TH_WIRE_INNER, TH_WIRE_INNER, TH_WIRE, selected);
+  node_draw_link_bezier_ex(snode, draw_config, points);
+}
+
 void node_draw_link(const bContext &C,
                     const View2D &v2d,
                     const SpaceNode &snode,

@@ -3683,6 +3683,34 @@ struct NodeClosureInput {
   int32_t output_node_id = 0;
 };
 
+struct NodePortalInput {
+  DNA_DEFINE_CXX_METHODS(NodePortalInput)
+
+  /** bNode.identifier of the corresponding output node. */
+  int32_t output_node_id = 0;
+};
+
+struct NodePortalItem {
+  char *name = nullptr;
+  eNodeSocketDatatype socket_type = {};
+  /** Number of dimensions for vector sockets. */
+  char vector_socket_dimensions = 0;
+  char _pad[1] = {};
+  /** Generated unique identifier for the socket pair. */
+  int identifier = 0;
+};
+
+struct NodePortalOutput {
+  DNA_DEFINE_CXX_METHODS(NodePortalOutput)
+
+  NodePortalItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+  /** Identifier to give to the next portal item. */
+  int next_identifier = 0;
+  char _pad[4] = {};
+};
+
 struct NodeClosureInputItem {
   char *name = nullptr;
   eNodeSocketDatatype socket_type = {};

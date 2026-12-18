@@ -11,6 +11,7 @@
 #include "NOD_partial_eval.hh"
 
 #include "BKE_compute_contexts.hh"
+#include "BKE_node.hh"
 #include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
 
@@ -202,7 +203,26 @@ void eval_downstream(
         forward_output({context, &node.output_socket(0)});
       }
     }
-    if (node.is_type("NodeImplicitConversion"_ustr)) {
+    else if (node.type_legacy == NODE_PORTAL_INPUT) {
+      const auto &storage = *static_cast<const NodePortalInput *>(node.storage);
+      const bNode *output_node = node.owner_tree().node_by_id(storage.output_node_id);
+      if (output_node != nullptr && output_node->type_legacy == NODE_PORTAL_OUTPUT) {
+        for (const bNodeSocket *input_socket : node.input_sockets()) {
+          if (input_socket->typeinfo->idname == "NodeSocketVirtual"_ustr) {
+            continue;
+          }
+          const bNodeSocket *output_socket = output_node->output_by_identifier(
+              input_socket->identifier_ustr());
+          if (output_socket == nullptr) {
+            continue;
+          }
+          if (propagate_value_fn({context, input_socket}, {context, output_socket})) {
+            forward_output({context, output_socket});
+          }
+        }
+      }
+    }
+    else if (node.is_type("NodeImplicitConversion"_ustr)) {
       if (propagate_value_fn({context, &node.input_socket(0)}, {context, &node.output_socket(0)}))
       {
         forward_output({context, &node.output_socket(0)});
@@ -389,6 +409,26 @@ UpstreamEvalTargets eval_upstream(
     else if (node.is_reroute()) {
       propagate_value_fn({context, &node.output_socket(0)}, {context, &node.input_socket(0)});
       forward_input({context, &node.input_socket(0)});
+    }
+    else if (node.type_legacy == NODE_PORTAL_OUTPUT) {
+      const bke::bNodeZoneType *zone_type = bke::zone_type_by_node_type(NODE_PORTAL_OUTPUT);
+      const bNode *input_node = zone_type ? zone_type->get_corresponding_input(node.owner_tree(),
+                                                                               node) :
+                                            nullptr;
+      if (input_node != nullptr && input_node->type_legacy == NODE_PORTAL_INPUT) {
+        for (const bNodeSocket *output_socket : node.output_sockets()) {
+          if (output_socket->typeinfo->idname == "NodeSocketVirtual"_ustr) {
+            continue;
+          }
+          const bNodeSocket *input_socket = input_node->input_by_identifier(
+              output_socket->identifier_ustr());
+          if (input_socket == nullptr) {
+            continue;
+          }
+          propagate_value_fn({context, output_socket}, {context, input_socket});
+          forward_input({context, input_socket});
+        }
+      }
     }
     else if (node.is_type("NodeImplicitConversion"_ustr)) {
       propagate_value_fn({context, &node.output_socket(0)}, {context, &node.input_socket(0)});

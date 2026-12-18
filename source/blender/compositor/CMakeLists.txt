@@ -54,6 +54,7 @@ set(SRC
   COM_simple_operation.hh
   COM_single_value_node_input_operation.hh
   COM_static_cache_manager.hh
+  COM_portal_zone_operation.hh
   COM_undefined_node_operation.hh
   COM_utilities.hh
   COM_zone_operation.hh
@@ -88,6 +89,7 @@ set(SRC
   intern/simple_operation.cc
   intern/single_value_node_input_operation.cc
   intern/static_cache_manager.cc
+  intern/portal_zone_operation.cc
   intern/undefined_node_operation.cc
   intern/utilities.cc
   intern/zone_operation.cc

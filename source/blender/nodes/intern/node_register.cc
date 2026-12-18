@@ -126,6 +126,24 @@ class ClosureZoneType : public bke::bNodeZoneType {
   }
 };
 
+class PortalZoneType : public bke::bNodeZoneType {
+ public:
+  PortalZoneType()
+  {
+    this->input_idname = "NodePortalInput"_ustr;
+    this->output_idname = "NodePortalOutput"_ustr;
+    this->input_type = NODE_PORTAL_INPUT;
+    this->output_type = NODE_PORTAL_OUTPUT;
+    this->theme_id = TH_NODE_ZONE_CLOSURE;
+  }
+
+  const int &get_corresponding_output_id(const bNode &input_bnode) const override
+  {
+    BLI_assert(input_bnode.type_legacy == this->input_type);
+    return static_cast<NodePortalInput *>(input_bnode.storage)->output_node_id;
+  }
+};
+
 class LightIterInternalZoneType : public bke::bNodeZoneType {
  public:
   LightIterInternalZoneType()
@@ -150,11 +168,13 @@ static void register_zone_types()
   static RepeatZoneType repeat_zone_type;
   static ForeachGeometryElementZoneType foreach_geometry_element_zone_type;
   static ClosureZoneType closure_zone_type;
+  static PortalZoneType portal_zone_type;
   static LightIterInternalZoneType light_iter_internal_zone_type;
   bke::register_node_zone_type(simulation_zone_type);
   bke::register_node_zone_type(repeat_zone_type);
   bke::register_node_zone_type(foreach_geometry_element_zone_type);
   bke::register_node_zone_type(closure_zone_type);
+  bke::register_node_zone_type(portal_zone_type);
   bke::register_node_zone_type(light_iter_internal_zone_type);
 }
 

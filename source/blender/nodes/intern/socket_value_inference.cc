@@ -20,6 +20,7 @@
 
 #include "BKE_compute_context_cache.hh"
 #include "BKE_compute_contexts.hh"
+#include "BKE_node.hh"
 #include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_type_conversions.hh"
@@ -146,6 +147,10 @@ class SocketValueInferencerImpl {
       }
       case NODE_REROUTE: {
         this->value_task__output__reroute_node(socket);
+        return;
+      }
+      case NODE_PORTAL_OUTPUT: {
+        this->value_task__output__portal_output_node(socket);
         return;
       }
       case GEO_NODE_SWITCH: {
@@ -278,6 +283,31 @@ class SocketValueInferencerImpl {
   void value_task__output__reroute_node(const SocketInContext &socket)
   {
     const SocketInContext input_socket = socket.owner_node().input_socket(0);
+    const std::optional<InferenceValue> value = all_socket_values_.lookup_try(input_socket);
+    if (!value.has_value()) {
+      this->push_value_task(input_socket);
+      return;
+    }
+    all_socket_values_.add_new(socket, *value);
+  }
+
+  void value_task__output__portal_output_node(const SocketInContext &socket)
+  {
+    const NodeInContext node = socket.owner_node();
+    const bke::bNodeZoneType *zone_type = bke::zone_type_by_node_type(node->type_legacy);
+    const bNode *input_node = zone_type ?
+                                  zone_type->get_corresponding_input(socket->owner_tree(), *node) :
+                                  nullptr;
+    if (input_node == nullptr) {
+      all_socket_values_.add_new(socket, InferenceValue::Unknown());
+      return;
+    }
+    const bNodeSocket *input_bsocket = input_node->input_by_identifier(socket->identifier_ustr());
+    if (input_bsocket == nullptr) {
+      all_socket_values_.add_new(socket, InferenceValue::Unknown());
+      return;
+    }
+    const SocketInContext input_socket{socket.context, input_bsocket};
     const std::optional<InferenceValue> value = all_socket_values_.lookup_try(input_socket);
     if (!value.has_value()) {
       this->push_value_task(input_socket);

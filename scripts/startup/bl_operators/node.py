@@ -860,6 +860,9 @@ class ZoneOperator:
         "NodeClosureInput": (
             n_("Wrap nodes inside a closure that can be executed at a different part of the node-tree")
         ),
+        "NodePortalInput": (
+            n_("Send data to a paired Portal Output node")
+        ),
     }
 
     @classmethod
@@ -978,6 +981,8 @@ class NODE_OT_swap_zone(ZoneOperator, NodeSwapOperator, Operator):
             return output_node.input_items
         if node.bl_idname == "NodeClosureOutput":
             return output_node.output_items
+        if node.bl_idname in {"NodePortalInput", "NodePortalOutput"}:
+            return output_node.portal_items
         return None
 
     def transfer_zone_sockets(self, old_node, new_node):
@@ -990,7 +995,10 @@ class NODE_OT_swap_zone(ZoneOperator, NodeSwapOperator, Operator):
         for item in old_children:
             if item.name not in new_children:
                 try:
-                    new_children.new(item.socket_type, item.name)
+                    new_item = new_children.new(item.socket_type, item.name)
+                    if (hasattr(item, "vector_socket_dimensions") and
+                            hasattr(new_item, "vector_socket_dimensions")):
+                        new_item.vector_socket_dimensions = item.vector_socket_dimensions
                 except RuntimeError:
                     pass
 
@@ -1032,7 +1040,11 @@ class NODE_OT_swap_zone(ZoneOperator, NodeSwapOperator, Operator):
                 input_node.location_absolute = old_input_node.location_absolute
                 output_node.location_absolute = old_output_node.location_absolute
 
-                if input_node.bl_idname in {"GeometryNodeSimulationInput", "GeometryNodeRepeatInput"}:
+                if input_node.bl_idname in {
+                    "GeometryNodeSimulationInput",
+                    "GeometryNodeRepeatInput",
+                    "NodePortalInput",
+                }:
                     new_zone_children = self.get_child_items(output_node)
                     new_zone_children.clear()
 
@@ -1126,6 +1138,17 @@ class NODE_OT_add_closure_zone(NodeAddZoneOperator, Operator):
 
     input_node_type = "NodeClosureInput"
     output_node_type = "NodeClosureOutput"
+    add_default_geometry_link = False
+
+
+class NODE_OT_add_portal_zone(NodeAddZoneOperator, Operator):
+    """Add a portal pair that passes data between two locations"""
+    bl_idname = "node.add_portal_zone"
+    bl_label = "Add Portal Zone"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    input_node_type = "NodePortalInput"
+    output_node_type = "NodePortalOutput"
     add_default_geometry_link = False
 
 
@@ -1638,6 +1661,7 @@ classes = (
     NODE_OT_add_repeat_zone,
     NODE_OT_add_foreach_geometry_element_zone,
     NODE_OT_add_closure_zone,
+    NODE_OT_add_portal_zone,
     NODE_OT_add_typed_bundle,
     NODE_OT_swap_typed_bundle,
     NODE_OT_collapse_hide_unused_toggle,

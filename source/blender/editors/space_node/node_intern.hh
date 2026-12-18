@@ -474,6 +474,14 @@ void node_draw_link_bezier(const bContext &C,
                            int th_col3,
                            bool selected);
 
+void node_draw_portal_link(const bContext &C,
+                             const View2D &v2d,
+                             const SpaceNode &snode,
+                             const bNode &input_node,
+                             const bNode &output_node,
+                             const bNodeSocket &input_sock,
+                             const bNodeSocket &output_sock);
+
 std::array<float2, 4> node_link_bezier_points_dragged(const SpaceNode &snode,
                                                       const bNodeLink &link);
 void node_link_bezier_points_evaluated(const bNodeLink &link,

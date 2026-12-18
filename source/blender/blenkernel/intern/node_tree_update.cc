@@ -1135,6 +1135,16 @@ class NodeTreeMainUpdater {
           node->output_socket(0).display_shape = SOCK_DISPLAY_SHAPE_CIRCLE;
           break;
         }
+        case NODE_PORTAL_INPUT:
+        case NODE_PORTAL_OUTPUT: {
+          for (bNodeSocket *socket : node->input_sockets()) {
+            socket->display_shape = get_socket_shape(*socket, true);
+          }
+          for (bNodeSocket *socket : node->output_sockets()) {
+            socket->display_shape = get_socket_shape(*socket, true);
+          }
+          break;
+        }
         case NODE_GROUP_OUTPUT:
         case NODE_GROUP_INPUT: {
           for (bNodeSocket *socket : node->input_sockets()) {
@@ -2136,7 +2146,8 @@ class NodeTreeMainUpdater {
         switch (node.type_legacy) {
           case GEO_NODE_REPEAT_OUTPUT:
           case GEO_NODE_SIMULATION_OUTPUT:
-          case GEO_NODE_FOREACH_GEOMETRY_ELEMENT_OUTPUT: {
+          case GEO_NODE_FOREACH_GEOMETRY_ELEMENT_OUTPUT:
+          case NODE_PORTAL_OUTPUT: {
             const bNodeTreeZones *zones = tree.zones();
             if (!zones) {
               break;
