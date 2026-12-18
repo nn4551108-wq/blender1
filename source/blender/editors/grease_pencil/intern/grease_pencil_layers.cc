@@ -325,6 +325,7 @@ static wmOperatorStatus grease_pencil_layer_active_exec(bContext *C, wmOperator 
                             active);
   }
   grease_pencil.set_active_layer(&layer);
+  DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
 
   WM_msg_publish_rna_prop(
       CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
