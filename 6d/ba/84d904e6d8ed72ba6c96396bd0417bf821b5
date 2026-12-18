@@ -5,3 +5,4 @@ Referenced by issue #168339, # Blender 5.3.1, Commit date: 2026-12-07 15:20, Has
 Referenced by issue #168354, OTIO import produces different strip lengths for equal-duration tracks at 25 fps
 Referenced by issue #168360, Loop Tools ported operators doesn't support symmetry
 Referenced by issue #168372, An uncommon crash information
+Referenced by issue #168266, Blender 5.3.x, EEVEE: stuck on "Compiling EEVEE engine shaders", nothing renders, Blender crashes on close
