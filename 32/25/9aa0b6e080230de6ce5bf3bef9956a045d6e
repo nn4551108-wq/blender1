@@ -1,1 +1,2 @@
 Referenced by commit fabdeff9cab, Fix: EEVEE-Next: Wrong variable in versioning code
+Referenced by issue #163597, Improper Rendering of Volumetrics until "Indirect Light" Clamp Altered
