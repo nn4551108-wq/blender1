@@ -92,10 +92,6 @@ void comp_main([[resource_table]] ViewVisibility &srt,
       if (srt.non_culling_tests(view_id, resource_id)) {
         srt.mask_visibility_bit(view_id, global_id);
       }
-      else if (culling.get(view_id).bound_sphere.w == -1.0f) {
-        /* View disabled. */
-        srt.mask_visibility_bit(view_id, global_id);
-      }
       else if (culling.intersect_view(bounding_sphere, view_id) == false) {
         /* Not visible. */
         srt.mask_visibility_bit(view_id, global_id);
