@@ -8,6 +8,7 @@
 
 #include <cstdlib>
 
+#include "DNA_action_types.h"
 #include "DNA_armature_types.h"
 #include "DNA_constraint_types.h"
 #include "DNA_space_types.h"
@@ -20,9 +21,11 @@
 #include "BLI_math_vector_c.hh"
 #include "BLI_string_utf8.hh"
 
+#include "BKE_armature.hh"
 #include "BKE_constraint.h"
 #include "BKE_context.hh"
 #include "BKE_layer.hh"
+#include "BKE_pose.hh"
 
 #include "BLT_translation.hh"
 
@@ -250,6 +253,38 @@ void protectedScaleBits(short protectflag, float scale[3])
 /** \name Transform Limits
  * \{ */
 
+static bool constraint_pchan_translation_offset(const TransInfo *t,
+                                                const TransDataContainer *tc,
+                                                const TransData *td,
+                                                bPoseChannel *pchan,
+                                                float r_world[3],
+                                                float r_pose[3])
+{
+  Object *ob = tc->poseobj;
+  Bone *bone = pchan->bone_get(*ob);
+  if (bone == nullptr) {
+    return false;
+  }
+
+  BoneParentTransform bpt;
+  BKE_bone_parent_transform_calc_from_pchan({pchan, bone}, &bpt);
+  const float (*bone_mat)[4] = (t->mode == TFM_TRANSLATION) ? bpt.loc_mat : bpt.rotscale_mat;
+
+  float linear[3][3], inverse[3][3];
+  copy_m3_m4(linear, bone_mat);
+
+  /* Offset is not calculated if the bone matrix is singular. */
+  if (!invert_m3_m3(inverse, linear)) {
+    return false;
+  }
+
+  /* Recover the missing translation using the existing transform matrix. */
+  mul_v3_m3v3(r_world, inverse, bone_mat[3]);
+  mul_m3_v3(td->mtx, r_world);
+  mul_v3_m3v3(r_pose, tc->imat3, r_world);
+  return true;
+}
+
 void constraintTransLim(const TransInfo *t, const TransDataContainer *tc, TransData *td)
 {
   if (td->con) {
@@ -268,6 +303,19 @@ void constraintTransLim(const TransInfo *t, const TransDataContainer *tc, TransD
      */
     unit_m4(cob.matrix);
     copy_v3_v3(cob.matrix[3], td->loc);
+
+    /* As td->loc can point to other data, only consider pose-channel locations. */
+    bPoseChannel *pchan = nullptr;
+    if ((t->options & CTX_POSE_BONE) && tc->poseobj && td->extra) {
+      bke::PChanBone *pchanbone = static_cast<bke::PChanBone *>(td->extra);
+      if (td->loc == pchanbone->pchan->loc) {
+        pchan = pchanbone->pchan;
+      }
+    }
+
+    bool offset_attempted = false;
+    bool have_offset = false;
+    float offset_world[3], offset_pose[3];
 
     /* Evaluate valid constraints. */
     for (con = td->con; con; con = con->next) {
@@ -297,9 +345,27 @@ void constraintTransLim(const TransInfo *t, const TransDataContainer *tc, TransD
       }
 
       if (cti) {
+        /* Calculate an offset only for World or Pose spaces. */
+        if (pchan && ELEM(con->ownspace, CONSTRAINT_SPACE_WORLD, CONSTRAINT_SPACE_POSE) &&
+            !offset_attempted)
+        {
+          have_offset = constraint_pchan_translation_offset(
+              t, tc, td, pchan, offset_world, offset_pose);
+          offset_attempted = true;
+        }
+        const float *offset = nullptr;
+        if (have_offset && con->ownspace == CONSTRAINT_SPACE_WORLD) {
+          offset = offset_world;
+        }
+        else if (have_offset && con->ownspace == CONSTRAINT_SPACE_POSE) {
+          offset = offset_pose;
+        }
         /* Do space conversions. */
         if (con->ownspace == CONSTRAINT_SPACE_WORLD) {
           mul_m3_v3(td->mtx, cob.matrix[3]);
+          if (offset) {
+            add_v3_v3(cob.matrix[3], offset);
+          }
           if (tc->use_local_mat) {
             add_v3_v3(cob.matrix[3], tc->mat[3]);
           }
@@ -308,6 +374,9 @@ void constraintTransLim(const TransInfo *t, const TransDataContainer *tc, TransD
           /* Bone space without considering object transformations. */
           mul_m3_v3(td->mtx, cob.matrix[3]);
           mul_m3_v3(tc->imat3, cob.matrix[3]);
+          if (offset) {
+            add_v3_v3(cob.matrix[3], offset);
+          }
         }
         else if (con->ownspace != CONSTRAINT_SPACE_LOCAL) {
           /* Skip... incompatible spacetype. */
@@ -328,9 +397,15 @@ void constraintTransLim(const TransInfo *t, const TransDataContainer *tc, TransD
           if (tc->use_local_mat) {
             sub_v3_v3(cob.matrix[3], tc->mat[3]);
           }
+          if (offset) {
+            sub_v3_v3(cob.matrix[3], offset);
+          }
           mul_m3_v3(td->smtx, cob.matrix[3]);
         }
         else if (con->ownspace == CONSTRAINT_SPACE_POSE) {
+          if (offset) {
+            sub_v3_v3(cob.matrix[3], offset);
+          }
           mul_m3_v3(tc->mat3, cob.matrix[3]);
           mul_m3_v3(td->smtx, cob.matrix[3]);
         }
