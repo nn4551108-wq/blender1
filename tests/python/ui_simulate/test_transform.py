@@ -327,7 +327,7 @@ def view3d_mesh_edit_snap_to_curve_mesh():
     moved = bm.verts[0].co.copy()
     t.assertLess((moved - target_co).length, 1e-4,
                  "Cube vertex did not snap onto the curve vertex")
-    
+
 
 def _curves_edit_setup(window):
     """
