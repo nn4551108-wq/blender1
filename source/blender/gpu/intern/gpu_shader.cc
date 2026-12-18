@@ -290,8 +290,8 @@ gpu::Shader *GPU_shader_create_from_info_python(const GPUShaderCreateInfo *_info
   auto preprocess_source = [&](const std::string &input_src) {
     std::string processed_str;
     processed_str += "\n";
-    processed_str += "#ifdef CREATE_INFO_RES_PASS_pyGPU_Shader\n";
-    processed_str += "CREATE_INFO_RES_PASS_pyGPU_Shader\n";
+    processed_str += "#ifdef CREATE_INFO_RES_pyGPU_Shader\n";
+    processed_str += "CREATE_INFO_RES_pyGPU_Shader\n";
     processed_str += "#endif\n";
     processed_str += GPU_shader_preprocess_source(input_src, info);
     return processed_str;
@@ -584,6 +584,13 @@ int GPU_shader_get_tlas_binding(gpu::Shader *shader, const char *name)
   const ShaderInterface *interface = shader->interface;
   const ShaderInput *tlas = interface->tlas_get(name);
   return tlas ? tlas->location : -1;
+}
+
+int GPU_shader_get_buffer_binding_array_binding(gpu::Shader *shader, const char *name)
+{
+  const ShaderInterface *interface = shader->interface;
+  const ShaderInput *array = interface->buffer_binding_array_get(name);
+  return array ? array->binding : -1;
 }
 
 uint GPU_shader_get_attribute_len(const gpu::Shader *shader)

@@ -82,7 +82,7 @@ class CompositorEffectContext : public CompositorContext {
     return compositor::Domain(int2(this->output_->x, this->output_->y));
   }
 
-  void write_viewer(compositor::Result &viewer_result) override
+  void write_viewer(const compositor::Result &viewer_result) override
   {
     write_viewer_impl(viewer_result, *this->output_);
   }
@@ -95,7 +95,7 @@ class CompositorEffectContext : public CompositorContext {
     const bke::DataBlockComputeContext &compute_context =
         this->compute_context_cache().for_data_block(nullptr, this->get_scene().id);
     NodeGroupOperation node_group_operation(*this, node_group, compute_context);
-    set_output_refcount(node_group, node_group_operation);
+    set_needed_outputs(node_group, node_group_operation);
 
     node_group.ensure_topology_cache();
     PointerRNA strip_ptr = RNA_pointer_create_discrete(

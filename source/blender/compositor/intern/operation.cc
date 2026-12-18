@@ -36,10 +36,10 @@ void Operation::evaluate()
   this->evaluate_input_processors();
   this->execute();
   this->log_data();
-  this->release_inputs();
+  input_processors_.clear();
 }
 
-Result &Operation::get_input(const UString identifier) const
+const Result &Operation::get_input(const UString identifier) const
 {
   return *results_mapped_to_inputs_.lookup(identifier);
 }
@@ -54,16 +54,19 @@ const Result &Operation::get_result(const UString identifier) const
   return results_.lookup(identifier);
 }
 
-void Operation::map_input_to_result(const UString identifier, Result *result)
+bool Operation::is_result_needed(const UString identifier) const
 {
-  results_mapped_to_inputs_.add_new(identifier, result);
+  return are_results_needed_.lookup(identifier);
 }
 
-void Operation::free_results()
+void Operation::set_is_result_needed(const UString identifier, const bool is_needed)
 {
-  for (Result &result : results_.values()) {
-    result.free();
-  }
+  are_results_needed_.lookup(identifier) = is_needed;
+}
+
+void Operation::map_input_to_result(const UString identifier, const Result *result)
+{
+  results_mapped_to_inputs_.add_new(identifier, result);
 }
 
 Context &Operation::context() const
@@ -134,6 +137,7 @@ void Operation::log_data() {};
 void Operation::populate_result(const UString identifier, const ResultType type)
 {
   results_.add_new(identifier, this->context().create_result(type));
+  are_results_needed_.add_new(identifier, true);
 }
 
 void Operation::declare_input_descriptor(const UString identifier, InputDescriptor descriptor)
@@ -148,8 +152,10 @@ InputDescriptor &Operation::get_input_descriptor(const UString identifier)
 
 void Operation::allocate_default_remaining_outputs()
 {
-  for (Result &result : results_.values()) {
-    if (result.should_compute() && !result.is_allocated()) {
+  for (const auto &item : results_.items()) {
+    const UString identifier = item.key;
+    Result &result = item.value;
+    if (this->is_result_needed(identifier) && !result.is_allocated()) {
       result.allocate_invalid();
     }
   }
@@ -169,8 +175,9 @@ void Operation::add_and_evaluate_input_processor(const UString identifier,
   /* Get the result that should serve as the input for the processor. This is either the result
    * mapped to the input or the result of the last processor depending on whether this is the first
    * processor or not. */
-  Result &result = processors.is_empty() ? this->get_input(identifier) :
-                                           processors.last()->get_result();
+  const bool processor_exist_already = !processors.is_empty();
+  const Result &result = processor_exist_already ? processors.last()->get_result() :
+                                                   this->get_input(identifier);
 
   /* Map the input result of the processor and add it to the processors vector. */
   processor->map_input_to_result(&result);
@@ -180,12 +187,11 @@ void Operation::add_and_evaluate_input_processor(const UString identifier,
   results_mapped_to_inputs_.lookup(identifier) = &processor->get_result();
 
   processor->evaluate();
-}
 
-void Operation::release_inputs()
-{
-  for (Result *result : results_mapped_to_inputs_.values()) {
-    result->release();
+  /* The initial processor is no longer needed, so free it. The processors vector should just be
+   * refactored into a single value in the future. */
+  if (processor_exist_already) {
+    processors.remove(0);
   }
 }
 

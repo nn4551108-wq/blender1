@@ -61,16 +61,15 @@ bool BKE_image_save(
 
 /**
  * Save single or multi-layer OpenEXR files from the render result.
- * Optionally saves only a specific view. Single layer EXR saves the render layer with index
- * \a layer, or the compositing result for -1.
+ * Optionally saves only a specific view. Single layer EXR saves the render layer named
+ * \a single_layer_name, or the compositing result for null.
  */
 bool BKE_image_render_write_exr(ReportList *reports,
                                 const RenderResult *rr,
                                 const char *filepath,
                                 const ImageFormatData *imf,
-                                bool save_as_render,
                                 const char *view,
-                                int layer);
+                                const char *single_layer_name);
 
 /**
  * \param filepath_basis: May be used as-is, or used as a basis for multi-view images.

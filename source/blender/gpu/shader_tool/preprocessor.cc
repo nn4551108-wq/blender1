@@ -1016,24 +1016,25 @@ struct Preprocessor {
   std::vector<TokenAtom> parse_macro_params(Token &tok)
   {
     std::vector<TokenAtom> macro_parameters;
+    const Token par_open = tok;
     while (true) {
       /* Continue to the next name. */
-      tok = tok.next();
-      if (tok == Backslash && tok.next() == NewLine) {
-        /* Preprocessor new line. Skip and continue. */
-        tok = tok.next(2);
-        continue;
+      tok = skip_directive_newlines(tok.next());
+      if (ELEM(tok, NewLine, EndOfFile)) {
+        error_handler_.report(par_open, "Missing ')' in macro parameter list.");
+        /* Leave the cursor at the end of the directive. */
+        return macro_parameters;
       }
       if (tok == ParClose) {
         break;
       }
       macro_parameters.push_back(tok.str() == "..." ? va_args_atom : tok.atom());
       /* Continue to the next separator. */
-      tok = tok.next();
-      if (tok == Backslash && tok.next() == NewLine) {
-        /* Preprocessor new line. Skip and continue. */
-        tok = tok.next(2);
-        continue;
+      tok = skip_directive_newlines(tok.next());
+      if (ELEM(tok, NewLine, EndOfFile)) {
+        error_handler_.report(par_open, "Missing ')' in macro parameter list.");
+        /* Leave the cursor at the end of the directive. */
+        return macro_parameters;
       }
       if (tok == ParClose) {
         break;
@@ -1286,8 +1287,7 @@ struct Preprocessor {
       return expression_parser.eval() != 0;
     }
     catch (const std::exception &e) {
-      std::cout << "\"" << lex_.substr(start, end) << "\" > \"" << expand->str() << "\" ";
-      std::cerr << "Error: " << e.what() << "\n";
+      error_handler_.report(start, std::string("Invalid condition expression: ") + e.what());
       return false;
     }
   }
@@ -1405,7 +1405,8 @@ struct Preprocessor {
                                                    IToken &tok)
   {
     std::vector<TokenRange<IToken>> args;
-    for (const TokenAtom param_atom : params) {
+    for (size_t i = 0; i < params.size(); i++) {
+      const TokenAtom param_atom = params[i];
       IToken param_start = tok;
       IToken param_end = get_end_of_parameter(param_start);
 
@@ -1417,8 +1418,13 @@ struct Preprocessor {
       args.push_back({param_start.next(), param_end});
       /* Continue to the next separator. */
       tok = param_end;
-      if (tok == Invalid) {
+      if (!tok.is_valid()) {
         break;
+      }
+      if (tok == ParClose && i + 1 < params.size()) {
+        /* Error: too few arguments provided to function-like macro invocation. */
+        /* Cancel expansion. */
+        return {};
       }
     }
     /* No parameter case. */
@@ -1426,7 +1432,7 @@ struct Preprocessor {
       /* Continue to end parenthesis. */
       tok = tok.next();
     }
-    if (tok == Invalid) {
+    if (!tok.is_valid()) {
       /* Error: missing closing parenthesis. */
       /* Cancel expansion. */
       return {};
@@ -1507,6 +1513,13 @@ struct Preprocessor {
       }
 
       fn_arguments = parse_macro_args(macro.params, tok);
+      /* Argument count alone doesn't detect errors for macros without parameters. */
+      if (fn_arguments.size() != macro.params.size() || tok != ParClose) {
+        /* Invalid invocation. Don't expand, so that it is reported as an error later on. */
+        TokenStreamPtr expanded = stream_pool.alloc();
+        *expanded << expanded_tok;
+        return {std::move(expanded), expanded_tok};
+      }
       /* Make sure to replace the whole call. */
       end_of_expansion = tok;
     }
@@ -1685,14 +1698,18 @@ static std::string build_external_defines_source(
     std::string sanitized;
     sanitized.reserve(definition.size());
     for (size_t i = 0; i < definition.size(); i++) {
-      /* Strip stray newlines which would break out of the directive. Newlines following a
-       * backslash (line continuations) are kept as is. */
-      if (definition[i] == '\n' && (i == 0 || definition[i - 1] != '\\')) {
-        sanitized += ' ';
+      /* Write the definition on a single line, as newlines would break out of the directive.
+       * Line continuations become a space, like during macro expansion. The lexer allows
+       * whitespace between the backslash and the newline (e.g. `1.0f \ ` then `+ 2.0f`). */
+      if (definition[i] == '\\') {
+        const size_t next = definition.find_first_not_of(" \t\r", i + 1);
+        if (next != std::string::npos && definition[next] == '\n') {
+          sanitized += ' ';
+          i = next;
+          continue;
+        }
       }
-      else {
-        sanitized += definition[i];
-      }
+      sanitized += (definition[i] == '\n') ? ' ' : definition[i];
     }
     /* The parameter list of a function-like macro has to directly follow its name, or the macro
      * would not be detected as function-like. */
@@ -1717,6 +1734,9 @@ std::string preprocess(std::string_view source,
     return {};
   }
 
+  /* Always defined at runtime, see `standard_defines()` in `gpu_shader.cc`. */
+  external_defines.try_emplace("GPU_SHADER", "");
+
   /* The external macro definitions are prepended to the source as `#define` directives so that
    * they go through the same parsing as the definitions of the source itself. */
   const std::string external_source = build_external_defines_source(external_defines);
@@ -1725,10 +1745,17 @@ std::string preprocess(std::string_view source,
    * numbers stay consistent with the input source. */
   const int line_offset = int(std::count(external_source.begin(), external_source.end(), '\n'));
 
+  /* Terminate the last line, as a directive on an unterminated last line is not fully erased. */
+  const bool add_newline = source.back() != '\n';
+
   std::string all_source;
   std::string_view all_source_view = source;
-  if (!external_source.empty()) {
+  if (!external_source.empty() || add_newline) {
     all_source = external_source + std::string(source);
+    if (add_newline) {
+      all_source += '\n';
+    }
+
     all_source_view = all_source;
   }
 

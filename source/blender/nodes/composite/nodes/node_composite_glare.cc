@@ -304,8 +304,8 @@ class GlareOperation : public NodeOperation {
   {
     const Result &image_input = this->get_input("Image"_ustr);
     if (image_input.is_single_value()) {
-      Result &image_output = this->get_result("Image"_ustr);
-      if (image_output.should_compute()) {
+      if (this->is_result_needed("Image"_ustr)) {
+        Result &image_output = this->get_result("Image"_ustr);
         image_output.share_data(image_input);
       }
       this->allocate_default_remaining_outputs();
@@ -315,8 +315,7 @@ class GlareOperation : public NodeOperation {
     Result highlights = this->compute_highlights();
     Result glare = this->compute_glare(highlights);
 
-    Result &highlights_output = this->get_result("Highlights"_ustr);
-    if (highlights_output.should_compute()) {
+    if (this->is_result_needed("Highlights"_ustr)) {
       if (highlights.domain().data_size != image_input.domain().data_size) {
         /* The highlights were computed on a fraction of the image size, see the get_quality_factor
          * method. So we need to upsample them while writing as opposed to just stealing the
@@ -324,19 +323,18 @@ class GlareOperation : public NodeOperation {
         this->write_highlights_output(highlights);
       }
       else {
+        Result &highlights_output = this->get_result("Highlights"_ustr);
         highlights_output.share_data(highlights);
       }
     }
-    highlights.release();
+    highlights.reset();
 
     /* Combine the original input and the generated glare. */
     execute_mix(glare);
 
-    Result &glare_output = this->get_result("Glare"_ustr);
-    if (glare_output.should_compute()) {
+    if (this->is_result_needed("Glare"_ustr)) {
       this->write_glare_output(glare);
     }
-    glare.release();
   }
 
   /* -----------------
@@ -652,8 +650,7 @@ class GlareOperation : public NodeOperation {
    * output is needed. */
   bool should_compute_glare()
   {
-    return this->get_result("Glare"_ustr).should_compute() ||
-           this->get_result("Image"_ustr).should_compute();
+    return this->is_result_needed("Glare"_ustr) || this->is_result_needed("Image"_ustr);
   }
 
   /* ------------------
@@ -671,10 +668,7 @@ class GlareOperation : public NodeOperation {
   Result execute_simple_star_axis_aligned(const Result &highlights)
   {
     Result horizontal_pass_result = execute_simple_star_horizontal_pass(highlights);
-    Result vertical_pass_result = this->execute_simple_star_vertical_pass(highlights,
-                                                                          horizontal_pass_result);
-    horizontal_pass_result.release();
-    return vertical_pass_result;
+    return this->execute_simple_star_vertical_pass(highlights, horizontal_pass_result);
   }
 
   Result execute_simple_star_vertical_pass(const Result &highlights,
@@ -889,10 +883,7 @@ class GlareOperation : public NodeOperation {
   Result execute_simple_star_diagonal(const Result &highlights)
   {
     Result diagonal_pass_result = execute_simple_star_diagonal_pass(highlights);
-    Result anti_diagonal_pass_result = this->execute_simple_star_anti_diagonal_pass(
-        highlights, diagonal_pass_result);
-    diagonal_pass_result.release();
-    return anti_diagonal_pass_result;
+    return this->execute_simple_star_anti_diagonal_pass(highlights, diagonal_pass_result);
   }
 
   Result execute_simple_star_anti_diagonal_pass(const Result &highlights,
@@ -1142,7 +1133,6 @@ class GlareOperation : public NodeOperation {
       const float2 streak_direction = compute_streak_direction(streak_index);
       Result streak_result = apply_streak_filter(highlights, streak_direction);
       this->accumulate_streak(streak_result, accumulated_streaks_result);
-      streak_result.release();
     }
 
     return accumulated_streaks_result;
@@ -1203,13 +1193,11 @@ class GlareOperation : public NodeOperation {
     GPU_shader_unbind();
 
     /* The last iteration writes to the second buffer for odd iteration counts and to the first
-     * buffer for even iteration counts. Release the other buffer and return the final result. */
+     * buffer for even iteration counts. */
     if (iterations_range.size() % 2 == 1) {
-      input_streak_result.release();
       return output_streak_result;
     }
 
-    output_streak_result.release();
     return input_streak_result;
   }
 
@@ -1279,13 +1267,11 @@ class GlareOperation : public NodeOperation {
     }
 
     /* The last iteration writes to the second buffer for odd iteration counts and to the first
-     * buffer for even iteration counts. Release the other buffer and return the final result. */
+     * buffer for even iteration counts. */
     if (iterations_range.size() % 2 == 1) {
-      input.release();
       return output;
     }
 
-    output.release();
     return input;
   }
 
@@ -1420,7 +1406,6 @@ class GlareOperation : public NodeOperation {
       this->accumulate_ghosts_cpu(base_ghost_result, accumulated_ghosts_result);
     }
 
-    base_ghost_result.release();
     return accumulated_ghosts_result;
   }
 
@@ -1475,7 +1460,6 @@ class GlareOperation : public NodeOperation {
     }
 
     GPU_shader_unbind();
-    input_ghost_result.release();
   }
 
   void accumulate_ghosts_cpu(const Result &base_ghost, Result &accumulated_ghosts_result)
@@ -1550,8 +1534,6 @@ class GlareOperation : public NodeOperation {
         });
       }
     }
-
-    input.release();
   }
 
   /* Computes two ghosts by blurring the highlights with two different radii, then adds them into a
@@ -1580,9 +1562,6 @@ class GlareOperation : public NodeOperation {
     else {
       this->compute_base_ghost_cpu(small_ghost_result, big_ghost_result, base_ghost_result);
     }
-
-    small_ghost_result.release();
-    big_ghost_result.release();
 
     return base_ghost_result;
   }
@@ -1802,12 +1781,11 @@ class GlareOperation : public NodeOperation {
       else {
         this->compute_bloom_upsample_cpu(input, output);
       }
-      input.release();
+      input.reset();
     }
 
     Result bloom_output = this->context().create_result(ResultType::Color);
     bloom_output.share_data(downsample_chain[0]);
-    downsample_chain[0].release();
     return bloom_output;
   }
 
@@ -2467,7 +2445,6 @@ class GlareOperation : public NodeOperation {
     else {
       Result downsampled_kernel = this->downsample_kernel(kernel);
       convolve(this->context(), highlights, downsampled_kernel, kernel_result, true);
-      downsampled_kernel.release();
     }
 
     return kernel_result;
@@ -2561,8 +2538,7 @@ class GlareOperation : public NodeOperation {
 
   void execute_mix(const Result &glare_result)
   {
-    Result &image_output = this->get_result("Image"_ustr);
-    if (!image_output.should_compute()) {
+    if (!this->is_result_needed("Image"_ustr)) {
       return;
     }
 

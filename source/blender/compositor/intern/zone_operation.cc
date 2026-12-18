@@ -66,18 +66,6 @@ ZoneOperation::ZoneOperation(Context &context,
   }
 }
 
-void ZoneOperation::compute_results_reference_counts(const Schedule &schedule)
-{
-  for (const bNodeSocket *output : this->zone().output_node()->output_sockets()) {
-    if (!is_socket_available(output)) {
-      continue;
-    }
-
-    const int reference_count = compute_output_reference_count(*output, schedule);
-    this->get_result(output->identifier_ustr()).set_reference_count(reference_count);
-  }
-}
-
 const bke::bNodeTreeZone &ZoneOperation::zone() const
 {
   return zone_;

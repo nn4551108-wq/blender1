@@ -7,6 +7,7 @@
  */
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -29,7 +30,6 @@
 #include "BLI_listbase.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_rect.hh"
-#include "BLI_set.hh"
 #include "BLI_string.hh"
 #include "BLI_string_utils.hh"
 #include "BLI_vector.hh"
@@ -128,9 +128,15 @@ namespace blender {
 
 static CLG_LogRef LOG = {"image"};
 
+static void image_free_old_layers(Image *ima);
 static void image_init(Image *ima, eImageSource source, eImageType type);
+static void image_free_layers(ListBaseT<ImageLayer> *layers);
+static const ImageLayer *image_user_find_layer(const Image *ima, const ImageUser *iuser);
+static const ImagePass *image_user_find_pass(const Image *ima,
+                                             const ImageLayer *layer,
+                                             const ImageUser *iuser);
+static const ImagePass *image_user_find_pass(const Image *ima, const ImageUser *iuser);
 static int image_effective_view(Image *ima, const ImageUser *iuser);
-static void image_free_packedfiles(Image *ima);
 static void image_free_autosave_packedfiles(Image *ima);
 static void copy_image_packedfiles(ListBaseT<ImagePackedFile> *lb_dst,
                                    const ListBaseT<ImagePackedFile> *lb_src);
@@ -168,9 +174,6 @@ static void image_copy_data(Main * /*bmain*/,
       MEM_dupalloc(image_src->stereo3d_format));
   BLI_duplicatelist(&image_dst->views, &image_src->views);
 
-  /* Cleanup stuff that cannot be copied. */
-  image_dst->rr = nullptr;
-
   BLI_duplicatelist(&image_dst->renderslots, &image_src->renderslots);
   for (RenderSlot &slot : image_dst->renderslots) {
     slot.render = nullptr;
@@ -179,6 +182,17 @@ static void image_copy_data(Main * /*bmain*/,
   image_dst->anims.clear_no_delete();
 
   BLI_duplicatelist(&image_dst->tiles, &image_src->tiles);
+
+  {
+    /* Layers may be built or replaced by other threads holding the lock. */
+    std::scoped_lock lock(image_src->runtime->cache_mutex);
+    BLI_duplicatelist(&image_dst->layers, &image_src->layers);
+    ImageLayer *layer_dst = image_dst->layers.first();
+    for (const ImageLayer &layer_src : image_src->layers) {
+      BLI_duplicatelist(&layer_dst->passes, &layer_src.passes);
+      layer_dst = layer_dst->next;
+    }
+  }
 
   if ((flag & LIB_ID_COPY_NO_PREVIEW) == 0) {
     BKE_previewimg_id_copy(&image_dst->id, &image_src->id);
@@ -195,7 +209,7 @@ static void image_free_data(ID *id)
   /* Also frees animations (#Image.anims list). */
   BKE_image_free_buffers(image);
 
-  image_free_packedfiles(image);
+  BKE_image_free_packedfiles(image);
   image_free_autosave_packedfiles(image);
 
   image->renderslots.free_no_destruct();
@@ -208,6 +222,8 @@ static void image_free_data(ID *id)
 
   image->tiles.free_no_destruct();
 
+  image_free_layers(&image->layers);
+  image_free_old_layers(image);
   MEM_delete(image->runtime);
 }
 
@@ -224,8 +240,12 @@ static void image_foreach_cache(ID *id,
   key.identifier = offsetof(Image, anims.last_);
   function_callback(id, &key, &image->anims.last_, 0, user_data);
 
-  key.identifier = offsetof(Image, rr);
-  function_callback(id, &key, reinterpret_cast<void **>(&image->rr), 0, user_data);
+  /* Layers built from the file are not written, keep them so undo does not need to reload.
+   * Persistent so layers read from a file are not cleared and leaked. */
+  key.identifier = offsetof(Image, layers.first_);
+  function_callback(id, &key, &image->layers.first_, IDTYPE_CACHE_CB_FLAGS_PERSISTENT, user_data);
+  key.identifier = offsetof(Image, layers.last_);
+  function_callback(id, &key, &image->layers.last_, IDTYPE_CACHE_CB_FLAGS_PERSISTENT, user_data);
 
   /* Ensure we don't collide with the identifiers used above. */
   constexpr size_t runtime_base_id = size_t(1) << 32u;
@@ -360,6 +380,15 @@ static void image_foreach_path(ID *id, BPathForeachPathData *bpath_data)
   }
 }
 
+/**
+ * Test if image layers should be written to the blend file,
+ * Always false for now until layer and pass editing is supported.
+ */
+static bool image_layers_do_blend_write(const Image * /*ima*/)
+{
+  return false;
+}
+
 static void image_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
   Image *ima = id_cast<Image *>(id);
@@ -370,6 +399,10 @@ static void image_blend_write(BlendWriter *writer, ID *id, const void *id_addres
   ima->runtime = nullptr;
 
   ima->anims.clear_no_delete();
+
+  if (!image_layers_do_blend_write(ima)) {
+    BLI_listbase_clear(&ima->layers);
+  }
 
   ImagePackedFile *imapf;
 
@@ -415,6 +448,11 @@ static void image_blend_write(BlendWriter *writer, ID *id, const void *id_addres
     }
   });
 
+  writer->write_struct_list(&ima->layers);
+  for (ImageLayer &layer : ima->layers) {
+    writer->write_struct_list(&layer.passes);
+  }
+
   ima->packedfile = nullptr;
 
   writer->write_struct_list(&ima->renderslots);
@@ -424,6 +462,11 @@ static void image_blend_read_data(BlendDataReader *reader, ID *id)
 {
   Image *ima = id_cast<Image *>(id);
   BLO_read_struct_list(reader, ImageTile, &ima->tiles);
+
+  BLO_read_struct_list(reader, ImageLayer, &ima->layers);
+  for (ImageLayer &layer : ima->layers) {
+    BLO_read_struct_list(reader, ImagePass, &layer.passes);
+  }
 
   /* Only read for versioning, render results are stored in #Scene.render_slots. */
   BLO_read_struct_list(reader, RenderSlot, &(ima->renderslots));
@@ -524,8 +567,25 @@ IDTypeInfo IDType_ID_IM = {
 
 /* prototypes */
 static int image_num_viewfiles(Image *ima);
+static bool image_packedfiles_complete(const Image *ima, int tot_viewfiles);
 static ImBuf *image_load_image_file(
     Image *ima, ImageUser *iuser, ImageCacheKey key, int cfra, bool is_sequence);
+static ImBuf *load_image_single(Image *ima,
+                                ImageUser *iuser,
+                                int cfra,
+                                const ImageCacheKey &key,
+                                int view_id,
+                                bool has_packed,
+                                bool is_sequence,
+                                bool layers_only,
+                                bool *r_cache_ibuf);
+static void image_user_file_path(const Main *bmain,
+                                 const ImageUser *iuser,
+                                 const Image *ima,
+                                 const char *base_filepath,
+                                 char *filepath,
+                                 bool resolve_udim,
+                                 bool resolve_multiview);
 static ImBuf *image_acquire_ibuf(Image *ima,
                                  ImageUser *iuser,
                                  void **r_lock,
@@ -545,7 +605,7 @@ static uint imagecache_hashhash(const void *key_v)
 {
   const ImageCacheKey *key = static_cast<const ImageCacheKey *>(key_v);
   return uint(
-      get_default_hash(key->udim_type, key->frame, key->tile_number, key->view, key->multi_index));
+      get_default_hash(key->udim_type, key->pass, key->frame, key->tile_number, key->view));
 }
 
 static bool imagecache_hashcmp(const void *a_v, const void *b_v)
@@ -605,6 +665,14 @@ static ImBuf *imagecache_get(Image *image, ImageCacheKey key, bool *r_is_cached_
   return nullptr;
 }
 
+static ImBuf *imagecache_peek(Image *image, ImageCacheKey key)
+{
+  if (image->runtime->cache) {
+    return IMB_cache_peek(image->runtime->cache, &key);
+  }
+  return nullptr;
+}
+
 /** \} */
 
 /* -------------------------------------------------------------------- */
@@ -619,21 +687,21 @@ static void image_free_cached_frames(Image *image)
   }
 }
 
-static void image_free_packedfiles(Image *ima)
+static void image_free_packedfiles(ListBaseT<ImagePackedFile> &packedfiles)
 {
-  while (ima->packedfiles.last()) {
-    ImagePackedFile *imapf = ima->packedfiles.last();
+  while (packedfiles.last()) {
+    ImagePackedFile *imapf = packedfiles.last();
     if (imapf->packedfile) {
       BKE_packedfile_free(imapf->packedfile);
     }
-    BLI_remlink(&ima->packedfiles, imapf);
+    BLI_remlink(&packedfiles, imapf);
     MEM_delete(imapf);
   }
 }
 
 void BKE_image_free_packedfiles(Image *ima)
 {
-  image_free_packedfiles(ima);
+  image_free_packedfiles(ima->packedfiles);
 }
 
 static void image_free_autosave_packedfiles(Image *ima)
@@ -681,10 +749,7 @@ void BKE_image_free_buffers_ex(Image *ima, bool do_lock)
 
   image_free_anims(ima);
 
-  if (ima->rr) {
-    RE_FreeRenderResult(ima->rr);
-    ima->rr = nullptr;
-  }
+  /* #Image.layers of a multi-layer EXR are kept, and only rebuilt on reload. */
 
   if (do_lock) {
     ima->runtime->cache_mutex.unlock();
@@ -694,23 +759,6 @@ void BKE_image_free_buffers_ex(Image *ima, bool do_lock)
 void BKE_image_free_buffers(Image *ima)
 {
   BKE_image_free_buffers_ex(ima, false);
-}
-
-/* Gather image buffers used by a multilayer image. */
-static Set<const ImBuf *> image_multilayer_ibufs(const Image &ima)
-{
-  Set<const ImBuf *> buffers;
-  if (ima.type != IMA_TYPE_MULTILAYER || ima.rr == nullptr) {
-    return buffers;
-  }
-  for (const RenderLayer &rl : ima.rr->layers) {
-    for (const RenderPass &rpass : rl.passes) {
-      if (rpass.ibuf) {
-        buffers.add(rpass.ibuf);
-      }
-    }
-  }
-  return buffers;
 }
 
 void BKE_image_free_old_buffers(Main *bmain)
@@ -742,8 +790,6 @@ void BKE_image_free_old_buffers(Main *bmain)
     {
       std::scoped_lock lock(ima.runtime->cache_mutex);
 
-      const Set<const ImBuf *> multilayer_ibufs = image_multilayer_ibufs(ima);
-
       /* Gather entries to remove. */
       Vector<ImageCacheKey> to_remove;
       ImBufCacheIter *iter = IMB_cacheIter_new(ima.runtime->cache);
@@ -752,11 +798,9 @@ void BKE_image_free_old_buffers(Main *bmain)
         if (ibuf != nullptr) {
           /* GPU buffers: free when past timeout and image buffer is not used elsewhere. */
           bool freed_gpu = false;
-          /* Multilayer images have another reference we need to account for. */
-          const int owner_refs = multilayer_ibufs.contains(ibuf) ? 1 : 0;
           if (ctime - ibuf->gpu.lastused > U.textimeout) {
             if ((ibuf->gpu.texture || ibuf->gpu.flag & IMB_GPU_LOAD_FAILED) &&
-                ibuf->refcounter == owner_refs)
+                ibuf->refcounter == 0)
             {
               IMB_free_gpu_textures(ibuf);
               freed_gpu = true;
@@ -783,12 +827,6 @@ void BKE_image_free_old_buffers(Main *bmain)
       for (const ImageCacheKey &key : to_remove) {
         imagecache_remove(&ima, key);
       }
-
-      /* Also free multilayer render result when all buffers are unused. */
-      if (!any_buffer_left && !multilayer_ibufs.is_empty()) {
-        RE_FreeRenderResult(ima.rr);
-        ima.rr = nullptr;
-      }
     }
 
     /* If there are no buffers, also close the movie reader handles. */
@@ -811,6 +849,106 @@ static ImageTile *imagetile_alloc(int tile_number)
   tile->gen_y = 1024;
   tile->gen_type = IMA_GENTYPE_GRID;
   return tile;
+}
+
+/* Free a layer list and all owned passes. */
+static void image_free_layers(ListBaseT<ImageLayer> *layers)
+{
+  for (ImageLayer &layer : *layers) {
+    layer.passes.free_no_destruct();
+  }
+  layers->free_no_destruct();
+}
+
+static bool image_has_layers(const Image *ima)
+{
+  /* Atomic to match atomic write in #image_layers_replace. */
+  return std::atomic_ref(const_cast<Image *>(ima)->layers.first_)
+             .load(std::memory_order_acquire) != nullptr;
+}
+
+static bool image_layers_equal(const ListBaseT<ImageLayer> &a, const ListBaseT<ImageLayer> &b)
+{
+  const ImageLayer *layer_a = a.first();
+  const ImageLayer *layer_b = b.first();
+  for (; layer_a && layer_b; layer_a = layer_a->next, layer_b = layer_b->next) {
+    if (!STREQ(layer_a->name, layer_b->name)) {
+      return false;
+    }
+    const ImagePass *pass_a = layer_a->passes.first();
+    const ImagePass *pass_b = layer_b->passes.first();
+    for (; pass_a && pass_b; pass_a = pass_a->next, pass_b = pass_b->next) {
+      if (!STREQ(pass_a->name, pass_b->name) || !STREQ(pass_a->chan_id, pass_b->chan_id) ||
+          pass_a->channels_num != pass_b->channels_num)
+      {
+        return false;
+      }
+    }
+    if (pass_a || pass_b) {
+      return false;
+    }
+  }
+  return layer_a == nullptr && layer_b == nullptr;
+}
+
+/** Replace #Image.layers, taking ownership of \a new_layers. */
+static void image_layers_replace(Image *ima, ListBaseT<ImageLayer> &&new_layers)
+{
+  ListBaseT<ImageLayer> layers = new_layers;
+  new_layers.clear_no_delete();
+
+  /* Set by the caller when read from a file. */
+  ima->runtime->layers.filepath.clear();
+
+  const ListBaseT<ImageLayer> replaced = ima->layers;
+  Vector<ListBaseT<ImageLayer>> &old = ima->runtime->layers.old_layers;
+
+  if (image_layers_equal(layers, replaced)) {
+    image_free_layers(&layers);
+    return;
+  }
+
+  /* Remove pass buffers, they are keyed by passes of the replaced layers. */
+  if (!BLI_listbase_is_empty(&replaced) && ima->runtime->cache != nullptr) {
+    IMB_cache_cleanup(
+        ima->runtime->cache,
+        [](ImBuf * /*ibuf*/, void *userkey, void * /*userdata*/) {
+          return static_cast<const ImageCacheKey *>(userkey)->pass != nullptr;
+        },
+        nullptr);
+  }
+
+  /* Reuse equal old layers, to not accumulate copies, e.g. when reloading the same file. */
+  for (const int64_t i : old.index_range()) {
+    if (image_layers_equal(layers, old[i])) {
+      image_free_layers(&layers);
+      layers = old[i];
+      old.remove_and_reorder(i);
+      break;
+    }
+  }
+
+  ima->layers.last_ = layers.last_;
+  std::atomic_ref(ima->layers.first_).store(layers.first_, std::memory_order_release);
+
+  /* Keep old layers, as the Python/RNA API may access these from multiple
+   * threads and we have no concept of reference counting there. */
+  if (!BLI_listbase_is_empty(&replaced)) {
+    old.append(replaced);
+  }
+}
+
+static void image_free_old_layers(Image *ima)
+{
+  for (ListBaseT<ImageLayer> &layers : ima->runtime->layers.old_layers) {
+    image_free_layers(&layers);
+  }
+  ima->runtime->layers.old_layers.clear();
+
+  for (ListBaseT<ImageView> &views : ima->runtime->layers.old_views) {
+    views.free_no_destruct();
+  }
+  ima->runtime->layers.old_views.clear();
 }
 
 /* only image block itself */
@@ -1459,17 +1597,18 @@ void BKE_image_replace_imbuf(Image *image, ImBuf *ibuf)
   IMB_mark_dirty(ibuf);
 }
 
-/** Pack image buffer to memory as PNG or EXR. */
-static bool image_memorypack_imbuf(
-    Image *ima, ImBuf *ibuf, int view, int tile_number, const char *filepath)
+/** Encode image buffer to memory as PNG or EXR, returns null on failure. */
+static ImagePackedFile *image_memorypack_imbuf(ImBuf *ibuf,
+                                               int view,
+                                               int tile_number,
+                                               const char *filepath)
 {
   ibuf->ftype = ibuf->float_data() ? IMB_FTYPE_OPENEXR : IMB_FTYPE_PNG;
 
   Vector<uint8_t> encoded = IMB_save_image_to_buffer(ibuf, ImBufFlags::ByteData);
   if (encoded.is_empty()) {
     CLOG_STR_ERROR(&LOG, "memory save for pack error");
-    image_free_packedfiles(ima);
-    return false;
+    return nullptr;
   }
 
   auto *shared_data = new ImplicitSharedValue<Vector<uint8_t>>(std::move(encoded));
@@ -1481,37 +1620,44 @@ static bool image_memorypack_imbuf(
   imapf->packedfile = pf;
   imapf->view = view;
   imapf->tile_number = tile_number;
-  BLI_addtail(&ima->packedfiles, imapf);
-
-  ibuf->userflags &= ~IB_BITMAPDIRTY;
-
-  return true;
+  return imapf;
 }
 
-bool BKE_image_memorypack(Image *ima)
+bool BKE_image_memorypack(Image *ima, ReportList *reports)
 {
-  bool ok = true;
-
-  image_free_packedfiles(ima);
+  /* Not supported, this would need to write all passes to a multi-layer EXR. Return before
+   * freeing the packed files, so they are not lost. */
+  if (ima->type == IMA_TYPE_MULTILAYER) {
+    BKE_reportf(
+        reports, RPT_ERROR, "Cannot pack multi-layer image \"%s\" from memory", ima->id.name + 2);
+    return false;
+  }
 
   const int tot_viewfiles = image_num_viewfiles(ima);
   const bool is_tiled = (ima->source == IMA_SRC_TILED);
   const bool is_multiview = BKE_image_is_multiview(ima);
-
   ImageUser iuser{};
   BKE_imageuser_default(&iuser);
   char tiled_filepath[FILE_MAX];
 
-  for (int view = 0; view < tot_viewfiles; view++) {
+  /* Encode all files before replacing the packed files, so they are kept if any fails. Buffers
+   * that are not cached, for example freed after a timeout, are loaded from the packed files. */
+  ListBaseT<ImagePackedFile> packedfiles = {nullptr, nullptr};
+  Vector<ImBuf *> ibufs;
+  bool ok = true;
+
+  for (int view = 0; view < tot_viewfiles && ok; view++) {
     for (ImageTile &tile : ima->tiles) {
-      const int key_view = is_multiview ? view : IMA_NO_VIEW;
-      const int tile_number = is_tiled ? tile.tile_number : 0;
-      ImBuf *ibuf = imagecache_get(
-          ima, ImageCacheKey{.tile_number = tile_number, .view = key_view}, nullptr);
+      ImageUser view_iuser = iuser;
+      view_iuser.tile = is_tiled ? tile.tile_number : 0;
+      view_iuser.view = view;
+      view_iuser.flag &= ~IMA_SHOW_STEREO;
+      ImBuf *ibuf = BKE_image_acquire_ibuf(ima, &view_iuser, nullptr);
       if (!ibuf) {
         ok = false;
         break;
       }
+      ibufs.append(ibuf);
 
       const char *filepath = ibuf->filepath.c_str();
       if (is_tiled) {
@@ -1529,9 +1675,29 @@ bool BKE_image_memorypack(Image *ima)
         filepath = iv->filepath;
       }
 
-      ok = ok && image_memorypack_imbuf(ima, ibuf, view, tile.tile_number, filepath);
-      IMB_freeImBuf(ibuf);
+      ImagePackedFile *imapf = image_memorypack_imbuf(ibuf, view, tile.tile_number, filepath);
+      if (imapf == nullptr) {
+        ok = false;
+        break;
+      }
+      BLI_addtail(&packedfiles, imapf);
     }
+  }
+
+  if (!ok) {
+    BKE_reportf(reports, RPT_ERROR, "Could not pack image \"%s\" to memory", ima->id.name + 2);
+    image_free_packedfiles(packedfiles);
+    for (ImBuf *ibuf : ibufs) {
+      BKE_image_release_ibuf(ima, ibuf, nullptr);
+    }
+    return false;
+  }
+
+  image_free_packedfiles(ima->packedfiles);
+  ima->packedfiles = packedfiles;
+  for (ImBuf *ibuf : ibufs) {
+    ibuf->userflags &= ~IB_BITMAPDIRTY;
+    BKE_image_release_ibuf(ima, ibuf, nullptr);
   }
 
   if (is_multiview) {
@@ -1540,21 +1706,18 @@ bool BKE_image_memorypack(Image *ima)
 
   /* Images which were "generated" before packing should now be
    * treated as if they were saved as real files. */
-  if (ok) {
-    if (ima->source == IMA_SRC_GENERATED) {
-      ima->source = IMA_SRC_FILE;
-      ima->type = IMA_TYPE_IMAGE;
-    }
-
-    /* Clear the per-tile generated flag if all tiles were ok.
-     * Mirrors similar processing inside #BKE_image_save. */
-    for (ImageTile &tile : ima->tiles) {
-      tile.gen_flag &= ~IMA_GEN_TILE;
-    }
-    BKE_image_clear_autosave(ima);
+  if (ima->source == IMA_SRC_GENERATED) {
+    ima->source = IMA_SRC_FILE;
+    ima->type = IMA_TYPE_IMAGE;
   }
 
-  return ok;
+  /* Clear the per-tile generated flag. Mirrors similar processing inside #BKE_image_save. */
+  for (ImageTile &tile : ima->tiles) {
+    tile.gen_flag &= ~IMA_GEN_TILE;
+  }
+  BKE_image_clear_autosave(ima);
+
+  return true;
 }
 
 /** Pack image buffer to memory as PNG or EXR. */
@@ -1595,7 +1758,6 @@ bool BKE_image_autosave_memorypack(Image *ima)
   const int tot_viewfiles = image_num_viewfiles(ima);
   const bool is_tiled = (ima->source == IMA_SRC_TILED);
   const bool is_multiview = BKE_image_is_multiview(ima);
-
   ImageUser iuser{};
   BKE_imageuser_default(&iuser);
   char tiled_filepath[FILE_MAX];
@@ -1683,11 +1845,15 @@ void BKE_image_packfiles_from_mem(ReportList *reports,
 
   if (tot_viewfiles != 1) {
     BKE_report(reports, RPT_ERROR, "Cannot pack multiview images from raw data currently...");
+    MEM_delete_void(static_cast<void *>(data));
   }
   else if (ima->source == IMA_SRC_TILED) {
     BKE_report(reports, RPT_ERROR, "Cannot pack tiled images from raw data currently...");
+    MEM_delete_void(static_cast<void *>(data));
   }
   else {
+    BKE_image_free_packedfiles(ima);
+
     ImagePackedFile *imapf = MEM_new<ImagePackedFile>(__func__);
     BLI_addtail(&ima->packedfiles, imapf);
     imapf->packedfile = BKE_packedfile_new_from_memory(data, data_len);
@@ -1729,8 +1895,6 @@ void BKE_image_packfile_ensure(
     return;
   }
 
-  BKE_image_free_packedfiles(image);
-
   if (data) {
     char *data_dup = static_cast<char *>(
         MEM_new_array_uninitialized(size_t(data_len), 1, __func__));
@@ -1738,9 +1902,10 @@ void BKE_image_packfile_ensure(
     BKE_image_packfiles_from_mem(reports, image, data_dup, size_t(data_len));
   }
   else if (is_dirty) {
-    BKE_image_memorypack(image);
+    BKE_image_memorypack(image, reports);
   }
   else {
+    BKE_image_free_packedfiles(image);
     BKE_image_packfiles(reports, image, ID_BLEND_PATH(bmain, &image->id));
   }
 }
@@ -2614,18 +2779,21 @@ void BKE_stamp_info_callback(void *data,
 #undef CALL
 }
 
-void BKE_render_result_stamp_data(RenderResult *rr, const char *key, const char *value)
+static void stamp_data_add_custom_field(StampData *stamp_data, const char *key, const char *value)
 {
-  StampData *stamp_data;
-  if (rr->stamp_data == nullptr) {
-    rr->stamp_data = MEM_new_zeroed<StampData>("RenderResult.stamp_data");
-  }
-  stamp_data = rr->stamp_data;
   StampDataCustomField *field = MEM_new_uninitialized<StampDataCustomField>(
       "StampData Custom Field");
   STRNCPY_UTF8(field->key, key);
   field->value = BLI_strdup(value);
   BLI_addtail(&stamp_data->custom_fields, field);
+}
+
+void BKE_render_result_stamp_data(RenderResult *rr, const char *key, const char *value)
+{
+  if (rr->stamp_data == nullptr) {
+    rr->stamp_data = MEM_new_zeroed<StampData>("RenderResult.stamp_data");
+  }
+  stamp_data_add_custom_field(rr->stamp_data, key, value);
 }
 
 StampData *BKE_stamp_data_copy(const StampData *stamp_data)
@@ -2677,13 +2845,19 @@ void BKE_imbuf_stamp_info(const RenderResult *rr, ImBuf *ibuf)
   BKE_stamp_info_callback(ibuf, stamp_data, metadata_set_field, false);
 }
 
-static void metadata_copy_custom_fields(const char *field, const char *value, void *rr_v)
+static void metadata_copy_custom_fields(const char *field, const char *value, void *stamp_data_v)
 {
   if (BKE_stamp_is_known_field(field)) {
     return;
   }
-  RenderResult *rr = static_cast<RenderResult *>(rr_v);
-  BKE_render_result_stamp_data(rr, field, value);
+  stamp_data_add_custom_field(static_cast<StampData *>(stamp_data_v), field, value);
+}
+
+static void stamp_data_from_imbuf(StampData *stamp_data, ImBuf *ibuf)
+{
+  BKE_stamp_info_callback(ibuf, stamp_data, metadata_get_field, true);
+  /* Copy render engine specific settings. */
+  IMB_metadata_foreach(ibuf, metadata_copy_custom_fields, stamp_data);
 }
 
 void BKE_stamp_info_from_imbuf(RenderResult *rr, ImBuf *ibuf)
@@ -2691,10 +2865,14 @@ void BKE_stamp_info_from_imbuf(RenderResult *rr, ImBuf *ibuf)
   if (rr->stamp_data == nullptr) {
     rr->stamp_data = MEM_new_zeroed<StampData>("RenderResult.stamp_data");
   }
-  StampData *stamp_data = rr->stamp_data;
-  BKE_stamp_info_callback(ibuf, stamp_data, metadata_get_field, true);
-  /* Copy render engine specific settings. */
-  IMB_metadata_foreach(ibuf, metadata_copy_custom_fields, rr);
+  stamp_data_from_imbuf(rr->stamp_data, ibuf);
+}
+
+StampData *BKE_stamp_data_from_imbuf(ImBuf *ibuf)
+{
+  StampData *stamp_data = MEM_new_zeroed<StampData>("StampData");
+  stamp_data_from_imbuf(stamp_data, ibuf);
+  return stamp_data;
 }
 
 bool BKE_imbuf_alpha_test(ImBuf *ibuf)
@@ -3297,15 +3475,79 @@ void BKE_imageuser_default(ImageUser *iuser)
   iuser->sfra = 1;
 }
 
+/**
+ * Build #Image.layers from the header of a multi-layer EXR file, without reading pixels.
+ * The caller must hold the cache mutex.
+ */
+static void image_ensure_layers_from_header(Image *ima, const ImageUser *iuser)
+{
+  if (image_has_layers(ima) || !ELEM(ima->type, IMA_TYPE_IMAGE, IMA_TYPE_MULTILAYER) ||
+      !ELEM(ima->source, IMA_SRC_FILE, IMA_SRC_SEQUENCE, IMA_SRC_TILED))
+  {
+    return;
+  }
+
+  /* Avoid file access for other image types, packed files keep their original path. */
+  const char **exr_extensions = IMB_ftype_file_extensions(IMB_FTYPE_OPENEXR);
+  if (exr_extensions == nullptr || !BLI_path_extension_check_array(ima->filepath, exr_extensions))
+  {
+    return;
+  }
+
+  /* Loaded buffers would be freed when the file turned into a multi-layer EXR on disk. */
+  if (ima->runtime->cache != nullptr) {
+    return;
+  }
+
+  /* The image user frame may not be computed yet, while the file path of a sequence is one of
+   * its frames, e.g. the one picked when opening. */
+  ImageUser header_iuser;
+  if (iuser) {
+    header_iuser = *iuser;
+  }
+  else {
+    BKE_imageuser_default(&header_iuser);
+  }
+  if (ima->source == IMA_SRC_SEQUENCE) {
+    header_iuser.framenr = BKE_image_sequence_guess_offset(ima);
+  }
+
+  bool cache_ibuf;
+  load_image_single(ima,
+                    &header_iuser,
+                    header_iuser.framenr,
+                    ImageCacheKey{},
+                    0,
+                    BKE_image_has_packedfile(ima),
+                    ima->source == IMA_SRC_SEQUENCE,
+                    true,
+                    &cache_ibuf);
+}
+
+/** #BKE_image_init_imageuser, with the cache mutex held. */
+static void image_init_imageuser(Image *ima, ImageUser *iuser)
+{
+  /* Legacy indices are for the previously assigned image, while names can match. */
+  iuser->layer = iuser->pass = 0;
+
+  image_ensure_layers_from_header(ima, iuser);
+
+  /* Fix the layer and pass names when the layers are known, keeping the current names if the
+   * image has them. Otherwise the names select a layer and pass when used. */
+  const ImageLayer *layer = image_has_layers(ima) ? image_user_find_layer(ima, iuser) : nullptr;
+  if (layer == nullptr) {
+    return;
+  }
+  const ImagePass *pass = image_user_find_pass(ima, layer, iuser);
+  STRNCPY(iuser->layer_name, layer->name);
+  STRNCPY(iuser->pass_name, pass ? pass->name : "");
+  iuser->layer = iuser->pass = 0;
+}
+
 void BKE_image_init_imageuser(Image *ima, ImageUser *iuser)
 {
-  RenderResult *rr = ima->rr;
-
-  iuser->layer = iuser->pass = iuser->view = 0;
-
-  if (rr) {
-    BKE_image_multilayer_index(rr, iuser);
-  }
+  std::scoped_lock lock(ima->runtime->cache_mutex);
+  image_init_imageuser(ima, iuser);
 }
 
 static void image_free_tile(Image *ima, ImageTile *tile)
@@ -3420,14 +3662,10 @@ void BKE_image_signal(Main *bmain, Image *ima, ImageUser *iuser, int signal)
         BKE_image_ensure_tile_token(ima->filepath);
       }
 
-      /* image buffers for non-sequence multilayer will share buffers with RenderResult,
-       * however sequence multilayer will own buffers. Such logic makes switching from
-       * single multilayer file to sequence completely unstable
-       * since changes in nodes seems this workaround isn't needed anymore, all sockets
-       * are nicely detecting anyway, but freeing buffers always here makes multilayer
-       * sequences behave stable
-       */
       BKE_image_free_buffers(ima);
+      if (ima->type != IMA_TYPE_R_RESULT) {
+        image_layers_replace(ima, {});
+      }
 
       if (iuser) {
         image_tag_frame_recalc(ima, nullptr, iuser, ima);
@@ -3440,11 +3678,10 @@ void BKE_image_signal(Main *bmain, Image *ima, ImageUser *iuser, int signal)
       /* try to repack file */
       if (BKE_image_has_packedfile(ima)) {
         const int tot_viewfiles = image_num_viewfiles(ima);
-        const int tot_files = tot_viewfiles * ima->tiles.count();
 
-        if (!BLI_listbase_count_is_equal_to(&ima->packedfiles, tot_files)) {
+        if (!image_packedfiles_complete(ima, tot_viewfiles)) {
           /* in case there are new available files to be loaded */
-          image_free_packedfiles(ima);
+          BKE_image_free_packedfiles(ima);
           BKE_image_packfiles(nullptr, ima, ID_BLEND_PATH(bmain, &ima->id));
         }
         else {
@@ -3467,6 +3704,10 @@ void BKE_image_signal(Main *bmain, Image *ima, ImageUser *iuser, int signal)
       }
       else {
         BKE_image_free_buffers(ima);
+      }
+
+      if (ima->type != IMA_TYPE_R_RESULT) {
+        image_layers_replace(ima, {});
       }
 
       if (ima->source == IMA_SRC_TILED) {
@@ -3523,12 +3764,8 @@ void BKE_image_signal(Main *bmain, Image *ima, ImageUser *iuser, int signal)
       BKE_image_walk_all_users(bmain, ima, image_tag_reload);
       break;
     case IMA_SIGNAL_USER_NEW_IMAGE:
-      if (iuser) {
-        if (ELEM(ima->source, IMA_SRC_FILE, IMA_SRC_SEQUENCE, IMA_SRC_TILED)) {
-          if (ima->type == IMA_TYPE_MULTILAYER) {
-            BKE_image_init_imageuser(ima, iuser);
-          }
-        }
+      if (iuser && ELEM(ima->source, IMA_SRC_FILE, IMA_SRC_SEQUENCE, IMA_SRC_TILED)) {
+        image_init_imageuser(ima, iuser);
       }
       break;
     case IMA_SIGNAL_COLORMANAGE:
@@ -3540,53 +3777,154 @@ void BKE_image_signal(Main *bmain, Image *ima, ImageUser *iuser, int signal)
    * its update functions might need to acquire image buffers from this image. */
   ima->runtime->cache_mutex.unlock();
 
+  /* Only the image user changed, the caller updates its owner. */
+  if (signal == IMA_SIGNAL_USER_NEW_IMAGE) {
+    return;
+  }
+
   BKE_ntree_update_tag_id_changed(bmain, &ima->id);
   BKE_ntree_update(*bmain);
 }
 
 /**
- * \return render-pass for a given pass index and active view.
- * fall back to available if there are missing passes for active view.
+ * Old files have no layer and pass names, and select them by index instead.
+ * Other image users leave the indices at zero, which selects the first layer
+ * and default pass like unset names.
+ *
+ * Indices are ignored for render results, which show the default until a layer and pass are
+ * selected again.
  */
-static RenderPass *image_render_pass_get(RenderLayer *rl,
-                                         const int pass,
-                                         const int view,
-                                         int *r_passindex)
+static bool image_user_layer_is_legacy(const Image *ima, const ImageUser *iuser)
 {
-  RenderPass *rpass_ret = nullptr;
-  RenderPass *rpass;
+  return ima->type != IMA_TYPE_R_RESULT && iuser->layer_name[0] == '\0' && iuser->layer != 0;
+}
 
-  int rp_index = 0;
-  const char *rp_name = "";
+/**
+ * Like #image_user_layer_is_legacy for the pass. Each is checked separately, so setting one name
+ * without the image to convert indices (e.g. from Python) keeps the other selection.
+ */
+static bool image_user_pass_is_legacy(const Image *ima, const ImageUser *iuser)
+{
+  return ima->type != IMA_TYPE_R_RESULT && iuser->pass_name[0] == '\0' && iuser->pass != 0;
+}
 
-  for (rpass = rl->passes.first(); rpass; rpass = rpass->next, rp_index++) {
-    if (rp_index == pass) {
-      rpass_ret = rpass;
-      if (view == 0) {
-        /* no multiview or left eye */
-        break;
-      }
+static bool image_user_is_legacy(const Image *ima, const ImageUser *iuser)
+{
+  return image_user_layer_is_legacy(ima, iuser) || image_user_pass_is_legacy(ima, iuser);
+}
 
-      rp_name = rpass->name;
+/**
+ * Find the selected layer by name. An empty name is the name of an unnamed
+ * layer. Fall back to the first layer if not found.
+ */
+static const ImageLayer *image_user_find_layer(const Image *ima, const ImageUser *iuser)
+{
+  const ImageLayer *layer = image_user_layer_is_legacy(ima, iuser) ?
+                                static_cast<const ImageLayer *>(
+                                    BLI_findlink(&ima->layers, iuser->layer)) :
+                                static_cast<const ImageLayer *>(BLI_findstring(
+                                    &ima->layers, iuser->layer_name, offsetof(ImageLayer, name)));
+  if (layer == nullptr) {
+    layer = ima->layers.first();
+  }
+  return layer;
+}
+
+/** Passes of \a layer in render pass order, e.g. with Combined first. */
+static Vector<const ImagePass *> image_layer_passes_in_render_order(const ImageLayer *layer)
+{
+  Vector<const ImagePass *> passes;
+  for (const ImagePass &pass : layer->passes) {
+    passes.append(&pass);
+  }
+  std::stable_sort(passes.begin(), passes.end(), [](const ImagePass *a, const ImagePass *b) {
+    return RE_pass_name_compare(a->name, b->name) < 0;
+  });
+  return passes;
+}
+
+/**
+ * Pass to show when none is selected: the first in render pass order rather than file order,
+ * e.g. Combined instead of AO.
+ */
+static const ImagePass *image_layer_default_pass(const ImageLayer *layer)
+{
+  const ImagePass *default_pass = layer->passes.first();
+  for (const ImagePass &pass : layer->passes) {
+    if (RE_pass_name_compare(pass.name, default_pass->name) < 0) {
+      default_pass = &pass;
     }
-    /* multiview */
-    else if (rp_name[0] && STREQ(rpass->name, rp_name) && (rpass->view_id == view)) {
-      rpass_ret = rpass;
-      break;
-    }
   }
+  return default_pass;
+}
 
-  /* fall back to the first pass in the layer */
-  if (rpass_ret == nullptr) {
-    rp_index = 0;
-    rpass_ret = rl->passes.first();
+/**
+ * Old files index #RenderLayer.passes: sorted like render passes when loaded from a file, with a
+ * pass for each view. Map it assuming every pass has all views, as in Blender renders.
+ */
+static const ImagePass *image_user_find_pass_from_legacy_index(const Image *ima,
+                                                               const ImageLayer *layer,
+                                                               const int index)
+{
+  const int views_num = std::max(1, BLI_listbase_count(&ima->views));
+  const int64_t pass_index = index / views_num;
+
+  const Vector<const ImagePass *> passes = image_layer_passes_in_render_order(layer);
+  return passes.index_range().contains(pass_index) ? passes[pass_index] : nullptr;
+}
+
+/** Find the selected pass in \a laye. */
+static const ImagePass *image_user_find_pass(const Image *ima,
+                                             const ImageLayer *layer,
+                                             const ImageUser *iuser)
+{
+  const ImagePass *pass = image_user_pass_is_legacy(ima, iuser) ?
+                              image_user_find_pass_from_legacy_index(ima, layer, iuser->pass) :
+                              static_cast<const ImagePass *>(BLI_findstring(
+                                  &layer->passes, iuser->pass_name, offsetof(ImagePass, name)));
+  if (pass == nullptr) {
+    pass = image_layer_default_pass(layer);
   }
+  return pass;
+}
 
-  if (r_passindex) {
-    *r_passindex = (rpass == rpass_ret ? rp_index : pass);
+static int image_user_view_index(const Image *ima, const ImageUser *iuser)
+{
+  if (iuser == nullptr) {
+    return 0;
   }
+  const int views_num = BLI_listbase_count(&ima->views);
+  if (BKE_image_is_stereo(ima) && (iuser->flag & IMA_SHOW_STEREO)) {
+    return std::clamp(int(iuser->multiview_eye), 0, std::max(0, views_num - 1));
+  }
+  /* Fall back to the first view when out of range. */
+  return (iuser->view >= 0 && iuser->view < views_num) ? iuser->view : 0;
+}
 
-  return rpass_ret;
+/** The selected pass, null if the image has no layers. */
+static const ImagePass *image_user_find_pass(const Image *ima, const ImageUser *iuser)
+{
+  const ImageLayer *layer = iuser ? image_user_find_layer(ima, iuser) : ima->layers.first();
+  if (layer == nullptr) {
+    return nullptr;
+  }
+  return iuser ? image_user_find_pass(ima, layer, iuser) : image_layer_default_pass(layer);
+}
+
+/** Convert legacy indices to names, before changing the selection by name. */
+static void image_user_convert_legacy(const Image *ima, ImageUser *iuser)
+{
+  if (!image_user_is_legacy(ima, iuser)) {
+    return;
+  }
+  const ImageLayer *layer = image_user_find_layer(ima, iuser);
+  if (layer == nullptr) {
+    return;
+  }
+  const ImagePass *pass = image_user_find_pass(ima, layer, iuser);
+  STRNCPY(iuser->layer_name, layer->name);
+  STRNCPY(iuser->pass_name, pass ? pass->name : "");
+  iuser->layer = iuser->pass = 0;
 }
 
 int BKE_image_get_tile_label(const Image *ima, const ImageTile *tile, MutableCStr label)
@@ -3777,9 +4115,10 @@ bool BKE_image_fill_tile(Image *ima, ImageTile *tile)
   ImBuf *tile_ibuf = add_ibuf_for_tile(ima, tile);
 
   if (tile_ibuf != nullptr) {
-    const ImageCacheKey key{.tile_number = tile->tile_number,
-                            .view = BKE_image_is_multiview(ima) ? 0 : IMA_NO_VIEW,
-                            .multi_index = BKE_image_is_multilayer(ima) ? 0 : IMA_NO_INDEX};
+    const ImageCacheKey key{.pass = image_has_layers(ima) ? image_user_find_pass(ima, nullptr) :
+                                                            nullptr,
+                            .tile_number = tile->tile_number,
+                            .view = BKE_image_is_multiview(ima) ? 0 : IMA_NO_VIEW};
     imagecache_put(ima, key, tile_ibuf);
     BKE_image_release_ibuf(ima, tile_ibuf, nullptr);
     return true;
@@ -3930,57 +4269,99 @@ void BKE_image_set_filepath_from_tile_number(char *filepath,
   }
 }
 
-RenderPass *BKE_image_multilayer_index(RenderResult *rr, ImageUser *iuser)
+bool BKE_image_has_layers(const Image *ima)
 {
-  /* If layer or pass changes, we need an index for the imbufs list. */
-  /* NOTE: it is called for rendered results, but it doesn't use the index! */
-
-  RenderLayer *rl;
-  RenderPass *rpass = nullptr;
-
-  if (rr == nullptr) {
-    return nullptr;
-  }
-
-  if (iuser) {
-    short index = 0, rv_index, rl_index = 0;
-    bool is_stereo = (iuser->flag & IMA_SHOW_STEREO) && RE_RenderResult_is_stereo(rr);
-
-    rv_index = is_stereo ? iuser->multiview_eye : iuser->view;
-
-    for (rl = rr->layers.first(); rl; rl = rl->next, rl_index++) {
-      if (iuser->layer == rl_index) {
-        int rp_index;
-        rpass = image_render_pass_get(rl, iuser->pass, rv_index, &rp_index);
-        iuser->multi_index = index + rp_index;
-        break;
-      }
-
-      index += rl->passes.count();
-    }
-  }
-
-  return rpass;
+  return ima->type == IMA_TYPE_R_RESULT || image_has_layers(ima);
 }
 
-void BKE_image_multiview_index(const Image *ima, ImageUser *iuser)
+static void image_sync_render_layers(Image *ima);
+
+const ListBaseT<ImageLayer> &BKE_image_layers(const Image *ima)
 {
-  if (iuser) {
-    bool is_stereo = BKE_image_is_stereo(ima) && (iuser->flag & IMA_SHOW_STEREO);
-    if (is_stereo) {
-      iuser->multi_index = iuser->multiview_eye;
-    }
-    else {
-      if ((iuser->view < 0) ||
-          (iuser->view >= BLI_listbase_count_at_most(&ima->views, iuser->view + 1)))
-      {
-        iuser->multi_index = iuser->view = 0;
-      }
-      else {
-        iuser->multi_index = iuser->view;
-      }
-    }
+  image_sync_render_layers(const_cast<Image *>(ima));
+
+  static const ListBaseT<ImageLayer> empty_layers = {};
+  return image_has_layers(ima) ? ima->layers : empty_layers;
+}
+
+const ListBaseT<ImageLayer> &BKE_image_ensure_layers(Image *ima, const ImageUser *iuser)
+{
+  {
+    std::scoped_lock lock(ima->runtime->cache_mutex);
+    image_ensure_layers_from_header(ima, iuser);
   }
+  return BKE_image_layers(ima);
+}
+
+bool BKE_image_layers_have_name(const Image *ima)
+{
+  const ListBaseT<ImageLayer> &layers = BKE_image_layers(ima);
+  const ImageLayer *first = layers.first();
+  return first && (first->next || first->name[0] != '\0');
+}
+
+ImageLayer *BKE_image_user_layer(const Image *ima, const ImageUser *iuser)
+{
+  const ListBaseT<ImageLayer> &layers = BKE_image_layers(ima);
+  if (layers.is_empty()) {
+    return nullptr;
+  }
+  if (iuser == nullptr) {
+    return layers.first();
+  }
+  return const_cast<ImageLayer *>(image_user_find_layer(ima, iuser));
+}
+
+ImagePass *BKE_image_user_pass(const Image *ima, const ImageUser *iuser)
+{
+  if (!image_has_layers(ima)) {
+    return nullptr;
+  }
+  return const_cast<ImagePass *>(image_user_find_pass(ima, iuser));
+}
+
+ImageView *BKE_image_user_view(const Image *ima, const ImageUser *iuser)
+{
+  return static_cast<ImageView *>(BLI_findlink(&ima->views, image_user_view_index(ima, iuser)));
+}
+
+std::string BKE_image_user_exr_part_name(Image *ima, const ImageUser *iuser)
+{
+  if (ima->type != IMA_TYPE_MULTILAYER ||
+      !ELEM(ima->source, IMA_SRC_FILE, IMA_SRC_SEQUENCE, IMA_SRC_TILED))
+  {
+    return "";
+  }
+
+  /* Match part names from #IMB_exr_write_pass. */
+  const auto part_name = [](const char *layer_name, const char *pass_name) {
+    return (layer_name[0] == '\0') ? std::string(pass_name) :
+                                     layer_name + ("." + std::string(pass_name));
+  };
+
+  /* Look up the layer and pass in the file, for the same fallback to the first layer and
+   * default pass as other image users when the selected names are not found. */
+  BKE_image_ensure_layers(ima, iuser);
+  const ImageLayer *layer = BKE_image_user_layer(ima, iuser);
+  const ImagePass *pass = BKE_image_user_pass(ima, iuser);
+  if (layer == nullptr || pass == nullptr) {
+    return "";
+  }
+  return part_name(layer->name, pass->name);
+}
+
+void BKE_image_user_layer_set(const Image *ima, ImageUser *iuser, const StringRefNull layer_name)
+{
+  /* Convert first, to keep a legacy pass selection if the new layer has the same pass. */
+  image_user_convert_legacy(ima, iuser);
+  STRNCPY(iuser->layer_name, layer_name.c_str());
+}
+
+void BKE_image_user_pass_set(const Image *ima, ImageUser *iuser, const StringRefNull pass_name)
+{
+  /* Convert first, to keep a legacy layer selection. */
+  image_user_convert_legacy(ima, iuser);
+  STRNCPY(iuser->pass_name, pass_name.c_str());
 }
 
 bool BKE_image_is_multilayer(const Image *ima)
@@ -4014,33 +4395,64 @@ bool BKE_image_is_stereo(const Image *ima)
           BLI_findstring(&ima->views, STEREO_RIGHT_NAME, offsetof(ImageView, name)));
 }
 
-static void image_init_multilayer_multiview(Image *ima, RenderResult *rr)
+/** Test if \a views has the given names. */
+static bool image_views_match(const ListBaseT<ImageView> &views,
+                              const Span<StringRefNull> view_names)
 {
-  /* update image views from render views, but only if they actually changed,
-   * to avoid invalid memory access during render. ideally these should always
-   * be acquired with a mutex along with the render result, but there are still
-   * some places with just an image pointer that need to access views */
-  if (rr && ima->views.count() == rr->views.count()) {
-    ImageView *iv = ima->views.first();
-    RenderView *rv = rr->views.first();
-    bool modified = false;
-    for (; rv; rv = rv->next, iv = iv->next) {
-      modified |= !STREQ(rv->name, iv->name);
+  const ImageView *iv = views.first();
+  for (const StringRefNull name : view_names) {
+    if (iv == nullptr || iv->name != name) {
+      return false;
     }
-    if (!modified) {
-      return;
-    }
+    iv = iv->next;
+  }
+  return iv == nullptr;
+}
+
+static void image_init_multilayer_multiview(Image *ima, const Span<StringRefNull> view_names)
+{
+  /* Set #Image.views from the views of a render result or multi-layer EXR file.
+   * Like layers, old views are kept as other threads may still be reading them. */
+
+  if (image_views_match(ima->views, view_names)) {
+    return;
   }
 
-  BKE_image_free_views(ima);
-
-  if (rr) {
-    for (RenderView &rv : rr->views) {
+  Vector<ListBaseT<ImageView>> &old = ima->runtime->layers.old_views;
+  ListBaseT<ImageView> views = {nullptr, nullptr};
+  for (const int64_t i : old.index_range()) {
+    if (image_views_match(old[i], view_names)) {
+      views = old[i];
+      old.remove_and_reorder(i);
+      break;
+    }
+  }
+  if (views.is_empty()) {
+    for (const StringRefNull name : view_names) {
       ImageView *iv = MEM_new<ImageView>("Viewer Image View");
-      STRNCPY_UTF8(iv->name, rv.name);
-      BLI_addtail(&ima->views, iv);
+      STRNCPY_UTF8(iv->name, name.c_str());
+      BLI_addtail(&views, iv);
     }
   }
+
+  const ListBaseT<ImageView> replaced = ima->views;
+  ima->views.last_ = views.last_;
+  std::atomic_ref(ima->views.first_).store(views.first_, std::memory_order_release);
+
+  if (!replaced.is_empty()) {
+    old.append(replaced);
+  }
+}
+
+static void image_init_multilayer_multiview(Image *ima, const RenderResult *rr)
+{
+  Vector<StringRefNull> view_names;
+  if (rr) {
+    for (const RenderView &rv : rr->views) {
+      view_names.append(rv.name);
+    }
+  }
+  image_init_multilayer_multiview(ima, view_names);
 }
 
 RenderResult *BKE_image_acquire_renderresult(Image *ima)
@@ -4051,10 +4463,9 @@ RenderResult *BKE_image_acquire_renderresult(Image *ima)
 
   RenderResult *rr = nullptr;
 
-  if (ima->rr) {
-    rr = ima->rr;
-  }
-  else if (scene && ima->type == IMA_TYPE_R_RESULT) {
+  /* Only render results still use a RenderResult, loaded multi-layer EXR files keep their
+   * layers in #Image.layers. */
+  if (scene && ima->type == IMA_TYPE_R_RESULT) {
     if (scene->render_slot == scene->last_render_slot) {
       rr = RE_AcquireResultRead(RE_GetSceneRender(scene));
     }
@@ -4083,14 +4494,85 @@ void BKE_image_release_renderresult(Image *ima, RenderResult *render_result)
     RE_FreeRenderResult(render_result);
   }
 
-  if (ima->rr) {
-    /* pass */
-  }
-  else if (scene && ima->type == IMA_TYPE_R_RESULT) {
+  if (scene && ima->type == IMA_TYPE_R_RESULT) {
     if (scene->render_slot == scene->last_render_slot) {
       RE_ReleaseResult(RE_GetSceneRender(scene));
     }
   }
+}
+
+/* Build a new layer list from the render result, to be assigned to #Image.layers at once. */
+static ListBaseT<ImageLayer> image_copy_render_layers(const RenderResult *rr)
+{
+  ListBaseT<ImageLayer> layers = {nullptr, nullptr};
+  for (const RenderLayer &src_layer : rr->layers) {
+    ImageLayer *layer = MEM_new<ImageLayer>(__func__);
+    STRNCPY(layer->name, src_layer.name);
+    BLI_addtail(&layers, layer);
+
+    for (const RenderPass &src_pass : src_layer.passes) {
+      /* A render layer has a pass for each view, an image layer one for all views. */
+      if (BLI_findstring(&layer->passes, src_pass.name, offsetof(ImagePass, name))) {
+        continue;
+      }
+      ImagePass *pass = MEM_new<ImagePass>(__func__);
+      STRNCPY(pass->name, src_pass.name);
+      STRNCPY(pass->chan_id, src_pass.chan_id);
+      pass->channels_num = src_pass.channels;
+      BLI_addtail(&layer->passes, pass);
+    }
+  }
+
+  return layers;
+}
+
+/** Sync #Image.layers from a #RenderResult. */
+static void image_sync_render_layers(Image *ima)
+{
+  if (ima->type != IMA_TYPE_R_RESULT) {
+    return;
+  }
+
+  /* Copy the layers when the render result version changed. It's unique over
+   * all render results, so this also detects switching render slots. */
+  std::atomic<uint64_t> &synced_version = ima->runtime->layers.render_result_layers_version;
+  RenderResult *rr = BKE_image_acquire_renderresult(ima);
+  const uint64_t version = rr ? rr->layers_version : 0;
+  const bool changed = synced_version.load(std::memory_order_acquire) != version;
+  ListBaseT<ImageLayer> layers = {nullptr, nullptr};
+  if (changed && rr != nullptr) {
+    layers = image_copy_render_layers(rr);
+  }
+  BKE_image_release_renderresult(ima, rr);
+
+  if (!changed) {
+    return;
+  }
+
+  /* Other threads read the layers while holding the lock, when acquiring buffers. Lock only
+   * after releasing the render result, as they acquire it while holding the lock. */
+  std::scoped_lock lock(ima->runtime->cache_mutex);
+
+  /* Another thread synced while we were building the layers list. */
+  if (synced_version.load(std::memory_order_relaxed) == version) {
+    image_free_layers(&layers);
+    return;
+  }
+
+  /* Replaced layers may still be read by other threads, e.g. Python handlers on the render
+   * thread. They are freed after render. */
+  image_layers_replace(ima, std::move(layers));
+  synced_version.store(version, std::memory_order_release);
+}
+
+void BKE_image_free_old_render_layers(Image *ima)
+{
+  if (ima == nullptr || ima->type != IMA_TYPE_R_RESULT) {
+    return;
+  }
+
+  std::scoped_lock lock(ima->runtime->cache_mutex);
+  image_free_old_layers(ima);
 }
 
 bool BKE_image_is_openexr(Image *ima)
@@ -4173,27 +4655,255 @@ static void image_add_view(Image *ima, const char *viewname, const char *filepat
   }
 }
 
-/* After imbuf load, OpenEXR type can return with a EXR-handle open
- * in that case we have to build a render-result. */
-static void image_create_multilayer(Image *ima, ImBuf *ibuf, ExrReadHandle *handle, int framenr)
+/**
+ * View names of a multi-layer EXR file, with an unnamed view if it has none. Stereo views go
+ * first, for stereo drawing.
+ */
+static Vector<StringRefNull> image_exr_view_names(ExrReadHandle *handle)
 {
+  Vector<StringRefNull> names;
+  for (const StringRefNull view : IMB_exr_get_views(handle)) {
+    if (view == STEREO_LEFT_NAME) {
+      names.insert(0, view);
+    }
+    else if (view == STEREO_RIGHT_NAME) {
+      names.insert(names.first_index_of_try(STEREO_LEFT_NAME) + 1, view);
+    }
+    else {
+      names.append(view);
+    }
+  }
+  if (names.is_empty()) {
+    names.append("");
+  }
+  return names;
+}
+
+/**
+ * Build #Image.layers and #Image.views from the header of the first EXR file loaded.
+ * They are shared by all frames and UDIM tiles.
+ */
+static void image_create_layers(Image *ima, ExrReadHandle *handle, const Span<ExrPassInfo> passes)
+{
+  if (image_has_layers(ima)) {
+    return;
+  }
+
+  /* Clear buffers cached before the layers existed, for example a failed load. Keep modified
+   * buffers, like a painted generated UDIM tile, to cache them again with a pass below. */
+  Vector<std::pair<ImageCacheKey, ImBuf *>> modified_ibufs;
+  if (ima->runtime->cache != nullptr) {
+    IMB_cache_cleanup(
+        ima->runtime->cache,
+        [](ImBuf *ibuf, void *userkey, void *userdata) {
+          if (ibuf && (ibuf->userflags & IB_BITMAPDIRTY)) {
+            IMB_refImBuf(ibuf);
+            static_cast<Vector<std::pair<ImageCacheKey, ImBuf *>> *>(userdata)->append(
+                {*static_cast<const ImageCacheKey *>(userkey), ibuf});
+          }
+          return true;
+        },
+        &modified_ibufs);
+  }
+
+  image_init_multilayer_multiview(ima, image_exr_view_names(handle));
+
+  /* Build the view-independent layers from the EXR header (file order). */
+  ListBaseT<ImageLayer> layers = {nullptr, nullptr};
+  for (const ExrPassInfo &info : passes) {
+    const std::string layer_name(info.layer);
+    ImageLayer *layer = static_cast<ImageLayer *>(
+        BLI_findstring(&layers, layer_name.c_str(), offsetof(ImageLayer, name)));
+    if (layer == nullptr) {
+      layer = MEM_new<ImageLayer>(__func__);
+      STRNCPY(layer->name, layer_name.c_str());
+      BLI_addtail(&layers, layer);
+    }
+    const std::string pass_name(info.pass);
+    if (BLI_findstring(&layer->passes, pass_name.c_str(), offsetof(ImagePass, name)) != nullptr) {
+      continue;
+    }
+    ImagePass *pass = MEM_new<ImagePass>(__func__);
+    STRNCPY(pass->name, pass_name.c_str());
+    STRNCPY(pass->chan_id, std::string(info.chan_id).c_str());
+    pass->channels_num = info.channels;
+    BLI_addtail(&layer->passes, pass);
+  }
+  image_layers_replace(ima, std::move(layers));
+  ima->runtime->layers.filepath = ima->filepath;
+
+  /* Lookups now include the pass, use the default pass like #BKE_image_fill_tile. */
+  const ImagePass *default_pass = image_user_find_pass(ima, nullptr);
+  for (auto [key, ibuf] : modified_ibufs) {
+    key.pass = default_pass;
+    imagecache_put(ima, key, ibuf);
+    IMB_freeImBuf(ibuf);
+  }
+}
+
+/** The layer containing \a pass. */
+static const ImageLayer *image_pass_layer(const Image *ima, const ImagePass *pass)
+{
+  for (const ImageLayer &layer : ima->layers) {
+    if (BLI_findindex(&layer.passes, pass) != -1) {
+      return &layer;
+    }
+  }
+  return nullptr;
+}
+
+/**
+ * A cached pass buffer for the frame or tile of \a key, to share its file metadata.
+ * The caller must free it.
+ */
+static ImBuf *image_multilayer_find_cached_ibuf(Image *ima, ImageCacheKey key)
+{
+  const int views_num = BKE_image_is_multiview(ima) ? ima->views.count() : 0;
+  for (const ImageLayer &layer : ima->layers) {
+    for (const ImagePass &pass : layer.passes) {
+      key.pass = &pass;
+      for (const int view : IndexRange(std::max(views_num, 1))) {
+        key.view = views_num ? view : IMA_NO_VIEW;
+        if (ImBuf *ibuf = imagecache_peek(ima, key)) {
+          return ibuf;
+        }
+      }
+    }
+  }
+  return nullptr;
+}
+
+/**
+ * After an EXR-handle #ImBuf load, ensure #Image.layers exists and read the pass
+ * selected by \a iuser into the per-Image keyed cache. \a key carries the cache
+ * slot (frame or UDIM tile) the buffers belong to.
+ *
+ * Passes are read on demand. Other passes in the same part of the file are read
+ * along with it, as that costs little extra. For example single-part files are
+ * read entirely, and multi-part files written by Blender one pass at a time.
+ */
+static void image_create_multilayer(
+    Image *ima, ImBuf *ibuf, ExrReadHandle *handle, ImageCacheKey key, ImageUser *iuser)
+{
+  Vector<ExrPassInfo> passes = IMB_exr_get_passes(handle);
+  image_create_layers(ima, handle, passes);
+
+  const ImagePass *selected_pass = image_user_find_pass(ima, iuser);
+  const ImageLayer *selected_layer = selected_pass ? image_pass_layer(ima, selected_pass) :
+                                                     nullptr;
+  if (selected_layer == nullptr) {
+    return;
+  }
+
+  /* Find the part of the file containing the selected pass and view. */
+  const int selected_view = BKE_image_is_multiview(ima) ? image_effective_view(ima, iuser) : 0;
+  auto entry_view = [&](const ExrPassInfo &entry) {
+    return entry.view.is_empty() ?
+               0 :
+               BLI_findstringindex(&ima->views, entry.view.c_str(), offsetof(ImageView, name));
+  };
+  const ExrPassInfo *selected_entry = nullptr;
+  for (const ExrPassInfo &entry : passes) {
+    if (entry.layer == selected_layer->name && entry.pass == selected_pass->name &&
+        entry_view(entry) == selected_view)
+    {
+      selected_entry = &entry;
+      break;
+    }
+  }
+  if (selected_entry == nullptr) {
+    return;
+  }
+
+  /* Gather passes of that part, keeping buffers that are already cached and may have been
+   * modified, for example by painting. */
+  Vector<ExrPassInfo> read_entries;
+  Vector<ImageCacheKey> read_keys;
+  for (const ExrPassInfo &entry : passes) {
+    if (entry.part != selected_entry->part) {
+      continue;
+    }
+    const ImageLayer *layer = static_cast<const ImageLayer *>(
+        BLI_findstring(&ima->layers, entry.layer.c_str(), offsetof(ImageLayer, name)));
+    const ImagePass *pass = layer ? static_cast<const ImagePass *>(
+                                        BLI_findstring(&layer->passes,
+                                                       entry.pass.c_str(),
+                                                       offsetof(ImagePass, name))) :
+                                    nullptr;
+    /* Layers are shared by all frames, tiles and views. Skip passes that changed
+     * in the meantime and differ in this file. */
+    if (pass == nullptr || entry.channels != pass->channels_num) {
+      continue;
+    }
+
+    ImageCacheKey put_key = key;
+    put_key.pass = pass;
+    /* Match the view keying of #image_effective_view: a numeric view for a
+     * multi-view image, #IMA_NO_VIEW for a single-view one. */
+    put_key.view = BKE_image_is_multiview(ima) ? entry_view(entry) : IMA_NO_VIEW;
+
+    if (ImBuf *cached_ibuf = imagecache_peek(ima, put_key)) {
+      IMB_freeImBuf(cached_ibuf);
+      continue;
+    }
+
+    read_entries.append(entry);
+    read_keys.append(put_key);
+  }
+
+  /* Move the selected pass to the end, so it goes in the cache last and is more likely
+   * to not be evicted. */
+  for (int64_t i = read_entries.size() - 1, end = read_entries.size(); i >= 0; i--) {
+    if (read_keys[i].pass == selected_pass) {
+      end--;
+      std::swap(read_entries[i], read_entries[end]);
+      std::swap(read_keys[i], read_keys[end]);
+    }
+  }
+
+  if (read_entries.is_empty()) {
+    return;
+  }
+
   const char *colorspace = ima->colorspace_settings.name;
-  bool predivide = (ima->alpha_mode == IMA_ALPHA_PREMUL);
+  const bool predivide = (ima->alpha_mode == IMA_ALPHA_PREMUL);
+  IMB_exr_read_passes(handle, read_entries, colorspace, predivide);
 
-  /* only load rr once for multiview */
-  if (!ima->rr) {
-    ima->rr = RE_MultilayerConvert(handle, colorspace, predivide, ibuf->x, ibuf->y);
+  /* Cryptomatte manifests can be large, so all passes share the file metadata, also with
+   * passes read before. */
+  ImBuf *metadata_ibuf = image_multilayer_find_cached_ibuf(ima, key);
+  if (metadata_ibuf == nullptr) {
+    metadata_ibuf = ibuf;
+    IMB_refImBuf(ibuf);
   }
 
-  IMB_exr_close(handle);
+  ImBufMetadata meta;
+  IMB_exr_get_image_metadata(handle, &meta);
 
-  if (ima->rr != nullptr) {
-    ima->rr->framenr = framenr;
-    BKE_stamp_info_from_imbuf(ima->rr, ibuf);
+  for (const int i : read_entries.index_range()) {
+    ImBuf *pass_ibuf = read_entries[i].ibuf;
+    if (pass_ibuf == nullptr) {
+      continue;
+    }
+
+    /* Remember which frame this sequence buffer holds, for per-frame cache management. */
+    pass_ibuf->fileframe = key.frame;
+
+    /* File format and options, for saving. Half float is per pass, not for the whole file. */
+    const bool half_float = pass_ibuf->foptions.flag & OPENEXR_HALF;
+    pass_ibuf->ftype = ibuf->ftype;
+    pass_ibuf->foptions = ibuf->foptions;
+    SET_FLAG_FROM_TEST(pass_ibuf->foptions.flag, half_float, OPENEXR_HALF);
+    pass_ibuf->meta = meta;
+    if (metadata_ibuf->metadata() != nullptr) {
+      pass_ibuf->assign_metadata(metadata_ibuf->metadata(), metadata_ibuf->metadata_sharing_info);
+    }
+
+    imagecache_put(ima, read_keys[i], pass_ibuf);
+    IMB_freeImBuf(pass_ibuf);
   }
 
-  /* set proper views */
-  image_init_multilayer_multiview(ima, ima->rr);
+  IMB_freeImBuf(metadata_ibuf);
 }
 
 /** Common stuff to do with images after loading. */
@@ -4241,9 +4951,34 @@ static int image_num_viewfiles(Image *ima)
   if (ima->views_format == R_IMF_VIEWS_STEREO_3D) {
     return 1;
   }
+  /* Views read from a multi-view EXR file have no file path. */
+  if (ima->type == IMA_TYPE_MULTILAYER && ima->views.first()->filepath[0] == '\0') {
+    return 1;
+  }
   /* R_IMF_VIEWS_INDIVIDUAL */
 
   return ima->views.count();
+}
+
+static bool image_packedfiles_complete(const Image *ima, const int tot_viewfiles)
+{
+  /* Test if there is a packed file for every view file and tile. Files packed
+   * before the views were known may have fewer, extra packed files are unused. */
+  for (const int view : IndexRange(tot_viewfiles)) {
+    for (const ImageTile &tile : ima->tiles) {
+      bool found = false;
+      for (const ImagePackedFile &imapf : ima->packedfiles) {
+        if (imapf.view == view && imapf.tile_number == tile.tile_number) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 static ImBuf *image_load_sequence_multilayer(Image *ima,
@@ -4251,56 +4986,41 @@ static ImBuf *image_load_sequence_multilayer(Image *ima,
                                              ImageCacheKey key,
                                              int frame)
 {
-  ImBuf *ibuf = nullptr;
-
-  /* either we load from RenderResult, or we have to load a new one */
-
-  /* check for new RenderResult */
-  if (ima->rr == nullptr || frame != ima->rr->framenr) {
-    if (ima->rr) {
-      /* Cached image buffers shares pointers with render result,
-       * need to ensure there's no image buffers are hanging around
-       * with dead links after freeing the render result.
-       */
-      image_free_cached_frames(ima);
-      RE_FreeRenderResult(ima->rr);
-      ima->rr = nullptr;
-    }
-
-    /* Not multilayer, cache without pass index. */
-    key.multi_index = IMA_NO_INDEX;
-    ibuf = image_load_image_file(ima, iuser, key, frame, true);
-
-    if (ibuf) { /* actually an error */
-      ima->type = IMA_TYPE_IMAGE;
-      printf("error, multi is normal image\n");
-    }
-
-    key.view = image_effective_view(ima, iuser);
-  }
-  if (ima->rr) {
-    RenderPass *rpass = BKE_image_multilayer_index(ima->rr, iuser);
-
-    if (rpass && rpass->ibuf) {
-      ibuf = rpass->ibuf;
-      IMB_refImBuf(ibuf);
-
-      BKE_imbuf_stamp_info(ima->rr, ibuf);
-      ibuf->meta = ima->rr->meta;
-
+  /* Layers are shared by all frames and tiles, buffers are per frame and tile. */
+  if (image_has_layers(ima)) {
+    ImageCacheKey pass_key = key;
+    pass_key.pass = image_user_find_pass(ima, iuser);
+    if (ImBuf *ibuf = imagecache_get(ima, pass_key, nullptr)) {
       image_init_after_load(ima, iuser, ibuf);
-      ibuf->fileframe = frame;
-      key.multi_index = iuser ? iuser->multi_index : IMA_NO_INDEX;
-      imagecache_put(ima, key, ibuf);
-    }
-    else if (rpass == nullptr && iuser) {
-      iuser->multi_index = IMA_INDEX_MISSING_LAYER;
+      return ibuf;
     }
   }
+
+  /* Load the buffers of this frame or tile, building the layers if needed. Without a pass in the
+   * key, for caching the buffer of a file that is not multi-layer. */
+  ImBuf *ibuf = image_load_image_file(ima, iuser, key, frame, true);
+  if (ibuf) { /* actually an error */
+    ima->type = IMA_TYPE_IMAGE;
+    image_layers_replace(ima, {});
+    printf("error, multi is normal image\n");
+    return ibuf;
+  }
+
+  key.view = image_effective_view(ima, iuser);
 
   /* Cache null to indicate failed load. */
-  if (ibuf == nullptr && (ima->rr == nullptr || iuser)) {
-    key.multi_index = iuser ? iuser->multi_index : IMA_NO_INDEX;
+  if (!image_has_layers(ima)) {
+    imagecache_put(ima, key, nullptr);
+    return nullptr;
+  }
+
+  key.pass = image_user_find_pass(ima, iuser);
+  ibuf = imagecache_get(ima, key, nullptr);
+  if (ibuf) {
+    image_init_after_load(ima, iuser, ibuf);
+  }
+  else {
+    /* Cache null to indicate a missing pass. */
     imagecache_put(ima, key, nullptr);
   }
 
@@ -4357,7 +5077,6 @@ static ImBuf *image_load_movie_file(Image *ima, ImageUser *iuser, int frame)
   ImBuf *ibuf = nullptr;
   const bool is_multiview = BKE_image_is_multiview(ima);
   const int tot_viewfiles = image_num_viewfiles(ima);
-
   if (!BLI_listbase_count_is_equal_to(&ima->anims, tot_viewfiles)) {
     image_free_anims(ima);
 
@@ -4406,9 +5125,11 @@ static ImBuf *image_load_movie_file(Image *ima, ImageUser *iuser, int frame)
 static ImBuf *load_image_single(Image *ima,
                                 ImageUser *iuser,
                                 int cfra,
+                                const ImageCacheKey &key,
                                 const int view_id,
                                 const bool has_packed,
                                 const bool is_sequence,
+                                const bool layers_only,
                                 bool *r_cache_ibuf)
 {
   char filepath[FILE_MAX];
@@ -4416,6 +5137,9 @@ static ImBuf *load_image_single(Image *ima,
   ExrReadHandle *exr_handle = nullptr;
   ImBufFlags flag = ImBufFlags::ByteData | ImBufFlags::MultiLayer | ImBufFlags::Metadata |
                     imbuf_alpha_flags_for_image(ima);
+  if (layers_only) {
+    flag |= ImBufFlags::Test;
+  }
 
   *r_cache_ibuf = true;
   const int tile_number = image_get_tile_number_from_iuser(ima, iuser);
@@ -4441,7 +5165,7 @@ static ImBuf *load_image_single(Image *ima,
     }
   }
   else {
-    if (is_sequence) {
+    if (is_sequence && !layers_only) {
       ima->lastframe = cfra;
     }
 
@@ -4461,7 +5185,16 @@ static ImBuf *load_image_single(Image *ima,
 
     iuser_t.view = view_id;
 
-    BKE_image_user_file_path(&iuser_t, ima, filepath);
+    /* Passes of multi-layer images are loaded on demand, from the same filepath
+     * the layers were originally loaded from (in case it changed). */
+    const std::string &layers_filepath = ima->runtime->layers.filepath;
+    image_user_file_path(G_MAIN,
+                         &iuser_t,
+                         ima,
+                         layers_filepath.empty() ? ima->filepath : layers_filepath.c_str(),
+                         filepath,
+                         true,
+                         true);
 
     /* read ibuf */
     ibuf = IMB_load_image_from_filepath(filepath, flag, &ima->colorspace_settings);
@@ -4472,17 +5205,30 @@ static ImBuf *load_image_single(Image *ima,
 
   if (ibuf) {
     if (flag_is_set(ibuf->flags, ImBufFlags::MultiLayer)) {
-      /* Handle multilayer and multiview cases, don't assign ibuf here. will be set layer
-       * in BKE_image_acquire_ibuf from ima->rr. The loaded ibuf only contains metadata,
-       * so it is discarded here. */
+      /* Handle multilayer and multiview cases, don't assign ibuf here: the
+       * multi-layer pixels are loaded into the Image.layers cache. The
+       * loaded ibuf only contains metadata, so it is discarded here. */
       if (exr_handle) {
-        image_create_multilayer(ima, ibuf, exr_handle, cfra);
+        if (layers_only) {
+          image_create_layers(ima, exr_handle, IMB_exr_get_passes(exr_handle));
+        }
+        else {
+          image_create_multilayer(ima, ibuf, exr_handle, key, iuser);
+        }
+        IMB_exr_close(exr_handle);
         ima->type = IMA_TYPE_MULTILAYER;
       }
       IMB_freeImBuf(ibuf);
       ibuf = nullptr;
-      /* Null ibuf in the cache means the image failed to load. However for multilayer we load
-       * pixels into RenderResult instead and intentionally leave ibuf null. */
+      /* Null ibuf in the cache means the image failed to load. For multi-layer
+       * EXR the pixels live in the per-Image cache, so leaving ibuf null here
+       * is intentional. */
+      *r_cache_ibuf = false;
+    }
+    else if (layers_only) {
+      /* Not a multi-layer EXR file, only the header was read. */
+      IMB_freeImBuf(ibuf);
+      ibuf = nullptr;
       *r_cache_ibuf = false;
     }
     else {
@@ -4524,23 +5270,28 @@ static ImBuf *image_load_image_file(
   const int tot_viewfiles = image_num_viewfiles(ima);
   bool has_packed = BKE_image_has_packedfile(ima);
 
-  if (!(is_sequence || is_tiled)) {
+  /* Buffers loaded here always belong to the image's own pass (null for
+   * multi-layer EXR, whose per-pass buffers are keyed in #image_create_multilayer). */
+  key.pass = nullptr;
+
+  /* Multi-layer EXR passes are loaded on demand, keep the passes loaded before. */
+  const bool is_multilayer_loaded = ima->type == IMA_TYPE_MULTILAYER && image_has_layers(ima);
+
+  if (!(is_sequence || is_tiled || is_multilayer_loaded)) {
     /* ensure clean ima */
     BKE_image_free_buffers(ima);
   }
 
   /* this should never happen, but just playing safe */
-  if (!is_sequence && has_packed) {
-    const int totfiles = tot_viewfiles * ima->tiles.count();
-    if (!BLI_listbase_count_is_equal_to(&ima->packedfiles, totfiles)) {
-      image_free_packedfiles(ima);
-      has_packed = false;
-    }
+  if (!is_sequence && has_packed && !image_packedfiles_complete(ima, tot_viewfiles)) {
+    BKE_image_free_packedfiles(ima);
+    has_packed = false;
   }
 
   if (!is_multiview) {
     bool put_in_cache;
-    ibuf = load_image_single(ima, iuser, cfra, 0, has_packed, is_sequence, &put_in_cache);
+    ibuf = load_image_single(
+        ima, iuser, cfra, key, 0, has_packed, is_sequence, false, &put_in_cache);
     if (put_in_cache) {
       key.view = IMA_NO_VIEW;
       imagecache_put(ima, key, ibuf);
@@ -4550,12 +5301,19 @@ static ImBuf *image_load_image_file(
     const int totviews = ima->views.count();
     BLI_assert(totviews > 0);
 
-    Array<ImBuf *> ibuf_arr(totviews);
-    Array<bool> cache_ibuf_arr(totviews);
+    /* With fewer view files than views, the remaining views are filled in below or unused. */
+    Array<ImBuf *> ibuf_arr(totviews, nullptr);
+    Array<bool> cache_ibuf_arr(totviews, false);
 
+    const int requested_view = iuser ? image_effective_view(ima, iuser) : 0;
     for (int i = 0; i < tot_viewfiles; i++) {
+      if (is_multilayer_loaded && tot_viewfiles > 1 && i != requested_view) {
+        ibuf_arr[i] = nullptr;
+        cache_ibuf_arr[i] = false;
+        continue;
+      }
       ibuf_arr[i] = load_image_single(
-          ima, iuser, cfra, i, has_packed, is_sequence, &cache_ibuf_arr[i]);
+          ima, iuser, cfra, key, i, has_packed, is_sequence, false, &cache_ibuf_arr[i]);
     }
 
     /* multi-views/multi-layers OpenEXR files directly populate ima, and return null ibuf... */
@@ -4566,7 +5324,6 @@ static ImBuf *image_load_image_file(
     }
 
     /* return the original requested ImBuf */
-    const int requested_view = iuser ? image_effective_view(ima, iuser) : 0;
     const int ibuf_index = (requested_view >= 0 && requested_view < totviews) ? requested_view : 0;
     ibuf = ibuf_arr[ibuf_index];
 
@@ -4599,13 +5356,7 @@ static int image_effective_view(Image *ima, const ImageUser *iuser)
   {
     return ima->eye;
   }
-  if (!iuser) {
-    return 0;
-  }
-  if (BKE_image_is_stereo(ima) && (iuser->flag & IMA_SHOW_STEREO)) {
-    return iuser->multiview_eye;
-  }
-  return iuser->view;
+  return image_user_view_index(ima, iuser);
 }
 
 void BKE_image_populate_cache_from_autosave(Image *ima)
@@ -4657,51 +5408,64 @@ void BKE_image_populate_cache_from_autosave(Image *ima)
   BKE_image_clear_autosave(ima);
 }
 
+/* Fetch the buffer of a loaded multi-layer EXR file from the Image.layers cache,
+ * (re)building the layers and cache from the file when needed. */
 static ImBuf *image_get_ibuf_multilayer(Image *ima, ImageUser *iuser)
 {
-  ImBuf *ibuf = nullptr;
-
-  if (ima->rr == nullptr) {
-    ibuf = image_load_image_file(ima, iuser, ImageCacheKey{}, 0, false);
-    if (ibuf) { /* actually an error */
-      ima->type = IMA_TYPE_IMAGE;
+  /* The layers are loaded; try the cache first. */
+  if (image_has_layers(ima)) {
+    const ImagePass *pass = image_user_find_pass(ima, iuser);
+    ImBuf *ibuf = imagecache_get(
+        ima, ImageCacheKey{.pass = pass, .view = image_effective_view(ima, iuser)}, nullptr);
+    if (ibuf) {
       return ibuf;
     }
+    /* Buffers were evicted from the cache; fall through to reload them. */
   }
-  if (ima->rr) {
-    RenderPass *rpass = BKE_image_multilayer_index(ima->rr, iuser);
 
-    if (rpass && rpass->ibuf) {
-      ibuf = rpass->ibuf;
-      IMB_refImBuf(ibuf);
+  ImBuf *ibuf = image_load_image_file(ima, iuser, ImageCacheKey{}, 0, false);
+  if (ibuf) {
+    /* Not a multi-layer EXR after all. */
+    ima->type = IMA_TYPE_IMAGE;
+    image_layers_replace(ima, {});
+    return ibuf;
+  }
 
+  if (image_has_layers(ima)) {
+    const ImagePass *pass = image_user_find_pass(ima, iuser);
+    ibuf = imagecache_get(
+        ima, ImageCacheKey{.pass = pass, .view = image_effective_view(ima, iuser)}, nullptr);
+    if (ibuf) {
       image_init_after_load(ima, iuser, ibuf);
-
-      BKE_imbuf_stamp_info(ima->rr, ibuf);
-      ibuf->meta = ima->rr->meta;
-
-      imagecache_put(ima,
-                     ImageCacheKey{.view = image_effective_view(ima, iuser),
-                                   .multi_index = iuser ? iuser->multi_index : IMA_NO_INDEX},
-                     ibuf);
     }
-    else if (rpass == nullptr && iuser) {
-      iuser->multi_index = IMA_INDEX_MISSING_LAYER;
+    else {
+      /* Cache null to indicate a missing pass. */
+      imagecache_put(
+          ima, ImageCacheKey{.pass = pass, .view = image_effective_view(ima, iuser)}, nullptr);
     }
   }
 
   /* Cache null to indicate failed load. A failed file load applies to all passes. */
-  if (ibuf == nullptr && ima->rr == nullptr) {
+  if (ibuf == nullptr && !image_has_layers(ima)) {
     imagecache_put(ima, ImageCacheKey{.view = image_effective_view(ima, iuser)}, nullptr);
-  }
-  else if (ibuf == nullptr && iuser) {
-    imagecache_put(
-        ima,
-        ImageCacheKey{.view = image_effective_view(ima, iuser), .multi_index = iuser->multi_index},
-        nullptr);
   }
 
   return ibuf;
+}
+
+/** First pass of the render layer for the view, falling back to the first pass. */
+static RenderPass *image_render_layer_first_pass(RenderLayer *rl, const int view)
+{
+  RenderPass *first = rl->passes.first();
+  if (first == nullptr) {
+    return nullptr;
+  }
+  for (RenderPass &rpass : rl->passes) {
+    if (STREQ(rpass.name, first->name) && rpass.view_id == view) {
+      return &rpass;
+    }
+  }
+  return first;
 }
 
 /* showing RGBA result itself (from compo/sequence) or
@@ -4726,13 +5490,7 @@ static ImBuf *image_get_render_result(Image *ima, ImageUser *iuser, void **r_loc
 
   Render *re = RE_GetSceneRender(scene);
 
-  const int layer = iuser->layer;
-  const int pass = iuser->pass;
-  int actview = iuser->view;
-
-  if (BKE_image_is_stereo(ima) && (iuser->flag & IMA_SHOW_STEREO)) {
-    actview = iuser->multiview_eye;
-  }
+  const int actview = image_user_view_index(ima, iuser);
 
   RenderResult rres{};
   RenderSlot *slot;
@@ -4782,20 +5540,29 @@ static ImBuf *image_get_render_result(Image *ima, ImageUser *iuser, void **r_loc
     /* Without output, fall back to the first layer like final renders. While rendering, show
      * the progress of the layer being rendered instead. */
     RenderLayer *rl = (from_render && G.is_rendering) ?
-                          static_cast<RenderLayer *>(BLI_findlink(&rres.layers, layer)) :
+                          RE_GetRenderLayer(&rres, iuser->layer_name) :
                           nullptr;
     if (rl == nullptr) {
       rl = rres.layers.first();
     }
-    RenderPass *rpass = (rl) ? image_render_pass_get(rl, 0, actview, nullptr) : nullptr;
+    RenderPass *rpass = (rl) ? image_render_layer_first_pass(rl, actview) : nullptr;
     pass_ibuf = (rpass) ? rpass->ibuf : nullptr;
   }
-  else if (RenderLayer *rl = static_cast<RenderLayer *>(BLI_findlink(&rres.layers, layer))) {
+  else if (rres.layers.first()) {
     /* Render layer and pass. */
-    RenderPass *rpass = image_render_pass_get(rl, pass, actview, nullptr);
+    RenderLayer *rl = RE_GetRenderLayer(&rres, iuser->layer_name);
+    if (rl == nullptr) {
+      rl = rres.layers.first();
+    }
+    /* A running render has no #rv, look up the view by id then. */
+    const RenderView *view = rv ? rv : RE_RenderViewGetById(&rres, actview);
+    RenderPass *rpass = RE_pass_find_by_name(rl, iuser->pass_name, view ? view->name : "");
+    if (rpass == nullptr) {
+      rpass = image_render_layer_first_pass(rl, actview);
+    }
     if (rpass) {
       pass_ibuf = rpass->ibuf;
-      if (pass != 0) {
+      if (!STREQ(rpass->name, RE_PASSNAME_COMBINED)) {
         dither = 0.0f; /* don't dither passes */
       }
     }
@@ -4849,6 +5616,12 @@ static ImageCacheKey image_get_cache_key(Image *ima, ImageUser *iuser)
 {
   ImageCacheKey key;
 
+  /* For a loaded multi-layer EXR or render-result viewer the pass is part
+   * of the buffer identity. Images without layers only have a view to resolve. */
+  if (ima->type == IMA_TYPE_MULTILAYER && image_has_layers(ima)) {
+    key.pass = image_user_find_pass(ima, iuser);
+  }
+
   if (ELEM(ima->source, IMA_SRC_MOVIE, IMA_SRC_SEQUENCE)) {
     key.frame = iuser ? iuser->framenr : ima->lastframe;
   }
@@ -4857,10 +5630,6 @@ static ImageCacheKey image_get_cache_key(Image *ima, ImageUser *iuser)
   }
 
   key.view = image_effective_view(ima, iuser);
-
-  if (BKE_image_is_multilayer(ima) && iuser) {
-    key.multi_index = iuser->multi_index;
-  }
 
   return key;
 }
@@ -4891,19 +5660,12 @@ static ImBuf *image_get_cached_ibuf(Image *ima,
     }
     else if (ima->type == IMA_TYPE_MULTILAYER) {
       ibuf = imagecache_get(ima, key, r_is_cached_empty);
+      ima->lastframe = key.frame;
     }
   }
   else if (ima->source == IMA_SRC_FILE) {
-    if (ima->type == IMA_TYPE_IMAGE) {
+    if (ELEM(ima->type, IMA_TYPE_IMAGE, IMA_TYPE_MULTILAYER)) {
       ibuf = imagecache_get(ima, key, r_is_cached_empty);
-    }
-    else if (ima->type == IMA_TYPE_MULTILAYER) {
-      ImageCacheKey multilayer_key = key;
-      if (ima->rr == nullptr) {
-        /* Cache failed load. */
-        multilayer_key.multi_index = IMA_NO_INDEX;
-      }
-      ibuf = imagecache_get(ima, multilayer_key, r_is_cached_empty);
     }
   }
   else if (ima->source == IMA_SRC_GENERATED) {
@@ -5122,73 +5884,6 @@ ImBuf *BKE_image_acquire_ibuf_gpu(
   return image_acquire_ibuf(ima, iuser, r_lock, false, r_load_failed, cached_only);
 }
 
-static int get_multilayer_view_index(const Image &image,
-                                     const ImageUser &image_user,
-                                     const char *view_name)
-{
-  if (BLI_listbase_count_at_most(&image.rr->views, 2) <= 1) {
-    return 0;
-  }
-
-  const int view_image = image_user.view;
-  const bool is_allview = (view_image == 0); /* if view selected == All (0) */
-
-  if (is_allview) {
-    /* Heuristic to match image name with scene names check if the view name exists in the image.
-     */
-    const int view = BLI_findstringindex(&image.rr->views, view_name, offsetof(RenderView, name));
-    if (view == -1) {
-      return 0;
-    }
-    return view;
-  }
-
-  return view_image - 1;
-}
-
-ImBuf *BKE_image_acquire_multilayer_view_ibuf(const RenderData &render_data,
-                                              Image &image,
-                                              const ImageUser &image_user,
-                                              const char *pass_name,
-                                              const char *view_name)
-{
-  std::scoped_lock lock(image.runtime->cache_mutex);
-
-  /* Local changes to the original ImageUser. */
-  ImageUser local_user = image_user;
-
-  /* Force load the image once, possibly with a different user from what it will need to be in the
-   * end. This ensures proper image type, and initializes multi-layer state when needed. */
-  ImBuf *tmp_ibuf = image_acquire_ibuf(&image, &local_user, nullptr, false);
-  IMB_freeImBuf(tmp_ibuf);
-
-  if (BKE_image_is_multilayer(&image)) {
-    BLI_assert(pass_name);
-
-    if (!image.rr) {
-      return nullptr;
-    }
-
-    const RenderLayer *render_layer = static_cast<const RenderLayer *>(
-        BLI_findlink(&image.rr->layers, local_user.layer));
-
-    local_user.view = get_multilayer_view_index(image, local_user, view_name);
-    local_user.pass = BLI_findstringindex(
-        &render_layer->passes, pass_name, offsetof(RenderPass, name));
-
-    if (!BKE_image_multilayer_index(image.rr, &local_user)) {
-      return nullptr;
-    }
-  }
-  else {
-    /* Clear stereo so the view is used directly. */
-    local_user.view = BKE_scene_multiview_view_id_get(&render_data, view_name);
-    local_user.flag &= ~IMA_SHOW_STEREO;
-  }
-
-  return image_acquire_ibuf(&image, &local_user, nullptr, true);
-}
-
 void BKE_image_release_ibuf(Image *ima, ImBuf *ibuf, void *lock)
 {
   if (lock != nullptr) {
@@ -5377,8 +6072,10 @@ void BKE_image_pool_release_ibuf(Image *ima, ImBuf *ibuf, ImagePool *pool)
 bool BKE_image_user_match(const ImageUser &a, const ImageUser &b)
 {
   return a.frames == b.frames && a.offset == b.offset && a.sfra == b.sfra && a.cycl == b.cycl &&
-         a.multi_index == b.multi_index && a.view == b.view && a.layer == b.layer &&
-         a.pass == b.pass && a.tile == b.tile;
+         a.view == b.view && a.multiview_eye == b.multiview_eye &&
+         (a.flag & IMA_SHOW_STEREO) == (b.flag & IMA_SHOW_STEREO) && a.layer == b.layer &&
+         a.pass == b.pass && STREQ(a.layer_name, b.layer_name) &&
+         STREQ(a.pass_name, b.pass_name) && a.tile == b.tile;
 }
 
 int BKE_image_user_frame_get(const ImageUser *iuser, int cfra, bool *r_is_in_range)
@@ -5547,9 +6244,10 @@ void BKE_image_user_file_path(const ImageUser *iuser, const Image *ima, char *fi
   BKE_image_user_file_path_ex(G_MAIN, iuser, ima, filepath, true, true);
 }
 
-void BKE_image_user_file_path_ex(const Main *bmain,
+static void image_user_file_path(const Main *bmain,
                                  const ImageUser *iuser,
                                  const Image *ima,
+                                 const char *base_filepath,
                                  char *filepath,
                                  const bool resolve_udim,
                                  const bool resolve_multiview)
@@ -5560,11 +6258,11 @@ void BKE_image_user_file_path_ex(const Main *bmain,
       BLI_strncpy(filepath, iv->filepath, FILE_MAX);
     }
     else {
-      BLI_strncpy(filepath, ima->filepath, FILE_MAX);
+      BLI_strncpy(filepath, base_filepath, FILE_MAX);
     }
   }
   else {
-    BLI_strncpy(filepath, ima->filepath, FILE_MAX);
+    BLI_strncpy(filepath, base_filepath, FILE_MAX);
   }
 
   if (ELEM(ima->source, IMA_SRC_SEQUENCE, IMA_SRC_TILED)) {
@@ -5588,6 +6286,17 @@ void BKE_image_user_file_path_ex(const Main *bmain,
   }
 
   BLI_path_abs(filepath, ID_BLEND_PATH(bmain, &ima->id));
+}
+
+void BKE_image_user_file_path_ex(const Main *bmain,
+                                 const ImageUser *iuser,
+                                 const Image *ima,
+                                 char *filepath,
+                                 const bool resolve_udim,
+                                 const bool resolve_multiview)
+{
+  image_user_file_path(
+      bmain, iuser, ima, ima->filepath, filepath, resolve_udim, resolve_multiview);
 }
 
 bool BKE_image_has_alpha(Image *image)
@@ -5911,14 +6620,16 @@ static void image_add_individual_views(
     return;
   }
 
-  /* Split base name into prefix and the suffix of one of the views. */
+  /* Split base name into prefix and the suffix of one of the views. Use the
+   * longest matching suffix incase the it's empty or the end of another suffix. */
   char prefix[FILE_MAX] = {'\0'};
+  int64_t match_len = -1;
   for (const auto &[name, suffix] : names_and_suffixes) {
-    if (basename_len >= suffix.size() &&
+    if (basename_len >= suffix.size() && int64_t(suffix.size()) > match_len &&
         STREQLEN(ima->filepath + basename_len - suffix.size(), suffix.c_str(), suffix.size()))
     {
       BLI_strncpy(prefix, ima->filepath, basename_len - suffix.size() + 1);
-      break;
+      match_len = int64_t(suffix.size());
     }
   }
   if (prefix[0] == '\0') {
@@ -5973,11 +6684,9 @@ static Vector<std::pair<std::string, std::string>> image_individual_view_suffixe
     prefix_len = i;
   }
 
+  /* A suffix may be empty, e.g. "shot.png" next to "shot_L.png". */
   Vector<std::pair<std::string, std::string>> names_and_suffixes;
   for (const auto &[name, stem] : names_and_stems) {
-    if (stem.size() == prefix_len) {
-      return {};
-    }
     names_and_suffixes.append({name, stem.substr(prefix_len)});
   }
   return names_and_suffixes;
@@ -5997,6 +6706,12 @@ static void image_update_views_format(Image *ima)
     for (int i = 0; i < 2; i++) {
       image_add_view(ima, names[i], ima->filepath);
     }
+    return;
+  }
+
+  /* Packed file views should not be updated based on the files on disk,
+   * theire images and mapping to views are fixed. */
+  if (BKE_image_has_packedfile(ima)) {
     return;
   }
 

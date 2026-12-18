@@ -102,13 +102,13 @@ class CornerPinOperation : public NodeOperation {
     const float3x3 homography_matrix = compute_homography_matrix();
 
     const Result &input_image = this->get_input("Image"_ustr);
-    Result &output_image = this->get_result("Image"_ustr);
-    Result &output_mask = this->get_result("Plane"_ustr);
     if (input_image.is_single_value() || homography_matrix == float3x3::identity()) {
-      if (output_image.should_compute()) {
+      if (this->is_result_needed("Image"_ustr)) {
+        Result &output_image = this->get_result("Image"_ustr);
         output_image.share_data(input_image);
       }
-      if (output_mask.should_compute()) {
+      if (this->is_result_needed("Plane"_ustr)) {
+        Result &output_mask = this->get_result("Plane"_ustr);
         output_mask.allocate_single_value();
         output_mask.set_single_value(1.0f);
       }
@@ -121,20 +121,19 @@ class CornerPinOperation : public NodeOperation {
       Result plane_mask = compute_plane_mask(homography_matrix);
       Result anti_aliased_plane_mask = context().create_result(ResultType::Float);
       smaa(context(), plane_mask, anti_aliased_plane_mask);
-      plane_mask.release();
+      plane_mask.reset();
 
-      if (output_image.should_compute()) {
+      if (this->is_result_needed("Image"_ustr)) {
         this->compute_plane(homography_matrix, &anti_aliased_plane_mask);
       }
 
-      if (output_mask.should_compute()) {
+      if (this->is_result_needed("Plane"_ustr)) {
+        Result &output_mask = this->get_result("Plane"_ustr);
         output_mask.share_data(anti_aliased_plane_mask);
       }
-
-      anti_aliased_plane_mask.release();
     }
     else {
-      if (output_image.should_compute()) {
+      if (this->is_result_needed("Image"_ustr)) {
         this->compute_plane(homography_matrix, nullptr);
       }
     }
@@ -157,7 +156,7 @@ class CornerPinOperation : public NodeOperation {
 
     GPU_shader_uniform_mat3_as_mat4(shader, "homography_matrix", homography_matrix.ptr());
 
-    Result &input_image = get_input("Image"_ustr);
+    const Result &input_image = this->get_input("Image"_ustr);
     GPU_texture_mipmap_mode(input_image, true, true);
     /* The texture sampler should use bilinear interpolation for both the bilinear and bicubic
      * cases, as the logic used by the bicubic realization shader expects textures to use
@@ -195,7 +194,7 @@ class CornerPinOperation : public NodeOperation {
 
   void compute_plane_cpu(const float3x3 &homography_matrix, Result *plane_mask)
   {
-    Result &input = get_input("Image"_ustr);
+    const Result &input = this->get_input("Image"_ustr);
 
     const Domain domain = compute_domain();
     Result &output = get_result("Image"_ustr);
@@ -426,10 +425,9 @@ class CornerPinOperation : public NodeOperation {
 
   bool should_compute_mask()
   {
-    Result &output_mask = this->get_result("Plane"_ustr);
     const bool is_clipped_x = this->get_extension_mode_x() == Extension::Clip;
     const bool is_clipped_y = this->get_extension_mode_y() == Extension::Clip;
-    const bool output_needed = output_mask.should_compute();
+    const bool output_needed = this->is_result_needed("Plane"_ustr);
     const bool use_anisotropic = this->get_interpolation() == Interpolation::Anisotropic;
 
     return is_clipped_x || is_clipped_y || output_needed || use_anisotropic;

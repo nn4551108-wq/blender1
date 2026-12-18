@@ -388,6 +388,13 @@ add_blender_test(
 )
 
 add_blender_test(
+  image_multilayer
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_image_multilayer.py
+  --
+  --testdir "${TEST_SRC_DIR}/imbuf_io/multilayer"
+)
+
+add_blender_test(
   operator_function_py_api
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_operator_function_py_api.py
 )
@@ -1211,6 +1218,7 @@ if(TEST_SRC_DIR_EXISTS)
 
     pixel_nodes
     multiple_node_setups
+    zones
   )
 
   if(WITH_LIBMV)
@@ -1249,6 +1257,7 @@ if(WITH_GPU_COMPOSITOR_TESTS AND TEST_SRC_DIR_EXISTS)
 
     pixel_nodes
     multiple_node_setups
+    zones
   )
 
   if(WITH_LIBMV)

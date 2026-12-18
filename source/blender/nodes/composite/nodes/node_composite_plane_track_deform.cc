@@ -139,13 +139,13 @@ class PlaneTrackDeformOperation : public NodeOperation {
 
     const Result &input_image = get_input("Image"_ustr);
     if (input_image.is_single_value() || !plane_track) {
-      Result &output_image = get_result("Image"_ustr);
-      if (output_image.should_compute()) {
+      if (this->is_result_needed("Image"_ustr)) {
+        Result &output_image = get_result("Image"_ustr);
         output_image.share_data(input_image);
       }
 
-      Result &output_mask = get_result("Plane"_ustr);
-      if (output_mask.should_compute()) {
+      if (this->is_result_needed("Plane"_ustr)) {
+        Result &output_mask = get_result("Plane"_ustr);
         output_mask.allocate_single_value();
         output_mask.set_single_value(1.0f);
       }
@@ -173,22 +173,19 @@ class PlaneTrackDeformOperation : public NodeOperation {
                                                      homography_matrices_buffer);
     Result anti_aliased_plane_mask = this->context().create_result(ResultType::Float);
     smaa(context(), plane_mask, anti_aliased_plane_mask);
-    plane_mask.release();
+    plane_mask.reset();
 
-    Result &output_image = get_result("Image"_ustr);
-    if (output_image.should_compute()) {
+    if (this->is_result_needed("Image"_ustr)) {
       this->compute_plane_gpu(
           homography_matrices, homography_matrices_buffer, anti_aliased_plane_mask);
     }
 
     GPU_uniformbuf_free(homography_matrices_buffer);
 
-    Result &output_mask = get_result("Plane"_ustr);
-    if (output_mask.should_compute()) {
+    if (this->is_result_needed("Plane"_ustr)) {
+      Result &output_mask = get_result("Plane"_ustr);
       output_mask.share_data(anti_aliased_plane_mask);
     }
-
-    anti_aliased_plane_mask.release();
   }
 
   void compute_plane_gpu(const Array<float4x4> &homography_matrices,
@@ -203,7 +200,7 @@ class PlaneTrackDeformOperation : public NodeOperation {
     const int ubo_location = GPU_shader_get_ubo_binding(shader, "homography_matrices");
     GPU_uniformbuf_bind(homography_matrices_buffer, ubo_location);
 
-    Result &input_image = get_input("Image"_ustr);
+    const Result &input_image = get_input("Image"_ustr);
     GPU_texture_mipmap_mode(input_image, true, true);
     GPU_texture_anisotropic_filter(input_image, true);
     /* We actually need zero boundary conditions, but we sampled using extended boundaries then
@@ -257,24 +254,21 @@ class PlaneTrackDeformOperation : public NodeOperation {
     Result plane_mask = this->compute_plane_mask_cpu(homography_matrices);
     Result anti_aliased_plane_mask = this->context().create_result(ResultType::Float);
     smaa(context(), plane_mask, anti_aliased_plane_mask);
-    plane_mask.release();
+    plane_mask.reset();
 
-    Result &output_image = get_result("Image"_ustr);
-    if (output_image.should_compute()) {
+    if (this->is_result_needed("Image"_ustr)) {
       this->compute_plane_cpu(homography_matrices, anti_aliased_plane_mask);
     }
 
-    Result &output_mask = get_result("Plane"_ustr);
-    if (output_mask.should_compute()) {
+    if (this->is_result_needed("Plane"_ustr)) {
+      Result &output_mask = get_result("Plane"_ustr);
       output_mask.share_data(anti_aliased_plane_mask);
     }
-
-    anti_aliased_plane_mask.release();
   }
 
   void compute_plane_cpu(const Array<float4x4> &homography_matrices, Result &plane_mask)
   {
-    Result &input = get_input("Image"_ustr);
+    const Result &input = get_input("Image"_ustr);
 
     const Domain domain = compute_domain();
     Result &output = get_result("Image"_ustr);
@@ -354,7 +348,7 @@ class PlaneTrackDeformOperation : public NodeOperation {
   {
     MovieTrackingPlaneTrack *plane_track = this->get_plane_track();
 
-    Result &input_image = this->get_input("Image"_ustr);
+    const Result &input_image = this->get_input("Image"_ustr);
     if (input_image.is_single_value() || !plane_track) {
       return input_image.domain();
     }
