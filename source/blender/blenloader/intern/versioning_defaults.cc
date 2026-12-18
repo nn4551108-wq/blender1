@@ -284,6 +284,14 @@ static void blo_update_defaults_screen(bScreen *screen,
       sclip->mask_info.blend_factor = 0.7f;
       sclip->mask_info.draw_flag = MASK_DRAWFLAG_SPLINE;
     }
+    else if (area.spacetype == SPACE_NODE) {
+      if (ARegion *region_ui = BKE_area_find_region_type(&area, RGN_TYPE_UI)) {
+        /* Show the "Node" sidebar tab by default. */
+        PanelCategoryStack *pc_act = MEM_new<PanelCategoryStack>(__func__);
+        STRNCPY_UTF8(pc_act->idname, "Node");
+        BLI_addtail(&region_ui->panels_category_active, pc_act);
+      }
+    }
   }
 
   /* Show tool-header by default (for most cases at least, hide for others). */
