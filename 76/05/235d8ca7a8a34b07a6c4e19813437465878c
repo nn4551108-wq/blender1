@@ -1,3 +1,4 @@
 Referenced by commit f7118e0481d, Fix: GPU: Missing compilation_worker_ null checks
 Referenced by issue #149927, Fix: GPU: Missing compilation_worker_ null checks
 Referenced by pull request #168380, Fix: GPU: EEVEE deferred light precompiling only one variant
+Referenced by commit 5785ac28d056d6d00e015216fd31b8a0e2c2f132, Fix: GPU: EEVEE deferred light precompiling only one variant
