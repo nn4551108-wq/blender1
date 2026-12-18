@@ -3030,7 +3030,7 @@ static void node_draw_stored_type_updates(const SpaceNode &snode,
                                      0,
                                      "");
       ui::block_emboss_set(&block, emboss);
-      wmOperatorType *ot = WM_operatortype_find("NODE_OT_update_dynamic_socket_type", false);
+      wmOperatorType *ot = WM_operatortype_find("NODE_OT_dynamic_socket_type_update", false);
       button_operator_set(but, ot, wm::OpCallContext::InvokeDefault);
       PointerRNA *opptr = button_operator_ptr_ensure(but);
       opptr->data = bke::idprop::create_group("wmOperatorProperties").release();
@@ -3043,17 +3043,12 @@ static void node_draw_stored_type_updates(const SpaceNode &snode,
            identifier = socket->identifier_ustr(),
            is_output = socket->is_output()](bContext & /*C*/, ui::Layout &layout) {
             PointerRNA ptr = layout.op(
-                "NODE_OT_update_dynamic_socket_type", IFACE_("Keep Current Types"), ICON_NONE);
+                "NODE_OT_dynamic_socket_type_keep", std::nullopt, ICON_NONE);
+            RNA_string_set(&ptr, "node_name", node_name.c_str());
+            ptr = layout.op("NODE_OT_dynamic_socket_type_reset", std::nullopt, ICON_NONE);
             RNA_string_set(&ptr, "node_name", node_name.c_str());
             RNA_string_set(&ptr, "socket_identifier", identifier.c_str());
             RNA_boolean_set(&ptr, "is_output", is_output);
-            RNA_boolean_set(&ptr, "keep", true);
-            ptr = layout.op(
-                "NODE_OT_update_dynamic_socket_type", IFACE_("Reset to Dynamic"), ICON_NONE);
-            RNA_string_set(&ptr, "node_name", node_name.c_str());
-            RNA_string_set(&ptr, "socket_identifier", identifier.c_str());
-            RNA_boolean_set(&ptr, "is_output", is_output);
-            RNA_boolean_set(&ptr, "reset", true);
           });
     }
   }

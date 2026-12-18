@@ -59,7 +59,9 @@ void node_operatortypes()
   WM_operatortype_append(NODE_OT_link);
   WM_operatortype_append(NODE_OT_link_make);
   WM_operatortype_append(NODE_OT_links_cut);
-  WM_operatortype_append(NODE_OT_update_dynamic_socket_type);
+  WM_operatortype_append(NODE_OT_dynamic_socket_type_update);
+  WM_operatortype_append(NODE_OT_dynamic_socket_type_keep);
+  WM_operatortype_append(NODE_OT_dynamic_socket_type_reset);
   WM_operatortype_append(NODE_OT_links_detach);
   WM_operatortype_append(NODE_OT_links_mute);
   WM_operatortype_append(NODE_OT_add_reroute);
