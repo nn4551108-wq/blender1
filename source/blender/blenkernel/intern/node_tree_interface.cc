@@ -1355,6 +1355,11 @@ static std::optional<eNodeSocketDatatype> get_known_dynamic_socket_type(const bN
   return std::nullopt;
 }
 
+bool can_add_interface_socket_from_node(const bNodeSocket &from_sock)
+{
+  return from_sock.type != SOCK_DYNAMIC || get_known_dynamic_socket_type(from_sock).has_value();
+}
+
 bNodeTreeInterfaceSocket *add_interface_socket_from_node(
     bNodeTree &ntree,
     const bNode &from_node,

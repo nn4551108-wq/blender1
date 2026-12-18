@@ -306,7 +306,9 @@ static void gather_socket_link_operations(const bContext &C,
   const bool is_node_group = !(node_tree.id.flag & ID_FLAG_EMBEDDED_DATA);
 
   if (is_node_group && socket.in_out == SOCK_IN) {
-    search_link_ops.append({IFACE_("Group Input"), add_group_input_node_fn});
+    if (bke::node_interface::can_add_interface_socket_from_node(socket)) {
+      search_link_ops.append({IFACE_("Group Input"), add_group_input_node_fn});
+    }
 
     int weight = -1;
     node_tree.tree_interface.foreach_item([&](const bNodeTreeInterfaceItem &item) {

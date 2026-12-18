@@ -356,6 +356,9 @@ bNodeTreeInterfaceSocket *add_interface_socket_from_node(
     std::optional<StringRef> name = std::nullopt,
     std::optional<eNodeSocketInOut> in_out = std::nullopt);
 
+/** Whether #add_interface_socket_from_node can create an interface socket from the socket. */
+bool can_add_interface_socket_from_node(const bNodeSocket &from_sock);
+
 /**
  * Reference to a node tree's dragged interface items.
  *
