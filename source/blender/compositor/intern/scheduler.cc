@@ -117,19 +117,19 @@ static const Result *get_socket_result(const bNodeSocket &socket,
 {
   if (zone) {
     if (zone->input_node() == &socket.owner_node()) {
-      return &operation.get_input(socket.identifier);
+      return &operation.get_input(socket.identifier_ustr());
     }
     if (zone->output_node() == &socket.owner_node()) {
-      return &operation.get_result(socket.identifier);
+      return &operation.get_result(socket.identifier_ustr());
     }
     return nullptr;
   }
 
   if (socket.owner_node().is_group_input()) {
-    return &operation.get_input(socket.identifier);
+    return &operation.get_input(socket.identifier_ustr());
   }
   if (socket.owner_node().is_group_output()) {
-    return &operation.get_result(socket.identifier);
+    return &operation.get_result(socket.identifier_ustr());
   }
   return nullptr;
 }
@@ -273,12 +273,8 @@ static bool is_input_needed(const Context &context,
     return true;
   }
 
-  if (node.is_group_output()) {
-    const Result *result = get_socket_result(input, operation, zone);
-    if (!result) {
-      return true;
-    }
-    return result->should_compute();
+  if (!zone && node.is_group_output()) {
+    return operation.is_result_needed(input.identifier_ustr());
   }
 
   if (node.is_type("GeometryNodeSwitch"_ustr)) {

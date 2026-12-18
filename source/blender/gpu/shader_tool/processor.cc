@@ -408,7 +408,8 @@ SourceProcessor::Result SourceProcessor::convert(metadata::Source external_sourc
       /* Should become BSL, but until the new compiler is fully working, fallback
        * to the legacy path. */
       return (filename.starts_with("eevee_") || filename.starts_with("draw_") ||
-              filename.starts_with("gpencil_")) ?
+              filename.starts_with("select_") || filename.starts_with("image_") ||
+              filename.starts_with("overlay_") || filename.starts_with("gpencil_")) ?
                  convert_bsl() :
                  convert_bsl_legacy(external_sources_symbols);
     case Language::BSL:
@@ -563,6 +564,8 @@ metadata::Source SourceProcessor::parse_include_and_symbols(
 
     parser.apply_mutations();
 
+    scan_external_symbols(sources, symbols, visited_files, external_defines);
+
     lower_preprocessor(parser, external_defines);
 
     parser.language = Language::BSL;
@@ -573,8 +576,6 @@ metadata::Source SourceProcessor::parse_include_and_symbols(
     lower_attribute_sequences_ast(parser);
 
     parser.apply_mutations();
-
-    scan_external_symbols(sources, symbols, visited_files, external_defines);
 
     parser.include_id = sources.include_id_get();
 
@@ -696,17 +697,8 @@ void SourceProcessor::parse_defines(Parser &parser)
 string SourceProcessor::get_create_info_placeholder(const string &name)
 {
   string placeholder;
-  placeholder += "#ifdef CREATE_INFO_RES_PASS_" + name + "\n";
-  placeholder += "CREATE_INFO_RES_PASS_" + name + "\n";
-  placeholder += "#endif\n";
-  placeholder += "#ifdef CREATE_INFO_RES_BATCH_" + name + "\n";
-  placeholder += "CREATE_INFO_RES_BATCH_" + name + "\n";
-  placeholder += "#endif\n";
-  placeholder += "#ifdef CREATE_INFO_RES_GEOMETRY_" + name + "\n";
-  placeholder += "CREATE_INFO_RES_GEOMETRY_" + name + "\n";
-  placeholder += "#endif\n";
-  placeholder += "#ifdef CREATE_INFO_RES_SHARED_VARS_" + name + "\n";
-  placeholder += "CREATE_INFO_RES_SHARED_VARS_" + name + "\n";
+  placeholder += "#ifdef CREATE_INFO_RES_" + name + "\n";
+  placeholder += "CREATE_INFO_RES_" + name + "\n";
   placeholder += "#endif\n";
   return placeholder;
 };
@@ -1062,7 +1054,7 @@ void SourceProcessor::lower_preprocessor(
     string result = preprocess(src, *external_defines, error_handler);
     parser.replace(parser.front(), parser.back(), result);
     parser.apply_mutations();
-    return;
+    /* The preprocessor keeps unsupported directives, remove them below. */
   }
 
   /* Remove unsupported directives. */
@@ -1075,6 +1067,9 @@ void SourceProcessor::lower_preprocessor(
       }
       else if (next.str() == "runtime_generated") {
         parser.erase(tokens.front(), next);
+      }
+      else if (next.str() == "bsl" && next.next().str() == "preprocessor") {
+        parser.erase(tokens.front(), next.next());
       }
     }
     else if (tokens[1].str() == "include" && tokens[1].next() == String) {
@@ -1093,7 +1088,7 @@ void SourceProcessor::lower_preprocessor_ast(
     string result = preprocess(src, *external_defines, error_handler);
     parser.replace(parser.front(), parser.back(), result);
     parser.apply_mutations();
-    return;
+    /* The preprocessor keeps unsupported directives, remove them below. */
   }
 
   /* Remove unsupported directives. */
@@ -1105,6 +1100,9 @@ void SourceProcessor::lower_preprocessor_ast(
         parser.erase(directive);
       }
       else if (pragma.str() == "runtime_generated") {
+        parser.erase(directive);
+      }
+      else if (pragma.str() == "bsl" && pragma.next().str() == "preprocessor") {
         parser.erase(directive);
       }
     }

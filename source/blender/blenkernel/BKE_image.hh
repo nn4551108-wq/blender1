@@ -14,9 +14,11 @@
 #include "BLI_mutex.hh"
 #include "BLI_span.hh"
 #include "BLI_string_ref.hh"
+#include "BLI_vector.hh"
 
 #include "IMB_imbuf_enums.h"
 
+#include <atomic>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -40,8 +42,11 @@ struct ImBufCache;
 struct MovieReader;
 struct Image;
 struct ImageFormatData;
+struct ImageLayer;
+struct ImagePass;
 struct ImagePool;
 struct ImageTile;
+struct ImageView;
 struct ImbFormatOptions;
 struct Library;
 struct Main;
@@ -50,13 +55,31 @@ struct RenderResult;
 struct RenderSlot;
 struct ReportList;
 struct Scene;
+struct SpaceImage;
 struct StampData;
 enum eImbFileType : int8_t;
+enum eImageRenderStage : char;
 
 #define IMA_MAX_SPACE 64
 #define IMA_UDIM_MAX 2000
 
 namespace bke {
+
+/** Runtime state of #Image.layers and #Image.views. */
+struct ImageLayersRuntime {
+  /** #RenderResult::layers_version of the render result layers, zero if none. */
+  std::atomic<uint64_t> render_result_layers_version = 0;
+
+  /** Replaced older layers and views, kept as other threads may still use them. */
+  Vector<ListBaseT<ImageLayer>> old_layers;
+  Vector<ListBaseT<ImageView>> old_views;
+
+  /**
+   * #Image.filepath the layers were read from, in case it changed and
+   * we still need to load passes on demand from this file.
+   */
+  std::string filepath;
+};
 
 struct ImageRuntime {
   /* Mutex used to guarantee thread-safe access to the cached ImBuf of the corresponding image ID.
@@ -73,6 +96,11 @@ struct ImageRuntime {
 
   float view_offset[2] = {};
   float view_zoom = 1.0f;
+
+  /* Scene owning a runtime scene image like the render result, see #BKE_image_owner_scene. */
+  Scene *owner_scene = nullptr;
+
+  ImageLayersRuntime layers;
 };
 
 }  // namespace bke
@@ -114,6 +142,7 @@ StampData *BKE_stamp_info_from_scene_static(const Scene *scene);
 bool BKE_stamp_is_known_field(const char *field_name);
 void BKE_imbuf_stamp_info(const RenderResult *rr, ImBuf *ibuf);
 void BKE_stamp_info_from_imbuf(RenderResult *rr, ImBuf *ibuf);
+StampData *BKE_stamp_data_from_imbuf(ImBuf *ibuf);
 void BKE_stamp_info_callback(void *data,
                              StampData *stamp_data,
                              StampCallback callback,
@@ -164,7 +193,6 @@ MovieReader *openanim_noload(const char *filepath,
 /* should be used in conjunction with an ID * to Image. */
 struct ImageUser;
 struct RenderData;
-struct RenderPass;
 struct RenderResult;
 
 /* signals */
@@ -206,24 +234,6 @@ ImBuf *BKE_image_acquire_ibuf_gpu(Image *ima,
                                   void **r_lock,
                                   bool *r_load_failed = nullptr,
                                   bool cached_only = false);
-
-/**
- * Return image buffer for given image, user, pass, and view.
- * Is thread-safe, so another thread can be changing image while this function is executed.
- *
- * If the image is single-layer then the pass name is completely ignored.
- *
- * If the image is multi-layer then this function does all needed internal configurations to read
- * the pass. There is no need to acquire a temporary ImBuf prior to this call (which is what some
- * legacy code had to do to ensure proper type and RenderResult).
- *
- * References the result, #BKE_image_release_ibuf should be used to de-reference.
- */
-ImBuf *BKE_image_acquire_multilayer_view_ibuf(const RenderData &render_data,
-                                              Image &image,
-                                              const ImageUser &image_user,
-                                              const char *pass_name,
-                                              const char *view_name);
 
 void BKE_image_release_ibuf(Image *ima, ImBuf *ibuf, void *lock);
 
@@ -325,12 +335,58 @@ void BKE_image_walk_all_users(
     void callback(Image *ima, ID *iuser_id, ImageUser *iuser, void *customdata));
 
 /**
- * Ensures an Image exists for viewing nodes or render
- * forces existence of 1 Image for render-output or nodes, returns Image.
- *
- * \param name: Only for default, when making new one.
+ * Set up the views of an image based on the scene views.
  */
-Image *BKE_image_ensure_viewer(Main *bmain, int type, const char *name);
+void BKE_image_views_init_from_scene(Image *ima, const Scene *scene);
+
+/**
+ * Create the render result and viewer images of the scene, as part of its runtime data.
+ */
+void BKE_image_scene_images_create(Scene *scene);
+/**
+ * Render result image of the scene. Null for evaluated scenes.
+ */
+Image *BKE_image_scene_render_get(const Scene *scene);
+/**
+ * Compositor viewer node image of the scene. Null for evaluated scenes.
+ */
+Image *BKE_image_scene_viewer_get(const Scene *scene);
+/**
+ * Image shown in an image editor.
+ */
+Image *BKE_image_space_image_get(const SpaceImage *sima);
+/**
+ * Stage of the render pipeline shown for a render result image, from #ImageUser.render_stage
+ * resolved for the scene owning the image. For example a scene without compositing shows its
+ * render layers instead of the compositor output.
+ */
+eImageRenderStage BKE_image_user_render_stage(const Image *ima, const ImageUser *iuser);
+/**
+ * Stage shown in a Render Viewer, resolved for its scene like #BKE_image_user_render_stage.
+ */
+eImageRenderStage BKE_image_space_render_stage(const SpaceImage *sima);
+/**
+ * Test if a Render Viewer shows a compositor viewer, rather than an output.
+ */
+bool BKE_image_space_shows_viewer(const SpaceImage *sima);
+/**
+ * Find the "Render Result" or "Viewer Node" image for the scene of the active window, for
+ * Python API backwards compatibility only.
+ */
+Image *BKE_image_scene_image_get_by_name(Main *bmain, StringRef name);
+/**
+ * Scene owning a runtime scene image like the render result, null for other images.
+ */
+Scene *BKE_image_owner_scene(const Image *ima);
+/**
+ * Free a runtime scene image like the render result.
+ */
+void BKE_image_free_runtime(Image *ima);
+/**
+ * Call \a fn for all images in \a bmain, including runtime scene images like the render result.
+ */
+void BKE_image_foreach(Main &bmain, FunctionRef<void(Image &ima)> fn);
+
 /**
  * Ensures the view node cache is compatible with the scene views.
  * Reset the image cache and views when the Viewer Nodes views don't match the scene views.
@@ -362,15 +418,66 @@ bool BKE_image_user_id_has_animation(ID *id);
 void BKE_image_user_id_eval_animation(Depsgraph *depsgraph, ID *id);
 
 /**
- * Sets index offset for multi-layer files and because rendered results use fake layer/passes,
- * don't correct for wrong indices here.
+ * Return true if this is a multilayer image.
  */
-RenderPass *BKE_image_multilayer_index(RenderResult *rr, ImageUser *iuser);
+bool BKE_image_has_layers(const Image *ima);
 
 /**
- * Sets index offset for multi-view files.
+ * Layers of a multilayer image, empty if it has none. Use this instead of reading
+ * #Image.layers directly, as other threads may still be building them, and render result
+ * layers are synced to the render result here.
+ *
+ * Don't call while holding the render result or an image buffer of a render result image, as
+ * syncing acquires the render result.
+ *
+ * Layers of image files remain valid until the image is freed, also after reloading. Replaced
+ * render result layers remain valid until rendering ends.
  */
-void BKE_image_multiview_index(const Image *ima, ImageUser *iuser);
+const ListBaseT<ImageLayer> &BKE_image_layers(const Image *ima);
+
+/**
+ * #BKE_image_layers, first reading them from the file header if the image is not loaded yet.
+ * \param iuser: Selects the file of an image sequence or UDIM tile to read, may be null.
+ */
+const ListBaseT<ImageLayer> &BKE_image_ensure_layers(Image *ima, const ImageUser *iuser);
+
+/**
+ * Return true if #Image.layers has meaningful layer names to show in the UI,
+ * e.g. it's not a single unnamed layer.
+ */
+bool BKE_image_layers_have_name(const Image *ima);
+
+/**
+ * The #ImageLayer selected by \a iuser, or the first layer if not found.
+ */
+ImageLayer *BKE_image_user_layer(const Image *ima, const ImageUser *iuser);
+
+/**
+ * The #ImagePass selected by \a iuser, in the layer from #BKE_image_user_layer.
+ */
+ImagePass *BKE_image_user_pass(const Image *ima, const ImageUser *iuser);
+
+/**
+ * The #ImageView selected by \a iuser.
+ */
+ImageView *BKE_image_user_view(const Image *ima, const ImageUser *iuser);
+
+/**
+ * Name of the multi-part EXR part with the layer and pass selected by \a iuser, e.g.
+ * "ViewLayer.Combined". Multi-view files add a view suffix to this. Empty if the
+ * image is not a multi-layer file.
+ */
+std::string BKE_image_user_exr_part_name(Image *ima, const ImageUser *iuser);
+
+/**
+ * Select a layer by name, keeping the selected pass if the layer has a pass with the same name.
+ */
+void BKE_image_user_layer_set(const Image *ima, ImageUser *iuser, StringRefNull layer_name);
+
+/**
+ * Select a pass by name, in the layer from #BKE_image_user_layer.
+ */
+void BKE_image_user_pass_set(const Image *ima, ImageUser *iuser, StringRefNull pass_name);
 
 /**
  * For multi-layer images as well as for render-viewer
@@ -391,8 +498,14 @@ bool BKE_image_is_stereo(const Image *ima);
  * It is allowed to call #BKE_image_release_renderresult with render_result of nullptr, but it is
  * not required.
  */
-RenderResult *BKE_image_acquire_renderresult(Scene *scene, Image *ima);
-void BKE_image_release_renderresult(Scene *scene, Image *ima, RenderResult *render_result);
+RenderResult *BKE_image_acquire_renderresult(Image *ima);
+void BKE_image_release_renderresult(Image *ima, RenderResult *render_result);
+
+/**
+ * Free render result layers replaced while rendering. Call on the main thread once the render
+ * thread finished, as it may have been using them.
+ */
+void BKE_image_free_old_render_layers(Image *ima);
 
 /**
  * For multi-layer images as well as for single-layer.
@@ -402,7 +515,7 @@ bool BKE_image_is_openexr(Image *ima);
 /**
  * For multiple slot render, call this before render.
  */
-void BKE_image_backup_render(Scene *scene, Image *ima, bool free_current_slot);
+void BKE_image_backup_render(Scene *scene, bool free_current_slot);
 
 /**
  * Goes over all textures that use images.
@@ -421,9 +534,10 @@ void BKE_image_all_free_anim_ibufs(Main *bmain, int except_frame);
 void BKE_image_free_old_buffers(Main *bmain);
 
 /**
- * Pack image to memory.
+ * Pack image buffers to memory, replacing existing packed files. Multi-layer images are not
+ * supported, they keep their packed files and an error is reported.
  */
-bool BKE_image_memorypack(Image *ima);
+bool BKE_image_memorypack(Image *ima, ReportList *reports);
 void BKE_image_packfiles(ReportList *reports, Image *ima, const char *basepath);
 void BKE_image_packfiles_from_mem(ReportList *reports, Image *ima, char *data, size_t data_len);
 
@@ -626,9 +740,12 @@ ImBuf *BKE_image_get_ibuf_with_name(Image *image, const char *filepath);
  */
 ImBuf *BKE_image_get_first_ibuf(Image *image);
 
-RenderSlot *BKE_image_add_renderslot(Image *ima, const char *name);
-bool BKE_image_remove_renderslot(Image *ima, ImageUser *iuser, int slot);
-RenderSlot *BKE_image_get_renderslot(Image *ima, int index);
-bool BKE_image_clear_renderslot(Image *ima, ImageUser *iuser, int slot);
+/* Render slots of the scene, see #Scene.render_slots. */
+/** Add the default render slots if the scene has none. */
+void BKE_image_ensure_renderslots(Scene *scene);
+RenderSlot *BKE_image_add_renderslot(Scene *scene, const char *name);
+bool BKE_image_remove_renderslot(Scene *scene, int slot);
+RenderSlot *BKE_image_get_renderslot(Scene *scene, int index);
+bool BKE_image_clear_renderslot(Scene *scene, int slot);
 
 }  // namespace blender

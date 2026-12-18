@@ -21,7 +21,6 @@ namespace bke {
 class BlenderProject;
 }
 
-struct ExrReadHandle;
 struct ImBuf;
 struct Image;
 struct ImageFormatData;
@@ -102,6 +101,9 @@ struct RenderLayer {
 
 struct RenderResult {
   struct RenderResult *next = nullptr, *prev = nullptr;
+
+  /** Incremented when layers or passes are added or removed, to sync to the #Image. */
+  uint64_t layers_version = 0;
 
   /* The number of users of this render result. Default value is 0. The result is freed when
    * #RE_FreeRenderResult is called with the render result with 0 users. In a way this is
@@ -411,9 +413,6 @@ void RE_PreviewRender(struct Render *re, struct Main *bmain, struct Scene *scene
  */
 bool RE_ReadRenderResult(struct Scene *scene, struct Scene *scenode);
 
-struct RenderResult *RE_MultilayerConvert(
-    ExrReadHandle *exrhandle, const char *colorspace, bool predivide, int rectx, int recty);
-
 /*
  * Display, event callbacks and GPU contexts
  */
@@ -447,6 +446,12 @@ bool RE_seq_render_active(struct Scene *scene, const struct RenderData *rd);
  */
 bool RE_layers_have_name(struct RenderResult *result);
 bool RE_passes_have_name(struct RenderLayer *rl);
+
+/**
+ * Compare pass names in the order of render result passes: known pass types first in pass type
+ * order, then other passes by name. Returns negative, zero or positive like `strcmp`.
+ */
+int RE_pass_name_compare(const char *name_a, const char *name_b);
 
 struct RenderPass *RE_pass_find_by_name(struct RenderLayer *rl,
                                         const char *name,
@@ -492,7 +497,6 @@ bool RE_allow_render_generic_object(struct Object *ob);
 
 /******* defined in `render_result.cc` *********/
 
-bool RE_HasCombinedLayer(const RenderResult *result);
 bool RE_HasFloatPixels(const RenderResult *result);
 bool RE_RenderResult_is_stereo(const RenderResult *result);
 struct RenderView *RE_RenderViewGetById(struct RenderResult *rr, int view_id);
