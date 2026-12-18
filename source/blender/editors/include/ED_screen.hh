@@ -460,7 +460,7 @@ WorkSpace *ED_workspace_add(Main *bmain, const char *name) ATTR_NONNULL();
  * \warning Do NOT call in area/region queues!
  * \returns if workspace changing was successful.
  */
-bool ED_workspace_change(WorkSpace *workspace_new, bContext *C, wmWindowManager *wm, wmWindow *win)
+bool ED_workspace_change(WorkSpace *workspace_new, bContext *C, wmWindowManager *wm, wmWindow *win, bool set_pinned_scene = true);
     ATTR_NONNULL();
 /**
  * Duplicate a workspace including its layouts. Does not activate the workspace, but

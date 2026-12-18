@@ -3441,7 +3441,7 @@ void WM_window_set_active_workspace(bContext *C, wmWindow *win, WorkSpace *works
       if (screen->temp) {
         continue;
       }
-      ED_workspace_change(workspace, C, wm, &win_child);
+      ED_workspace_change(workspace, C, wm, &win_child, false);
     }
   }
 }
