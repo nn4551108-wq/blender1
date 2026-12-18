@@ -417,16 +417,25 @@ static void edge_aa(const TransformContext &ctx)
 
     /* It is very common to have non-rotated strips; check if edge line is
      * horizontal or vertical and would not alter the coverage and can
-     * be skipped. */
+     * be skipped. Straight edges made by cropping are already cut at the pixel
+     * center, so they are skipped at any position. */
+    const bool is_crop_edge[4] = {ctx.src_crop.ymin > 0,
+                                  ctx.src_crop.xmax < ctx.src->x,
+                                  ctx.src_crop.ymax < ctx.src->y,
+                                  ctx.src_crop.xmin > 0};
     constexpr float NO_ROTATION = 1.0e-6f;
     constexpr float NO_AA_CONTRIB = 1.0e-2f;
     if (is_steep) {
-      if ((abs_delta.x < NO_ROTATION) && (fabsf(ptA.x - roundf(ptA.x)) < NO_AA_CONTRIB)) {
+      if ((abs_delta.x < NO_ROTATION) &&
+          (is_crop_edge[line_idx] || fabsf(ptA.x - roundf(ptA.x)) < NO_AA_CONTRIB))
+      {
         continue;
       }
     }
     else {
-      if ((abs_delta.y < NO_ROTATION) && (fabsf(ptA.y - roundf(ptA.y)) < NO_AA_CONTRIB)) {
+      if ((abs_delta.y < NO_ROTATION) &&
+          (is_crop_edge[line_idx] || fabsf(ptA.y - roundf(ptA.y)) < NO_AA_CONTRIB))
+      {
         continue;
       }
     }
