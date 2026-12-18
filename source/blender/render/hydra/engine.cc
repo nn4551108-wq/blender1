@@ -56,6 +56,9 @@ Engine::Engine(RenderEngine *bl_engine, const std::string &render_delegate_name)
         break;
     }
     hgi_ = pxr::Hgi::CreateNamedHgi(hgi_token);
+    if (!hgi_) {
+      throw std::runtime_error("Cannot create Hgi for render delegate: " + render_delegate_name_);
+    }
     hgi_driver_.name = pxr::HgiTokens->renderDriver;
     hgi_driver_.driver = pxr::VtValue(hgi_.get());
 

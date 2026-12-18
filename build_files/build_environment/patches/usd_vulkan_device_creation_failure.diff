@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Brecht Van Lommel <brecht@blender.org>
+Date: Fri, 18 Dec 2026 22:32:13 +0100
+Subject: [PATCH] hgiVulkan: Fail gracefully when instance or device creation
+ fails
+
+vkCreateInstance can fail, for example with VK_ERROR_INCOMPATIBLE_DRIVER
+after the driver recovered from a lost device. The failure was only
+reported, and vkEnumeratePhysicalDevices was then called with a null
+instance, crashing.
+
+Leave the instance and device null on failure instead, so
+IsBackendSupported() returns false and Hgi creation returns null.
+---
+ pxr/imaging/hgiVulkan/device.cpp   | 32 ++++++++++++++++++------------
+ pxr/imaging/hgiVulkan/instance.cpp | 20 +++++++++++++------
+ 2 files changed, 33 insertions(+), 19 deletions(-)
+
+diff --git a/pxr/imaging/hgiVulkan/device.cpp b/pxr/imaging/hgiVulkan/device.cpp
+index 376c90be2..8a15329b1 100644
+--- a/pxr/imaging/hgiVulkan/device.cpp
++++ b/pxr/imaging/hgiVulkan/device.cpp
+@@ -91,6 +91,10 @@ HgiVulkanDevice::HgiVulkanDevice(HgiVulkanInstance* instance)
+     , _capabilities(nullptr)
+     , _pipelineCache(nullptr)
+ {
++    if (!instance->GetVulkanInstance()) {
++        return;
++    }
++
+     //
+     // Determine physical device
+     //
+@@ -98,12 +102,13 @@ HgiVulkanDevice::HgiVulkanDevice(HgiVulkanInstance* instance)
+     const uint32_t maxDevices = 64;
+     VkPhysicalDevice physicalDevices[maxDevices];
+     uint32_t physicalDeviceCount = maxDevices;
+-    HGIVULKAN_VERIFY_VK_RESULT(
+-        vkEnumeratePhysicalDevices(
+-            instance->GetVulkanInstance(),
+-            &physicalDeviceCount,
+-            physicalDevices)
+-    );
++    const VkResult enumerateResult = vkEnumeratePhysicalDevices(
++        instance->GetVulkanInstance(), &physicalDeviceCount, physicalDevices);
++    if (enumerateResult != VK_SUCCESS && enumerateResult != VK_INCOMPLETE) {
++        TF_RUNTIME_ERROR("VULKAN_ERROR: Unable to enumerate devices: %s",
++                         HgiVulkanResultString(enumerateResult));
++        return;
++    }
+ 
+     const auto preferredDeviceType = static_cast<VkPhysicalDeviceType>(
+         TfGetEnvSetting(HGIVULKAN_PREFERRED_DEVICE_TYPE));
+@@ -396,13 +401,14 @@ HgiVulkanDevice::HgiVulkanDevice(HgiVulkanInstance* instance)
+     createInfo.enabledExtensionCount = (uint32_t) extensions.size();
+     createInfo.pNext = &features2;
+ 
+-    HGIVULKAN_VERIFY_VK_RESULT(
+-        vkCreateDevice(
+-            _vkPhysicalDevice,
+-            &createInfo,
+-            HgiVulkanAllocator(),
+-            &_vkDevice)
+-    );
++    const VkResult createResult = vkCreateDevice(
++        _vkPhysicalDevice, &createInfo, HgiVulkanAllocator(), &_vkDevice);
++    if (createResult != VK_SUCCESS) {
++        TF_RUNTIME_ERROR("VULKAN_ERROR: Unable to create device: %s",
++                         HgiVulkanResultString(createResult));
++        _vkDevice = nullptr;
++        return;
++    }
+ 
+     HgiVulkanSetupDeviceDebug(instance, this);
+ 
+diff --git a/pxr/imaging/hgiVulkan/instance.cpp b/pxr/imaging/hgiVulkan/instance.cpp
+index cd4bb290e..248190379 100644
+--- a/pxr/imaging/hgiVulkan/instance.cpp
++++ b/pxr/imaging/hgiVulkan/instance.cpp
+@@ -173,18 +173,26 @@ HgiVulkanInstance::HgiVulkanInstance()
+         }
+     #endif
+ 
+-    HGIVULKAN_VERIFY_VK_RESULT(
+-        vkCreateInstance(
+-            &createInfo,
+-            HgiVulkanAllocator(),
+-            &_vkInstance)
+-    );
++    // Instance creation can fail, for example when the driver is in a bad
++    // state after a lost device. Leave the instance null so device creation
++    // is skipped and the backend reports as unsupported.
++    const VkResult result =
++        vkCreateInstance(&createInfo, HgiVulkanAllocator(), &_vkInstance);
++    if (result != VK_SUCCESS) {
++        TF_RUNTIME_ERROR("VULKAN_ERROR: Unable to create instance: %s",
++                         HgiVulkanResultString(result));
++        _vkInstance = nullptr;
++        return;
++    }
+ 
+     HgiVulkanCreateDebug(this);
+ }
+ 
+ HgiVulkanInstance::~HgiVulkanInstance()
+ {
++    if (!_vkInstance) {
++        return;
++    }
+     HgiVulkanDestroyDebug(this);
+     vkDestroyInstance(_vkInstance, HgiVulkanAllocator());
+ }
+-- 
+2.47.3
+
