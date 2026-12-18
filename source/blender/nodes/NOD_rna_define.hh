@@ -29,6 +29,10 @@ Span<EnumPropertyItem> rna_NodeSocket_structure_type_item_filter(
     const bNodeTree *ntree,
     const eNodeSocketDatatype socket_type,
     Vector<EnumPropertyItem> &r_items);
+Span<EnumPropertyItem> rna_NodeSocket_default_input_item_filter(
+    const bNodeTree *ntree,
+    const bke::bNodeSocketType &socket_type,
+    Vector<EnumPropertyItem> &r_items);
 
 namespace nodes {
 

@@ -554,6 +554,16 @@ static void node_foreach_working_space_color(ID *id, const IDTypeForeachColorFun
       ColorBand *coba = static_cast<ColorBand *>(node->storage);
       BKE_colorband_foreach_working_space_color(coba, fn);
     }
+    else if (node->type_legacy == NODE_COMBINE_BUNDLE) {
+      /* Default values propagated from source sockets. */
+      const NodeCombineBundle *storage = static_cast<NodeCombineBundle *>(node->storage);
+      for (const NodeCombineBundleItem &item : Span(storage->items, storage->items_num)) {
+        if (item.socket_type == SOCK_RGBA && item.socket_data) {
+          bNodeSocketValueRGBA *rgba = static_cast<bNodeSocketValueRGBA *>(item.socket_data);
+          fn.single(rgba->value);
+        }
+      }
+    }
   }
 
   for (bNodeTreeInterfaceSocket *socket : ntree->interface_inputs()) {

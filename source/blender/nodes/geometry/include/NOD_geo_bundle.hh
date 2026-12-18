@@ -48,11 +48,15 @@ struct CombineBundleItemsAccessor : public socket_items::SocketItemsAccessorDefa
   {
     dst = src;
     dst.name = BLI_strdup_null(dst.name);
+    dst.socket_data = bke::socket_value_copy(
+        eNodeSocketDatatype(src.socket_type), src.socket_data, false);
   }
 
   static void destruct_item(ItemT *item)
   {
     MEM_SAFE_DELETE(item->name);
+    bke::socket_value_free(eNodeSocketDatatype(item->socket_type), item->socket_data, false);
+    item->socket_data = nullptr;
   }
 
   static void blend_write_item(BlendWriter *writer, const ItemT &item);
@@ -61,6 +65,18 @@ struct CombineBundleItemsAccessor : public socket_items::SocketItemsAccessorDefa
   static eNodeSocketDatatype get_socket_type(const ItemT &item)
   {
     return item.socket_type;
+  }
+
+  static void set_socket_type(ItemT &item, const eNodeSocketDatatype socket_type)
+  {
+    if (item.socket_type == socket_type) {
+      return;
+    }
+    /* UI data inferred from another source socket type is no longer valid. */
+    bke::socket_value_free(eNodeSocketDatatype(item.socket_type), item.socket_data, false);
+    item.socket_data = nullptr;
+    item.default_input = NODE_DEFAULT_INPUT_VALUE;
+    item.socket_type = socket_type;
   }
 
   static char **get_name(ItemT &item)
@@ -172,5 +188,7 @@ struct SeparateBundleItemsAccessor : public socket_items::SocketItemsAccessorDef
 };
 
 std::optional<StringRefNull> combine_bundle_node_type(const bNodeTree &tree, const bNode &node);
+
+void combine_bundle_item_copy_socket_data(NodeCombineBundleItem &item, const bNodeSocket &source);
 
 }  // namespace blender::nodes

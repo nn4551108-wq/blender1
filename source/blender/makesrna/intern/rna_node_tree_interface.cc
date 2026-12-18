@@ -55,7 +55,7 @@ static const EnumPropertyItem rna_enum_node_socket_structure_type_items_data[] =
 const Span<EnumPropertyItem> rna_enum_node_socket_structure_type_items =
     rna_enum_node_socket_structure_type_items_data;
 
-static const EnumPropertyItem node_default_input_items[] = {
+static const EnumPropertyItem rna_enum_node_default_input_items_data[] = {
     {NODE_DEFAULT_INPUT_VALUE, "VALUE", 0, "Default Value", "The node socket's default value"},
     {NODE_DEFAULT_INPUT_INDEX_FIELD, "INDEX", 0, "Index", "The index from the context"},
     {NODE_DEFAULT_INPUT_ID_INDEX_FIELD,
@@ -111,6 +111,9 @@ static const EnumPropertyItem node_default_input_items[] = {
      0,
      "Auto",
      "Pass no value, the input it ends up in behaves as unlinked"}};
+
+const Span<EnumPropertyItem> rna_enum_node_default_input_items =
+    rna_enum_node_default_input_items_data;
 
 }  // namespace blender
 
@@ -684,20 +687,18 @@ static Span<EnumPropertyItem> rna_NodeTreeInterfaceSocket_structure_type_itemf(
   return rna_NodeSocket_structure_type_item_filter(ntree, socket_type, r_items);
 }
 
-static Span<EnumPropertyItem> rna_NodeTreeInterfaceSocket_default_input_itemf(
-    bContext * /*C*/, PointerRNA *ptr, PropertyRNA * /*prop*/, Vector<EnumPropertyItem> &r_items)
+Span<EnumPropertyItem> rna_NodeSocket_default_input_item_filter(
+    const bNodeTree *ntree,
+    const bke::bNodeSocketType &socket_type,
+    Vector<EnumPropertyItem> &r_items)
 {
-  const bNodeTree *ntree = reinterpret_cast<const bNodeTree *>(ptr->owner_id);
-  const bNodeTreeInterfaceSocket *socket = static_cast<const bNodeTreeInterfaceSocket *>(
-      ptr->data);
   if (!ntree) {
     return rna_enum_dummy_NULL_items;
   }
-  const bke::bNodeSocketType &stype = socket->socket_typeinfo();
 
-  for (const EnumPropertyItem &item : node_default_input_items) {
+  for (const EnumPropertyItem &item : rna_enum_node_default_input_items) {
     const NodeDefaultInputType type = NodeDefaultInputType(item.value);
-    if (!nodes::socket_type_supports_default_input_type(stype, type)) {
+    if (!nodes::socket_type_supports_default_input_type(socket_type, type)) {
       continue;
     }
 
@@ -709,6 +710,15 @@ static Span<EnumPropertyItem> rna_NodeTreeInterfaceSocket_default_input_itemf(
   }
 
   return r_items;
+}
+
+static Span<EnumPropertyItem> rna_NodeTreeInterfaceSocket_default_input_itemf(
+    bContext * /*C*/, PointerRNA *ptr, PropertyRNA * /*prop*/, Vector<EnumPropertyItem> &r_items)
+{
+  const bNodeTree *ntree = reinterpret_cast<const bNodeTree *>(ptr->owner_id);
+  const bNodeTreeInterfaceSocket *socket = static_cast<const bNodeTreeInterfaceSocket *>(
+      ptr->data);
+  return rna_NodeSocket_default_input_item_filter(ntree, socket->socket_typeinfo(), r_items);
 }
 
 static Span<EnumPropertyItem> rna_NodeTreeInterfaceSocket_attribute_domain_itemf(
@@ -1464,7 +1474,7 @@ static void rna_def_node_interface_socket(BlenderRNA *brna)
       .update(NC_NODE | NA_EDITED, "rna_NodeTreeInterfaceItem_update");
 
   srna.add_enum("default_input")
-      .items(node_default_input_items)
+      .items(rna_enum_node_default_input_items)
       .label("Default Input")
       .description("Input to use when the socket is unconnected")
       .funcs(nullptr,

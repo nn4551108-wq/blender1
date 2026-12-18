@@ -4,6 +4,7 @@
 
 #include "NOD_geo_bundle.hh"
 #include "NOD_geometry_nodes_bundle.hh"
+#include "NOD_socket.hh"
 #include "NOD_socket_items_blend.hh"
 #include "NOD_socket_items_ops.hh"
 #include "NOD_socket_items_ui.hh"
@@ -50,7 +51,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       const eNodeSocketDatatype socket_type = item.socket_type;
       const UString name(item.name);
       const UString identifier(CombineBundleItemsAccessor::socket_identifier_for_item(item));
-      auto &decl = b.add_input(socket_type, name, identifier)
+      auto &decl = b.add_socket(socket_type, item.socket_data, name, identifier, SOCK_IN)
                        .socket_name_ptr(
                            &tree->id, *CombineBundleItemsAccessor::item_srna, &item, "name");
       if (item.structure_type != NodeSocketInterfaceStructureType::Auto) {
@@ -62,10 +63,16 @@ static void node_declare(NodeDeclarationBuilder &b)
 
       decl.compositor_realization_mode(CompositorInputRealizationMode::None);
 
-      if (flat_bundle_type) {
+      if (flat_bundle_type && !item.socket_data) {
         if (const SocketDeclaration *src_decl = flat_bundle_type->find_decl(name)) {
           decl.try_copy_ui_data(*src_decl);
         }
+      }
+
+      if (node_tree_type_supports_default_input_type(eNodeTree_Type(tree->type),
+                                                     item.default_input))
+      {
+        decl.default_input_type(item.default_input);
       }
 
       if (i == 0 && socket_type == SOCK_STRING && name == Bundle::type_item_name().ustr()) {
@@ -135,6 +142,7 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *node_ptr
           panel->use_property_decorate_set(false);
           panel->prop(item_ptr, "socket_type", UI_ITEM_NONE, IFACE_("Type"), ICON_NONE);
           panel->prop(item_ptr, "structure_type", UI_ITEM_NONE, IFACE_("Shape"), ICON_NONE);
+          panel->prop(item_ptr, "default_input", UI_ITEM_NONE, std::nullopt, ICON_NONE);
         });
   }
 }
@@ -282,11 +290,25 @@ StructRNA **CombineBundleItemsAccessor::item_srna = &RNA_NodeCombineBundleItem;
 void CombineBundleItemsAccessor::blend_write_item(BlendWriter *writer, const ItemT &item)
 {
   writer->write_string(item.name);
+  node_socket_blend_write_socket_data(writer, item.socket_type, item.socket_data);
 }
 
 void CombineBundleItemsAccessor::blend_read_data_item(BlendDataReader *reader, ItemT &item)
 {
   BLO_read_string(reader, &item.name);
+  if (socket_type_uses_declaration_socket_data(item.socket_type)) {
+    node_socket_blend_read_socket_data(reader, item.socket_type, &item.socket_data);
+  }
+  else {
+    /* Data written by a newer Blender or corrupt blend file. */
+    item.socket_data = nullptr;
+  }
+
+  /* Improve forward compatibility for unknown default input types. */
+  const bke::bNodeSocketType *stype = bke::node_socket_type_find_static(item.socket_type);
+  if (!stype || !socket_type_supports_default_input_type(*stype, item.default_input)) {
+    item.default_input = NODE_DEFAULT_INPUT_VALUE;
+  }
 }
 
 std::string CombineBundleItemsAccessor::validate_name(const StringRef name)
@@ -317,6 +339,26 @@ std::string CombineBundleItemsAccessor::validate_name(const StringRef name)
   }
   BLI_assert(BundleKey::is_valid_key(result));
   return result;
+}
+
+void combine_bundle_item_copy_socket_data(NodeCombineBundleItem &item, const bNodeSocket &source)
+{
+  if (source.type != item.socket_type) {
+    return;
+  }
+
+  item.default_input = socket_default_input_type(eNodeTree_Type(source.owner_tree().type), source);
+
+  if (source.default_value == nullptr ||
+      !socket_type_uses_declaration_socket_data(item.socket_type))
+  {
+    return;
+  }
+  if (item.socket_data == nullptr) {
+    item.socket_data = bke::socket_value_new(eNodeSocketDatatype(item.socket_type));
+  }
+  bke::socket_value_copy_content(
+      eNodeSocketDatatype(item.socket_type), item.socket_data, source.default_value, false);
 }
 
 std::optional<StringRefNull> combine_bundle_node_type(const bNodeTree & /*tree*/,

@@ -187,6 +187,7 @@ DEF_ENUM(rna_enum_socket_closure_type_items)
 
 DEF_ENUM(rna_enum_node_tree_interface_item_type_items)
 DEF_ENUM(rna_enum_node_socket_structure_type_items)
+DEF_ENUM(rna_enum_node_default_input_items)
 
 DEF_ENUM(rna_enum_node_math_items)
 DEF_ENUM(rna_enum_mapping_type_items)

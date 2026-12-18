@@ -21,8 +21,13 @@ struct BundleSignature {
     std::string key;
     const bke::bNodeSocketType *type = nullptr;
     NodeSocketInterfaceStructureType structure_type;
+    /** Socket that defines the UI for this item, syncs to Combine Bundle sockets. */
+    const bNodeSocket *ui_source = nullptr;
 
-    friend bool operator==(const Item &a, const Item &b) = default;
+    friend bool operator==(const Item &a, const Item &b)
+    {
+      return a.key == b.key && a.type == b.type && a.structure_type == b.structure_type;
+    }
   };
 
   struct ItemKeyGetter {

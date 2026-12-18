@@ -208,6 +208,22 @@ void rna_Node_ItemArray_item_update(Main *bmain, Scene * /*scene*/, PointerRNA *
 }
 
 template<typename Accessor>
+void rna_Node_ItemArray_socket_type_set(PointerRNA *ptr, const int value)
+{
+  using ItemT = typename Accessor::ItemT;
+  ItemT &item = *static_cast<ItemT *>(ptr->data);
+  const eNodeSocketDatatype socket_type = eNodeSocketDatatype(value);
+
+  /* Let the accessor update data that depends on the socket type. */
+  if constexpr (requires { Accessor::set_socket_type(item, socket_type); }) {
+    Accessor::set_socket_type(item, socket_type);
+  }
+  else {
+    item.socket_type = decltype(item.socket_type)(socket_type);
+  }
+}
+
+template<typename Accessor>
 Span<EnumPropertyItem> rna_Node_ItemArray_socket_type_itemf(bContext * /*C*/,
                                                             PointerRNA *ptr,
                                                             PropertyRNA * /*prop*/,
@@ -275,6 +291,25 @@ Span<EnumPropertyItem> rna_Node_ItemArray_structure_type_itemf(bContext * /*C*/,
   const ItemT &item = *static_cast<const ItemT *>(ptr->data);
   const eNodeSocketDatatype socket_type = Accessor::get_socket_type(item);
   return rna_NodeSocket_structure_type_item_filter(ntree, socket_type, r_items);
+}
+
+template<typename Accessor>
+Span<EnumPropertyItem> rna_Node_ItemArray_default_input_itemf(bContext * /*C*/,
+                                                              PointerRNA *ptr,
+                                                              PropertyRNA * /*prop*/,
+                                                              Vector<EnumPropertyItem> &r_items)
+{
+  using ItemT = typename Accessor::ItemT;
+
+  const bNodeTree *ntree = reinterpret_cast<const bNodeTree *>(ptr->owner_id);
+  const ItemT &item = *static_cast<const ItemT *>(ptr->data);
+  const eNodeSocketDatatype socket_type = Accessor::get_socket_type(item);
+  const bke::bNodeSocketType *stype = bke::node_socket_type_find_static(socket_type);
+  if (!stype) {
+    /* Unknown socket type, for example from a newer Blender version. */
+    return rna_enum_dummy_NULL_items;
+  }
+  return rna_NodeSocket_default_input_item_filter(ntree, *stype, r_items);
 }
 
 void rna_NodeGroup_update(Main *bmain, Scene *scene, PointerRNA *ptr);

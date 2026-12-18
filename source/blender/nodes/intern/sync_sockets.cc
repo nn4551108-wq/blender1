@@ -326,10 +326,19 @@ void sync_sockets_combine_bundle(SpaceNode &snode,
 
   auto &storage = *static_cast<NodeCombineBundle *>(combine_bundle_node.storage);
 
-  Map<std::string, int> old_identifiers;
+  /* Backup old UI data, to keep it for items without a new UI source. */
+  struct OldItem {
+    int identifier;
+    eNodeSocketDatatype socket_type;
+    NodeDefaultInputType default_input;
+    void *socket_data;
+  };
+  Map<std::string, OldItem> old_items;
   for (const int i : IndexRange(storage.items_num)) {
-    const NodeCombineBundleItem &item = storage.items[i];
-    old_identifiers.add_new(StringRef(item.name), item.identifier);
+    NodeCombineBundleItem &item = storage.items[i];
+    old_items.add_new(StringRef(item.name),
+                      {item.identifier, item.socket_type, item.default_input, item.socket_data});
+    item.socket_data = nullptr;
   }
 
   nodes::socket_items::clear<nodes::CombineBundleItemsAccessor>(combine_bundle_node);
@@ -338,9 +347,22 @@ void sync_sockets_combine_bundle(SpaceNode &snode,
         nodes ::CombineBundleItemsAccessor>(
         *snode.edittree, combine_bundle_node, item.type->type, item.key.c_str());
     new_item.structure_type = item.structure_type;
-    if (const std::optional<int> old_identifier = old_identifiers.lookup_try(item.key)) {
-      new_item.identifier = *old_identifier;
+    if (OldItem *old_item = old_items.lookup_ptr(item.key)) {
+      new_item.identifier = old_item->identifier;
+      if (old_item->socket_type == new_item.socket_type) {
+        new_item.default_input = old_item->default_input;
+        new_item.socket_data = old_item->socket_data;
+        old_item->socket_data = nullptr;
+      }
     }
+    if (item.ui_source) {
+      nodes::combine_bundle_item_copy_socket_data(new_item, *item.ui_source);
+    }
+  }
+
+  /* Free UI data of removed or retyped items. */
+  for (const OldItem &old_item : old_items.values()) {
+    bke::socket_value_free(old_item.socket_type, old_item.socket_data, false);
   }
 
   BKE_ntree_update_tag_node_property(snode.edittree, &combine_bundle_node);
@@ -719,6 +741,8 @@ std::string sync_node_description_get(const bContext &C, const bNode &node)
   if (!snode) {
     return "";
   }
+
+  snode->edittree->ensure_topology_cache();
 
   if (node.is_type("NodeSeparateBundle"_ustr)) {
     const nodes::BundleSignature old_signature = nodes::BundleSignature::from_separate_bundle_node(

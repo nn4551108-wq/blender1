@@ -409,6 +409,19 @@ BundleSignature BundleSignature::from_combine_bundle_node(const bNode &node,
   return signature;
 }
 
+static const bNodeSocket *find_item_ui_source(const bNodeSocket &socket,
+                                              const eNodeSocketDatatype socket_type)
+{
+  /* Find the first linked socket with matching type to get the default value
+   * and UI from, if there are multiple connected there is not much we can do. */
+  for (const bNodeSocket *target : socket.logically_linked_sockets()) {
+    if (target->type == socket_type) {
+      return target;
+    }
+  }
+  return nullptr;
+}
+
 BundleSignature BundleSignature::from_separate_bundle_node(const bNode &node,
                                                            const bool allow_auto_structure_type)
 {
@@ -422,7 +435,8 @@ BundleSignature BundleSignature::from_separate_bundle_node(const bNode &node,
       const NodeSocketInterfaceStructureType structure_type =
           get_structure_type_for_bundle_signature(
               socket, item.structure_type, allow_auto_structure_type);
-      signature.items.add({item.name, stype, structure_type});
+      signature.items.add(
+          {item.name, stype, structure_type, find_item_ui_source(socket, item.socket_type)});
     }
   }
   return signature;
@@ -451,6 +465,9 @@ std::optional<BundleSignature> LinkedBundleSignatures::get_merged_signature() co
         if (existing_item.structure_type != item.structure_type) {
           const_cast<BundleSignature::Item &>(existing_item).structure_type =
               NodeSocketInterfaceStructureType::Dynamic;
+        }
+        if (existing_item.ui_source == nullptr) {
+          const_cast<BundleSignature::Item &>(existing_item).ui_source = item.ui_source;
         }
       }
     }

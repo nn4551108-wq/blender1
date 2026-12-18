@@ -3981,10 +3981,15 @@ struct NodeGeometryBake {
 
 struct NodeCombineBundleItem {
   char *name = nullptr;
+  /** UI data inferred from the source socket, like #bNodeTreeInterfaceSocket::socket_data. */
+  void *socket_data = nullptr;
   int identifier = 0;
   eNodeSocketDatatype socket_type = {};
   NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
   char _pad[1] = {};
+  /** Inferred from the source socket, like #bNodeTreeInterfaceSocket::default_input. */
+  NodeDefaultInputType default_input = NODE_DEFAULT_INPUT_VALUE;
+  char _pad2[6] = {};
 };
 
 struct NodeCombineBundle {

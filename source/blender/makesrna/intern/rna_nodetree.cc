@@ -3144,6 +3144,9 @@ void rna_def_node_item_array_socket_item_common(rna::StructBuilder srna,
   SNPRINTF(item_update_func, "rna_Node_ItemArray_item_update<%s>", accessor);
   const char *item_update_func_ptr = allocator.copy_string(item_update_func).c_str();
 
+  char socket_type_set[128];
+  SNPRINTF(socket_type_set, "rna_Node_ItemArray_socket_type_set<%s>", accessor);
+
   char socket_type_itemf[128];
   SNPRINTF(socket_type_itemf, "rna_Node_ItemArray_socket_type_itemf<%s>", accessor);
 
@@ -3159,7 +3162,9 @@ void rna_def_node_item_array_socket_item_common(rna::StructBuilder srna,
   if (add_socket_type) {
     srna.add_enum("socket_type")
         .items(rna_enum_node_socket_data_type_items)
-        .funcs(nullptr, nullptr, allocator.copy_string(socket_type_itemf).c_str())
+        .funcs(nullptr,
+               allocator.copy_string(socket_type_set).c_str(),
+               allocator.copy_string(socket_type_itemf).c_str())
         .label("Socket Type")
         .animatable(false)
         .update(NC_NODE | NA_EDITED, item_update_func_ptr);
@@ -3657,6 +3662,15 @@ static void rna_def_combine_bundle_item(BlenderRNA *brna)
           nullptr, nullptr, "rna_Node_ItemArray_structure_type_itemf<CombineBundleItemsAccessor>")
       .label("Structure Type")
       .description("What kind of higher order types are expected to flow through this socket")
+      .update(NC_NODE | NA_EDITED, "rna_Node_ItemArray_item_update<CombineBundleItemsAccessor>");
+
+  srna.add_enum("default_input")
+      .items(rna_enum_node_default_input_items)
+      .funcs(
+          nullptr, nullptr, "rna_Node_ItemArray_default_input_itemf<CombineBundleItemsAccessor>")
+      .animatable(false)
+      .label("Default Input")
+      .description("Input to use when the socket is unconnected")
       .update(NC_NODE | NA_EDITED, "rna_Node_ItemArray_item_update<CombineBundleItemsAccessor>");
 }
 

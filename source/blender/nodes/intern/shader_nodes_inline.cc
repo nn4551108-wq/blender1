@@ -608,6 +608,17 @@ class ShaderNodesInliner {
         }
         return;
       }
+      if (const auto *input_value = std::get_if<InputSocketValue>(&value->value)) {
+        if (socket_default_input_type(NTREE_SHADER, *input_value->socket) ==
+                NODE_DEFAULT_INPUT_AUTO &&
+            socket_default_input_type(NTREE_SHADER, *socket) != NODE_DEFAULT_INPUT_VALUE)
+        {
+          /* An automatic input passes no value, so use the socket's own default input instead
+           * of constant folding. For example texture coordinates of a texture node. */
+          this->store_socket_value(socket, {InputSocketValue{socket.socket}});
+          return;
+        }
+      }
       /* If the socket linked to the input has a value already, copy that value to the current
        * socket, potentially with an implicit conversion. */
       this->store_socket_value(socket,
