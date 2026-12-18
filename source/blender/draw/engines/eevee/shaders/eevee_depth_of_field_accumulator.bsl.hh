@@ -28,6 +28,7 @@
 #  define SRT_CONSTANT_is_hole_fill 0
 #endif
 
+/* TODO(fclem): Refactor this to avoid defines. */
 /* Quality options */
 #if SRT_CONSTANT_is_hole_fill
 /* No need for very high density for hole_fill. */
@@ -36,7 +37,7 @@
 #  define gather_max_density_change int(0)
 #  define gather_density_change_ring int(1)
 #else
-#  define gather_ring_count int(DOF_GATHER_RING_COUNT)
+#  define gather_ring_count int(5) /* DOF_GATHER_RING_COUNT*/
 #  define gather_ring_density int(3)
 #  define gather_max_density_change int(50) /* Dictates the maximum good quality blur. */
 #  define gather_density_change_ring int(1)
@@ -70,7 +71,7 @@ struct DofGatherData {
 /* NOTE(fclem) the bias is reducing issues with density change visible transition. */
 #define radius_downscale_factor float(smaller_kernel_radius / large_kernel_radius)
 #define change_density_at_ring int((gather_ring_count - gather_density_change_ring + 1))
-#define coc_radius_error float(2.0f)
+static constexpr float coc_radius_error = 2.0f;
 
 /** \} */
 
@@ -309,7 +310,7 @@ struct Accumulator {
       if (resolve) {
         /* NOTE(fclem): Hack to smooth transition to full in-focus opacity. */
         int total_sample_count = dof_gather_total_sample_count(i_radius + 1,
-                                                               DOF_SLIGHT_FOCUS_DENSITY);
+                                                               dof_slight_focus_density);
         float fac = saturate(1.0f - abs(center_data.coc) / float(dof_layer_threshold));
         accum_data.layer_opacity += float(total_sample_count) * fac * fac;
       }

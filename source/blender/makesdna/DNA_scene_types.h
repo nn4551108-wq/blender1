@@ -49,6 +49,7 @@ struct Editing;
 struct Image;
 struct MovieClip;
 struct Object;
+struct RenderSlot;
 struct Scene;
 struct World;
 struct bGPdata;
@@ -3013,6 +3014,9 @@ struct Scene {
   ListBaseT<ViewLayer> view_layers = {nullptr, nullptr};
   /** Not an actual data-block, but memory owned by scene. */
   struct Collection *master_collection = nullptr;
+  /** Number of previous still renders to keep in render slots, besides snapshots. */
+  short render_keep_previous = 0;
+  char _pad_render_slot[6] = {};
 
   /** Settings to be override by work-spaces. */
   IDProperty *layer_properties = nullptr;
