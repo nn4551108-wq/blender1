@@ -60,12 +60,35 @@ struct ClosureSyncState {
   std::optional<nodes::ClosureSignature> source_signature;
 };
 
+/**
+ * Structure types of nodes that don't define a signature are not synced, unless they already match
+ * the structure type used by the current node. This avoids showing a sync button (and resetting
+ * types to Auto) when all matched sockets agree on the structure type.
+ */
+static void keep_matching_structure_types(const BundleSignature &current_signature,
+                                          BundleSignature &r_merged_signature)
+{
+  for (const BundleSignature::Item &item : r_merged_signature.items) {
+    const BundleSignature::Item *current_item = current_signature.items.lookup_key_ptr_as(
+        item.key);
+    if (!current_item || current_item->structure_type != item.structure_type) {
+      const_cast<BundleSignature::Item &>(item).structure_type =
+          NodeSocketInterfaceStructureType::Auto;
+    }
+  }
+}
+
 static BundleSyncState get_sync_state_separate_bundle(
     const SpaceNode &snode,
     const bNode &separate_bundle_node,
     const bNodeSocket *src_bundle_socket = nullptr)
 {
   BLI_assert(separate_bundle_node.is_type("NodeSeparateBundle"_ustr));
+  const auto &storage = *static_cast<const NodeSeparateBundle *>(separate_bundle_node.storage);
+  if (storage.flag & NODE_SEPARATE_BUNDLE_FLAG_DEFINE_SIGNATURE) {
+    /* The signature is defined explicitly by the user and must not be changed by syncing. */
+    return {NodeSyncState::Synced};
+  }
   snode.edittree->ensure_topology_cache();
   if (!src_bundle_socket) {
     src_bundle_socket = &separate_bundle_node.input_socket(0);
@@ -87,11 +110,11 @@ static BundleSyncState get_sync_state_separate_bundle(
   if (!merged_signature.has_value()) {
     return {NodeSyncState::ConflictingSyncSources};
   }
-  if (!linked_signatures.has_type_definition()) {
-    merged_signature->set_auto_structure_types();
-  }
-  const nodes::BundleSignature &current_signature =
+  const nodes::BundleSignature current_signature =
       nodes::BundleSignature::from_separate_bundle_node(separate_bundle_node, true);
+  if (!linked_signatures.has_type_definition()) {
+    keep_matching_structure_types(current_signature, *merged_signature);
+  }
   if (*merged_signature != current_signature) {
     return {NodeSyncState::CanBeSynced, std::move(merged_signature)};
   }
@@ -136,6 +159,11 @@ static BundleSyncState get_sync_state_combine_bundle(
     const bNode &combine_bundle_node,
     const bNodeSocket *src_bundle_socket = nullptr)
 {
+  const auto &storage = *static_cast<const NodeCombineBundle *>(combine_bundle_node.storage);
+  if (storage.flag & NODE_COMBINE_BUNDLE_FLAG_DEFINE_SIGNATURE) {
+    /* The signature is defined explicitly by the user and must not be changed by syncing. */
+    return {NodeSyncState::Synced};
+  }
   const LinkedBundleSignatures source_signatures = get_expected_combine_bundle_signatures(
       snode, combine_bundle_node, src_bundle_socket);
   if (source_signatures.items.is_empty()) {
@@ -145,11 +173,11 @@ static BundleSyncState get_sync_state_combine_bundle(
   if (!merged_signature.has_value()) {
     return {NodeSyncState::ConflictingSyncSources};
   }
-  if (!source_signatures.has_type_definition()) {
-    merged_signature->set_auto_structure_types();
-  }
-  const nodes::BundleSignature &current_signature =
+  const nodes::BundleSignature current_signature =
       nodes::BundleSignature::from_combine_bundle_node(combine_bundle_node, true);
+  if (!source_signatures.has_type_definition()) {
+    keep_matching_structure_types(current_signature, *merged_signature);
+  }
   if (*merged_signature != current_signature) {
     return {NodeSyncState::CanBeSynced, std::move(merged_signature)};
   }
