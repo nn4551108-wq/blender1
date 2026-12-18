@@ -2571,16 +2571,10 @@ Self &rna::PropertyMixin<Self, Owner>::deprecated(const char *note,
   /* This message is to alert developers of deprecation
    * without breaking the build after a version bump. */
   if (removal_version <= BLENDER_VERSION) {
-#ifndef RNA_RUNTIME
-    const char *struct_identifier = DefRNA.laststruct->identifier.c_str();
-#else
-    /* #DefRNA.laststruct isn't reliably the property's owner at runtime. */
-    const char *struct_identifier = "(runtime)";
-#endif
     fprintf(stderr,
             "\nWARNING: \"%s.%s\" deprecation starting at %d.%d marks this property to be removed "
             "in the current Blender version!\n\n",
-            struct_identifier,
+            self().owner_ ? self().owner_->identifier.c_str() : "(unknown)",
             prop()->identifier.c_str(),
             version / 100,
             version % 100);
