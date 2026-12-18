@@ -408,18 +408,105 @@ std::unique_ptr<SocketDeclaration> make_declaration_for_socket_type(
   return decl;
 }
 
-BaseSocketDeclarationBuilder &DeclarationListBuilder::add_input(
-    const eNodeSocketDatatype socket_type, const UString name, const UString identifier)
+bool socket_type_uses_declaration_socket_data(const eNodeSocketDatatype socket_type)
 {
+  /* Must match the types handled in #DeclarationListBuilder::add_socket. */
+  return ELEM(socket_type,
+              SOCK_FLOAT,
+              SOCK_VECTOR,
+              SOCK_INT_VECTOR,
+              SOCK_RGBA,
+              SOCK_BOOLEAN,
+              SOCK_ROTATION,
+              SOCK_INT,
+              SOCK_STRING);
+}
+
+BaseSocketDeclarationBuilder &DeclarationListBuilder::add_socket(
+    const eNodeSocketDatatype socket_type,
+    const void *socket_data,
+    const UString name,
+    const UString identifier,
+    const eNodeSocketInOut in_out)
+{
+  if (socket_data) {
+    switch (socket_type) {
+      case SOCK_FLOAT: {
+        const auto &value = *static_cast<const bNodeSocketValueFloat *>(socket_data);
+        return this->add_socket<decl::Float>(name, identifier, in_out)
+            .subtype(PropertySubType(value.subtype))
+            .default_value(value.value)
+            .min(value.min)
+            .max(value.max)
+            .step(value.step)
+            .precision(value.precision);
+      }
+      case SOCK_VECTOR: {
+        const auto &value = *static_cast<const bNodeSocketValueVector *>(socket_data);
+        return this->add_socket<decl::Vector>(name, identifier, in_out)
+            .subtype(PropertySubType(value.subtype))
+            .default_value(float4(value.value))
+            .dimensions(value.dimensions)
+            .min(value.min)
+            .max(value.max);
+      }
+      case SOCK_INT_VECTOR: {
+        const auto &value = *static_cast<const bNodeSocketValueIntVector *>(socket_data);
+        return this->add_socket<decl::IntVector>(name, identifier, in_out)
+            .subtype(PropertySubType(value.subtype))
+            .default_value(int3(value.value))
+            .dimensions(value.dimensions)
+            .min(value.min)
+            .max(value.max);
+      }
+      case SOCK_RGBA: {
+        const auto &value = *static_cast<const bNodeSocketValueRGBA *>(socket_data);
+        return this->add_socket<decl::Color>(name, identifier, in_out).default_value(value.value);
+      }
+      case SOCK_BOOLEAN: {
+        const auto &value = *static_cast<const bNodeSocketValueBoolean *>(socket_data);
+        return this->add_socket<decl::Bool>(name, identifier, in_out).default_value(value.value);
+      }
+      case SOCK_ROTATION: {
+        const auto &value = *static_cast<const bNodeSocketValueRotation *>(socket_data);
+        return this->add_socket<decl::Rotation>(name, identifier, in_out)
+            .default_value(math::EulerXYZ(float3(value.value_euler)));
+      }
+      case SOCK_INT: {
+        const auto &value = *static_cast<const bNodeSocketValueInt *>(socket_data);
+        return this->add_socket<decl::Int>(name, identifier, in_out)
+            .subtype(PropertySubType(value.subtype))
+            .default_value(value.value)
+            .min(value.min)
+            .max(value.max);
+      }
+      case SOCK_STRING: {
+        const auto &value = *static_cast<const bNodeSocketValueString *>(socket_data);
+        return this->add_socket<decl::String>(name, identifier, in_out)
+            .subtype(PropertySubType(value.subtype))
+            .default_value(value.value);
+      }
+      default:
+        BLI_assert(!socket_type_uses_declaration_socket_data(socket_type));
+        break;
+    }
+  }
+
   BaseSocketDeclarationBuilder *decl = nullptr;
   socket_type_to_static_decl_type(socket_type, [&]<std::derived_from<SocketDeclaration> DeclT>() {
-    decl = &this->add_input<DeclT>(name, identifier);
+    decl = &this->add_socket<DeclT>(name, identifier, in_out);
   });
   if (!decl) {
     BLI_assert_unreachable();
-    decl = &this->add_input<decl::Float>(""_ustr, ""_ustr);
+    decl = &this->add_socket<decl::Float>(""_ustr, ""_ustr, in_out);
   }
   return *decl;
+}
+
+BaseSocketDeclarationBuilder &DeclarationListBuilder::add_input(
+    const eNodeSocketDatatype socket_type, const UString name, const UString identifier)
+{
+  return this->add_socket(socket_type, nullptr, name, identifier, SOCK_IN);
 }
 
 BaseSocketDeclarationBuilder &DeclarationListBuilder::add_input(const eCustomDataType data_type,
@@ -432,15 +519,7 @@ BaseSocketDeclarationBuilder &DeclarationListBuilder::add_input(const eCustomDat
 BaseSocketDeclarationBuilder &DeclarationListBuilder::add_output(
     const eNodeSocketDatatype socket_type, const UString name, const UString identifier)
 {
-  BaseSocketDeclarationBuilder *decl = nullptr;
-  socket_type_to_static_decl_type(socket_type, [&]<std::derived_from<SocketDeclaration> DeclT>() {
-    decl = &this->add_output<DeclT>(name, identifier);
-  });
-  if (!decl) {
-    BLI_assert_unreachable();
-    decl = &this->add_output<decl::Float>(""_ustr, ""_ustr);
-  }
-  return *decl;
+  return this->add_socket(socket_type, nullptr, name, identifier, SOCK_OUT);
 }
 
 BaseSocketDeclarationBuilder &DeclarationListBuilder::add_output(const eCustomDataType data_type,

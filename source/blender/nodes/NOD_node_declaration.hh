@@ -554,6 +554,13 @@ class DeclarationListBuilder {
                                          UString identifier,
                                          eNodeSocketInOut in_out);
 
+  /** Add a socket with default value and UI from #socket_data (to copy from another socket). */
+  BaseSocketDeclarationBuilder &add_socket(eNodeSocketDatatype socket_type,
+                                           const void *socket_data,
+                                           UString name,
+                                           UString identifier,
+                                           eNodeSocketInOut in_out);
+
   template<typename DeclType>
   typename DeclType::Builder &add_input(UString name, UString identifier = ""_ustr);
   template<typename DeclType>
@@ -743,6 +750,9 @@ void build_node_declaration(const bke::bNodeType &typeinfo,
 
 std::unique_ptr<SocketDeclaration> make_declaration_for_socket_type(
     eNodeSocketDatatype socket_type);
+
+/** True if #DeclarationListBuilder::add_socket can use socket data for this type. */
+bool socket_type_uses_declaration_socket_data(eNodeSocketDatatype socket_type);
 
 /* -------------------------------------------------------------------- */
 /** \name #DeclarationListBuilder Inline Methods
