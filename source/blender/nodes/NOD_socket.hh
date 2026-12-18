@@ -22,6 +22,13 @@ bNodeSocket *node_add_socket_from_template(bNodeTree *ntree,
 
 void node_verify_sockets(Main *bmain, bNodeTree *ntree, bNode *node, bool do_id_user);
 
+void node_socket_blend_write_socket_data(BlendWriter *writer,
+                                         eNodeSocketDatatype datatype,
+                                         const void *data);
+void node_socket_blend_read_socket_data(BlendDataReader *reader,
+                                        eNodeSocketDatatype datatype,
+                                        void **data);
+
 void register_standard_node_socket_types();
 
 namespace nodes {

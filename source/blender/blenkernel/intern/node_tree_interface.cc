@@ -132,100 +132,9 @@ static void socket_data_copy_ptr(bNodeTreeInterfaceSocket &dst,
 /** \name Write Socket Data to Blend File
  * \{ */
 
-/* NOTE: no default implementation, every used type must write at least the base struct. */
-
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueFloat &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueInt &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueBoolean &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueRotation &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueVector &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueRGBA &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueString &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueObject &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueImage &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueCollection &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueTexture &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueMaterial &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueFont &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueScene &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueText &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueMask &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueSound &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueMenu &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueIntVector &data)
-{
-  writer->write_struct(&data);
-}
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueClosure &data)
-{
-  writer->write_struct(&data);
-  if (data.curve_mapping) {
-    BKE_curvemapping_blend_write(writer, data.curve_mapping);
-  }
-  if (data.color_ramp) {
-    writer->write_struct(data.color_ramp);
-  }
-}
-
 static void socket_data_write(BlendWriter *writer, bNodeTreeInterfaceSocket &socket)
 {
-  socket_data_to_static_type(socket.socket_type, [&]<typename SocketDataType>() {
-    socket_data_write_impl(writer, get_socket_data_as<SocketDataType>(socket));
-  });
+  node_socket_blend_write_socket_data(writer, socket.socket_typeinfo().type, socket.socket_data);
 }
 
 /** \} */
@@ -233,35 +142,6 @@ static void socket_data_write(BlendWriter *writer, bNodeTreeInterfaceSocket &soc
 /* -------------------------------------------------------------------- */
 /** \name Read Socket Data from Blend File
  * \{ */
-
-template<typename T> void socket_data_read_data_impl(BlendDataReader *reader, T **data)
-{
-  BLO_read_struct(reader, T, data);
-}
-template<> void socket_data_read_data_impl(BlendDataReader *reader, bNodeSocketValueMenu **data)
-{
-  BLO_read_struct(reader, bNodeSocketValueMenu, data);
-  if (*data != nullptr) {
-    /* Clear runtime data. */
-    (*data)->enum_items = nullptr;
-    (*data)->runtime_flag = 0;
-  }
-}
-template<> void socket_data_read_data_impl(BlendDataReader *reader, bNodeSocketValueClosure **data)
-{
-  BLO_read_struct(reader, bNodeSocketValueClosure, data);
-  if (!*data) {
-    /* Closure sockets did not have data when they were first introduced. */
-    *data = static_cast<bNodeSocketValueClosure *>(socket_value_new(SOCK_CLOSURE, PROP_NONE));
-    return;
-  }
-
-  BLO_read_struct(reader, CurveMapping, &(*data)->curve_mapping);
-  if ((*data)->curve_mapping) {
-    BKE_curvemapping_blend_read(reader, (*data)->curve_mapping);
-  }
-  BLO_read_struct(reader, ColorBand, &(*data)->color_ramp);
-}
 
 static const Map<StringRef, StringRef> &subtype_none_to_pixel()
 {
@@ -283,7 +163,7 @@ static void socket_data_read_data(BlendDataReader *reader, bNodeTreeInterfaceSoc
   }
   bool data_read = false;
   socket_data_to_static_type(socket.socket_type, [&]<typename SocketDataType>() {
-    socket_data_read_data_impl(reader, reinterpret_cast<SocketDataType **>(&socket.socket_data));
+    node_socket_blend_read_socket_data(reader, socket.socket_typeinfo().type, &socket.socket_data);
     if (socket.socket_data == nullptr) {
       /* Socket data can be null if the file was resaved in an older Blender version that did not
        * recognize this socket type. Initialize default data to maintain invariants. */

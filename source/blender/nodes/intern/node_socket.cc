@@ -55,6 +55,8 @@
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
 
+#include "BLO_read_write.hh"
+
 #include "MEM_guardedalloc.h"
 
 #include "NOD_compositor_nodes_srna.hh"
@@ -734,6 +736,216 @@ void node_verify_sockets(Main *bmain, bNodeTree *ntree, bNode *node, bool do_id_
       verify_socket_template_list(ntree, node, SOCK_OUT, &node->outputs, ntype->outputs);
     }
   }
+}
+
+void node_socket_blend_write_socket_data(BlendWriter *writer,
+                                         const eNodeSocketDatatype datatype,
+                                         const void *data)
+{
+  if (data == nullptr) {
+    return;
+  }
+  switch (datatype) {
+    case SOCK_FLOAT:
+      writer->write_struct_cast<bNodeSocketValueFloat>(data);
+      break;
+    case SOCK_VECTOR:
+      writer->write_struct_cast<bNodeSocketValueVector>(data);
+      break;
+    case SOCK_RGBA:
+      writer->write_struct_cast<bNodeSocketValueRGBA>(data);
+      break;
+    case SOCK_BOOLEAN:
+      writer->write_struct_cast<bNodeSocketValueBoolean>(data);
+      break;
+    case SOCK_INT:
+      writer->write_struct_cast<bNodeSocketValueInt>(data);
+      break;
+    case SOCK_STRING:
+      writer->write_struct_cast<bNodeSocketValueString>(data);
+      break;
+    case SOCK_OBJECT:
+      writer->write_struct_cast<bNodeSocketValueObject>(data);
+      break;
+    case SOCK_IMAGE:
+      writer->write_struct_cast<bNodeSocketValueImage>(data);
+      break;
+    case SOCK_COLLECTION:
+      writer->write_struct_cast<bNodeSocketValueCollection>(data);
+      break;
+    case SOCK_TEXTURE:
+      writer->write_struct_cast<bNodeSocketValueTexture>(data);
+      break;
+    case SOCK_MATERIAL:
+      writer->write_struct_cast<bNodeSocketValueMaterial>(data);
+      break;
+    case SOCK_FONT:
+      writer->write_struct_cast<bNodeSocketValueFont>(data);
+      break;
+    case SOCK_SCENE:
+      writer->write_struct_cast<bNodeSocketValueScene>(data);
+      break;
+    case SOCK_TEXT_ID:
+      writer->write_struct_cast<bNodeSocketValueText>(data);
+      break;
+    case SOCK_MASK:
+      writer->write_struct_cast<bNodeSocketValueMask>(data);
+      break;
+    case SOCK_SOUND:
+      writer->write_struct_cast<bNodeSocketValueSound>(data);
+      break;
+    case SOCK_ROTATION:
+      writer->write_struct_cast<bNodeSocketValueRotation>(data);
+      break;
+    case SOCK_MENU:
+      writer->write_struct_cast<bNodeSocketValueMenu>(data);
+      break;
+    case SOCK_INT_VECTOR:
+      writer->write_struct_cast<bNodeSocketValueIntVector>(data);
+      break;
+    case SOCK_CLOSURE: {
+      writer->write_struct_cast<bNodeSocketValueClosure>(data);
+      const bNodeSocketValueClosure *closure_value = static_cast<const bNodeSocketValueClosure *>(
+          data);
+      if (closure_value->curve_mapping) {
+        BKE_curvemapping_blend_write(writer, closure_value->curve_mapping);
+      }
+      if (closure_value->color_ramp) {
+        writer->write_struct(closure_value->color_ramp);
+      }
+      break;
+    }
+    case SOCK_MATRIX:
+      /* Matrix sockets currently have no default value. */
+      break;
+    case SOCK_CUSTOM:
+      /* Custom node sockets where default_value is defined use custom properties for storage. */
+      break;
+    case SOCK_SHADER:
+    case SOCK_GEOMETRY:
+    case SOCK_BUNDLE:
+    case SOCK_DYNAMIC:
+      BLI_assert_unreachable();
+      break;
+  }
+}
+
+void node_socket_blend_read_socket_data(BlendDataReader *reader,
+                                        const eNodeSocketDatatype datatype,
+                                        void **data)
+{
+  switch (datatype) {
+    case SOCK_FLOAT:
+      BLO_read_struct(
+          reader, bNodeSocketValueFloat, reinterpret_cast<bNodeSocketValueFloat **>(data));
+      return;
+    case SOCK_VECTOR:
+      BLO_read_struct(
+          reader, bNodeSocketValueVector, reinterpret_cast<bNodeSocketValueVector **>(data));
+      return;
+    case SOCK_RGBA:
+      BLO_read_struct(
+          reader, bNodeSocketValueRGBA, reinterpret_cast<bNodeSocketValueRGBA **>(data));
+      return;
+    case SOCK_BOOLEAN:
+      BLO_read_struct(
+          reader, bNodeSocketValueBoolean, reinterpret_cast<bNodeSocketValueBoolean **>(data));
+      return;
+    case SOCK_INT:
+      BLO_read_struct(reader, bNodeSocketValueInt, reinterpret_cast<bNodeSocketValueInt **>(data));
+      return;
+    case SOCK_STRING:
+      BLO_read_struct(
+          reader, bNodeSocketValueString, reinterpret_cast<bNodeSocketValueString **>(data));
+      return;
+    case SOCK_OBJECT:
+      BLO_read_struct(
+          reader, bNodeSocketValueObject, reinterpret_cast<bNodeSocketValueObject **>(data));
+      return;
+    case SOCK_IMAGE:
+      BLO_read_struct(
+          reader, bNodeSocketValueImage, reinterpret_cast<bNodeSocketValueImage **>(data));
+      return;
+    case SOCK_COLLECTION:
+      BLO_read_struct(reader,
+                      bNodeSocketValueCollection,
+                      reinterpret_cast<bNodeSocketValueCollection **>(data));
+      return;
+    case SOCK_TEXTURE:
+      BLO_read_struct(
+          reader, bNodeSocketValueTexture, reinterpret_cast<bNodeSocketValueTexture **>(data));
+      return;
+    case SOCK_MATERIAL:
+      BLO_read_struct(
+          reader, bNodeSocketValueMaterial, reinterpret_cast<bNodeSocketValueMaterial **>(data));
+      return;
+    case SOCK_FONT:
+      BLO_read_struct(
+          reader, bNodeSocketValueFont, reinterpret_cast<bNodeSocketValueFont **>(data));
+      return;
+    case SOCK_SCENE:
+      BLO_read_struct(
+          reader, bNodeSocketValueScene, reinterpret_cast<bNodeSocketValueScene **>(data));
+      return;
+    case SOCK_TEXT_ID:
+      BLO_read_struct(
+          reader, bNodeSocketValueText, reinterpret_cast<bNodeSocketValueText **>(data));
+      return;
+    case SOCK_MASK:
+      BLO_read_struct(
+          reader, bNodeSocketValueMask, reinterpret_cast<bNodeSocketValueMask **>(data));
+      return;
+    case SOCK_SOUND:
+      BLO_read_struct(
+          reader, bNodeSocketValueSound, reinterpret_cast<bNodeSocketValueSound **>(data));
+      return;
+    case SOCK_ROTATION:
+      BLO_read_struct(
+          reader, bNodeSocketValueRotation, reinterpret_cast<bNodeSocketValueRotation **>(data));
+      return;
+    case SOCK_INT_VECTOR:
+      BLO_read_struct(
+          reader, bNodeSocketValueIntVector, reinterpret_cast<bNodeSocketValueIntVector **>(data));
+      return;
+    case SOCK_MENU:
+      BLO_read_struct(
+          reader, bNodeSocketValueMenu, reinterpret_cast<bNodeSocketValueMenu **>(data));
+      if (*data) {
+        auto *value = static_cast<bNodeSocketValueMenu *>(*data);
+        /* Clear runtime data. */
+        value->enum_items = nullptr;
+        value->runtime_flag = 0;
+      }
+      return;
+    case SOCK_CLOSURE: {
+      BLO_read_struct(
+          reader, bNodeSocketValueClosure, reinterpret_cast<bNodeSocketValueClosure **>(data));
+      auto *value = static_cast<bNodeSocketValueClosure *>(*data);
+      if (value) {
+        BLO_read_struct(reader, CurveMapping, &value->curve_mapping);
+        if (value->curve_mapping) {
+          BKE_curvemapping_blend_read(reader, value->curve_mapping);
+        }
+        BLO_read_struct(reader, ColorBand, &value->color_ramp);
+      }
+      return;
+    }
+    case SOCK_MATRIX:
+      /* Matrix sockets currently have no default value. */
+    case SOCK_CUSTOM:
+      /* Custom node sockets where default_value is defined use custom properties for storage. */
+    case SOCK_SHADER:
+    case SOCK_GEOMETRY:
+    case SOCK_BUNDLE:
+    case SOCK_DYNAMIC:
+      /* These types may have values in the future which the current Blender version does not
+       * know about. */
+      break;
+  }
+
+  /* No data for this type, or a socket type from a newer Blender version. Clear the
+   * pointer to avoid invalid access. */
+  *data = nullptr;
 }
 
 static void standard_node_socket_interface_init_socket(
