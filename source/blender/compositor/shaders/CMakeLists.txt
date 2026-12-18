@@ -16,12 +16,7 @@ set(INC_GLSL
 )
 
 set(SRC_GLSL_COMP
-  compositor_box_mask.glsl
-  compositor_compute_preview.glsl
   compositor_convert.glsl
-  compositor_cryptomatte_image.glsl
-  compositor_cryptomatte_matte.glsl
-  compositor_cryptomatte_pick.glsl
   compositor_defocus_blur.glsl
   compositor_defocus_radius_from_depth.glsl
   compositor_defocus_radius_from_scale.glsl

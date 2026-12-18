@@ -265,12 +265,12 @@ set(GLSL_SRC
   shaders/compositor_bokeh_blur.bsl.hh
   shaders/compositor_bokeh_blur_variable_size.bsl.hh
   shaders/compositor_bokeh_image.bsl.hh
-  shaders/compositor_box_mask.glsl
-  shaders/compositor_compute_preview.glsl
+  shaders/compositor_box_mask.bsl.hh
+  shaders/compositor_compute_preview.bsl.hh
   shaders/compositor_convert.glsl
-  shaders/compositor_cryptomatte_image.glsl
-  shaders/compositor_cryptomatte_matte.glsl
-  shaders/compositor_cryptomatte_pick.glsl
+  shaders/compositor_cryptomatte_image.bsl.hh
+  shaders/compositor_cryptomatte_matte.bsl.hh
+  shaders/compositor_cryptomatte_pick.bsl.hh
   shaders/compositor_defocus_blur.glsl
   shaders/compositor_defocus_radius_from_depth.glsl
   shaders/compositor_defocus_radius_from_scale.glsl

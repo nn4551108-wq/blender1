@@ -11,6 +11,11 @@
 #include "compositor_bokeh_blur.bsl.hh"                       /* IWYU pragma: export */
 #include "compositor_bokeh_blur_variable_size.bsl.hh"         /* IWYU pragma: export */
 #include "compositor_bokeh_image.bsl.hh"                      /* IWYU pragma: export */
+#include "compositor_box_mask.bsl.hh"                         /* IWYU pragma: export */
+#include "compositor_compute_preview.bsl.hh"                  /* IWYU pragma: export */
+#include "compositor_cryptomatte_image.bsl.hh"                /* IWYU pragma: export */
+#include "compositor_cryptomatte_matte.bsl.hh"                /* IWYU pragma: export */
+#include "compositor_cryptomatte_pick.bsl.hh"                 /* IWYU pragma: export */
 #include "compositor_downsampled_gaussian_downsample.bsl.hh"  /* IWYU pragma: export */
 #include "compositor_downsampled_gaussian_filter.bsl.hh"      /* IWYU pragma: export */
 #include "compositor_downsampled_gaussian_reconstruct.bsl.hh" /* IWYU pragma: export */
