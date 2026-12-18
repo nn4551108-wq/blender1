@@ -101,18 +101,6 @@ void NodeOperation::evaluate()
   }
 }
 
-void NodeOperation::compute_results_reference_counts(const Schedule &schedule)
-{
-  for (const bNodeSocket *output : this->node().output_sockets()) {
-    if (!is_socket_available(output)) {
-      continue;
-    }
-
-    const int reference_count = compute_output_reference_count(*output, schedule);
-    this->get_result(output->identifier_ustr()).set_reference_count(reference_count);
-  }
-}
-
 void NodeOperation::set_compute_context(const ComputeContext &compute_context)
 {
   compute_context_ = &compute_context;
@@ -121,6 +109,11 @@ void NodeOperation::set_compute_context(const ComputeContext &compute_context)
 const ComputeContext &NodeOperation::get_compute_context() const
 {
   return *compute_context_;
+}
+
+const bNode &NodeOperation::node() const
+{
+  return node_;
 }
 
 void NodeOperation::add_warning(nodes::NodeWarningType type, std::string message)
@@ -191,11 +184,6 @@ bool NodeOperation::uses_asynchronous_execution() const
   return this->context().use_gpu();
 }
 
-const bNode &NodeOperation::node() const
-{
-  return node_;
-}
-
 Result *NodeOperation::get_preview_result()
 {
   /* Find the first linked output. */
@@ -204,9 +192,8 @@ Result *NodeOperation::get_preview_result()
       continue;
     }
 
-    Result &output_result = this->get_result(output->identifier_ustr());
-    if (output_result.should_compute()) {
-      return &output_result;
+    if (this->is_result_needed(output->identifier_ustr())) {
+      return &this->get_result(output->identifier_ustr());
     }
   }
 
