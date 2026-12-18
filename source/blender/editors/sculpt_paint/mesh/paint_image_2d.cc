@@ -19,7 +19,7 @@
 #include "BLI_listbase.hh"
 #include "BLI_math_color_blend.hh"
 #include "BLI_math_color_c.hh"
-#include "BLI_stack_c.hh"
+#include "BLI_stack.hh"
 #include "BLI_task_c.hh"
 
 #include "BKE_brush.hh"
@@ -1812,7 +1812,7 @@ void paint_2d_stroke_done(void *ps, wmCursorOverlay *cursor)
 static void paint_2d_fill_add_pixel_byte(const int x_px,
                                          const int y_px,
                                          ImBuf *ibuf,
-                                         BLI_Stack *stack,
+                                         Stack<size_t> &stack,
                                          MutableBitSpan touched,
                                          const float color[4],
                                          float threshold_sq)
@@ -1832,7 +1832,7 @@ static void paint_2d_fill_add_pixel_byte(const int x_px,
     straight_to_premul_v4(color_f);
 
     if (len_squared_v4v4(color_f, color) <= threshold_sq) {
-      BLI_stack_push(stack, &coordinate);
+      stack.push(coordinate);
     }
     touched[coordinate].set();
   }
@@ -1841,7 +1841,7 @@ static void paint_2d_fill_add_pixel_byte(const int x_px,
 static void paint_2d_fill_add_pixel_float(const int x_px,
                                           const int y_px,
                                           ImBuf *ibuf,
-                                          BLI_Stack *stack,
+                                          Stack<size_t> &stack,
                                           MutableBitSpan touched,
                                           const float color[4],
                                           float threshold_sq)
@@ -1856,7 +1856,7 @@ static void paint_2d_fill_add_pixel_float(const int x_px,
 
   if (!touched[coordinate]) {
     if (len_squared_v4v4(ibuf->float_data() + 4 * coordinate, color) <= threshold_sq) {
-      BLI_stack_push(stack, &coordinate);
+      stack.push(coordinate);
     }
     touched[coordinate].set();
   }
@@ -1970,7 +1970,6 @@ void paint_2d_bucket_fill(const bContext *C,
   else {
     /* second case, start sweeping the neighboring pixels, looking for pixels whose
      * value is within the brush fill threshold from the fill color */
-    BLI_Stack *stack;
     size_t coordinate;
     int width = ibuf->x;
     float pixel_color[4];
@@ -1989,7 +1988,7 @@ void paint_2d_bucket_fill(const bContext *C,
     /* change image invalidation method later */
     ED_imapaint_dirty_region(ima, ibuf, iuser, 0, 0, ibuf->x, ibuf->y);
 
-    stack = BLI_stack_new(sizeof(size_t), __func__);
+    Stack<size_t> stack;
     BitVector<> touched(int64_t(ibuf->x) * ibuf->y);
 
     coordinate = (size_t(y_px) * ibuf->x + x_px);
@@ -2003,12 +2002,12 @@ void paint_2d_bucket_fill(const bContext *C,
       straight_to_premul_v4(pixel_color);
     }
 
-    BLI_stack_push(stack, &coordinate);
+    stack.push(coordinate);
     touched[coordinate].set();
 
     if (do_float) {
-      while (!BLI_stack_is_empty(stack)) {
-        BLI_stack_pop(stack, &coordinate);
+      while (!stack.is_empty()) {
+        coordinate = stack.pop();
 
         IMB_blend_color_float(ibuf->float_data_for_write() + 4 * (coordinate),
                               ibuf->float_data_for_write() + 4 * (coordinate),
@@ -2038,8 +2037,8 @@ void paint_2d_bucket_fill(const bContext *C,
       }
     }
     else {
-      while (!BLI_stack_is_empty(stack)) {
-        BLI_stack_pop(stack, &coordinate);
+      while (!stack.is_empty()) {
+        coordinate = stack.pop();
 
         IMB_blend_color_byte(ibuf->byte_data_for_write() + 4 * coordinate,
                              ibuf->byte_data_for_write() + 4 * coordinate,
@@ -2068,8 +2067,6 @@ void paint_2d_bucket_fill(const bContext *C,
             x_px + 1, y_px + 1, ibuf, stack, touched, pixel_color, threshold_sq);
       }
     }
-
-    BLI_stack_free(stack);
   }
 
   imapaint_image_update(ibuf);
