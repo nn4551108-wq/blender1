@@ -414,7 +414,7 @@ def view3d_mesh_edit_extrude_rotate_snap_active():
 
     t.assertLess((moved_dir - target_dir).length, 1e-4,
                  "Extruded vertex did not align with the target vertex")
-    
+
 
 def _curves_edit_setup(window):
     """
