@@ -1,1 +1,2 @@
 Referenced by commit efaa07e8702, Fix: EEVEE: Crash removing volume light probe data during light bake
+Referenced by commit 9600c1fae96527aa4fdd9f4e0209dfdd0cd636a5, Fix: Crash deleting volume light probe while baking
