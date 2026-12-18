@@ -3,3 +3,4 @@ Referenced by issue #168324, Crash during long render
 Referenced by issue #168338, steam blender just wont open
 Referenced by issue #168339, # Blender 5.3.1, Commit date: 2026-12-07 15:20, Hash 6dba84d904e6  # backtrace Exception Record:  ExceptionCode         : EXCEPTION_ACCESS_VIOLATION (0xc0000005) Exception Address     : 0x00007FF70472AD58 Exception Module      : blender.exe Exception Flag
 Referenced by issue #168354, OTIO import produces different strip lengths for equal-duration tracks at 25 fps
+Referenced by issue #168360, Loop Tools ported operators doesn't support symmetry
