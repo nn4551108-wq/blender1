@@ -249,7 +249,7 @@ static IndexMask find_unique_triangles(const Span<int> corner_verts,
   return IndexMask::from_indices(unique_tris.as_span(), memory);
 }
 
-/** Vertices used by the result faces, and loose vertices of the input. */
+/** Vertices used by the result faces, and the loose vertices and loose edges of the input. */
 static Array<bool> calc_used_verts(const Mesh &mesh,
                                    const IndexMask &kept_faces,
                                    const Span<int3> new_corner_tris,
@@ -259,6 +259,11 @@ static Array<bool> calc_used_verts(const Mesh &mesh,
   const Span<int> corner_verts = mesh.corner_verts();
   Array<bool> vert_used(mesh.verts_num, false);
   mesh.verts_no_face().to_bools(vert_used);
+  const Span<int2> edges = mesh.edges();
+  mesh.loose_edges().foreach_index([&](const int edge) {
+    vert_used[edges[edge][0]] = true;
+    vert_used[edges[edge][1]] = true;
+  });
   kept_faces.foreach_index([&](const int face) {
     for (const int vert : corner_verts.slice(faces[face])) {
       vert_used[vert] = true;
@@ -628,9 +633,18 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
       vert_locked[vert] = true;
     }
   });
+  /* The ends of loose edges stay, so the edges stay connected to the surface. */
+  const IndexMask &loose_edges = src_mesh.loose_edges();
+  const Span<int2> src_edges = src_mesh.edges();
+  loose_edges.foreach_index([&](const int edge) {
+    vert_locked[src_edges[edge][0]] = true;
+    vert_locked[src_edges[edge][1]] = true;
+  });
 
   Array<uchar> fan_flags;
-  if (!locked_vertices.is_empty() || !kept_faces.is_empty() || !protected_edges.is_empty()) {
+  if (!locked_vertices.is_empty() || !kept_faces.is_empty() || !protected_edges.is_empty() ||
+      !loose_edges.is_empty())
+  {
     fan_flags = Array<uchar>(fans_num, 0);
     for (const int fan : IndexRange(fans_num)) {
       const int vert = corner_verts[fans.fan_to_corner[fan]];
