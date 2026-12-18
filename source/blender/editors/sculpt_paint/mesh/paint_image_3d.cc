@@ -2129,7 +2129,7 @@ struct SourceTexture {
  * Sample the canvas image at a UV coordinate with the interpolation it is displayed with.
  * \return Premultiplied scene linear color, or nothing when there is no image buffer at the UV.
  */
-static std::optional<float4> sample_canvas_image(const ImageData &image_data, const float2 &uv)
+static std::optional<float4> sample_canvas_image_optional(const ImageData &image_data, const float2 &uv)
 {
   TileNumber tile_number = 1001;
   float2 tile_uv = uv;
@@ -2287,7 +2287,7 @@ static SourceTexture sample_source_texture(const Depsgraph &depsgraph,
 
           const float2 uv = bke::mesh_surface_sample::sample_corner_attribute_with_bary_coords(
               hit->bary_coord, corner_tris[hit->index], uv_map);
-          if (const std::optional<float4> color = sample_canvas_image(image_data, uv)) {
+          if (const std::optional<float4> color = sample_canvas_image_optional(image_data, uv)) {
             const int index = y * texture.size.x + x;
             texture.colors[index] = *color;
           }
@@ -2392,16 +2392,16 @@ static std::optional<float2> project_to_region(const ARegion &region,
                                                const float4x4 &projection_mat,
                                                const float3 &position)
 {
-  float2 co;
+  float2 region_coord;
   if (ED_view3d_project_float_ex(&region,
                                  const_cast<float (*)[4]>(projection_mat.ptr()),
                                  true,
                                  position,
-                                 co,
+                                 region_coord,
                                  eV3DProjTest(V3D_PROJ_RET_CLIP_NEAR | V3D_PROJ_RET_CLIP_ZERO)) ==
       V3D_PROJ_RET_OK)
   {
-    return co;
+    return region_coord;
   }
   return std::nullopt;
 }
@@ -2740,24 +2740,6 @@ static std::optional<CloneSourceTexture> sample_clone_source_texture(
   });
 
   return CloneSourceTexture(offset, size, std::move(colors));
-}
-
-static std::optional<float2> project_to_region(const ARegion &region,
-                                               const float4x4 &projection_mat,
-                                               const float3 &position)
-{
-  float2 region_coord;
-  if (ED_view3d_project_float_ex(&region,
-                                 const_cast<float (*)[4]>(projection_mat.ptr()),
-                                 true,
-                                 position,
-                                 region_coord,
-                                 eV3DProjTest(V3D_PROJ_RET_CLIP_NEAR | V3D_PROJ_RET_CLIP_ZERO)) ==
-      V3D_PROJ_RET_OK)
-  {
-    return region_coord;
-  }
-  return std::nullopt;
 }
 
 /**
