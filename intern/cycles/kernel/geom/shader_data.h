@@ -428,8 +428,10 @@ ccl_device_inline void shader_setup_from_background(KernelGlobals kg,
 #endif
 }
 
-ccl_device_inline void shader_setup_geometry_from_restir(KernelGlobals kg,
-                                                         ccl_private ShaderData *ccl_restrict sd)
+ccl_device_inline void shader_setup_geometry_from_restir(
+    KernelGlobals kg,
+    const ccl_private Ray *ray,
+    ccl_private ShaderData *ccl_restrict sd)
 {
   sd->object_flag = kernel_data_fetch(object_flag, sd->object);
 
@@ -437,27 +439,43 @@ ccl_device_inline void shader_setup_geometry_from_restir(KernelGlobals kg,
   shader_setup_object_transforms(kg, sd, sd->time);
 #endif
 
-  // TODO(Tri): curve and point cloud.
-  /* Ensure we only process supported geometry (PRIMITIVE_TRIANGLE) */
-  kernel_assert(sd->type & PRIMITIVE_TRIANGLE);
+#ifdef __HAIR__
+  if (sd->type & PRIMITIVE_CURVE) {
+    /* Curve geometry depends on the ray. `sd->P` holds the stored hit position, so the ray
+     * starts one unit before it and the hit distance is 1. */
+    kernel_assert(ray != nullptr);
+    sd->wi = -ray->D;
+    /* The setup already converts to world-space, so no instance transform follows. */
+    curve_shader_setup(kg, sd, sd->P - ray->D, ray->D, 1.0f, sd->prim);
 
-  if (sd->type == PRIMITIVE_TRIANGLE) {
-    /* static triangle */
-    triangle_shader_setup(kg, sd);
+ccl_debug_printf(
+    "shader_setup_geometry_from_restir(): type=%u: object=%d: prim=%d: u=%f: v=%f: "
+    "N=(%f, %f, %f)\n",
+    sd->type, sd->object, sd->prim, (double)sd->u, (double)sd->v,
+    (double)sd->N.x, (double)sd->N.y, (double)sd->N.z);
   }
-  else {
-    /* motion triangle */
-    motion_triangle_shader_setup(kg, sd);
-  }
-
-  if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
-    /* instance transform */
-    object_normal_transform(kg, sd, &sd->N);
-    object_normal_transform(kg, sd, &sd->Ng);
-#ifdef __DPDU__
-    object_dir_transform(kg, sd, &sd->dPdu);
-    object_dir_transform(kg, sd, &sd->dPdv);
+  else
 #endif
+  {
+    // TODO(Tri): point cloud.
+    kernel_assert(sd->type & PRIMITIVE_TRIANGLE);
+
+    if (sd->type == PRIMITIVE_TRIANGLE) {
+      triangle_shader_setup(kg, sd);
+    }
+    else {
+      motion_triangle_shader_setup(kg, sd);
+    }
+
+    if (!(sd->object_flag & SD_OBJECT_TRANSFORM_APPLIED)) {
+      /* instance transform */
+      object_normal_transform(kg, sd, &sd->N);
+      object_normal_transform(kg, sd, &sd->Ng);
+#ifdef __DPDU__
+      object_dir_transform(kg, sd, &sd->dPdu);
+      object_dir_transform(kg, sd, &sd->dPdv);
+#endif
+    }
   }
 
   sd->flag = kernel_data_fetch(shaders, (sd->shader & SHADER_MASK)).flags;
@@ -501,7 +519,7 @@ ccl_device_inline void shader_setup_from_restir(KernelGlobals kg,
                                                 const ccl_private Ray *ccl_restrict ray,
                                                 ccl_private ShaderData *ccl_restrict sd)
 {
-  shader_setup_geometry_from_restir(kg, sd);
+  shader_setup_geometry_from_restir(kg, ray, sd);
   shader_setup_finish_from_restir(kg, ray, sd);
 }
 

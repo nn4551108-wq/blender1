@@ -50,7 +50,9 @@ struct SpatialResampling {
   {
     /* TODO(weizhen): find a good criterion, for example the distance to the normal plane of sd.
      * Also check condition in `SpatialReuse.cs.slang`. */
-    return (sd->object == neighbor_sd->object) && (sd->type == neighbor_sd->type);
+    /* Types must match, but ignore the segment index. */
+    return (sd->object == neighbor_sd->object) &&
+           ((sd->type & PRIMITIVE_ALL) == (neighbor_sd->type & PRIMITIVE_ALL));
   }
 };
 

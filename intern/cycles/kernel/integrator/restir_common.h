@@ -51,7 +51,7 @@ ccl_device_inline int restir_spatial_radius(KernelGlobals kg,
 
   const int radius = max(kernel_data.integrator.restir_spatial_radius, (int)(scatter_radius + 0.5f));
 
-ccl_debug_printf("restir_spatial_radius(): pixel=%u: stored_radius=%f: radius=%f: scatter_radius=%d\n",
+ccl_debug_printf("restir_spatial_radius(): pixel=%u: stored_radius=%f: radius=%f: scatter_radius=%f\n",
                  pixel, (double)record[RESTIR_SSS_EXIT_SEARCH_RADIUS], radius, (double)scatter_radius); // !!!: DEBUG ONLY
 
   return radius;
@@ -126,7 +126,7 @@ ccl_device_inline bool integrator_restir_unpack_shader(ccl_private ShaderData *s
 
   *path_flag = (uint32_t)buffer[i++];
 
-  /* TODO(weizhen): compress the data. */
+  /* TODO(weizhen): TODO(Tri): compress the data. */
   sd->u = buffer[i++];
   sd->v = buffer[i++];
   sd->type = (uint)buffer[i++]; // !!!
@@ -257,7 +257,7 @@ ccl_device_inline void shader_setup_sss_exit_from_restir(KernelGlobals kg,
                                                          ccl_private ShaderData *ccl_restrict sd,
                                                          const ccl_global float *rec)
 {
-  shader_setup_geometry_from_restir(kg, sd);
+  shader_setup_geometry_from_restir(kg, nullptr, sd);
 
   const bool backfacing = rec[1] > 0.5f;
   Ray ray = {};
@@ -346,26 +346,19 @@ ccl_device_inline bool shader_data_setup_from_restir_history(
   sd->prim = (int)prev_surface_data[i++];
   sd->lcg_state = (uint)prev_surface_data[i++];
   /* Previous frame's actual shading time */
-  sd->time = prev_surface_data[i];
+  sd->time = prev_surface_data[i++];
+  sd->P = make_float3(prev_surface_data[i], prev_surface_data[i + 1], prev_surface_data[i + 2]);
 
-  // TODO(Tri):
-  /* Curve/point-cloud history reconstruction not yet supported (shader_setup_geometry_from_restir())
-   * also covers a pixel whose SURFACE_DATA was never finalized 
-   * (PATH_RAY_SINGLE_PASS_DONE not set last frame) & is left at stale PRIMITIVE_NONE state. */
-  if (!(sd->type & PRIMITIVE_TRIANGLE)) {
+  /* Point clouds are not supported yet. */
+  if (!(sd->type & (PRIMITIVE_TRIANGLE | PRIMITIVE_CURVE))) {
     return false;
   }
 
-ccl_debug_printf("\n--- shader_data_setup_from_restir_history() prior to shader_setup_geometry_from_restir() ---\n\n\n");
-
-  shader_setup_geometry_from_restir(kg, sd);
-
   /* Zero-initialize everything, including RaySelfPrimitives self. */
   Ray ray = {};
-  // Ray ray ccl_optional_struct_init;
-
   const Transform prev_cam_to_world = transform_inverse(kernel_data.cam.motion_pass_pre);
   ray.P = transform_get_column(&prev_cam_to_world, 3);
+  /* Curve geometry needs the ray first. The stored hit position gives its direction. */
   ray.D = normalize(sd->P - ray.P);
   ray.tmin = 0.0f;
   ray.tmax = FLT_MAX;
@@ -375,7 +368,10 @@ ccl_debug_printf("\n--- shader_data_setup_from_restir_history() prior to shader_
   ray.dD = 0.0f;
 #endif
 
-ccl_debug_printf("shader_data_setup_from_restir_history() prior to shader_setup_finish_from_restir()\n");
+  shader_setup_geometry_from_restir(kg, &ray, sd);
+
+  /* Tris: the geometry was rebuilt from this frame's mesh, so aim the ray at it. */
+  ray.D = normalize(sd->P - ray.P);
 
   shader_setup_finish_from_restir(kg, &ray, sd);
 

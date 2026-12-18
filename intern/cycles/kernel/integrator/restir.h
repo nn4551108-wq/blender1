@@ -177,6 +177,18 @@ ccl_device_noinline void integrator_restir_temporal_gi(
   global_reservoir_add_reservoir(
       &merged, history, rand, history_target, temporal_max_samples, jacobian, history_mis);
 
+if (history_sd.type & PRIMITIVE_CURVE) {
+  ccl_debug_printf(
+      "integrator_restir_temporal_gi() CURVES: pixel=%u: history_type=%u: history_normal_dot=%f: "
+      "jacobian=%f: history_target=%f: canonical_target=%f\n",
+      pixel_index,
+      history_sd.type,
+      (double)dot(history_sd.N, previous_surface.N),
+      (double)jacobian,
+      (double)history_target,
+      (double)canonical_target);
+}
+
   /* Normalization. */
   if (kernel_data.integrator.restir_pairwise) {
     /* The MIS weights already normalize the sum, so cancel finalize's division by M. */
@@ -185,7 +197,7 @@ ccl_device_noinline void integrator_restir_temporal_gi(
 
 if (merged.total_weight > 0) {
 ccl_debug_printf(
-    "integrator_restir_temporal_gi(): pixel=%u: history_M=%d: history_age=%d: jacobian=%f: \n"
+    "integrator_restir_temporal_gi() MERGED: pixel=%u: history_M=%d: history_age=%d: jacobian=%f: \n"
     "history_target=%f: canonical_target=%f: merged_weight=%f: merged_M=%d: merged_age=%d\n"
     "history_mis=%f: canonical_mis=%f \n\n",
     pixel_index,
