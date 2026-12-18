@@ -671,16 +671,13 @@ void Manager::meshlets_register_pass(PassMain &pass)
     /* Fallback groups (custom vertex range, procedural batch, expanded draw) keep the
      * whole-batch range, and their prototypes gate on the batch's whole-mesh instance. */
     if (group_uses_meshlets(group)) {
-      /* Note the group's meshlet count persists across syncs in #group_buf_, so this guard
-       * assumes it never shrinks to zero and rebuilds (Batch wrappers are stable per cache
-       * entry). If that ever changes, compare against the batch's count instead. */
-      if (group.meshlet_count == 0) {
-        /* All instances of the group share the batch, so the group's meshlet list is the
-         * batch's (whole-mesh instance excluded): one meshlet slot per (facing, meshlet), with
-         * every visible instance of the group compacted into the slot's single instanced draw. */
-        group.meshlet_offset = mesh->meshlet_id_;
-        group.meshlet_count = uint(mesh->meshlets().size());
-      }
+      /* All instances of the group share the batch, so the group's meshlet list is the batch's
+       * (whole-mesh instance excluded): one meshlet slot per (facing, meshlet), with every
+       * visible instance of the group compacted into the slot's single instanced draw. Refresh
+       * on every registration: the batch's offset in the dense meshlet array depends on this
+       * sync's registration order, which is not stable across syncs. */
+      group.meshlet_offset = mesh->meshlet_id_;
+      group.meshlet_count = uint(mesh->meshlets().size());
     }
   }
   if (registered) {

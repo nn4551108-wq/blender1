@@ -490,6 +490,80 @@ static void test_meshlet_register_lazy_resync()
   DRW_shaders_free();
 }
 DRAW_TEST(meshlet_register_lazy_resync)
+
+static void test_meshlet_register_reordered()
+{
+  /* The group's meshlet offset must track the batch's registration offset across syncs: the
+   * registration order follows the submit order, so a group must not keep the offset it was
+   * assigned in an earlier sync when the order flips. */
+  GPU_render_begin();
+  Texture color_attachment;
+  Framebuffer framebuffer;
+  color_attachment.ensure_2d(gpu::TextureFormat::SFLOAT_32_32_32_32, int2(1));
+  framebuffer.ensure(GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(color_attachment));
+  framebuffer.bind();
+
+  float4x4 win_mat;
+  orthographic_m4(win_mat.ptr(), -1, 1, -1, 1, -1, 1);
+  View view("test_view");
+  view.sync(float4x4::identity(), win_mat);
+
+  /* Distinct vertex counts, so a group reading the wrong batch's meshlet is observable. */
+  gpu::Batch *batch_a = make_meshlet_test_batch(6);
+  gpu::Batch *batch_b = make_meshlet_test_batch(3);
+
+  Manager drw;
+  Batch mesh_a(batch_a, /*owns_batch=*/false);
+  Batch mesh_b(batch_b, /*owns_batch=*/false);
+
+  float4x4 obmat = math::from_scale<float4x4>(float3(0.5f));
+  drw.begin_sync();
+  /* No bounds: always visible. */
+  ResourceHandleRange handle_a = drw.resource_handle(obmat);
+  ResourceHandleRange handle_b = drw.resource_handle(obmat);
+  drw.end_sync();
+
+  Texture tex;
+  tex.ensure_2d(gpu::TextureFormat::SFLOAT_16_16_16_16, int2(1));
+  gpu::Shader *sh = GPU_shader_get_builtin_shader(GPU_SHADER_3D_IMAGE_COLOR);
+
+  PassMain pass_a = {"test.meshlet_reordered_a"};
+  pass_a.init();
+  pass_a.shader_set(sh);
+  pass_a.bind_texture("image", tex);
+  pass_a.draw(&mesh_a, handle_a);
+  PassMain pass_b = {"test.meshlet_reordered_b"};
+  pass_b.init();
+  pass_b.shader_set(sh);
+  pass_b.bind_texture("image", tex);
+  pass_b.draw(&mesh_b, handle_b);
+
+  /* Sync 1: submit A first, so batch A registers its meshlets at offset 0. */
+  drw.submit(pass_a, view);
+  drw.submit(pass_b, view);
+
+  /* Sync 2: the same resources, but submit B first, so batch B registers at offset 0. */
+  drw.begin_sync();
+  drw.resource_handle(obmat);
+  drw.resource_handle(obmat);
+  drw.end_sync();
+
+  Manager::SubmitDebugOutput debug_b = drw.submit_debug(pass_b, view);
+  Manager::SubmitDebugOutput debug_a = drw.submit_debug(pass_a, view);
+
+  /* Each group draws its own batch's range despite the flipped registration order. */
+  ASSERT_EQ(debug_b.commands.size(), 2);
+  EXPECT_EQ(debug_b.commands[1].indexed.vertex_len, 3);
+  ASSERT_EQ(debug_a.commands.size(), 2);
+  EXPECT_EQ(debug_a.commands[1].indexed.vertex_len, 6);
+
+  GPU_batch_discard(batch_a);
+  GPU_batch_discard(batch_b);
+  GPU_render_end();
+  DRW_shaders_free();
+}
+DRAW_TEST(meshlet_register_reordered)
+
 static void test_draw_resource_id_gen()
 {
   GPU_render_begin();
