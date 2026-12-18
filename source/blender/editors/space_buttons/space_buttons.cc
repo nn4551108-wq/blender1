@@ -583,7 +583,6 @@ static void buttons_main_region_layout(const bContext *C, ARegion *region)
       sbuts->runtime->tab_scroll_offset[sbuts->mainbo] = v2d->cur.ymax;
     }
     const float offset = sbuts->runtime->tab_scroll_offset[sbuts->mainb];
-    /* Validated by the following layout. */
     v2d->cur.ymin += offset - v2d->cur.ymax;
     v2d->cur.ymax = offset;
   }
