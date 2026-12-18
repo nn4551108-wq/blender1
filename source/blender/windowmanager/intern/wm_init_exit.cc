@@ -50,10 +50,12 @@
 #include "BKE_preferences.h"
 #include "BKE_preview_image.hh"
 #include "BKE_recents.hh"
+#include "BKE_render_slots.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
 #include "BKE_screen.hh"
 #include "BKE_sound.hh"
+#include "BKE_toml_byte_string.hh"
 #include "BKE_vfont.hh"
 
 #include "BKE_addon.h"
@@ -427,7 +429,7 @@ bool wm_init_last_project_on_startup(Main *bmain)
     return false;
   }
 
-  const std::string root_path = recents::Section("project").get<std::string>("last");
+  const std::string root_path = recents::Section("project").get<bke::TomlByteString>("last");
   if (root_path.empty() || !BLI_is_dir(root_path.c_str())) {
     return false;
   }
@@ -443,7 +445,7 @@ static void wm_exit_project_data_store(Main *bmain)
       bmain, [](const bke::BlenderProject *project) {
         return project ? std::string(project->get_root_path()) : std::string();
       });
-  recents::Section("project").set("last", root_path);
+  recents::Section("project").set<bke::TomlByteString>("last", root_path);
 }
 
 void WM_init_splash(bContext *C)
@@ -657,6 +659,9 @@ void WM_exit_ex(bContext *C, const bool do_python_exit, const bool do_user_exit_
   wm_clipboard_free();
 
   bke::subdiv::exit();
+
+  /* Before #BKE_blender_free, as cache writes use color management. */
+  BKE_render_slots_exit();
 
   /* Frees the entire library (#G_MAIN) and space-types. */
   BKE_blender_free();

@@ -230,7 +230,6 @@ const ImBuf *ED_image_paint_tile_push(PaintTileMap *paint_tile_map,
           ptile->image = image;
           ptile->ibuf = ibuf;
           ptile->iuser = *iuser;
-          ptile->iuser.scene = nullptr;
           ptile->x_tile = x_tile;
           ptile->y_tile = y_tile;
           ptile->use_float = has_float;
@@ -741,7 +740,6 @@ static UndoImageHandle *uhandle_add(ListBaseT<UndoImageHandle> *undo_handles,
   UndoImageHandle *uh = MEM_new<UndoImageHandle>(__func__);
   uh->image_ref.ptr = image;
   uh->iuser = *iuser;
-  uh->iuser.scene = nullptr;
   BLI_addtail(undo_handles, uh);
   return uh;
 }
@@ -1082,7 +1080,7 @@ void ED_image_undosys_type(UndoType *ut)
    * current code. */
   ut->flags = UNDOTYPE_FLAG_DECODE_ACTIVE_STEP;
 
-  ut->step_size = sizeof(ImageUndoStep);
+  ut->set_step_type<ImageUndoStep>();
 }
 
 /** \} */
