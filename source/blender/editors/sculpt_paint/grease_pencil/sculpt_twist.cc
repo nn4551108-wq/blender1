@@ -70,7 +70,6 @@ void TwistOperation::on_stroke_extended(const bContext &C, const InputSample &ex
       [&](const GreasePencilStrokeParams &params,
           const IndexMask &point_mask,
           const DeltaProjectionFunc &projection_fn) {
-        /* Fetch these ONCE, pass down / capture. */
         const bke::crazyspace::GeometryDeformation deformation = get_drawing_deformation(params);
         const float4x4 transform = params.layer.to_world_space(params.ob_eval);
 
@@ -78,10 +77,8 @@ void TwistOperation::on_stroke_extended(const bContext &C, const InputSample &ex
         MutableSpan<float3> positions = curves.positions_for_write();
 
         const float sign = DEG2RADF(invert ? -1.0f : 1.0f);
-        /* Fused: project + influence + apply, in ONE pass. */
         point_mask.foreach_index(
             [&](const int64_t point_i) {
-              // replace view position
               float2 co = get_view_position(params, transform, deformation.positions[point_i]);
 
               const float influence = brush_point_influence(
@@ -105,13 +102,10 @@ void TwistOperation::on_stroke_extended(const bContext &C, const InputSample &ex
           MutableSpan<float3> handle_positions_right = curves.handle_positions_right_for_write();
 
           if (!handle_positions_left.is_empty() && !handle_positions_right.is_empty()) {
-            /* Fused left+right handles in ONE pass. */
             point_mask.foreach_index(
                 [&](const int64_t point_i) {
                   float2 co_left, co_right;
-                  // replace view position left
                   co_left = get_view_position(params, transform, handle_positions_left[point_i]);
-                  // replace view position right
                   co_right = get_view_position(params, transform, handle_positions_right[point_i]);
 
                   const float influence_left = brush_point_influence(
