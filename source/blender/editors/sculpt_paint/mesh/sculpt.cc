@@ -3615,7 +3615,8 @@ void cache_calc_brushdata_symm(StrokeCache &cache,
   mul_m4_v3(symmetry.symm_rot_mat.ptr(), symmetry.tip_motion_normal);
 
   if (cache.supports_gravity) {
-    symmetry.gravity_direction = cache.original_pass.gravity_direction;
+    symmetry.gravity_direction = symmetry_flip(cache.original_pass.gravity_direction, symm);
+    mul_m4_v3(symmetry.symm_rot_mat.ptr(), symmetry.gravity_direction);
   }
 
   symmetry.rake_rotation = std::nullopt;
@@ -5326,8 +5327,6 @@ static void stroke_cache_init(
     /* Transform to sculpted object space. */
     cache->original_pass.gravity_direction = math::normalize(
         math::transform_direction(ob.world_to_object(), cache->original_pass.gravity_direction));
-
-    cache->symmetry.gravity_direction = cache->original_pass.gravity_direction;
   }
 
   cache->accum = true;
