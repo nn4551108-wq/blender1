@@ -1364,6 +1364,10 @@ if(TEST_SRC_DIR_EXISTS)
     list(APPEND geo_node_tests mesh/boolean)
   endif()
 
+  if(WITH_MESHOPTIMIZER)
+    list(APPEND geo_node_tests mesh/simplify)
+  endif()
+
   if(WITH_OPENVDB)
     list(APPEND geo_node_tests volume)
   endif()
