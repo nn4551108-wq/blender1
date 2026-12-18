@@ -1200,7 +1200,11 @@ class NodesModifierSimulationParams : public nodes::GeoNodesSimulationParams {
     bake::SimulationNodeCache &node_cache =
         *modifier_cache_->simulation_cache_by_id.lookup_or_add_cb(
             zone_id, []() { return std::make_unique<bake::SimulationNodeCache>(); });
-    const NodesModifierBake &bake = *nmd_.find_bake(zone_id);
+    const NodesModifierBake *bake_ptr = nmd_.find_bake(zone_id);
+    if (!bake_ptr) {
+      return;
+    }
+    const NodesModifierBake &bake = *bake_ptr;
     const IndexRange sim_frame_range = *bake::get_node_bake_frame_range(
         *scene_, *ctx_.object, nmd_, zone_id);
     const SubFrame sim_start_frame{int(sim_frame_range.first())};
@@ -1474,7 +1478,12 @@ class NodesModifierBakeParams : public nodes::GeoNodesBakeParams {
   {
     bake::BakeNodeCache &node_cache = *modifier_cache_->bake_cache_by_id.lookup_or_add_cb(
         id, []() { return std::make_unique<bake::BakeNodeCache>(); });
-    const NodesModifierBake &bake = *nmd_.find_bake(id);
+    const NodesModifierBake *bake_ptr = nmd_.find_bake(id);
+    if (!bake_ptr) {
+      behavior.behavior.emplace<sim_output::PassThrough>();
+      return;
+    }
+    const NodesModifierBake &bake = *bake_ptr;
 
     for (const NodesModifierDataBlock &data_block : Span{bake.data_blocks, bake.data_blocks_num}) {
       data_block_map.old_mappings.add(data_block, data_block.id);
