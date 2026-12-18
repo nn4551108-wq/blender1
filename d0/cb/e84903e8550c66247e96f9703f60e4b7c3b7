@@ -2,3 +2,4 @@ Referenced by issue #164863, 4.5/5.2/5.3 regression: Linked objects without over
 Referenced by issue #164113, Measure Tool: crash when the active tool/mode changes while a ruler tweak is running
 Referenced by issue #162991, EEVEE: Zero-Radius lights create a specular highlight on Zero-Roughness surfaces
 Referenced by issue #162282, Transformation constraint mapping from rotation loops between rotation value of -180 and 180 degrees
+Referenced by issue #168392, texture paint broken help help
