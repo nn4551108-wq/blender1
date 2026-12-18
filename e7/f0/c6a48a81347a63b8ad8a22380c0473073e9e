@@ -2,3 +2,4 @@ Referenced by issue #104274, The execution time of blf.dimension is slow on Node
 Referenced by issue #168256, "eevee_shader.cc:1536: Error: 'tmp97' : undeclared identifier" for Material w/ Nested Bundles, Light Evaluation, Light Accumulation, Transparent BSDF, Mix Shader Nodes
 Referenced by issue #168337, Vulkan: Invalid VkPipeline and intermittent crashes during EEVEE animation rendering with GPU compositing on NVIDIA
 Referenced by issue #168320, Parent without inverse keeps rotation but clears location
+Referenced by issue #168354, OTIO import produces different strip lengths for equal-duration tracks at 25 fps
