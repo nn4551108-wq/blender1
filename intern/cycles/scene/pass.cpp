@@ -467,7 +467,7 @@ PassInfo Pass::get_info(const PassType type,
       break;
 
 	  case PASS_SURFACE_DATA:
-      pass_info.num_components = 8;
+      pass_info.num_components = RESTIR_PREV_SURFACE_DATA_STRIDE;
       break;
     case PASS_RESTIR_VOLUME_RECORD:
       /* 0      valid

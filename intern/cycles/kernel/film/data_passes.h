@@ -97,7 +97,13 @@ ccl_device_inline void film_write_restir_surface_data(KernelGlobals kg,
   film_overwrite_pass_float(ptr++, (float)sd->lcg_state);
   /* Needed to reconstruct shader_setup_object_transforms()'s time 
    * when this pixel is later *re-shaded* as temporal-frame history. */
-  film_overwrite_pass_float(ptr,   sd->time);
+  film_overwrite_pass_float(ptr++,   sd->time);
+  // /* Hit distance is required for curves. */
+  // film_overwrite_pass_float(ptr, sd->ray_length);
+  /* Curve geometry is rebuilt from a ray, so keep the hit position. */
+  film_overwrite_pass_float(ptr++, sd->P.x);
+  film_overwrite_pass_float(ptr++, sd->P.y);
+  film_overwrite_pass_float(ptr, sd->P.z);
 
   // !!!(Tri): Ensure Correctness; ReprojectionSurface must describe the SAME hit as SURFACE_DATA.
   if (kernel_data.integrator.use_temporal) {
@@ -254,7 +260,7 @@ ccl_debug_printf("film_write_restir_sss_exit() SSS WRITE px=%u is_exit wrote=%f 
   float search_radius = 0.0f;
   const float max_distance = reduce_max(INTEGRATOR_STATE(state, subsurface, radius));
   if (max_distance > 0.0f && kernel_data.cam.type != CAMERA_PANORAMA) {
-  /* Normalize to avoid a scaled camera object making the window too big or too small. */
+    /* Normalize to avoid a scaled camera object making the window too big or too small. */
     const float3 right = normalize(make_float3(kernel_data.cam.cameratoworld.x.x,
                                                kernel_data.cam.cameratoworld.y.x,
                                                kernel_data.cam.cameratoworld.z.x));
@@ -263,6 +269,7 @@ ccl_debug_printf("film_write_restir_sss_exit() SSS WRITE px=%u is_exit wrote=%f 
         &kernel_data.cam.worldtoraster, sd->P + 2.0f * max_distance * right);
     search_radius = len(make_float2(offset.x - center.x, offset.y - center.y));
   }
+
   film_overwrite_pass_float(buffer + kernel_data.film.pass_restir_sss_exit +
                                 RESTIR_SSS_EXIT_SEARCH_RADIUS,
                             search_radius);

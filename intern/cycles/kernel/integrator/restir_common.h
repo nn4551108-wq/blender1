@@ -49,11 +49,12 @@ ccl_device_inline int restir_spatial_radius(KernelGlobals kg,
   const float scatter_radius = min(record[RESTIR_SSS_EXIT_SEARCH_RADIUS],
                                    RESTIR_SSS_SPATIAL_RADIUS_MAX);
 
-ccl_debug_printf("restir_spatial_radius(): pixel=%u: stored_radius=%f: radius=%d\n", pixel,
-                  (double)record[RESTIR_SSS_EXIT_SEARCH_RADIUS], (double)scatter_radius); // !!!: DEBUG ONLY
+  const int radius = max(kernel_data.integrator.restir_spatial_radius, (int)(scatter_radius + 0.5f));
 
-  // return radius;
-  return max(kernel_data.integrator.restir_spatial_radius, (int)(scatter_radius + 0.5f));
+ccl_debug_printf("restir_spatial_radius(): pixel=%u: stored_radius=%f: radius=%f: scatter_radius=%d\n",
+                 pixel, (double)record[RESTIR_SSS_EXIT_SEARCH_RADIUS], radius, (double)scatter_radius); // !!!: DEBUG ONLY
+
+  return radius;
 }
 
 /* Throughput and volume stack at the primary surface hit (valid flag [31]). */
@@ -134,8 +135,11 @@ ccl_device_inline bool integrator_restir_unpack_shader(ccl_private ShaderData *s
   /* TODO(weizhen): only Huang Hair BSDF needs LCG now. Can we find a way to remove the usage? */
   /* TODO(weizhen): check if we can compute `lcg_state` after we support curve. */
   sd->lcg_state = (uint)buffer[i++];
-  sd->time = buffer[i];
+  sd->time = buffer[i++];
   /* Not necessary to read prevoius frame's time at index 7. */
+
+  /* Hit position. Curve setup needs it, triangles recompute their own. */
+  sd->P = make_float3(buffer[i], buffer[i + 1], buffer[i + 2]);
 
   /* TODO(weizhen): do I need to write to this? */
   // sd->closure_transparent_extinction;

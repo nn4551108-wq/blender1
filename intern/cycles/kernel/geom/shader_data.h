@@ -437,7 +437,7 @@ ccl_device_inline void shader_setup_geometry_from_restir(KernelGlobals kg,
   shader_setup_object_transforms(kg, sd, sd->time);
 #endif
 
-  /* TODO(Tri): curve and point cloud. */
+  // TODO(Tri): curve and point cloud.
   /* Ensure we only process supported geometry (PRIMITIVE_TRIANGLE) */
   kernel_assert(sd->type & PRIMITIVE_TRIANGLE);
 
