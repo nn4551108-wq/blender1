@@ -577,6 +577,17 @@ static void buttons_main_region_layout(const bContext *C, ARegion *region)
 
   buttons_apply_filter(sbuts);
 
+  if (sbuts->mainb != sbuts->mainbo) {
+    View2D *v2d = &region->v2d;
+    if (sbuts->mainbo >= 0 && sbuts->mainbo < BCONTEXT_TOT) {
+      sbuts->runtime->tab_scroll_offset[sbuts->mainbo] = v2d->cur.ymax;
+    }
+    const float offset = sbuts->runtime->tab_scroll_offset[sbuts->mainb];
+    /* Validated by the following layout. */
+    v2d->cur.ymin += offset - v2d->cur.ymax;
+    v2d->cur.ymax = offset;
+  }
+
   if (sbuts->mainb == BCONTEXT_TOOL) {
     ED_view3d_buttons_region_layout_ex(C, region, "Tool");
   }

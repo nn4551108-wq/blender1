@@ -11,6 +11,7 @@
 #include "BLI_bit_vector.hh"
 
 #include "DNA_listBase.h"
+#include "DNA_space_enums.h"
 
 #include "RNA_types.hh"
 
@@ -35,6 +36,7 @@ struct SpaceProperties_Runtime {
    * that match the search filter. Only valid when #search_string is set.
    */
   BitVector<> tab_search_results;
+  float tab_scroll_offset[BCONTEXT_TOT] = {};
 };
 
 /* context data */
