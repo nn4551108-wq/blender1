@@ -767,13 +767,16 @@ static const EnumPropertyItem spreadsheet_table_id_type_items[] = {
 #  include "BKE_key.hh"
 #  include "BKE_layer.hh"
 #  include "BKE_lib_id.hh"
+#  include "BKE_library.hh"
 #  include "BKE_main.hh"
 #  include "BKE_nla.hh"
 #  include "BKE_node.hh"
 #  include "BKE_paint.hh"
 #  include "BKE_preferences.h"
+#  include "BKE_render_slots.hh"
 #  include "BKE_scene.hh"
 #  include "BKE_scene_context.hh"
+#  include "BKE_scene_runtime.hh"
 #  include "BKE_screen.hh"
 #  include "BKE_studiolight.h"
 #  include "BKE_workspace.hh"
@@ -1305,6 +1308,61 @@ static void rna_SpaceView3D_use_local_camera_set(PointerRNA *ptr, bool value)
     if (scene != nullptr) {
       v3d->camera = scene->camera;
     }
+  }
+}
+
+/** The scene displayed in a window with the overlay's screen, if any. */
+static Scene *rna_View3DOverlay_scene_find(const PointerRNA *ptr)
+{
+  const bScreen *screen = id_cast<const bScreen *>(ptr->owner_id);
+  const Main *bmain = screen->id.owner_bmain();
+  if (!bmain) {
+    return nullptr;
+  }
+  return ED_screen_scene_find(screen, bmain->wm.first());
+}
+
+static float rna_View3DOverlay_wireframe_threshold_get(PointerRNA *ptr)
+{
+  const Scene *scene = rna_View3DOverlay_scene_find(ptr);
+  return scene ? scene->display.wireframe_threshold : 1.0f;
+}
+
+static void rna_View3DOverlay_wireframe_threshold_set(PointerRNA *ptr, const float value)
+{
+  if (Scene *scene = rna_View3DOverlay_scene_find(ptr)) {
+    if (ID_IS_EDITABLE(&scene->id)) {
+      scene->display.wireframe_threshold = value;
+    }
+  }
+}
+
+static int rna_View3DOverlay_wireframe_threshold_editable(const PointerRNA *ptr,
+                                                          const char **r_info)
+{
+  const Scene *scene = rna_View3DOverlay_scene_find(ptr);
+  if (!scene) {
+    if (r_info) {
+      *r_info = N_("Scene not found");
+    }
+    return 0;
+  }
+  if (!ID_IS_EDITABLE(&scene->id)) {
+    if (r_info) {
+      *r_info = N_("The scene is linked from a library");
+    }
+    return 0;
+  }
+  return PROP_EDITABLE;
+}
+
+static void rna_View3DOverlay_wireframe_threshold_update(Main * /*bmain*/,
+                                                         Scene * /*scene*/,
+                                                         PointerRNA *ptr)
+{
+  if (Scene *scene = rna_View3DOverlay_scene_find(ptr)) {
+    DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
+    WM_main_add_notifier(NC_SCENE | ND_RENDER_OPTIONS, scene);
   }
 }
 
@@ -2123,6 +2181,11 @@ static void rna_SpaceImageEditor_render_stage_set(PointerRNA *ptr, const int val
   ptr->data_as<SpaceImage>()->iuser.render_stage = eImageRenderStage(value);
 }
 
+static bool rna_SpaceImageEditor_show_render_snapshot_get(PointerRNA *ptr)
+{
+  return BKE_image_space_shows_render_snapshot(ptr->data_as<SpaceImage>());
+}
+
 static bool rna_SpaceImageEditor_has_render_stages_get(PointerRNA *ptr)
 {
   /* The stage menu is shown unless render layers are the only stage. */
@@ -2198,14 +2261,14 @@ static Scene *rna_SpaceImageEditor_render_slot_scene_get(const SpaceImage *sima)
 static int rna_SpaceImageEditor_render_slot_get(PointerRNA *ptr)
 {
   const Scene *scene = rna_SpaceImageEditor_render_slot_scene_get(ptr->data_as<SpaceImage>());
-  return (scene) ? scene->render_slot : 0;
+  return (scene) ? BKE_render_slot_active_index(scene) : 0;
 }
 
 static void rna_SpaceImageEditor_render_slot_set(PointerRNA *ptr, const int value)
 {
   Scene *scene = rna_SpaceImageEditor_render_slot_scene_get(ptr->data_as<SpaceImage>());
-  if (scene && value >= 0 && value < scene->render_slots.count()) {
-    scene->render_slot = value;
+  if (scene && value >= 0 && value < BKE_render_slots_num(scene)) {
+    BKE_render_slot_set_active(scene, value);
   }
 }
 
@@ -2227,11 +2290,20 @@ static Span<EnumPropertyItem> rna_SpaceImageEditor_render_slot_itemf(
     return rna_enum_dummy_NULL_items;
   }
 
-  for (const auto [index, slot] : scene->render_slots.enumerate()) {
+  /* Separator between still renders and snapshots. */
+  bool prev_is_snapshot = false;
+  for (const auto [index, slot] : scene->runtime->render_slots.list.enumerate()) {
+    const bool is_snapshot = slot.flag & RENDER_SLOT_SNAPSHOT;
+    if (is_snapshot && !prev_is_snapshot && index > 0) {
+      r_items.append(RNA_ENUM_ITEM_SEPR);
+    }
+    prev_is_snapshot = is_snapshot;
+
     EnumPropertyItem item = {};
     item.value = int(index);
     item.identifier = slot.name;
     item.name = slot.name;
+    item.icon = is_snapshot ? ICON_RENDER_SNAPSHOT : ICON_RENDER_STILL;
     r_items.append(item);
   }
 
@@ -5578,14 +5650,21 @@ static void rna_def_space_view3d_overlay(BlenderRNA *brna)
       .update(NC_SPACE | ND_SPACE_VIEW3D);
 
   srna.add_float("wireframe_threshold", PROP_FACTOR)
-      .sdna("overlay.wireframe_threshold")
       .label("Wireframe Threshold")
       .description(
           "Adjust the angle threshold for displaying edges "
           "(1.0 for all)")
       .range(0.0f, 1.0f)
       .animatable(false)
-      .update(NC_SPACE | ND_SPACE_VIEW3D);
+      .funcs("rna_View3DOverlay_wireframe_threshold_get",
+             "rna_View3DOverlay_wireframe_threshold_set")
+      .editable_func("rna_View3DOverlay_wireframe_threshold_editable")
+      .update("rna_View3DOverlay_wireframe_threshold_update")
+      .deprecated(
+          "Accesses the value of the scene displayed with the viewport, "
+          "use scene.display.wireframe_threshold instead",
+          504,
+          600);
 
   srna.add_float("wireframe_opacity", PROP_FACTOR)
       .sdna("overlay.wireframe_opacity")
@@ -6902,6 +6981,12 @@ static void rna_def_space_image(BlenderRNA *brna)
       .editable(false)
       .label("Show Render")
       .description("Show render related properties");
+
+  srna.add_bool("show_render_snapshot")
+      .funcs("rna_SpaceImageEditor_show_render_snapshot_get", nullptr)
+      .editable(false)
+      .label("Shows Render Snapshot")
+      .description("A previous render or snapshot is shown, which is not interactively updated");
 
   srna.add_bool("show_paint")
       .funcs("rna_SpaceImageEditor_show_paint_get")

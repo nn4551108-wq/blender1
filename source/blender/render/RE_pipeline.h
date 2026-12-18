@@ -102,7 +102,10 @@ struct RenderLayer {
 struct RenderResult {
   struct RenderResult *next = nullptr, *prev = nullptr;
 
-  /** Incremented when layers or passes are added or removed, to sync to the #Image. */
+  /**
+   * Changed when layers or passes are added or removed, to sync to the #Image. Unique among all
+   * render results, to detect a result was replaced.
+   */
   uint64_t layers_version = 0;
 
   /* The number of users of this render result. Default value is 0. The result is freed when
@@ -136,7 +139,7 @@ struct RenderResult {
   /* Render layer to display. */
   RenderLayer *renlay = nullptr;
 
-  /* for render results in Image, verify validity for sequences */
+  /* Frame that was rendered, or that was read for image sequences. */
   int framenr = 0;
 
   /* Image output metadata, typically initialized from the render settings.
@@ -412,6 +415,21 @@ void RE_PreviewRender(struct Render *re, struct Main *bmain, struct Scene *scene
  * Only the temp file!
  */
 bool RE_ReadRenderResult(struct Scene *scene, struct Scene *scenode);
+
+/** Layer of the compositing result in multilayer EXR files, with a #RE_PASSNAME_COMBINED pass. */
+#define RE_EXR_COMPOSITE_LAYER "Composite"
+
+/**
+ * Read a render result written as multilayer EXR, with the compositing result in the views.
+ * Returns null if the file can't be read.
+ *
+ * Pixels can be either read immediately, or loaded on demand with #RE_ReadRenderResultEXRPass.
+ */
+struct RenderResult *RE_ReadRenderResultEXR(const char *filepath, bool read_pixels = true);
+/**
+ * Read image buffer for a pass, \a ibuf should point to #RenderPass.ibuf or #RenderView.ibuf.
+ */
+void RE_ReadRenderResultEXRPass(const char *filepath, RenderResult *rr, ImBuf **ibuf);
 
 /*
  * Display, event callbacks and GPU contexts

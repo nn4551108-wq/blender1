@@ -6,6 +6,7 @@
  * \ingroup edrend
  */
 
+#include <atomic>
 #include <cstddef>
 #include <cstring>
 #include <optional>
@@ -43,6 +44,7 @@
 #include "BKE_main.hh"
 #include "BKE_node_tree_update.hh"
 #include "BKE_object.hh"
+#include "BKE_render_slots.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
 #include "BKE_screen.hh"
@@ -86,7 +88,10 @@ struct RenderJob : public RenderJobBase {
   bool v3d_override;
   bool anim, write_still;
   ImageUser iuser;
+  /** Render updates were skipped while another render slot was displayed. */
   bool image_outdated;
+  /** Free image buffers of another displayed slot, on the main thread. */
+  std::atomic<bool> image_buffers_free = false;
   bool *stop;
   bool *do_update;
   float *progress;
@@ -247,7 +252,7 @@ static wmOperatorStatus screen_render_exec(bContext *C, wmOperator *op)
 
   ima = BKE_image_scene_render_get(scene);
   BKE_image_signal(mainp, ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_image_backup_render(scene, true);
+  BKE_render_slots_begin_render(scene);
 
   RE_SetReports(re, op->reports);
 
@@ -275,6 +280,7 @@ static wmOperatorStatus screen_render_exec(bContext *C, wmOperator *op)
   }
 
   RE_SetReports(re, nullptr);
+  BKE_render_slots_end_render(scene);
 
   ED_render_view3d_auto_pause(mainp, false);
 
@@ -529,6 +535,12 @@ static void render_updatejob(void *rjv)
   if (layer_name) {
     render_image_update_layer(rj, layer_name->c_str());
   }
+
+  if (rj->image_buffers_free.exchange(false)) {
+    if (Image *ima = BKE_image_scene_render_get(rj->scene)) {
+      BKE_image_free_buffers(ima);
+    }
+  }
 }
 
 static void image_rect_update(void *rjv, RenderResult *rr)
@@ -540,18 +552,15 @@ static void image_rect_update(void *rjv, RenderResult *rr)
   }
 
   /* only update if we are displaying the slot being rendered */
-  if (rj->scene->render_slot != rj->scene->last_render_slot) {
+  if (!BKE_render_slot_active_in_renderer(rj->scene)) {
     rj->image_outdated = true;
     return;
   }
   if (rj->image_outdated) {
-    /* Free all render buffer caches when switching slots, with lock to ensure main
-     * thread is not drawing the buffer at the same time. */
+    /* Free all render buffer caches when switching slots. On the main thread,
+     * as switching slots there frees render results of other slots. */
     rj->image_outdated = false;
-    void *lock;
-    ImBuf *ibuf = BKE_image_acquire_ibuf(ima, &rj->iuser, &lock);
-    BKE_image_free_buffers(ima);
-    BKE_image_release_ibuf(ima, ibuf, lock);
+    rj->image_buffers_free = true;
     *(rj->do_update) = true;
     return;
   }
@@ -691,6 +700,7 @@ static void render_endjob(void *rjv)
 
   /* XXX render stability hack */
   G.is_rendering = false;
+  BKE_render_slots_end_render(rj->scene);
   WM_main_add_notifier(NC_SCENE | ND_RENDER_RESULT, nullptr);
   DEG_id_tag_update(&rj->scene->id, ID_RECALC_COMPOSITOR);
 
@@ -991,7 +1001,7 @@ static wmOperatorStatus screen_render_invoke(bContext *C, wmOperator *op, const 
   /* get a render result image, and make sure it is empty */
   ima = BKE_image_scene_render_get(scene);
   BKE_image_signal(rj->main, ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_image_backup_render(rj->scene, true);
+  BKE_render_slots_begin_render(rj->scene);
 
   /* setup new render */
   re = RE_NewSceneRender(scene);
