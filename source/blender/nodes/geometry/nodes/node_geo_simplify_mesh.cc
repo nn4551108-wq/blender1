@@ -297,7 +297,7 @@ static Array<int> calc_dst_to_src_face(const Mesh &mesh,
       kept_faces.size());
   new_tris.foreach_index(
       [&](const int tri, const int pos) {
-        tri_to_src_face[pos] = corner_to_face.index_of(new_corner_tris[tri][0]);
+        tri_to_src_face[pos] = corner_to_face.rank(new_corner_tris[tri][0]);
       },
       exec_mode::grain_size(4096));
   return dst_to_src_face;
