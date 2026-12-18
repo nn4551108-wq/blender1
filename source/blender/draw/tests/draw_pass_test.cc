@@ -348,6 +348,9 @@ static void test_meshlet_register_dedup()
   gpu::Batch *batch_a = make_meshlet_test_batch(6);
   gpu::Batch *batch_b = make_meshlet_test_batch(3);
 
+  View view("test_view");
+  view.sync(float4x4::identity(), win_mat);
+
   Manager drw;
   gpu::Shader *sh = GPU_shader_get_builtin_shader(GPU_SHADER_3D_UNIFORM_COLOR);
 
@@ -366,13 +369,13 @@ static void test_meshlet_register_dedup()
     ResourceHandleRange handle_b = drw.resource_handle(obmat);
     drw.end_sync();
 
-    PassSimple pass = {"test.meshlet_dedup"};
+    PassMain pass = {"test.meshlet_dedup"};
     pass.init();
     pass.shader_set(sh);
     pass.draw(&mesh_a, handle_a);
     pass.draw(&mesh_a, handle_b);
 
-    drw.submit(pass);
+    drw.submit(pass, view);
 
     Manager::DataDebugOutput data = drw.data_debug();
     EXPECT_EQ(data.meshlets.size(), 1);
@@ -403,13 +406,13 @@ static void test_meshlet_register_dedup()
     ResourceHandleRange handle_b = drw.resource_handle(obmat);
     drw.end_sync();
 
-    PassSimple pass = {"test.meshlet_dedup"};
+    PassMain pass = {"test.meshlet_dedup"};
     pass.init();
     pass.shader_set(sh);
     pass.draw(&mesh_a, handle_a);
     pass.draw(&mesh_b, handle_b);
 
-    drw.submit(pass);
+    drw.submit(pass, view);
 
     Manager::DataDebugOutput data = drw.data_debug();
     EXPECT_EQ(data.meshlets.size(), 2);
@@ -472,15 +475,20 @@ static void test_meshlet_register_lazy_resync()
   Manager drw;
   gpu::Shader *sh = GPU_shader_get_builtin_shader(GPU_SHADER_3D_UNIFORM_COLOR);
 
+  float4x4 win_mat;
+  orthographic_m4(win_mat.ptr(), -1, 1, -1, 1, -1, 1);
+  View view("test_view");
+  view.sync(float4x4::identity(), win_mat);
+
   drw.begin_sync();
   ResourceHandleRange handle = drw.resource_handle(obmat);
   drw.end_sync();
 
-  PassSimple pass = {"test.meshlet_lazy_resync"};
+  PassMain pass = {"test.meshlet_lazy_resync"};
   pass.init();
   pass.shader_set(sh);
   pass.draw(&mesh, handle);
-  drw.submit(pass);
+  drw.submit(pass, view);
 
   /* Registration filled the meshlet from the batch's draw parameters. */
   Manager::DataDebugOutput data = drw.data_debug();

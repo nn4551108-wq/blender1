@@ -385,8 +385,6 @@ class Manager {
 
  private:
   void sync_layer_attributes();
-  /* Register and upload every (mesh, resource) draw pair recorded in #pass. */
-  void meshlets_register_pass(PassSimple &pass);
   void meshlets_register_pass(PassMain &pass);
   /* Expand the recorded (group, resource) prototypes of #pass into one per meshlet before
    * command generation. */
@@ -394,9 +392,6 @@ class Manager {
   /* True when #group draws a regular mesh batch with its full range (per-meshlet slots), and
    * false for procedural and custom-vertex-range groups (whole-batch fallback). */
   static bool group_uses_meshlets(const command::DrawGroup &group);
-  /* Walk the recorded commands of a simple pass and register every drawn mesh, returning true if
-   * at least one mesh was registered. */
-  bool meshlets_register_commands(detail::PassBase<command::DrawCommandBuf> &pass_base);
 
   /* Fingerprint of the manager in a certain state: sync event, resource count, max meshlet
    * count and instance count (one field each).

@@ -438,8 +438,6 @@ void Manager::submit(PassSimple &pass, bool inverted_view)
     return;
   }
 
-  meshlets_register_pass(pass);
-
   if (!pass.has_generated_commands()) {
     generate_commands(pass);
   }
@@ -567,34 +565,6 @@ MeshletID Manager::meshlet_register(Batch *batch, ResourceID resource_id)
     meshlet_count_max_ = max_uu(meshlet_count_max_, meshlet_count);
   }
   return first;
-}
-
-bool Manager::meshlets_register_commands(detail::PassBase<command::DrawCommandBuf> &pass_base)
-{
-  bool registered = false;
-  for (const command::Header &header : pass_base.headers_) {
-    if (header.type == command::Type::SubPass) {
-      registered = this->meshlets_register_commands(
-                       pass_base.sub_passes_[int64_t(header.index)]) ||
-                   registered;
-    }
-    else if (header.type == command::Type::Draw) {
-      const command::Draw &cmd = pass_base.commands_[int64_t(header.index)].draw;
-      if (cmd.batch != nullptr) {
-        this->meshlet_register(cmd.batch, cmd.res_id);
-        registered = true;
-      }
-    }
-  }
-  return registered;
-}
-
-void Manager::meshlets_register_pass(PassSimple &pass)
-{
-  if (this->meshlets_register_commands(pass)) {
-    meshlet_buf.current().push_update();
-    meshlet_instance_buf.current().push_update();
-  }
 }
 
 bool Manager::group_uses_meshlets(const command::DrawGroup &group)
