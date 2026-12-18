@@ -6,6 +6,11 @@
  * Compile shader files as C++ inside one compilation unit to lint syntax and get IDE integration.
  */
 
+#include "compositor_alpha_crop.bsl.hh"                       /* IWYU pragma: export */
+#include "compositor_bilateral_blur.bsl.hh"                   /* IWYU pragma: export */
+#include "compositor_bokeh_blur.bsl.hh"                       /* IWYU pragma: export */
+#include "compositor_bokeh_blur_variable_size.bsl.hh"         /* IWYU pragma: export */
+#include "compositor_bokeh_image.bsl.hh"                      /* IWYU pragma: export */
 #include "compositor_downsampled_gaussian_downsample.bsl.hh"  /* IWYU pragma: export */
 #include "compositor_downsampled_gaussian_filter.bsl.hh"      /* IWYU pragma: export */
 #include "compositor_downsampled_gaussian_reconstruct.bsl.hh" /* IWYU pragma: export */

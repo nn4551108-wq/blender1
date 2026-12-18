@@ -16,11 +16,6 @@ set(INC_GLSL
 )
 
 set(SRC_GLSL_COMP
-  compositor_alpha_crop.glsl
-  compositor_bilateral_blur.glsl
-  compositor_bokeh_blur_variable_size.glsl
-  compositor_bokeh_blur.glsl
-  compositor_bokeh_image.glsl
   compositor_box_mask.glsl
   compositor_compute_preview.glsl
   compositor_convert.glsl

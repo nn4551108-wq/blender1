@@ -200,11 +200,6 @@ set(LIB
 )
 
 set(GLSL_SRC
-  shaders/infos/compositor_alpha_crop_infos.hh
-  shaders/infos/compositor_bilateral_blur_infos.hh
-  shaders/infos/compositor_bokeh_blur_infos.hh
-  shaders/infos/compositor_bokeh_blur_variable_size_infos.hh
-  shaders/infos/compositor_bokeh_image_infos.hh
   shaders/infos/compositor_box_mask_infos.hh
   shaders/infos/compositor_compute_preview_infos.hh
   shaders/infos/compositor_convert_infos.hh
@@ -265,11 +260,11 @@ set(GLSL_SRC
   shaders/infos/compositor_write_output_infos.hh
   shaders/infos/compositor_z_combine_infos.hh
 
-  shaders/compositor_alpha_crop.glsl
-  shaders/compositor_bilateral_blur.glsl
-  shaders/compositor_bokeh_blur.glsl
-  shaders/compositor_bokeh_blur_variable_size.glsl
-  shaders/compositor_bokeh_image.glsl
+  shaders/compositor_alpha_crop.bsl.hh
+  shaders/compositor_bilateral_blur.bsl.hh
+  shaders/compositor_bokeh_blur.bsl.hh
+  shaders/compositor_bokeh_blur_variable_size.bsl.hh
+  shaders/compositor_bokeh_image.bsl.hh
   shaders/compositor_box_mask.glsl
   shaders/compositor_compute_preview.glsl
   shaders/compositor_convert.glsl
