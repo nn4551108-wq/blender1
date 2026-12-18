@@ -200,13 +200,8 @@ set(LIB
 )
 
 set(GLSL_SRC
-  shaders/infos/compositor_box_mask_infos.hh
-  shaders/infos/compositor_compute_preview_infos.hh
   shaders/infos/compositor_convert_infos.hh
-  shaders/infos/compositor_cryptomatte_infos.hh
-  shaders/infos/compositor_defocus_infos.hh
   shaders/infos/compositor_deriche_gaussian_blur_infos.hh
-  shaders/infos/compositor_despeckle_infos.hh
   shaders/infos/compositor_directional_blur_infos.hh
   shaders/infos/compositor_displace_infos.hh
   shaders/infos/compositor_double_edge_mask_infos.hh
@@ -271,12 +266,12 @@ set(GLSL_SRC
   shaders/compositor_cryptomatte_image.bsl.hh
   shaders/compositor_cryptomatte_matte.bsl.hh
   shaders/compositor_cryptomatte_pick.bsl.hh
-  shaders/compositor_defocus_blur.glsl
-  shaders/compositor_defocus_radius_from_depth.glsl
-  shaders/compositor_defocus_radius_from_scale.glsl
-  shaders/compositor_despeckle.glsl
+  shaders/compositor_defocus_blur.bsl.hh
+  shaders/compositor_defocus_radius_from_depth.bsl.hh
+  shaders/compositor_defocus_radius_from_scale.bsl.hh
   shaders/compositor_deriche_gaussian_blur.glsl
   shaders/compositor_deriche_gaussian_blur_sum.glsl
+  shaders/compositor_despeckle.bsl.hh
   shaders/compositor_directional_blur.glsl
   shaders/compositor_displace.glsl
   shaders/compositor_displace_anisotropic.glsl

@@ -16,6 +16,10 @@
 #include "compositor_cryptomatte_image.bsl.hh"                /* IWYU pragma: export */
 #include "compositor_cryptomatte_matte.bsl.hh"                /* IWYU pragma: export */
 #include "compositor_cryptomatte_pick.bsl.hh"                 /* IWYU pragma: export */
+#include "compositor_defocus_blur.bsl.hh"                     /* IWYU pragma: export */
+#include "compositor_defocus_radius_from_depth.bsl.hh"        /* IWYU pragma: export */
+#include "compositor_defocus_radius_from_scale.bsl.hh"        /* IWYU pragma: export */
+#include "compositor_despeckle.bsl.hh"                        /* IWYU pragma: export */
 #include "compositor_downsampled_gaussian_downsample.bsl.hh"  /* IWYU pragma: export */
 #include "compositor_downsampled_gaussian_filter.bsl.hh"      /* IWYU pragma: export */
 #include "compositor_downsampled_gaussian_reconstruct.bsl.hh" /* IWYU pragma: export */

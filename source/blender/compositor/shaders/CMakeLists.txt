@@ -17,12 +17,8 @@ set(INC_GLSL
 
 set(SRC_GLSL_COMP
   compositor_convert.glsl
-  compositor_defocus_blur.glsl
-  compositor_defocus_radius_from_depth.glsl
-  compositor_defocus_radius_from_scale.glsl
   compositor_deriche_gaussian_blur_sum.glsl
   compositor_deriche_gaussian_blur.glsl
-  compositor_despeckle.glsl
   compositor_directional_blur.glsl
   compositor_displace_anisotropic.glsl
   compositor_displace.glsl
