@@ -574,6 +574,17 @@ void MTLBatch::multi_draw_indirect(StorageBuf *indirect_buf,
   this->draw_advanced_indirect_internal(indirect_buf, count, offset, stride);
 }
 
+void MTLBatch::draw_indirect_count(StorageBuf *indirect_buf,
+                                   StorageBuf * /*count_buf*/,
+                                   intptr_t offset,
+                                   intptr_t /*count_offset*/,
+                                   uint max_count,
+                                   intptr_t stride)
+{
+  /* Metal has no count-buffer draw: reproduce today's issuance with max_count commands. */
+  this->draw_advanced_indirect_internal(indirect_buf, static_cast<int>(max_count), offset, stride);
+}
+
 void MTLBatch::draw_advanced_indirect_internal(StorageBuf *indirect_buf,
                                                int count,
                                                intptr_t offset,

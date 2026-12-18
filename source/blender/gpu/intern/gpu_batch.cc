@@ -486,6 +486,27 @@ void GPU_batch_multi_draw_indirect(
   batch->multi_draw_indirect(indirect_buf, count, offset, stride);
 }
 
+void GPU_batch_draw_indirect_count(Batch *batch,
+                                   gpu::StorageBuf *indirect_buf,
+                                   gpu::StorageBuf *count_buf,
+                                   intptr_t offset,
+                                   intptr_t count_offset,
+                                   uint max_count,
+                                   intptr_t stride)
+{
+  BLI_assert(batch != nullptr);
+  BLI_assert(indirect_buf != nullptr);
+  BLI_assert(count_buf != nullptr);
+  BLI_assert(Context::get()->shader != nullptr);
+  Context::get()->assert_framebuffer_shader_compatibility(Context::get()->shader);
+
+#ifndef NDEBUG
+  debug_validate_binding_image_format();
+#endif
+
+  batch->draw_indirect_count(indirect_buf, count_buf, offset, count_offset, max_count, stride);
+}
+
 /** \} */
 
 /* -------------------------------------------------------------------- */

@@ -122,6 +122,12 @@ struct VKExtensions {
   bool multi_draw_indirect = false;
 
   /**
+   * Does the device support VK_KHR_draw_indirect_count (vkCmdDraw*IndirectCount; core in
+   * Vulkan 1.2+). When false, count-driven draws fall back to plain indirect draws.
+   */
+  bool draw_indirect_count = false;
+
+  /**
    * Device supports `shaderClipDistance` feature.
    */
   bool shader_clip_distance = false;

@@ -27,6 +27,14 @@ class DummyBatch : public Batch {
                            intptr_t /*stride*/) override
   {
   }
+  void draw_indirect_count(StorageBuf * /*indirect_buf*/,
+                           StorageBuf * /*count_buf*/,
+                           intptr_t /*offset*/,
+                           intptr_t /*count_offset*/,
+                           uint /*max_count*/,
+                           intptr_t /*stride*/) override
+  {
+  }
 };
 
 }  // namespace blender::gpu

@@ -59,6 +59,18 @@ class VKCommandBufferInterface {
                                      VkDeviceSize offset,
                                      uint32_t draw_count,
                                      uint32_t stride) = 0;
+  virtual void draw_indirect_count(VkBuffer buffer,
+                                   VkDeviceSize offset,
+                                   VkBuffer count_buffer,
+                                   VkDeviceSize count_offset,
+                                   uint32_t max_draw_count,
+                                   uint32_t stride) = 0;
+  virtual void draw_indexed_indirect_count(VkBuffer buffer,
+                                           VkDeviceSize offset,
+                                           VkBuffer count_buffer,
+                                           VkDeviceSize count_offset,
+                                           uint32_t max_draw_count,
+                                           uint32_t stride) = 0;
   virtual void dispatch(uint32_t group_count_x,
                         uint32_t group_count_y,
                         uint32_t group_count_z) = 0;
@@ -204,6 +216,18 @@ class VKCommandBufferWrapper : public VKCommandBufferInterface {
                              VkDeviceSize offset,
                              uint32_t draw_count,
                              uint32_t stride) override;
+  void draw_indirect_count(VkBuffer buffer,
+                           VkDeviceSize offset,
+                           VkBuffer count_buffer,
+                           VkDeviceSize count_offset,
+                           uint32_t max_draw_count,
+                           uint32_t stride) override;
+  void draw_indexed_indirect_count(VkBuffer buffer,
+                                   VkDeviceSize offset,
+                                   VkBuffer count_buffer,
+                                   VkDeviceSize count_offset,
+                                   uint32_t max_draw_count,
+                                   uint32_t stride) override;
   void dispatch(uint32_t group_count_x, uint32_t group_count_y, uint32_t group_count_z) override;
   void dispatch_indirect(VkBuffer buffer, VkDeviceSize offset) override;
   void update_buffer(VkBuffer dst_buffer,

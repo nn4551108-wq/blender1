@@ -535,6 +535,7 @@ void VKBackend::detect_workarounds(VKDevice &device)
     extensions.line_rasterization = false;
     extensions.extended_dynamic_state = false;
     extensions.multi_draw_indirect = false;
+    extensions.draw_indirect_count = false;
     extensions.provoking_vertex = false;
     extensions.spirv_1_4 = false;
     GCaps.ray_query_support = false;
@@ -583,6 +584,10 @@ void VKBackend::detect_workarounds(VKDevice &device)
       VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
   extensions.multi_draw_indirect = device.physical_device_features_get().multiDrawIndirect ==
                                    VK_TRUE;
+  extensions.draw_indirect_count = device.supports_extension(
+                                       VK_KHR_DRAW_INDIRECT_COUNT_EXTENSION_NAME) &&
+                                   device.physical_device_features_get().maxDrawIndirectCount >=
+                                       DRAW_INDIRECT_COUNT_MIN_LIMIT;
   extensions.provoking_vertex = device.supports_extension(VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME);
 #if 0
   extensions.host_image_copy = device.supports_extension(VK_EXT_HOST_IMAGE_COPY_EXTENSION_NAME);

@@ -1952,6 +1952,7 @@ GHOST_TSuccess GHOST_ContextVK::initializeDrawingContext()
 #endif
 
     optional_device_extensions.append(VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME);
+    optional_device_extensions.append(VK_KHR_DRAW_INDIRECT_COUNT_EXTENSION_NAME);
     required_device_extensions.append(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
     required_device_extensions.append(VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME);
     required_device_extensions.append(VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME);

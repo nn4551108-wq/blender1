@@ -25,6 +25,7 @@ struct GenerateCommand {
   [[storage(1, read)]] uint (&visibility_buf)[];
   [[storage(2, read)]] DrawPrototype (&prototype_buf)[];
   [[storage(3, write)]] DrawCommand (&command_buf)[];
+  [[storage(DRW_COMMAND_COUNT_BUF_SLOT, write)]] uint2 (&count_buf)[];
   [[storage(DRW_RESOURCE_ID_SLOT, write)]] uint (&resource_id_buf)[];
 
   [[push_constant]] int prototype_len;
@@ -84,6 +85,9 @@ struct GenerateCommand {
       cmd.array = cmd_array;
     }
     command_buf[group_id * 2 + 1] = cmd;
+
+    /* Per-group visible command counts, consumed by count-driven indirect draws (Vulkan). */
+    count_buf[group_id] = uint2(back_facing_len > 0u ? 1u : 0u, front_facing_len > 0u ? 1u : 0u);
 
     /* Reset the counters for a next command gen dispatch. Avoids re-sending the whole data just
      * for this purpose. Only the last thread will execute this so it is thread-safe. */

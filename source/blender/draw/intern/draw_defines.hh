@@ -29,6 +29,8 @@
 #define DRW_OBJ_INFOS_SLOT 9
 #define DRW_OBJ_ATTR_SLOT 8
 /* Slots 0-7 are reserved for engine use. */
+/* Used by the draw_command_generate compute shader only (slots 0-3 + 11). */
+#define DRW_COMMAND_COUNT_BUF_SLOT 4
 /* Debug SSBOs are not counted in the limit [12 - 15+]. */
 #define DRW_DEBUG_DRAW_SLOT 14
 #define DRW_DEBUG_DRAW_FEEDBACK_SLOT 15

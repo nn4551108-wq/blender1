@@ -39,6 +39,15 @@ namespace blender::gpu {
 using TimelineValue = uint64_t;
 
 /**
+ * Maximum draw count accepted by count-driven indirect draws (`vkCmdDraw*IndirectCount`).
+ *
+ * The Vulkan spec does not cap `VkPhysicalDeviceFeatures::maxDrawIndirectCount`, but the vast
+ * majority of devices in the wild report at least this value. Count-driven draws are disabled on
+ * devices reporting a lower limit.
+ */
+constexpr uint32_t DRAW_INDIRECT_COUNT_MIN_LIMIT = 1073741824u;
+
+/**
  * Based on the usage of an Image View a different image view type should be created.
  *
  * When using a GPU_TEXTURE_CUBE as an frame buffer attachment it will be used as a

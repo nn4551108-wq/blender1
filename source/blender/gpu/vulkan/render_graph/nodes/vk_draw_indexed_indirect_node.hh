@@ -21,7 +21,9 @@ struct VKDrawIndexedIndirectData {
   VKIndexBufferBinding index_buffer;
   VKVertexBufferBindings vertex_buffers;
   VKResourceWithHandle<VkBuffer> indirect_buffer;
+  VKResourceWithHandle<VkBuffer> count_buffer;
   VkDeviceSize offset;
+  VkDeviceSize count_offset;
   uint32_t draw_count;
   uint32_t stride;
 
@@ -31,7 +33,9 @@ struct VKDrawIndexedIndirectData {
     index_buffer = {};
     vertex_buffers = {};
     indirect_buffer = {};
+    count_buffer = {};
     offset = 0;
+    count_offset = 0;
     draw_count = 0;
     stride = 0;
   }
@@ -83,6 +87,10 @@ class VKDrawIndexedIndirectNode
     vk_vertex_buffer_bindings_build_links(resources, links, data.vertex_buffers);
     ResourceWithStamp buffer_resource = resources.get_buffer(data.indirect_buffer);
     links.buffers.append({buffer_resource, VK_ACCESS_INDIRECT_COMMAND_READ_BIT});
+    if (data.count_buffer.vk_handle != VK_NULL_HANDLE) {
+      ResourceWithStamp count_buffer_resource = resources.get_buffer(data.count_buffer);
+      links.buffers.append({count_buffer_resource, VK_ACCESS_INDIRECT_COMMAND_READ_BIT});
+    }
   }
 
   /**
@@ -105,7 +113,15 @@ class VKDrawIndexedIndirectNode
     vk_vertex_buffer_bindings_build_commands(
         command_buffer, data.vertex_buffers, r_bound_pipelines.graphics.vertex_buffers);
 
-    if (command_buffer.use_multi_draw_indirect) {
+    if (data.count_buffer.vk_handle != VK_NULL_HANDLE) {
+      command_buffer.draw_indexed_indirect_count(data.indirect_buffer,
+                                                 data.offset,
+                                                 data.count_buffer.vk_handle,
+                                                 data.count_offset,
+                                                 data.draw_count,
+                                                 data.stride);
+    }
+    else if (command_buffer.use_multi_draw_indirect) {
       command_buffer.draw_indexed_indirect(
           data.indirect_buffer, data.offset, data.draw_count, data.stride);
     }

@@ -177,6 +177,92 @@ void VKBatch::multi_draw_indirect(const VKStorageBuffer &indirect_buffer,
   }
 }
 
+void VKBatch::draw_indirect_count(StorageBuf *indirect_buf,
+                                  StorageBuf *count_buf,
+                                  intptr_t offset,
+                                  intptr_t count_offset,
+                                  uint max_count,
+                                  intptr_t stride)
+{
+  VKDevice &device = VKBackend::get().device;
+  BLI_assert(device.extensions_get().draw_indirect_count == false ||
+             max_count <= DRAW_INDIRECT_COUNT_MIN_LIMIT);
+  if (!device.extensions_get().draw_indirect_count) {
+    /* Device without count-buffer draws: fall back to plain indirect draws. */
+    multi_draw_indirect(indirect_buf, static_cast<int>(max_count), offset, stride);
+    return;
+  }
+
+  const VKStorageBuffer &indirect_buffer = *unwrap(unwrap(indirect_buf));
+  const VKStorageBuffer &count_buffer = *unwrap(unwrap(count_buf));
+
+  VKContext &context = *VKContext::get();
+  if (G.debug & G_DEBUG_GPU) {
+    VKStateManager &state_manager = context.state_manager_get();
+    gpu_validate_resources(context.shader,
+                           state_manager.bound_ssbo_mask_get(),
+                           state_manager.bound_texture_mask_get(),
+                           state_manager.bound_image_mask_get(),
+                           state_manager.bound_ubo_mask_get(),
+                           state_manager.bound_tlas_mask_get(),
+                           "Batch");
+  }
+  ensure_data_uploaded();
+
+  render_graph::VKRenderGraph &graph = context.render_graph();
+  render_graph::VKResourceAccessInfo &resource_access_info = context.reset_and_get_access_info();
+
+  const VKVertexAttributeObject &vao = get_vertex_attribute_object(context);
+
+  VKIndexBuffer *index_buffer = index_buffer_get();
+  const bool draw_indexed = index_buffer != nullptr;
+
+  /* A zero stride means the commands are tightly packed. */
+  intptr_t command_stride = stride;
+  if (command_stride == 0) {
+    command_stride = draw_indexed ? sizeof(VkDrawIndexedIndirectCommand) :
+                                    sizeof(VkDrawIndirectCommand);
+  }
+
+  VKFrameBuffer &framebuffer = *context.active_framebuffer_get();
+  framebuffer.rendering_ensure(context);
+
+  if (draw_indexed) {
+    render_graph::VKNodeData<render_graph::VKDrawIndexedIndirectNode> node =
+        graph.alloc_node<render_graph::VKDrawIndexedIndirectNode>();
+    node.data.indirect_buffer = indirect_buffer.resource();
+    node.data.count_buffer = count_buffer.resource();
+    node.data.offset = offset;
+    node.data.count_offset = count_offset;
+    node.data.draw_count = max_count;
+    node.data.stride = command_stride;
+
+    node.data.index_buffer.buffer = index_buffer->resource();
+    node.data.index_buffer.index_type = index_buffer->vk_index_type();
+    vao.bind(node.data.vertex_buffers);
+    context.update_pipeline_data(framebuffer, prim_type, vao.vertex_input_key, node.data.graphics);
+
+    render_graph::VKDrawIndexedIndirectNode::CreateInfo create_info(resource_access_info);
+    node.finalize(graph, create_info);
+  }
+  else {
+    render_graph::VKNodeData<render_graph::VKDrawIndirectNode> node =
+        graph.alloc_node<render_graph::VKDrawIndirectNode>();
+    node.data.indirect_buffer = indirect_buffer.resource();
+    node.data.count_buffer = count_buffer.resource();
+    node.data.offset = offset;
+    node.data.count_offset = count_offset;
+    node.data.draw_count = max_count;
+    node.data.stride = command_stride;
+
+    vao.bind(node.data.vertex_buffers);
+    context.update_pipeline_data(framebuffer, prim_type, vao.vertex_input_key, node.data.graphics);
+
+    render_graph::VKDrawIndirectNode::CreateInfo create_info(resource_access_info);
+    node.finalize(graph, create_info);
+  }
+}
+
 const VKVertexAttributeObject &VKBatch::get_vertex_attribute_object(VKContext &context)
 {
   if (flag & GPU_BATCH_DIRTY) {

@@ -317,6 +317,17 @@ void GLBatch::multi_draw_indirect(gpu::StorageBuf *indirect_buf,
   glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
 }
 
+void GLBatch::draw_indirect_count(StorageBuf *indirect_buf,
+                                  StorageBuf * /*count_buf*/,
+                                  intptr_t offset,
+                                  intptr_t /*count_offset*/,
+                                  uint max_count,
+                                  intptr_t stride)
+{
+  /* OpenGL has no count-buffer draw: reproduce today's issuance with max_count commands. */
+  this->multi_draw_indirect(indirect_buf, static_cast<int>(max_count), offset, stride);
+}
+
 /** \} */
 
 }  // namespace blender

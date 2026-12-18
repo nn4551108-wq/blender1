@@ -28,6 +28,12 @@ class VKBatch : public Batch {
                            int count,
                            intptr_t offset,
                            intptr_t stride);
+  void draw_indirect_count(StorageBuf *indirect_buf,
+                           StorageBuf *count_buf,
+                           intptr_t offset,
+                           intptr_t count_offset,
+                           uint max_count,
+                           intptr_t stride) override;
 
   /** \brief Ensure that the index and vertex buffers are uploaded.  */
   void ensure_data_uploaded() const;

@@ -96,6 +96,22 @@ class Batch {
                                    intptr_t offset,
                                    intptr_t stride) = 0;
 
+  /**
+   * Issue at most \a max_count draw calls from \a indirect_buf, capped by the GPU-generated
+   * \a count_buf. \a count_offset (in bytes) points at the count limiting the number of commands
+   * read starting at \a offset. \a stride (in bytes) controls the spacing between command
+   * descriptions.
+   *
+   * Backends without a count-buffer draw (OpenGL, Metal) fall back to
+   * `multi_draw_indirect` with \a max_count as the command count.
+   */
+  virtual void draw_indirect_count(gpu::StorageBuf *indirect_buf,
+                                   gpu::StorageBuf *count_buf,
+                                   intptr_t offset,
+                                   intptr_t count_offset,
+                                   uint max_count,
+                                   intptr_t stride) = 0;
+
   uint32_t vertex_count_get() const
   {
     if (elem) {
@@ -371,6 +387,30 @@ void GPU_batch_draw_indirect(gpu::Batch *batch, gpu::StorageBuf *indirect_buf, i
  */
 void GPU_batch_multi_draw_indirect(
     gpu::Batch *batch, gpu::StorageBuf *indirect_buf, int count, intptr_t offset, intptr_t stride);
+
+/**
+ * Issue at most \a max_count draw calls using arguments sourced from a #gpu::StorageBuf, capped by
+ * a GPU-generated \a count_buf that limits the number of commands read from \a indirect_buf.
+ * The \a stride (in bytes) controls the spacing between each command description.
+ * The arguments are expected to be valid for the type of geometry contained by this
+ * #gpu::Batch (index or non-indexed).
+ *
+ * The \a indirect_buf and \a count_buf need to be synced after filling their contents and before
+ * calling this function using `GPU_storagebuf_sync_as_indirect_buffer`.
+ *
+ * Backends without a count-buffer draw (OpenGL, Metal) fall back to
+ * `GPU_batch_multi_draw_indirect` with \a max_count as the command count.
+ *
+ * For more info see the Vulkan documentation:
+ * https://registry.khronos.org/vulkan/specs/latest/man/html/vkCmdDrawIndirectCount.html
+ */
+void GPU_batch_draw_indirect_count(gpu::Batch *batch,
+                                   gpu::StorageBuf *indirect_buf,
+                                   gpu::StorageBuf *count_buf,
+                                   intptr_t offset,
+                                   intptr_t count_offset,
+                                   uint max_count,
+                                   intptr_t stride);
 
 /**
  * Return indirect draw call parameters for this #gpu::Batch.

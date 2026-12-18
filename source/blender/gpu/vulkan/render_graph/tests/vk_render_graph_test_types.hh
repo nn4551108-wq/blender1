@@ -151,6 +151,30 @@ class CommandBufferLog : public VKCommandBufferInterface {
     GTEST_FAIL() << __func__ << " not implemented!";
   }
 
+  void draw_indirect_count(VkBuffer buffer,
+                           VkDeviceSize offset,
+                           VkBuffer count_buffer,
+                           VkDeviceSize count_offset,
+                           uint32_t max_draw_count,
+                           uint32_t stride) override
+  {
+    UNUSED_VARS(buffer, offset, count_buffer, count_offset, max_draw_count, stride);
+    EXPECT_TRUE(is_recording_);
+    GTEST_FAIL() << __func__ << " not implemented!";
+  }
+
+  void draw_indexed_indirect_count(VkBuffer buffer,
+                                   VkDeviceSize offset,
+                                   VkBuffer count_buffer,
+                                   VkDeviceSize count_offset,
+                                   uint32_t max_draw_count,
+                                   uint32_t stride) override
+  {
+    UNUSED_VARS(buffer, offset, count_buffer, count_offset, max_draw_count, stride);
+    EXPECT_TRUE(is_recording_);
+    GTEST_FAIL() << __func__ << " not implemented!";
+  }
+
   void dispatch(uint32_t group_count_x, uint32_t group_count_y, uint32_t group_count_z) override
   {
     UNUSED_VARS(group_count_x, group_count_y, group_count_z);

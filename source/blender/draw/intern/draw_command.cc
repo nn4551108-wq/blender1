@@ -254,16 +254,25 @@ void DrawMulti::execute(RecordingState &state) const
       constexpr intptr_t stride = sizeof(DrawCommand);
       /* We have 2 indirect command reserved per draw group. */
       intptr_t offset = stride * group_index * 2;
+      /* One uint2 (back, front visible command counts) per group in the count buffer. */
+      intptr_t count_offset = group_index * sizeof(uint2);
 
       /* Draw negatively scaled geometry first. */
       if (group.len - group.front_facing_len > 0) {
         state.front_facing_set(true);
-        GPU_batch_draw_indirect(batch, indirect_buf, offset);
+        GPU_batch_draw_indirect_count(
+            batch, indirect_buf, multi_draw_buf->count_buf_, offset, count_offset, 1, stride);
       }
 
       if (group.front_facing_len > 0) {
         state.front_facing_set(false);
-        GPU_batch_draw_indirect(batch, indirect_buf, offset + stride);
+        GPU_batch_draw_indirect_count(batch,
+                                      indirect_buf,
+                                      multi_draw_buf->count_buf_,
+                                      offset + stride,
+                                      count_offset + sizeof(uint),
+                                      1,
+                                      stride);
       }
     }
 
@@ -873,6 +882,8 @@ void DrawMultiBuf::generate_commands(Vector<Header, 0> & /*headers*/,
   resource_id_buf_.get_or_resize(resource_id_count_ * view_len * (use_custom_ids ? 2 : 1));
   /* Two commands per group (inverted and non-inverted scale). */
   command_buf_.get_or_resize(group_count_ * 2);
+  /* One count entry per group. */
+  count_buf_.get_or_resize(group_count_);
 
   if (prototype_count_ > 0) {
     gpu::Shader *shader = DRW_shader_draw_command_generate_get();
@@ -886,11 +897,17 @@ void DrawMultiBuf::generate_commands(Vector<Header, 0> & /*headers*/,
     GPU_storagebuf_bind(visibility_buf, GPU_shader_get_ssbo_binding(shader, "visibility_buf"));
     GPU_storagebuf_bind(prototype_buf_, GPU_shader_get_ssbo_binding(shader, "prototype_buf"));
     GPU_storagebuf_bind(command_buf_, GPU_shader_get_ssbo_binding(shader, "command_buf"));
+    GPU_storagebuf_bind(count_buf_, DRW_COMMAND_COUNT_BUF_SLOT);
     GPU_storagebuf_bind(resource_id_buf_, DRW_RESOURCE_ID_SLOT);
     GPU_compute_dispatch(shader, divide_ceil_u(prototype_count_, DRW_COMMAND_GROUP_SIZE), 1, 1);
     /* TODO(@fclem): Investigate moving the barrier in the bind function. */
     GPU_memory_barrier(GPU_BARRIER_SHADER_STORAGE);
     GPU_storagebuf_sync_as_indirect_buffer(command_buf_);
+  }
+  else if (count_buf_.size() > 0) {
+    /* The generate step was skipped: ensure no stale counts are left over from a previous frame.
+     */
+    count_buf_.clear_to_zero();
   }
 
   GPU_debug_group_end();

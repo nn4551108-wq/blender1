@@ -111,6 +111,28 @@ void VKCommandBufferWrapper::draw_indexed_indirect(VkBuffer buffer,
   functions->vkCmdDrawIndexedIndirect(vk_command_buffer_, buffer, offset, draw_count, stride);
 }
 
+void VKCommandBufferWrapper::draw_indirect_count(VkBuffer buffer,
+                                                 VkDeviceSize offset,
+                                                 VkBuffer count_buffer,
+                                                 VkDeviceSize count_offset,
+                                                 uint32_t max_draw_count,
+                                                 uint32_t stride)
+{
+  functions->vkCmdDrawIndirectCountKHR(
+      vk_command_buffer_, buffer, offset, count_buffer, count_offset, max_draw_count, stride);
+}
+
+void VKCommandBufferWrapper::draw_indexed_indirect_count(VkBuffer buffer,
+                                                         VkDeviceSize offset,
+                                                         VkBuffer count_buffer,
+                                                         VkDeviceSize count_offset,
+                                                         uint32_t max_draw_count,
+                                                         uint32_t stride)
+{
+  functions->vkCmdDrawIndexedIndirectCountKHR(
+      vk_command_buffer_, buffer, offset, count_buffer, count_offset, max_draw_count, stride);
+}
+
 void VKCommandBufferWrapper::dispatch(uint32_t group_count_x,
                                       uint32_t group_count_y,
                                       uint32_t group_count_z)
