@@ -177,6 +177,7 @@ static void rna_Image_unpack(Image *image, Main *bmain, ReportList *reports, int
 static void rna_Image_reload(Image *image, Main *bmain)
 {
   BKE_image_signal(bmain, image, nullptr, IMA_SIGNAL_RELOAD);
+  DEG_id_tag_update(&image->id, ID_RECALC_EDITORS | ID_RECALC_SOURCE);
   WM_main_add_notifier(NC_IMAGE | NA_EDITED, image);
 }
 
@@ -224,11 +225,9 @@ static int rna_Image_gl_load(
   ImageUser iuser;
   BKE_imageuser_default(&iuser);
   iuser.framenr = frame;
+  /* Legacy indices, with a pass index for each view. Zero selects the default pass. */
   iuser.layer = layer_index;
   iuser.pass = pass_index;
-  if (image->rr != nullptr) {
-    BKE_image_multilayer_index(image->rr, &iuser);
-  }
 
   gpu::Texture *tex = BKE_image_acquire_gpu_texture(image, &iuser);
 

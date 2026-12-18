@@ -261,12 +261,6 @@ bool RE_HasSingleLayer(Render *re)
   return (re->r.scemode & R_SINGLE_LAYER);
 }
 
-RenderResult *RE_MultilayerConvert(
-    ExrReadHandle *exrhandle, const char *colorspace, bool predivide, int rectx, int recty)
-{
-  return render_result_new_from_exr(exrhandle, colorspace, predivide, rectx, recty);
-}
-
 RenderLayer *render_get_single_layer(Render *re, RenderResult *rr)
 {
   if (re->single_view_layer[0]) {
@@ -880,8 +874,10 @@ void RE_InitState(Render *re,
     /* make empty render result, so display callbacks can initialize */
     render_result_free(re->result);
     re->result = MEM_new<RenderResult>("new render result");
+    re->result->layers_version = render_result_layers_version_new();
     re->result->rectx = re->rectx;
     re->result->recty = re->recty;
+    re->result->framenr = re->r.cfra;
     BKE_scene_image_metadata_get(&re->r, &re->result->meta);
     render_result_view_new(re->result, "");
   }
