@@ -6742,6 +6742,44 @@ static void keyboard_handle_leave(void *data,
   }
 }
 
+static bool xkb_keysym_is_keypad(const xkb_keysym_t sym)
+{
+  return (sym >= XKB_KEY_KP_Space) && (sym <= XKB_KEY_KP_Equal);
+}
+
+/**
+ * Map key-pad navigation symbols (number-lock disabled)
+ * to the symbols typically used when number-lock is enabled.
+ */
+static xkb_keysym_t xkb_keysym_keypad_nav_to_numlock(const xkb_keysym_t sym)
+{
+  switch (sym) {
+    case XKB_KEY_KP_Insert:
+      return XKB_KEY_KP_0;
+    case XKB_KEY_KP_End:
+      return XKB_KEY_KP_1;
+    case XKB_KEY_KP_Down:
+      return XKB_KEY_KP_2;
+    case XKB_KEY_KP_Page_Down:
+      return XKB_KEY_KP_3;
+    case XKB_KEY_KP_Left:
+      return XKB_KEY_KP_4;
+    case XKB_KEY_KP_Begin:
+      return XKB_KEY_KP_5;
+    case XKB_KEY_KP_Right:
+      return XKB_KEY_KP_6;
+    case XKB_KEY_KP_Home:
+      return XKB_KEY_KP_7;
+    case XKB_KEY_KP_Up:
+      return XKB_KEY_KP_8;
+    case XKB_KEY_KP_Page_Up:
+      return XKB_KEY_KP_9;
+    case XKB_KEY_KP_Delete:
+      return XKB_KEY_KP_Decimal;
+  }
+  return sym;
+}
+
 /**
  * A version of #xkb_state_key_get_one_sym which returns the key without any modifiers pressed.
  * Needed because #GHOST_TKey uses these values as key-codes.
@@ -6766,12 +6804,18 @@ static xkb_keysym_t xkb_state_key_get_one_sym_without_modifiers(
   /* Accounts for key-pad keys typically swapped for numbers when number-lock is enabled:
    * `Home Left Up Right Down Prior Page_Up Next Page_Dow End Begin Insert Delete`. */
   if (sym >= XKB_KEY_KP_Home && sym <= XKB_KEY_KP_Delete) {
+    xkb_keysym_t sym_test = XKB_KEY_NoSymbol;
     if (xkb_state_empty_with_numlock) {
-      const xkb_keysym_t sym_test = xkb_state_key_get_one_sym(xkb_state_empty_with_numlock, key);
-      if (sym_test != XKB_KEY_NoSymbol) {
-        sym = sym_test;
-      }
+      sym_test = xkb_state_key_get_one_sym(xkb_state_empty_with_numlock, key);
     }
+    /* Some layouts map the number-locked key-pad to regular (non key-pad) symbols,
+     * e.g. `fr(oss)` uses `period` instead of `KP_Decimal` for the key-pad delete key.
+     * Since #GHOST_TKey must remain a key-pad key, ignore non key-pad symbols
+     * and use the key-pad symbol that's typically used with number-lock enabled. */
+    if (!xkb_keysym_is_keypad(sym_test)) {
+      sym_test = xkb_keysym_keypad_nav_to_numlock(sym);
+    }
+    sym = sym_test;
   }
   else {
 #ifdef USE_NON_LATIN_KB_WORKAROUND
