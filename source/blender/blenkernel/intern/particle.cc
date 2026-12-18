@@ -426,6 +426,7 @@ IDTypeInfo IDType_ID_PA = {
     .init_data = particle_settings_init,
     .copy_data = particle_settings_copy_data,
     .free_data = particle_settings_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = particle_settings_foreach_id,
     .foreach_cache = nullptr,
@@ -4056,7 +4057,7 @@ void object_remove_particle_system(Main *bmain,
       }
     }
     /* Clear particle flag in domain settings when removing particle system manually. */
-    if (fmd->type == MOD_FLUID_TYPE_DOMAIN) {
+    if (psys->part && fmd->type == MOD_FLUID_TYPE_DOMAIN) {
       if (psys->part->type == PART_FLUID_FLIP) {
         fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_FLIP;
       }
