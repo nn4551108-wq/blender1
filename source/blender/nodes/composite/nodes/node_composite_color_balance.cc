@@ -43,6 +43,22 @@ static const EnumPropertyItem type_items[] = {
      N_("Chromatic adaption from a different white point")},
 };
 
+static void draw_expanded_color_socket(CustomSocketDrawParams &params)
+{
+  if (params.socket.is_logically_linked()) {
+    return;
+  }
+
+  params.layout.alignment_set(ui::LayoutAlign::Expand);
+  ui::Layout &col = params.layout.column(false);
+  col.prop(&params.socket_ptr,
+           "default_value",
+           ui::ITEM_R_SLIDER | ui::ITEM_R_SPLIT_EMPTY_NAME,
+           "",
+           ICON_NONE);
+  template_color_picker(&col, &params.socket_ptr, "default_value", false, false, false, true);
+}
+
 static void node_declare(NodeDeclarationBuilder &b)
 {
   b.is_function_node();
@@ -73,6 +89,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Lift"_ustr, "Color Lift"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .usage_by_menu("Type"_ustr, CMP_NODE_COLOR_BALANCE_LGG)
+      .custom_draw(draw_expanded_color_socket)
       .description("Correction for shadows");
   b.add_input<decl::Float>("Gamma"_ustr, "Base Gamma"_ustr)
       .default_value(1.0f)
@@ -84,6 +101,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Gamma"_ustr, "Color Gamma"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .usage_by_menu("Type"_ustr, CMP_NODE_COLOR_BALANCE_LGG)
+      .custom_draw(draw_expanded_color_socket)
       .description("Correction for midtones");
   b.add_input<decl::Float>("Gain"_ustr, "Base Gain"_ustr)
       .default_value(1.0f)
@@ -95,6 +113,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Gain"_ustr, "Color Gain"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .usage_by_menu("Type"_ustr, CMP_NODE_COLOR_BALANCE_LGG)
+      .custom_draw(draw_expanded_color_socket)
       .description("Correction for highlights");
 
   b.add_input<decl::Float>("Offset"_ustr, "Base Offset"_ustr)
@@ -107,6 +126,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Offset"_ustr, "Color Offset"_ustr)
       .default_value({0.0f, 0.0f, 0.0f, 1.0f})
       .usage_by_menu("Type"_ustr, CMP_NODE_COLOR_BALANCE_ASC_CDL)
+      .custom_draw(draw_expanded_color_socket)
       .description("Correction for shadows");
   b.add_input<decl::Float>("Power"_ustr, "Base Power"_ustr)
       .default_value(1.0f)
@@ -118,6 +138,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Power"_ustr, "Color Power"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .usage_by_menu("Type"_ustr, CMP_NODE_COLOR_BALANCE_ASC_CDL)
+      .custom_draw(draw_expanded_color_socket)
       .description("Correction for midtones");
   b.add_input<decl::Float>("Slope"_ustr, "Base Slope"_ustr)
       .default_value(1.0f)
@@ -129,6 +150,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Color>("Slope"_ustr, "Color Slope"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
       .usage_by_menu("Type"_ustr, CMP_NODE_COLOR_BALANCE_ASC_CDL)
+      .custom_draw(draw_expanded_color_socket)
       .description("Correction for highlights");
 
   PanelDeclarationBuilder &input_panel = b.add_panel("Input"_ustr);
