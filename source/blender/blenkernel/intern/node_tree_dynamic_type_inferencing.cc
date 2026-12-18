@@ -566,9 +566,11 @@ std::optional<std::string> get_link_type_error(const bNodeTree &tree,
     return fmt::format(fmt::runtime(TIP_("Type is not supported by the socket: {}")),
                        typeinfo ? TIP_(typeinfo->label) : "");
   };
-  /* Values are passed to dynamic inputs without conversion, even if they store a type. */
+  /* Inputs with a stored type accept any type that can be converted to it. */
   const eNodeSocketDatatype from_type = node_socket_display_type(from_socket);
-  if (is_known_socket_type(from_type) && !supports_type(to_socket, from_type)) {
+  if (to_socket.type == SOCK_DYNAMIC && is_known_socket_type(from_type) &&
+      !supports_type(to_socket, from_type))
+  {
     return unsupported_error(from_type);
   }
   /* Values from dynamic outputs can be converted implicitly. */

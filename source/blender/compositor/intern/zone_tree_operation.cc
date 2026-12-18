@@ -33,7 +33,7 @@ ZoneTreeOperation::ZoneTreeOperation(Context &context,
 
     InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(output),
                                                        InputRealizationMode::None};
-    input_descriptor.skip_type_conversion = is_socket_type_dynamic(*output);
+    input_descriptor.skip_type_conversion = output->type == SOCK_DYNAMIC;
     this->declare_input_descriptor(output->identifier_ustr(), input_descriptor);
   }
 
@@ -52,7 +52,7 @@ ZoneTreeOperation::ZoneTreeOperation(Context &context,
 
     InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(output),
                                                        InputRealizationMode::None};
-    input_descriptor.skip_type_conversion = is_socket_type_dynamic(*output);
+    input_descriptor.skip_type_conversion = output->type == SOCK_DYNAMIC;
     const UString input_identifier = ZoneTreeOperation::get_external_input_identifier(*output);
     this->declare_input_descriptor(input_identifier, input_descriptor);
   }

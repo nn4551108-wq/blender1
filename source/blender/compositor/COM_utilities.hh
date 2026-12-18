@@ -34,9 +34,6 @@ ResultType socket_data_type_to_result_type(const eNodeSocketDatatype data_type,
 /* Get the result type that corresponds to the type of the given socket. */
 ResultType get_node_socket_result_type(const bNodeSocket *socket);
 
-/* For dynamic sockets the runtime type is used instead of an inferred static type. */
-bool is_socket_type_dynamic(const bNodeSocket &socket);
-
 /* Get the result type that corresponds to the type of the given interface socket. */
 ResultType get_node_interface_socket_result_type(const bNodeTreeInterfaceSocket &socket);
 

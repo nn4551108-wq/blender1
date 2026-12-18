@@ -548,8 +548,8 @@ class Dynamic : public SocketDeclaration {
 
   /**
    * The socket type is stored on the socket so a default value can be edited. New sockets start
-   * out dynamic and take on the first non-dynamic type they're connected to. The socket is still
-   * evaluated like a dynamic socket, so values keep the type they have at run-time.
+   * out dynamic and take on the first non-dynamic type they're connected to. Once the type is
+   * stored, values passed to the socket are converted to it like for any other socket type.
    */
   bool store_inferred_type = false;
 

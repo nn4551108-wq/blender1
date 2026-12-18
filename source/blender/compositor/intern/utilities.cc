@@ -14,7 +14,6 @@
 #include "BKE_node_runtime.hh"
 
 #include "NOD_node_declaration.hh"
-#include "NOD_socket.hh"
 
 #include "GPU_compute.hh"
 #include "GPU_shader.hh"
@@ -98,11 +97,6 @@ ResultType socket_data_type_to_result_type(const eNodeSocketDatatype data_type,
     default:
       return ResultType::Float;
   }
-}
-
-bool is_socket_type_dynamic(const bNodeSocket &socket)
-{
-  return nodes::get_evaluation_typeinfo(socket).type == SOCK_DYNAMIC;
 }
 
 ResultType get_node_socket_result_type(const bNodeSocket *socket)
@@ -208,7 +202,7 @@ InputDescriptor input_descriptor_from_input_socket(const bNodeSocket *socket)
   input_descriptor.realization_mode = static_cast<InputRealizationMode>(
       socket_declaration->compositor_realization_mode());
   input_descriptor.implicit_input = get_implicit_input(socket_declaration->default_input_type);
-  input_descriptor.skip_type_conversion = is_socket_type_dynamic(*socket);
+  input_descriptor.skip_type_conversion = socket->type == SOCK_DYNAMIC;
 
   return input_descriptor;
 }

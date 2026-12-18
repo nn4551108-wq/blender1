@@ -351,7 +351,7 @@ class EvaluateClosureOperation : public NodeOperation {
       }
 
       const Result &input = this->get_input(matching_input->identifier_ustr());
-      if (is_socket_type_dynamic(*output)) {
+      if (output->type == SOCK_DYNAMIC) {
         result.set_type(input.type());
       }
       if (input.type() == result.type()) {
@@ -477,7 +477,7 @@ class EvaluateClosureOperation : public NodeOperation {
       Result &evaluate_node_result = this->get_result(evaluate_node_output->identifier_ustr());
 
       Result &zone_tree_result = zone_tree_operation.get_result(zone_output->identifier_ustr());
-      if (is_socket_type_dynamic(*evaluate_node_output)) {
+      if (evaluate_node_output->type == SOCK_DYNAMIC) {
         evaluate_node_result.set_type(zone_tree_result.type());
       }
       const bke::DataTypeConversions &conversions = bke::get_implicit_type_conversions();

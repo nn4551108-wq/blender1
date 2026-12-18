@@ -235,7 +235,7 @@ class SeparateBundleOperation : public NodeOperation {
 
       Result bundle_result = BundleItem::get_result(this->context(), *item_value);
       BLI_SCOPED_DEFER([&]() { bundle_result.release(); });
-      if (is_socket_type_dynamic(this->node().output_socket(i))) {
+      if (this->node().output_socket(i).type == SOCK_DYNAMIC) {
         result.set_type(bundle_result.type());
       }
       if (result.type() == bundle_result.type()) {

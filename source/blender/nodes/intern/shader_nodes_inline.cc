@@ -1577,7 +1577,7 @@ class ShaderNodesInliner {
         const SocketInContext input_socket = node.input_socket(i + 1);
         const SocketValue &input_value = value_by_socket_.lookup(input_socket);
         const SocketValue converted_value = this->handle_implicit_conversion(
-            input_value, get_evaluation_typeinfo(*input_socket), *mix.b_in->typeinfo);
+            input_value, *input_socket->typeinfo, *mix.b_in->typeinfo);
         this->set_input_socket_value(node, *mix.node, *mix.b_in, converted_value);
       }
       else {
@@ -1646,18 +1646,16 @@ class ShaderNodesInliner {
                                  this->handle_implicit_conversion(*switch_input_value,
                                                                   *switch_input->typeinfo,
                                                                   *mix.factor_in->typeinfo));
-    this->set_input_socket_value(
-        node,
-        *mix.node,
-        *mix.a_in,
-        this->handle_implicit_conversion(
-            false_value, get_evaluation_typeinfo(*false_input), *mix.a_in->typeinfo));
+    this->set_input_socket_value(node,
+                                 *mix.node,
+                                 *mix.a_in,
+                                 this->handle_implicit_conversion(
+                                     false_value, *false_input->typeinfo, *mix.a_in->typeinfo));
     this->set_input_socket_value(
         node,
         *mix.node,
         *mix.b_in,
-        this->handle_implicit_conversion(
-            true_value, get_evaluation_typeinfo(*true_input), *mix.b_in->typeinfo));
+        this->handle_implicit_conversion(true_value, *true_input->typeinfo, *mix.b_in->typeinfo));
 
     this->store_socket_value(socket, {LinkedSocketValue{mix.node, mix.result_out}});
   }
@@ -1785,12 +1783,11 @@ class ShaderNodesInliner {
                                                                   *enable_socket->typeinfo,
                                                                   *mix.factor_in->typeinfo));
     this->set_input_socket_value(node, *mix.node, *mix.a_in, {FallbackValue{}});
-    this->set_input_socket_value(
-        node,
-        *mix.node,
-        *mix.b_in,
-        this->handle_implicit_conversion(
-            *value, get_evaluation_typeinfo(*value_input_socket), *mix.b_in->typeinfo));
+    this->set_input_socket_value(node,
+                                 *mix.node,
+                                 *mix.b_in,
+                                 this->handle_implicit_conversion(
+                                     *value, *value_input_socket->typeinfo, *mix.b_in->typeinfo));
     this->store_socket_value(socket, {LinkedSocketValue{mix.node, mix.result_out}});
   }
 
@@ -2934,10 +2931,8 @@ class ShaderNodesInliner {
   void forward_value_or_schedule(const SocketInContext &socket, const SocketInContext &origin)
   {
     if (const SocketValue *value = value_by_socket_.lookup_ptr(origin)) {
-      this->store_socket_value(socket,
-                               this->handle_implicit_conversion(*value,
-                                                                get_evaluation_typeinfo(*origin),
-                                                                get_evaluation_typeinfo(*socket)));
+      this->store_socket_value(
+          socket, this->handle_implicit_conversion(*value, *origin->typeinfo, *socket->typeinfo));
       return;
     }
     this->schedule_socket(origin);

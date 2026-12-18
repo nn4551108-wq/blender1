@@ -169,6 +169,9 @@ void GeoNodeExecParams::set_default_remaining_outputs()
 void GeoNodeExecParams::set_dynamic_anonymous_attribute_output(const UString output_identifier,
                                                                const CPPType &type)
 {
+  if (params_.output_was_set(this->get_output_index(output_identifier))) {
+    return;
+  }
   const bNodeSocket &socket = *node_.output_by_identifier(output_identifier);
   this->set_output(output_identifier,
                    GField::from_input<AttributeFieldInput>(

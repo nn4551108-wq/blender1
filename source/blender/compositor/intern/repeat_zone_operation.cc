@@ -32,7 +32,7 @@ void RepeatZoneOperation::execute()
       if (this->is_result_needed(output->identifier_ustr())) {
         const Result &input = this->get_input(output->identifier_ustr());
         Result &result = this->get_result(output->identifier_ustr());
-        if (is_socket_type_dynamic(*output)) {
+        if (output->type == SOCK_DYNAMIC) {
           result.set_type(input.type());
         }
         result.share_data(input);
@@ -163,7 +163,7 @@ void RepeatZoneOperation::write_outputs(ZoneTreeOperation &zone_tree_operation)
     Result &zone_tree_result = zone_tree_operation.get_result(output->identifier_ustr());
     if (this->is_result_needed(output->identifier_ustr())) {
       Result &repeat_zone_result = this->get_result(output->identifier_ustr());
-      if (is_socket_type_dynamic(*output)) {
+      if (output->type == SOCK_DYNAMIC) {
         repeat_zone_result.set_type(zone_tree_result.type());
       }
       repeat_zone_result.share_data(zone_tree_result);

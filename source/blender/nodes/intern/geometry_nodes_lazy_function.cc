@@ -201,7 +201,7 @@ class LazyFunctionForGeometryNode : public LazyFunction {
         if (params.output_was_set(lf_index)) {
           continue;
         }
-        if (const CPPType *type = get_evaluation_typeinfo(output_bsocket).base_cpp_type) {
+        if (const CPPType *type = output_bsocket.typeinfo->base_cpp_type) {
           this->output_anonymous_attribute_field(
               params, *user_data, lf_index, output_bsocket, *type);
           continue;
@@ -396,7 +396,7 @@ void set_default_value_for_output_socket(lf::Params &params,
                                          const bNodeSocket &bsocket)
 {
   void *output_value = params.get_output_data_ptr(lf_index);
-  construct_socket_default_value(get_evaluation_typeinfo(bsocket), output_value);
+  construct_socket_default_value(*bsocket.typeinfo, output_value);
   params.output_set(lf_index);
 }
 
@@ -757,9 +757,7 @@ class LazyFunctionForMutedNode : public LazyFunction {
         continue;
       }
       if (std::optional<SocketValueVariant> converted_value = implicitly_convert_socket_value(
-              get_evaluation_typeinfo(*input_bsocket),
-              *input_value,
-              get_evaluation_typeinfo(*output_bsocket)))
+              *input_bsocket->typeinfo, *input_value, *output_bsocket->typeinfo))
       {
         params.set_output(lf_output_index, std::move(*converted_value));
         continue;
@@ -3898,7 +3896,7 @@ struct GeometryNodesLazyFunctionBuilder {
       return;
     }
 
-    const bke::bNodeSocketType &from_typeinfo = get_evaluation_typeinfo(from_bsocket);
+    const bke::bNodeSocketType &from_typeinfo = *from_bsocket.typeinfo;
 
     /* Group available target sockets by type so that they can be handled together. */
     const Vector<TypeWithLinks> types_with_links = this->group_link_targets_by_type(from_bsocket);
@@ -3947,7 +3945,7 @@ struct GeometryNodesLazyFunctionBuilder {
       const bNodeSocket &to_bsocket = *link->tosock;
       bool inserted = false;
       for (TypeWithLinks &types_with_links : types_with_links) {
-        if (types_with_links.typeinfo == &get_evaluation_typeinfo(to_bsocket)) {
+        if (types_with_links.typeinfo == to_bsocket.typeinfo) {
           types_with_links.links.append(link);
           inserted = true;
           break;
@@ -3956,7 +3954,7 @@ struct GeometryNodesLazyFunctionBuilder {
       if (inserted) {
         continue;
       }
-      types_with_links.append({&get_evaluation_typeinfo(to_bsocket), {link}});
+      types_with_links.append({to_bsocket.typeinfo, {link}});
     }
     return types_with_links;
   }

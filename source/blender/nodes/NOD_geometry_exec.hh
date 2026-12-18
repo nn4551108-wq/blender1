@@ -315,7 +315,8 @@ class GeoNodeExecParams {
   /**
    * Non-dynamic anonymous attribute outputs are created automatically by the Geometry Nodes
    * evaluator itself. However, dynamic anonymous attribute outputs must be created by actually
-   * evaluating the node because it's only then that their type is known for sure.
+   * evaluating the node because it's only then that their type is known for sure. Outputs that
+   * were already created by the evaluator are left unchanged.
    */
   void set_dynamic_anonymous_attribute_output(UString output_identifier, const CPPType &type);
 
