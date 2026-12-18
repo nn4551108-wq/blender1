@@ -1,2 +1,3 @@
 Referenced by commit 7a8e4995c83, Fix #120966: Remove `sample_clamp` for EEVEE raytracing presents
 Referenced by issue #120977, Fix #120966: Remove `sample_clamp` for EEVEE raytracing presents
+Referenced by issue #163597, Improper Rendering of Volumetrics until "Indirect Light" Clamp Altered
