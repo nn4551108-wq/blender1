@@ -258,10 +258,9 @@ class BaseCryptoMatteOperation : public NodeOperation {
   using NodeOperation::NodeOperation;
 
   /* Should return the input image result. */
-  virtual Result &get_input_image() = 0;
+  virtual const Result &get_input_image() = 0;
 
-  /* Should return all the Cryptomatte layers in order. The caller should release the returned
-   * layers. */
+  /* Should return all the Cryptomatte layers in order. */
   virtual Vector<Result> get_layers() = 0;
 
   void execute() override
@@ -271,12 +270,6 @@ class BaseCryptoMatteOperation : public NodeOperation {
       this->allocate_default_remaining_outputs();
       return;
     }
-
-    BLI_SCOPED_DEFER([&]() {
-      for (Result &layer : layers) {
-        layer.release();
-      }
-    });
 
     if (this->is_result_needed("Pick"_ustr)) {
       compute_pick(layers);
@@ -296,8 +289,6 @@ class BaseCryptoMatteOperation : public NodeOperation {
       Result &matte_output = get_result("Matte"_ustr);
       matte_output.share_data(matte);
     }
-
-    matte.release();
   }
 
   /* Computes the pick result, which is a special human-viewable image that the user can pick
@@ -527,7 +518,7 @@ class BaseCryptoMatteOperation : public NodeOperation {
     gpu::Shader *shader = context().get_shader("compositor_cryptomatte_image");
     GPU_shader_bind(shader);
 
-    Result &input_image = get_input_image();
+    const Result &input_image = get_input_image();
     gpu::Texture *input_texture = input_image.bind_as_texture_or_single_value(shader, "input_tx");
 
     matte.bind_as_texture(shader, "matte_tx");
@@ -547,7 +538,7 @@ class BaseCryptoMatteOperation : public NodeOperation {
 
   void compute_image_cpu(const Result &matte)
   {
-    Result &input = get_input_image();
+    const Result &input = get_input_image();
 
     const Domain domain = compute_domain();
     Result &output = get_result("Image"_ustr);
@@ -652,9 +643,9 @@ class CryptoMatteOperation : public BaseCryptoMatteOperation {
  public:
   using BaseCryptoMatteOperation::BaseCryptoMatteOperation;
 
-  Result &get_input_image() override
+  const Result &get_input_image() override
   {
-    return get_input("Image"_ustr);
+    return this->get_input("Image"_ustr);
   }
 
   /* Returns all the relevant Cryptomatte layers from the selected source. The caller should
@@ -714,7 +705,6 @@ class CryptoMatteOperation : public BaseCryptoMatteOperation {
         /* If this Cryptomatte layer wasn't found, then all later Cryptomatte layers can't be used
          * even if they were found. */
         if (pass_result.is_single_value()) {
-          pass_result.release();
           return layers;
         }
         layers.append(this->realize_layer_transformation(pass_result));
@@ -824,10 +814,8 @@ class CryptoMatteOperation : public BaseCryptoMatteOperation {
     realization_operation->map_input_to_result(&layer);
     realization_operation->evaluate();
 
-    Result &realized_result = realization_operation->get_result();
     Result realized_layer = this->context().create_result(layer.type(), layer.precision());
-    realized_layer.share_data(realized_result);
-    realized_result.release();
+    realized_layer.share_data(realization_operation->get_result());
 
     return realized_layer;
   }
@@ -1020,7 +1008,7 @@ class LegacyCryptoMatteOperation : public BaseCryptoMatteOperation {
  public:
   using BaseCryptoMatteOperation::BaseCryptoMatteOperation;
 
-  Result &get_input_image() override
+  const Result &get_input_image() override
   {
     return this->get_input("Image"_ustr);
   }
