@@ -231,7 +231,6 @@ static wmOperatorStatus wm_stl_import_exec(bContext *C, wmOperator *op)
   params.use_facet_normal = RNA_boolean_get(op->ptr, "use_facet_normal");
   params.use_scene_unit = RNA_boolean_get(op->ptr, "use_scene_unit");
   params.global_scale = RNA_float_get(op->ptr, "global_scale");
-  params.use_mesh_validate = RNA_boolean_get(op->ptr, "use_mesh_validate");
 
   params.reports = op->reports;
 
@@ -284,7 +283,6 @@ static void ui_stl_import_settings(const bContext *C, ui::Layout *layout, Pointe
   if (ui::Layout *panel = layout->panel(C, "STL_import_options", false, IFACE_("Options"))) {
     ui::Layout &col = panel->column(false);
     col.prop(ptr, "use_facet_normal", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    col.prop(ptr, "use_mesh_validate", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 }
 
@@ -336,9 +334,7 @@ void WM_OT_stl_import(wmOperatorType *ot)
 
   srna.add_bool("use_mesh_validate")
       .label("Validate Mesh")
-      .description(
-          "Ensure the data is valid "
-          "(when disabled, data may be imported which causes crashes displaying or editing)")
+      .deprecated("Has no effect, imported meshes are always valid", 504, 600)
       .default_value(true);
 
   /* Only show `.stl` files by default. */

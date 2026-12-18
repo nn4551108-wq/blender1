@@ -27,6 +27,7 @@ class View;
 namespace gpu {
 class Batch;
 class BottomLevelAS;
+class IndexBuf;
 class UniformBuf;
 class VertBuf;
 }  // namespace gpu
@@ -233,6 +234,8 @@ Batch *DRW_mesh_batch_cache_get_surface_sculpt(Object &object, Mesh &mesh);
 Batch *DRW_mesh_batch_cache_get_surface_weights(Mesh &mesh);
 Batch *DRW_mesh_batch_cache_get_sculpt_overlays(Mesh &mesh);
 Batch *DRW_mesh_batch_cache_get_surface_viewer_attribute(Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_viewer_color_surface(Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_viewer_color_loose_edges(Mesh &mesh);
 
 gpu::BottomLevelAS *DRW_mesh_batch_cache_get_surface_blas(Mesh &mesh);
 
