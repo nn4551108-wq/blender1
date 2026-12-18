@@ -151,7 +151,7 @@ struct ImageData : NonCopyable {
 };
 
 /** Canvas image colors as seen from the view, used as the source of the clone brush. */
-class CloneSourceTexture {
+class SourceTexture {
  private:
   /** Region space position of the first pixel. */
   int2 offset_ = int2(0);
@@ -160,10 +160,25 @@ class CloneSourceTexture {
   Array<float4, 0> colors_ = {};
 
  public:
-  CloneSourceTexture() = default;
-  CloneSourceTexture(const int2 &offset, const int2 &size, Array<float4, 0> colors)
+  SourceTexture() = default;
+  SourceTexture(const int2 &offset, const int2 &size, Array<float4, 0> colors)
       : offset_(offset), size_(size), colors_(std::move(colors))
   {
+  }
+
+  const Span<float4> colors() const
+  {
+    return colors_;
+  }
+
+  const int2 offset() const
+  {
+    return offset_;
+  }
+
+  const int2 size() const
+  {
+    return size_;
   }
 
   /** Bilinear sample at a region space position, transparent outside of the texture. */
@@ -203,9 +218,9 @@ void do_3d_image_blur_brush(const Depsgraph &depsgraph,
                             ImageData *mask_data,
                             const IndexMask &node_mask);
 
-std::optional<CloneSourceTexture> sample_clone_source(const Depsgraph &depsgraph,
-                                                      Object &ob,
-                                                      ImageData &image_data);
+std::optional<SourceTexture> sample_clone_source(const Depsgraph &depsgraph,
+                                                 Object &ob,
+                                                 ImageData &image_data);
 
 void do_3d_image_clone_brush(const Depsgraph &depsgraph,
                              const ImagePaintSettings &paint_settings,
@@ -214,7 +229,7 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
                              ImageData &image_data,
                              bool limit_stroke_opacity,
                              ImageData *mask_data,
-                             const CloneSourceTexture &source,
+                             const SourceTexture &source,
                              const IndexMask &node_mask);
 /** \} */
 }  // namespace blender::ed::sculpt_paint::image
