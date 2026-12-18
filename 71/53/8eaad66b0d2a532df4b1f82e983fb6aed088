@@ -12,3 +12,4 @@ Referenced by issue #70987, Shift Click on Hide in outliner cause Blender 2.81 t
 Referenced by issue #70988, Ambient Occlusion black artefact issues when moving object too far in 3d space
 Referenced by issue #70864, Edit-mesh separate by loose parts stuck indefinitely
 Referenced by issue #70439, Isolate selection works randomly
+Referenced by pull request #168322, Fix #140453: Separate By Loose Parts loses multires sculpt data
