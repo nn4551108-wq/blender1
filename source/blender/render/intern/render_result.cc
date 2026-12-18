@@ -6,6 +6,7 @@
  * \ingroup render
  */
 
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -43,6 +44,12 @@
 #include "render_types.h"
 
 namespace blender {
+
+uint64_t render_result_layers_version_new()
+{
+  static std::atomic<uint64_t> counter = 0;
+  return counter.fetch_add(1, std::memory_order_relaxed) + 1;
+}
 
 /* -------------------------------------------------------------------- */
 /** \name Free
@@ -239,6 +246,7 @@ RenderPass *render_layer_add_pass(RenderResult *rr,
       rpass->fullname, nullptr, rpass->name, rpass->view, rpass->chan_id, -1);
 
   BLI_addtail(&rl->passes, rpass);
+  rr->layers_version = render_result_layers_version_new();
 
   if (allocate) {
     render_layer_allocate_pass(rr, rpass);
@@ -268,6 +276,7 @@ RenderResult *render_result_new(Render *re,
   }
 
   rr = MEM_new<RenderResult>("new render result");
+  rr->layers_version = render_result_layers_version_new();
   rr->rectx = rectx;
   rr->recty = recty;
 
@@ -533,38 +542,34 @@ static void render_result_add_view(RenderResult *rr, const char *name)
   }
 }
 
-static int order_render_passes(const void *a, const void *b)
+int RE_pass_name_compare(const char *name_a, const char *name_b)
 {
-  /* 1 if `a` is after `b`. */
-  const RenderPass *rpa = static_cast<const RenderPass *>(a);
-  const RenderPass *rpb = static_cast<const RenderPass *>(b);
-  uint passtype_a = passtype_from_name(rpa->name);
-  uint passtype_b = passtype_from_name(rpb->name);
+  const uint passtype_a = passtype_from_name(name_a);
+  const uint passtype_b = passtype_from_name(name_b);
 
   /* Render passes with default type always go first. */
   if (passtype_b && !passtype_a) {
     return 1;
   }
   if (passtype_a && !passtype_b) {
-    return 0;
+    return -1;
   }
 
   if (passtype_a && passtype_b) {
-    if (passtype_a > passtype_b) {
-      return 1;
-    }
-    if (passtype_a < passtype_b) {
-      return 0;
-    }
+    return (passtype_a > passtype_b) - (passtype_a < passtype_b);
   }
-  else {
-    int cmp = strncmp(rpa->name, rpb->name, EXR_PASS_MAXNAME);
-    if (cmp > 0) {
-      return 1;
-    }
-    if (cmp < 0) {
-      return 0;
-    }
+  return strncmp(name_a, name_b, EXR_PASS_MAXNAME);
+}
+
+static int order_render_passes(const void *a, const void *b)
+{
+  /* 1 if `a` is after `b`. */
+  const RenderPass *rpa = static_cast<const RenderPass *>(a);
+  const RenderPass *rpb = static_cast<const RenderPass *>(b);
+
+  const int cmp = RE_pass_name_compare(rpa->name, rpb->name);
+  if (cmp != 0) {
+    return cmp > 0;
   }
 
   /* they have the same type */
@@ -593,6 +598,7 @@ RenderResult *render_result_new_from_exr(
 {
   RenderResult *rr = MEM_new<RenderResult>(__func__);
 
+  rr->layers_version = render_result_layers_version_new();
   rr->rectx = rectx;
   rr->recty = recty;
   IMB_exr_get_image_metadata(exrhandle, &rr->meta);
@@ -810,6 +816,8 @@ void render_result_single_layer_end(Render *re)
         }
       }
     }
+
+    re->result->layers_version = render_result_layers_version_new();
   }
 
   RE_FreeRenderResult(re->pushedresult);
@@ -975,7 +983,7 @@ void render_result_exr_file_cache_write(Render *re)
   render_result_exr_file_cache_path(re->scene, root, str);
   printf("Caching exr file, %dx%d, %s\n", rr->rectx, rr->recty, str);
 
-  BKE_image_render_write_exr(nullptr, rr, str, nullptr, true, nullptr, -1);
+  BKE_image_render_write_exr(nullptr, rr, str, nullptr, nullptr, nullptr);
 }
 
 bool render_result_exr_file_cache_read(Render *re)

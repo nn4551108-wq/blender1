@@ -373,6 +373,9 @@ static int rna_Image_file_format_get(PointerRNA *ptr)
   ImBuf *ibuf = BKE_image_acquire_ibuf(image, nullptr, nullptr);
   int imtype = BKE_ftype_to_imtype(ibuf ? ibuf->ftype : IMB_FTYPE_NONE,
                                    ibuf ? &ibuf->foptions : nullptr);
+  if (image->type == IMA_TYPE_MULTILAYER && imtype == R_IMF_IMTYPE_OPENEXR) {
+    imtype = R_IMF_IMTYPE_MULTILAYER;
+  }
 
   BKE_image_release_ibuf(image, ibuf, nullptr);
 
@@ -518,6 +521,16 @@ static void rna_Image_active_tile_set(PointerRNA *ptr, PointerRNA value, ReportL
   if (index != -1) {
     image->active_tile_index = index;
   }
+}
+
+static void rna_Image_layers_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
+{
+  Image *image = static_cast<Image *>(ptr->data);
+  rna_iterator_listbase_begin(
+      iter,
+      ptr,
+      const_cast<ListBaseT<ImageLayer> *>(&BKE_image_ensure_layers(image, nullptr)),
+      nullptr);
 }
 
 static bool rna_Image_has_data_get(PointerRNA *ptr)
@@ -914,19 +927,33 @@ static void rna_def_imageuser(BlenderRNA *brna)
       .sdna("layer")
       .editable(false) /* image_multi_cb */
       .label("Layer")
-      .description("Layer in multilayer image");
+      .description("Layer in multilayer image")
+      .deprecated("Use layer_name instead, this is no longer updated", 504, 600);
 
   srna.add_int("multilayer_pass", PROP_UNSIGNED)
       .sdna("pass")
       .editable(false) /* image_multi_cb */
       .label("Pass")
-      .description("Pass in multilayer image");
+      .description("Pass in multilayer image")
+      .deprecated("Use pass_name instead, this index is no longer updated", 504, 600);
 
   srna.add_int("multilayer_view", PROP_UNSIGNED)
       .sdna("view")
       .editable(false) /* image_multi_cb */
       .label("View")
       .description("View in multilayer image");
+
+  srna.add_string("layer_name")
+      .sdna("layer_name")
+      .label("Layer Name")
+      .description("Name of the selected layer in a multilayer image, the first layer if empty")
+      .update("rna_ImageUser_update");
+
+  srna.add_string("pass_name")
+      .sdna("pass_name")
+      .label("Pass Name")
+      .description("Name of the selected pass in a multilayer image, the default pass if empty")
+      .update("rna_ImageUser_update");
 
   srna.add_int("tile", PROP_UNSIGNED)
       .sdna("tile")
@@ -1152,6 +1179,52 @@ static void rna_def_udim_tiles(BlenderRNA *brna, rna::CollectionPropertyBuilder 
       .rna_pointer_ref();
 }
 
+static void rna_def_image_pass(BlenderRNA *brna)
+{
+  rna::StructBuilder srna = rna::add_struct(brna, "ImagePass");
+  srna.sdna("ImagePass").label("Image Pass").description("Single pass within an image layer");
+
+  srna.add_string("name")
+      .sdna("name")
+      .editable(false)
+      .label("Name")
+      .description("Name of the pass")
+      .name_property();
+
+  srna.add_int("channels", PROP_UNSIGNED)
+      .sdna("channels_num")
+      .editable(false)
+      .label("Channels")
+      .description("Number of channels in the pass");
+
+  srna.add_string("channel_ids")
+      .sdna("chan_id")
+      .editable(false)
+      .label("Channel IDs")
+      .description("Per-channel identifiers of the pass");
+}
+
+static void rna_def_image_layer(BlenderRNA *brna)
+{
+  rna::StructBuilder srna = rna::add_struct(brna, "ImageLayer");
+  srna.sdna("ImageLayer")
+      .label("Image Layer")
+      .description("Layer of an image, containing one or more passes");
+
+  srna.add_string("name")
+      .sdna("name")
+      .editable(false)
+      .label("Name")
+      .description("Name of the layer")
+      .name_property();
+
+  srna.add_collection("passes")
+      .sdna("passes")
+      .struct_type("ImagePass")
+      .label("Passes")
+      .description("Passes of the layer");
+}
+
 static void rna_def_image(BlenderRNA *brna)
 {
   PropertyRNA *prop;
@@ -1362,6 +1435,15 @@ static void rna_def_image(BlenderRNA *brna)
              .description("Tiles of the image");
   rna_def_udim_tiles(brna, prop);
 
+  srna.add_collection("layers")
+      .struct_type("ImageLayer")
+      .funcs("rna_Image_layers_begin",
+             "rna_iterator_listbase_next",
+             "rna_iterator_listbase_end",
+             "rna_iterator_listbase_get")
+      .label("Layers")
+      .description("Layers and passes of the image");
+
   srna.add_bool("has_data")
       .funcs("rna_Image_has_data_get")
       .editable(false)
@@ -1473,6 +1555,8 @@ void RNA_def_image(BlenderRNA *brna)
 {
   rna_def_render_slot(brna);
   rna_def_udim_tile(brna);
+  rna_def_image_pass(brna);
+  rna_def_image_layer(brna);
   rna_def_image(brna);
   rna_def_imageuser(brna);
   rna_def_image_packed_files(brna);
