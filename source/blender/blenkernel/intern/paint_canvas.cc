@@ -56,13 +56,15 @@ std::optional<CanvasImageData> BKE_paint_canvas_image_get(const ImagePaintSettin
     if (slot == nullptr || slot->ima == nullptr) {
       return std::nullopt;
     }
-    return std::make_optional<CanvasImageData>({slot->ima, slot->image_user});
+    return std::make_optional<CanvasImageData>(
+        CanvasImageData{slot->ima, slot->image_user, eImagePaint_Interpolation(slot->interp)});
   }
   if (settings.mode == PAINT_CANVAS_SOURCE_IMAGE) {
     if (settings.canvas == nullptr) {
       return std::nullopt;
     }
-    return std::make_optional<CanvasImageData>({settings.canvas, ImageUser{}});
+    return std::make_optional<CanvasImageData>(
+        CanvasImageData{settings.canvas, ImageUser{}, settings.interp});
   }
   return std::nullopt;
 }

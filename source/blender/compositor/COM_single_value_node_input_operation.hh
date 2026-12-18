@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "BLI_string_ref.hh"
+#include "BLI_ustring.hh"
 
 #include "COM_context.hh"
 #include "COM_operation.hh"
@@ -20,12 +20,16 @@ namespace blender::compositor {
 class SingleValueNodeInputOperation : public Operation {
  private:
   /* The identifier of the output. */
-  static const StringRef output_identifier_;
+  static const UString output_identifier_;
   /* The input socket whose value will be computed as the operation's result. */
   const bNodeSocket &input_socket_;
+  /* Compute context where the single value is defined. */
+  const ComputeContext &compute_context_;
 
  public:
-  SingleValueNodeInputOperation(Context &context, const bNodeSocket &input_socket);
+  SingleValueNodeInputOperation(Context &context,
+                                const bNodeSocket &input_socket,
+                                const ComputeContext &compute_context);
 
   /* Allocate a single value result and set its value to the default value of the input socket. */
   void execute() override;
