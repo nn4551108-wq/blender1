@@ -57,6 +57,9 @@ class ParamHandle {
   PHash *hash_edges = nullptr;
   PHash *hash_faces = nullptr;
 
+  /**
+   * Maps a vertex index to a linked list of pinned UV coordinates.
+   */
   Map<int, GeoUVPinIndex *> pin_hash;
   int unique_pin_count = 0;
 
