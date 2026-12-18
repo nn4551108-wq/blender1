@@ -262,7 +262,9 @@ Batch *DRW_mesh_batch_cache_get_verts_with_select_id(Mesh &mesh);
 /** \name Object Mode Wireframe Overlays
  * \{ */
 
-Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh, float threshold = 1.0f);
+Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh);
+/** Only edges with angles above the scene's wireframe threshold. */
+Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh, const Scene &scene);
 
 /** \} */
 

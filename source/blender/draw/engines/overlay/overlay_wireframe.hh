@@ -184,8 +184,9 @@ class Wireframe : Overlay {
             /* Only draw the wireframe in edit mode if object has edit cage.
              * Otherwise the wireframe will conflict with the edit cage drawing and produce
              * unpleasant aliasing. */
-            const float threshold = all_edges ? 1.0f : state.scene->display.wireframe_threshold;
-            Batch *geom = DRW_cache_mesh_face_wireframe_get(ob_ref.object, threshold);
+            Batch *geom = all_edges ?
+                              DRW_cache_mesh_face_wireframe_get(ob_ref.object) :
+                              DRW_cache_mesh_face_wireframe_get(ob_ref.object, *state.scene);
             coloring.mesh_ps_->draw(
                 geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
           }

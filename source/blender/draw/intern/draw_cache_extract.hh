@@ -334,20 +334,18 @@ struct MeshBatchCache {
   Array<Batch *> surface_per_mat;
   gpu::BottomLevelAS *surface_blas;
 
-  struct WireframeBatch {
-    Batch *batch = nullptr;
-    bool ready = false;
-    bool used_since_gc = true;
-    uint64_t last_used_order = 0;
-    int last_used_time = 0;
-  };
   /**
-   * Wireframe batches keyed by edge factor threshold (< 1.0f).
-   * Threshold >= 1.0f uses #MeshBatchList::wire_edges and #IBOType::Lines directly.
+   * Wireframe batches keyed by edge angle threshold (< 1.0f), using the index buffers in
+   * #MeshBufferList::lines_with_threshold. Threshold >= 1.0f uses #MeshBatchList::wire_edges.
+   * There can be more than one when depsgraphs of scenes with different thresholds share a mesh.
    */
-  Map<WireframeThreshold, WireframeBatch, 0> wire_edges_by_threshold;
-  VectorSet<WireframeThreshold, 0> wire_edges_requested;
-  uint64_t wire_edges_use_counter = 0;
+  Map<WireframeThreshold, Batch *, 1> wire_edges_by_threshold;
+  /**
+   * The threshold each (evaluated) scene last requested. A batch is freed once no scene uses its
+   * threshold anymore, so changing a threshold interactively doesn't accumulate buffers. The scene
+   * pointers are only used as keys, never dereferenced.
+   */
+  Map<const Scene *, WireframeThreshold, 1> wire_edges_threshold_users;
 
   DRWSubdivCache *subdiv_cache;
 

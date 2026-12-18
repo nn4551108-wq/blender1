@@ -9,7 +9,6 @@
  */
 
 #include <array>
-#include <limits>
 #include <optional>
 
 #include "MEM_guardedalloc.h"
@@ -58,11 +57,6 @@ namespace blender::draw {
  * \{ */
 
 #define TRIS_PER_MAT_INDEX BUFFER_LEN
-
-/* Maximum number of thresholded (< 1.0) wireframe IBOs/batches cached per mesh. The value is tuned
- * to keep multiple viewports with different thresholds cached while avoiding excessive VRAM usage
- * during interactive editing of the threshold value. */
-static constexpr int WIRE_EDGES_THRESHOLD_CACHE_MAX = 4;
 
 static void mesh_batch_cache_clear(MeshBatchCache &cache);
 
@@ -121,9 +115,8 @@ static void discard_buffers(MeshBatchCache &cache,
   }
 
   cache.wire_edges_by_threshold.remove_if([&](const auto &item) {
-    Batch *batch = item.value.batch;
-    if (batch && batch_contains_data(*batch->gpu_batch())) {
-      MEM_SAFE_DELETE(batch);
+    if (batch_contains_data(*item.value->gpu_batch())) {
+      MEM_delete(item.value);
       cache.final.buff.lines_with_threshold.remove(item.key);
       return true;
     }
@@ -635,12 +628,11 @@ static void mesh_batch_cache_clear(MeshBatchCache &cache)
   for (const int i : cache.surface_per_mat.index_range()) {
     MEM_SAFE_DELETE(cache.surface_per_mat[i]);
   }
-  for (MeshBatchCache::WireframeBatch &entry : cache.wire_edges_by_threshold.values()) {
-    MEM_SAFE_DELETE(entry.batch);
+  for (Batch *batch : cache.wire_edges_by_threshold.values()) {
+    MEM_delete(batch);
   }
   cache.wire_edges_by_threshold.clear();
-  cache.wire_edges_requested.clear();
-  cache.wire_edges_use_counter = 0;
+  cache.wire_edges_threshold_users.clear();
 
   mesh_batch_cache_discard_shaded_tri(cache);
   mesh_batch_cache_discard_uvedit(cache);
@@ -772,20 +764,38 @@ Batch *DRW_mesh_batch_cache_get_edge_detection(Mesh &mesh, bool *r_is_manifold)
   return DRW_batch_request(&cache.batch.edge_detection);
 }
 
-Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh, const float threshold_value)
+Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
-  const WireframeThreshold threshold(threshold_value);
-  if (threshold >= 1.0f) {
-    cache.batch_requested |= MBC_WIRE_EDGES;
-    return DRW_batch_request(&cache.batch.wire_edges);
+  cache.batch_requested |= MBC_WIRE_EDGES;
+  return DRW_batch_request(&cache.batch.wire_edges);
+}
+
+Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh, const Scene &scene)
+{
+  MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
+  const WireframeThreshold threshold(scene.display.wireframe_threshold);
+
+  WireframeThreshold &scene_threshold = cache.wire_edges_threshold_users.lookup_or_add(&scene,
+                                                                                       threshold);
+  if (scene_threshold != threshold) {
+    const WireframeThreshold previous = std::exchange(scene_threshold, threshold);
+    const auto values = cache.wire_edges_threshold_users.values();
+    if (std::none_of(values.begin(),
+                     values.end(),
+                     [&](const WireframeThreshold other) { return other == previous; }))
+    {
+      if (const std::optional<Batch *> batch = cache.wire_edges_by_threshold.pop_try(previous)) {
+        MEM_delete(*batch);
+      }
+      cache.final.buff.lines_with_threshold.remove(previous);
+    }
   }
-  MeshBatchCache::WireframeBatch &entry = cache.wire_edges_by_threshold.lookup_or_add_default(
-      threshold);
-  entry.used_since_gc = true;
-  entry.last_used_order = ++cache.wire_edges_use_counter;
-  cache.wire_edges_requested.add(threshold);
-  return DRW_batch_request(&entry.batch);
+
+  if (threshold >= 1.0f) {
+    return DRW_mesh_batch_cache_get_wireframes_face(mesh);
+  }
+  return DRW_batch_request(&cache.wire_edges_by_threshold.lookup_or_add_default(threshold));
 }
 
 Batch *DRW_mesh_batch_cache_get_edit_mesh_analysis(Mesh &mesh)
@@ -1125,21 +1135,6 @@ void DRW_mesh_batch_cache_free_old(Mesh *mesh, int ctime)
 
   cache->cd_used_over_time.clear();
   cache->attr_used_over_time.clear();
-
-  cache->wire_edges_by_threshold.remove_if([&](auto item) {
-    MeshBatchCache::WireframeBatch &entry = item.value;
-    if (entry.used_since_gc) {
-      entry.last_used_time = ctime;
-      entry.used_since_gc = false;
-      return false;
-    }
-    if (ctime - entry.last_used_time > U.vbotimeout) {
-      MEM_SAFE_DELETE(entry.batch);
-      cache->final.buff.lines_with_threshold.remove(item.key);
-      return true;
-    }
-    return false;
-  });
 }
 
 static void init_empty_dummy_batch(gpu::Batch &batch)
@@ -1168,8 +1163,16 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
   bool cd_uv_update = false;
 
+  /* Thresholded wireframe batches are requested by adding them to the map. */
+  Vector<WireframeThreshold, 1> wire_edges_to_create;
+  for (const auto item : cache.wire_edges_by_threshold.items()) {
+    if (!(item.value->gpu_batch()->flag & GPU_BATCH_INIT)) {
+      wire_edges_to_create.append(item.key);
+    }
+  }
+
   /* Early out */
-  if (cache.batch_requested == 0 && cache.wire_edges_requested.is_empty() &&
+  if (cache.batch_requested == 0 && wire_edges_to_create.is_empty() &&
       !cache.surface_blas_requested)
   {
     return;
@@ -1184,16 +1187,6 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
 
   DRWBatchFlag batch_requested = cache.batch_requested;
   cache.batch_requested = DRWBatchFlag(0);
-
-  VectorSet<WireframeThreshold> wire_edges_requested = std::move(cache.wire_edges_requested);
-  cache.wire_edges_requested.clear();
-  Vector<WireframeThreshold, 4> wire_edges_to_create;
-  for (const WireframeThreshold threshold : wire_edges_requested) {
-    const MeshBatchCache::WireframeBatch &entry = cache.wire_edges_by_threshold.lookup(threshold);
-    if (!entry.ready) {
-      wire_edges_to_create.append(threshold);
-    }
-  }
 
   if (batch_requested & MBC_SURFACE_WEIGHTS) {
     /* Check vertex weights. */
@@ -1309,28 +1302,6 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
       !cache.surface_blas_requested)
   {
     return;
-  }
-
-  /* Evict least-recently-used thresholded wireframe entries beyond the cache limit. */
-  while (cache.wire_edges_by_threshold.size() > WIRE_EDGES_THRESHOLD_CACHE_MAX) {
-    /* Find and remove the batch with the lowest use counter. */
-    std::optional<WireframeThreshold> lru_threshold;
-    uint64_t lru_order = std::numeric_limits<uint64_t>::max();
-    for (const auto &item : cache.wire_edges_by_threshold.items()) {
-      if (wire_edges_requested.contains(item.key)) {
-        continue;
-      }
-      if (item.value.last_used_order < lru_order) {
-        lru_order = item.value.last_used_order;
-        lru_threshold = item.key;
-      }
-    }
-    if (!lru_threshold.has_value()) {
-      break;
-    }
-    MeshBatchCache::WireframeBatch evicted = cache.wire_edges_by_threshold.pop(*lru_threshold);
-    MEM_SAFE_DELETE(evicted.batch);
-    cache.final.buff.lines_with_threshold.remove(*lru_threshold);
   }
 
   /* TODO(pablodp606): This always updates the sculpt normals for regular drawing (non-pbvh::Tree).
@@ -1889,14 +1860,12 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
   }
 
   for (const WireframeThreshold threshold : wire_edges_to_create) {
-    MeshBatchCache::WireframeBatch &entry = cache.wire_edges_by_threshold.lookup(threshold);
+    gpu::Batch *gpu_batch = cache.wire_edges_by_threshold.lookup(threshold)->gpu_batch();
     gpu::IndexBuf *ibo = cache.final.buff.lines_with_threshold.lookup(threshold).get();
-    gpu::Batch *gpu_batch = entry.batch->gpu_batch();
     GPU_batch_init(gpu_batch, GPU_PRIM_LINES, nullptr, ibo);
     GPU_batch_vertbuf_add(gpu_batch, cache.final.buff.vbos.lookup(VBOType::Position).get(), false);
     GPU_batch_vertbuf_add(
         gpu_batch, cache.final.buff.vbos.lookup(VBOType::CornerNormal).get(), false);
-    entry.ready = true;
   }
 
   if (batches_to_create & MBC_SURFACE_PER_MAT) {
