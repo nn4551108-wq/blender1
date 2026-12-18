@@ -2948,8 +2948,8 @@ static void draw_stored_type_update_popover(const Span<float2> outline, const fl
 }
 
 /**
- * Draw a button next to sockets whose stored type would change if it was inferred from links
- * again (see #bke::bNodeSocketRuntime::inferred_dynamic_type).
+ * Draw a button next to sockets whose links suggest a different stored type
+ * (see #bke::bNodeSocketRuntime::inferred_dynamic_type).
  */
 static void node_draw_stored_type_updates(const SpaceNode &snode,
                                           const bNodeTree &ntree,
@@ -2968,9 +2968,10 @@ static void node_draw_stored_type_updates(const SpaceNode &snode,
   const float gap = NODE_SOCKSIZE + 2.0f * UI_SCALE_FAC;
   const float radius = std::min(ui::theme::theme_get()->tui.wcol_menu_back.roundness * NODE_DY,
                                 0.3f * size);
-  /* Sockets in a node that share their type are updated together, so the button is only drawn
-   * for the first visible one. */
-  Set<const bNodeSocket *, 16> handled_sockets;
+  /* Sockets in a node that share their type are updated together, so each suggested type only
+   * gets a button on the first socket suggesting it. */
+  Set<std::pair<const bNodeSocket *, eNodeSocketDatatype>, 16> handled_types;
+  Set<const bNodeSocket *, 16> sockets_with_button;
   for (const Span<const bNodeSocket *> sockets : {node.input_sockets(), node.output_sockets()}) {
     for (const bNodeSocket *socket : sockets) {
       const eNodeSocketDatatype new_type = socket->runtime->inferred_dynamic_type;
@@ -2980,14 +2981,27 @@ static void node_draw_stored_type_updates(const SpaceNode &snode,
       if (socket->type == new_type) {
         continue;
       }
-      if (!socket->is_icon_visible() || handled_sockets.contains(socket)) {
+      Vector<const bNodeSocket *> group = nodes::get_stored_dynamic_type_group(node, *socket);
+      std::ranges::sort(group, {}, &bNodeSocket::index_in_tree);
+      if (!handled_types.add({group.first(), new_type})) {
         continue;
       }
-      handled_sockets.add_multiple(nodes::get_stored_dynamic_type_group(node, *socket));
+      /* Fall back to another socket in the group if the suggesting socket isn't visible. */
+      const bNodeSocket *button_socket = socket;
+      if (!socket->is_icon_visible() || sockets_with_button.contains(socket)) {
+        const auto *found = std::ranges::find_if(group, [&](const bNodeSocket *group_socket) {
+          return group_socket->is_icon_visible() && !sockets_with_button.contains(group_socket);
+        });
+        if (found == group.end()) {
+          continue;
+        }
+        button_socket = *found;
+      }
+      sockets_with_button.add(button_socket);
       /* Inputs get the popover on their left, outputs on their right, outside of the node. */
-      const bool is_input = socket->is_input();
+      const bool is_input = button_socket->is_input();
       const float sign = is_input ? -1.0f : 1.0f;
-      const float2 location = socket->runtime->location;
+      const float2 location = button_socket->runtime->location;
       const float2 tip(location.x + sign * gap, location.y);
       const float near_x = tip.x + sign * arrow_length;
       const float far_x = near_x + sign * size;

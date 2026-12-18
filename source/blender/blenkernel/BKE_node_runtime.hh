@@ -315,7 +315,9 @@ class bNodeSocketRuntime : NonCopyable, NonMovable {
    * evaluation is determined from the actual values.
    *
    * For sockets that store their dynamic type (see #nodes::decl::Dynamic::store_inferred_type),
-   * this is the type inferred from links while ignoring the stored types.
+   * this is the type suggested by the socket's own links, inferred while ignoring the stored
+   * types: for inputs the type linked to them, for outputs the type of the sockets they are linked
+   * to, but only if no input sharing the type is linked to a known type.
    */
   eNodeSocketDatatype inferred_dynamic_type = SOCK_DYNAMIC;
 
