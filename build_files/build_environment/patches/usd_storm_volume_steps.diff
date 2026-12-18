@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Brecht Van Lommel <brecht@blender.org>
+Date: Fri, 18 Dec 2026 22:32:24 +0100
+Subject: [PATCH] hdSt: Robust volume ray march step count, skip
+ non-contributing lights
+
+Converting a NaN or out of range float to int is undefined, and the step
+count could become huge for a NaN ray length. Return zero steps for NaN
+and negative values instead.
+
+Lights with zero attenuation, like dome lights, contribute nothing to
+volume scattering, but still ray marched the transmittance towards the
+light for every camera ray step. Skip them.
+---
+ pxr/imaging/hdSt/shaders/volume.glslfx | 23 ++++++++++++++++++-----
+ 1 file changed, 18 insertions(+), 5 deletions(-)
+
+diff --git a/pxr/imaging/hdSt/shaders/volume.glslfx b/pxr/imaging/hdSt/shaders/volume.glslfx
+index 750ad4b5c..2b6f065e8 100644
+--- a/pxr/imaging/hdSt/shaders/volume.glslfx
++++ b/pxr/imaging/hdSt/shaders/volume.glslfx
+@@ -81,6 +81,19 @@ float resolvedStepSizeEyeLighting;
+ float resolvedStepSizeWorld;
+ float resolvedStepSizeWorldLighting;
+ 
++// Number of ray marching steps for a ray of the given length. Returns zero
++// for NaN or negative values, whose conversion to int is undefined and may
++// result in a huge loop count.
++int
++computeNumSteps(float rayLength, float stepSize)
++{
++    const float numSteps = rayLength / stepSize;
++    if (!(numSteps > 0.0)) {
++        return 0;
++    }
++    return int(min(numSteps, float(maxNumSteps)));
++}
++
+ // Transform a point by a 4x4 matrix
+ vec3
+ transformPoint(mat4 m, vec3 point)
+@@ -249,8 +262,7 @@ accumulatedTransmittance(vec3 rayStartEye, vec3 rayDirectionEye)
+     const float rayLength = timeRayExitsVolume(rayStartEye, rayDirectionEye);
+     
+     const int numSteps =
+-        int(floor(min(float(maxNumSteps), 
+-                      rayLength / resolvedStepSizeEyeLighting)));
++        computeNumSteps(rayLength, resolvedStepSizeEyeLighting);
+ 
+     while(i < numSteps) {
+         const vec3 rayPointEye = rayStartEye + i * rayStepEye;
+@@ -290,7 +302,9 @@ lightingComputation(vec3 rayPointEye, vec3 rayDirectionEye)
+         const float shadow = 1.0;
+ #endif
+ 
+-        if (shadow > 0.0001) {
++        // Skip the expensive ray march for lights that do not contribute,
++        // such as dome lights which have zero distance attenuation.
++        if (shadow > 0.0001 && atten > 0.0) {
+             result +=
+                 shadow *
+                 atten *
+@@ -335,8 +349,7 @@ volumeIntegrator(vec3 rayStartEye, vec3 rayDirectionEye, float rayLength)
+ 
+     const vec3 rayStepEye = resolvedStepSizeEye * rayDirectionEye;
+ 
+-    const int numSteps =
+-        int(floor(min(float(maxNumSteps), rayLength / resolvedStepSizeEye)));
++    const int numSteps = computeNumSteps(rayLength, resolvedStepSizeEye);
+ 
+     // integrate transmittance and light along ray for bounding box
+     while(i < numSteps) {
+-- 
+2.47.3
+
