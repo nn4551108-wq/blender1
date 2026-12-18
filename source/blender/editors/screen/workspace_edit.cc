@@ -181,7 +181,11 @@ static WorkSpaceLayout *workspace_change_get_new_layout(Main *bmain,
       bmain, workspace_new, layout_new, layout_old, win);
 }
 
-bool ED_workspace_change(WorkSpace *workspace_new, bContext *C, wmWindowManager *wm, wmWindow *win, bool set_pinned_scene)
+bool ED_workspace_change(WorkSpace *workspace_new,
+                         bContext *C,
+                         wmWindowManager *wm,
+                         wmWindow *win,
+                         bool set_pinned_scene)
 {
   Main *bmain = CTX_data_main(C);
   WorkSpace *workspace_old = WM_window_get_active_workspace(win);
