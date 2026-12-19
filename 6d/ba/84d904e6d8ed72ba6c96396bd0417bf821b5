@@ -16,3 +16,4 @@ Referenced by issue #168401, constant crashes of my blender
 Referenced by issue #168404, O Blender não suporta a placa de vídeo integrada no meu notebook
 Referenced by issue #168405, Vulkan crash when stopping OpenXR after Voxel Remesh and sculpting
 Referenced by issue #168403, Compositor: large image alpha processing issues with GPU
+Referenced by issue #168409, Blender Crashes when making a new material
