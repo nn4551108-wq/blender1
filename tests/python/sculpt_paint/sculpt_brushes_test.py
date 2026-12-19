@@ -309,6 +309,108 @@ class MeshBrushTests(unittest.TestCase):
         self.assertAlmostEqual(sum_right.x, -sum_left.x, places=4)
         self.assertAlmostEqual(sum_right.z, sum_left.z, places=4)
         
+    def test_draw_brush_radial_z_symmetry(self):
+        from bpy_extras.view3d_utils import location_3d_to_region_2d
+
+        def run_stroke(use_radial_symmetry):
+            self._initialize(BackendType.MESH)
+            self._activate_brush("Draw")
+
+            obj = bpy.context.active_object
+            mesh = obj.data
+
+            mesh.use_mirror_x = False
+            mesh.use_radial_symmetry = use_radial_symmetry
+            mesh.radial_symmetry[2] = 4
+
+            sculpt = bpy.context.tool_settings.sculpt
+            sculpt.brush.use_unified_size = False
+            sculpt.brush.size = 10
+
+            initial_positions = [v.co.copy() for v in mesh.vertices]
+
+            context_override = bpy.context.copy()
+            set_view3d_context_override(context_override)
+
+            region = context_override["region"]
+            rv3d = context_override["area"].spaces.active.region_3d
+
+            candidates = [
+                v for v in mesh.vertices
+                if -0.8 < v.co.x < -0.5
+                and -0.2 < v.co.z < 0.3
+                and v.co.y < -0.4
+            ]
+            self.assertTrue(candidates, "No suitable front-facing vertex found")
+
+            target_v = min(candidates, key=lambda v: v.co.y)
+
+            screen_co = location_3d_to_region_2d(
+                region,
+                rv3d,
+                obj.matrix_world @ target_v.co,
+            )
+            self.assertIsNotNone(screen_co)
+
+            stroke = [
+                {
+                    "name": "stroke",
+                    "mouse": (screen_co.x + i, screen_co.y),
+                    "mouse_event": (screen_co.x + i, screen_co.y),
+                    "is_start": (i == 0),
+                    "location": (0, 0, 0),
+                    "pressure": 1.0,
+                    "time": 1.0,
+                    "size": 10.0,
+                    "x_tilt": 0.0,
+                    "y_tilt": 0.0,
+                }
+                for i in range(5)
+            ]
+
+            with bpy.context.temp_override(**context_override):
+                result = bpy.ops.sculpt.brush_stroke(
+                    stroke=stroke,
+                    override_location=True,
+                )
+
+            self.assertIn("FINISHED", result)
+
+            return initial_positions, [v.co.copy() for v in mesh.vertices]
+
+        initial, without_radial = run_stroke(False)
+        _, with_radial = run_stroke(True)
+
+        radial_displacement = [
+            radial - original
+            for radial, original in zip(with_radial, initial)
+        ]
+
+        quadrant_displacements = {
+            (-1, -1): [],
+            (1, -1): [],
+            (1, 1): [],
+            (-1, 1): [],
+        }
+
+        for vertex, delta in zip(initial, radial_displacement):
+            if abs(vertex.x) < 1e-5 or abs(vertex.y) < 1e-5:
+                continue
+
+            quadrant = (
+                1 if vertex.x > 0 else -1,
+                1 if vertex.y > 0 else -1,
+            )
+            quadrant_displacements[quadrant].append(delta)
+
+        for quadrant, displacements in quadrant_displacements.items():
+            self.assertTrue(displacements, f"No vertices found in quadrant {quadrant}")
+            self.assertGreater(
+                max(delta.length for delta in displacements),
+                1e-3,
+                f"No additional radial deformation in quadrant {quadrant}",
+            )
+
     def test_grab_brush_x_symmetry(self):
         from bpy_extras.view3d_utils import location_3d_to_region_2d
 
