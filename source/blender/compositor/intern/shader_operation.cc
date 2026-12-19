@@ -67,7 +67,7 @@ void ShaderOperation::execute()
 {
   GPU_debug_group_begin("ShaderOperation");
   const Domain domain = compute_domain();
-  for (StringRef identifier : output_sockets_to_output_identifiers_map_.values()) {
+  for (const UString identifier : output_sockets_to_output_identifiers_map_.values()) {
     Result &result = this->get_result(identifier);
     const bNodeSocket *output_socket = output_identifiers_to_output_sockets_map_.lookup(
         identifier);
@@ -115,14 +115,14 @@ void ShaderOperation::bind_inputs(gpu::Shader *shader)
    * the operation as well as the corresponding texture samples in the shader. */
   ListBaseT<GPUMaterialAttribute> attributes = GPU_material_attributes(material_);
   for (GPUMaterialAttribute &attribute : attributes) {
-    get_input(attribute.name).bind_as_texture(shader, attribute.name);
+    this->get_input(UString(attribute.name)).bind_as_texture(shader, attribute.name);
   }
 }
 
 void ShaderOperation::bind_outputs(gpu::Shader *shader)
 {
-  for (StringRefNull output_identifier : output_sockets_to_output_identifiers_map_.values()) {
-    get_result(output_identifier).bind_as_image(shader, output_identifier.c_str());
+  for (const UString output_identifier : output_sockets_to_output_identifiers_map_.values()) {
+    this->get_result(output_identifier).bind_as_image(shader, output_identifier.c_str());
   }
 }
 
@@ -379,7 +379,8 @@ void ShaderOperation::link_node_input_implicit(const bNodeSocket &input)
   }
 
   const int implicit_input_index = implicit_inputs_to_input_identifiers_map_.size();
-  const std::string input_identifier = "implicit_input" + std::to_string(implicit_input_index);
+  const UString input_identifier = UString("implicit_input" +
+                                           std::to_string(implicit_input_index));
   declare_input_descriptor(input_identifier, input_descriptor);
 
   /* Map the implicit input to the identifier of the operation input that was declared for it. */
@@ -475,14 +476,14 @@ void ShaderOperation::link_node_input_external(const bNodeSocket &input_socket,
   GPUNodeStack &stack = node.get_input(input_socket.identifier);
 
   /* The output is a single value, so create an internal constant link instead of declaring an
-   * input for it, it follows that the result needs to be released since it will no longer be
-   * referenced by the operation. */
-  Result &result = node_tree_evaluator_.get_result_from_output_socket(output_socket);
+   * input for it. */
+  const Result &result = node_tree_evaluator_.get_result_from_output_socket(output_socket);
   if (result.is_single_value()) {
+    single_value_source_outputs_.append(&output_socket);
+
     /* Single only types do not support GPU code path. */
     if (Result::is_single_value_only_type(result.type())) {
       this->link_node_input_unavailable(input_socket);
-      result.release();
       return;
     }
 
@@ -490,7 +491,6 @@ void ShaderOperation::link_node_input_external(const bNodeSocket &input_socket,
     GPUNodeLink *link = get_result_single_value_link(result);
     const char *function_name = get_set_function_name(result.type());
     GPU_node_graph_link(graph, function_name, {link}, {&stack.link});
-    result.release();
     return;
   }
 
@@ -501,7 +501,7 @@ void ShaderOperation::link_node_input_external(const bNodeSocket &input_socket,
   else {
     /* An input was already declared for that same output socket, so no need to declare it again.
      * But we increment the input's reference count. */
-    const std::string input_identifier = outputs_to_declared_inputs_map_.lookup(&output_socket);
+    const UString input_identifier = outputs_to_declared_inputs_map_.lookup(&output_socket);
     inputs_to_reference_counts_map_.lookup(input_identifier)++;
   }
 
@@ -521,7 +521,7 @@ ResultType ShaderOperation::get_source_output_type(const bNodeSocket &input,
   /* Otherwise, it is an external input and we know its result, so get the type from the result
    * directly. An exception is when the output is a single value only type, which is not supported
    * on GPU, so we assume the input type. */
-  Result &result = node_tree_evaluator_.get_result_from_output_socket(output);
+  const Result &result = node_tree_evaluator_.get_result_from_output_socket(output);
   if (Result::is_single_value_only_type(result.type())) {
     return get_node_socket_result_type(&input);
   }
@@ -532,7 +532,7 @@ void ShaderOperation::declare_operation_input(const bNodeSocket &input_socket,
                                               const bNodeSocket &output_socket)
 {
   const int input_index = output_to_material_attribute_map_.size();
-  std::string input_identifier = "input" + std::to_string(input_index);
+  const UString input_identifier = UString("input" + std::to_string(input_index));
 
   /* Declare the input descriptor for this input and prefer to declare its type to be the same as
    * the type of the output because doing type conversion in the shader is much cheaper.  */
@@ -654,7 +654,7 @@ static const char *get_store_function_name(ResultType type)
 void ShaderOperation::populate_operation_result(const bNodeSocket &output_socket)
 {
   const uint output_id = output_sockets_to_output_identifiers_map_.size();
-  std::string output_identifier = "output" + std::to_string(output_id);
+  const UString output_identifier = UString("output" + std::to_string(output_id));
 
   const ResultType result_type = get_node_socket_result_type(&output_socket);
   populate_result(output_identifier, result_type);
@@ -795,14 +795,8 @@ void ShaderOperation::generate_code(void *thunk,
 
   std::string generated_resource_header = shader_create_info.typedef_source_generated;
   /* Insert resource declaration after types declaration. */
-  generated_resource_header += "#ifdef CREATE_INFO_RES_PASS_compositor_nodetrees\n";
-  generated_resource_header += "CREATE_INFO_RES_PASS_compositor_nodetrees\n";
-  generated_resource_header += "#endif\n";
-  generated_resource_header += "#ifdef CREATE_INFO_RES_BATCH_compositor_nodetrees\n";
-  generated_resource_header += "CREATE_INFO_RES_BATCH_compositor_nodetrees\n";
-  generated_resource_header += "#endif\n";
-  generated_resource_header += "#ifdef CREATE_INFO_RES_GEOMETRY_compositor_nodetrees\n";
-  generated_resource_header += "CREATE_INFO_RES_GEOMETRY_compositor_nodetrees\n";
+  generated_resource_header += "#ifdef CREATE_INFO_RES_compositor_nodetrees\n";
+  generated_resource_header += "CREATE_INFO_RES_compositor_nodetrees\n";
   generated_resource_header += "#endif\n";
   generated_resource_header += "\n";
 
@@ -983,7 +977,7 @@ std::string ShaderOperation::generate_code_for_outputs(ShaderCreateInfo &shader_
   shader_create_info.builtins(BuiltinBits::GLOBAL_INVOCATION_ID);
 
   int output_index = 0;
-  for (StringRefNull output_identifier : output_sockets_to_output_identifiers_map_.values()) {
+  for (const UString output_identifier : output_sockets_to_output_identifiers_map_.values()) {
     const Result &result = get_result(output_identifier);
 
     /* Add a write-only image for this output where its values will be written. */
@@ -991,11 +985,12 @@ std::string ShaderOperation::generate_code_for_outputs(ShaderCreateInfo &shader_
                              result.get_gpu_texture_format(),
                              Qualifier::write,
                              ImageReadWriteType(gpu_image_type_from_result_type(result.type())),
-                             output_identifier,
+                             output_identifier.ref(),
                              Frequency::PASS);
     output_index++;
 
-    const std::string case_identifier = StringRef(output_identifier).drop_known_prefix("output");
+    const std::string case_identifier =
+        StringRef(output_identifier.ref()).drop_known_prefix("output");
     const std::string case_line = "    case " + case_identifier + ":\n";
     const std::string break_line = "      break;\n";
 
@@ -1004,7 +999,7 @@ std::string ShaderOperation::generate_code_for_outputs(ShaderCreateInfo &shader_
     /* Add a case for the index of this output followed by a break statement. */
     std::stringstream common_case_code;
     common_case_code << case_line;
-    common_case_code << "      imageStore(" << output_identifier
+    common_case_code << "      imageStore(" << output_identifier.ref()
                      << ", ivec2(gl_GlobalInvocationID.xy), " << store_expression << ");\n";
     common_case_code << break_line;
 
@@ -1044,7 +1039,7 @@ std::string ShaderOperation::generate_code_for_outputs(ShaderCreateInfo &shader_
         /* Each column of the matrix is stored in one layer of the texture. */
         store_float4x4_function << case_line;
         store_float4x4_function << "      for (int i = 0; i < 4; i++) {\n";
-        store_float4x4_function << "        imageStore(" << output_identifier
+        store_float4x4_function << "        imageStore(" << output_identifier.ref()
                                 << ", ivec3(gl_GlobalInvocationID.xy, i), value[i]);\n";
         store_float4x4_function << "      }\n";
         store_float4x4_function << break_line;
@@ -1210,7 +1205,7 @@ std::string ShaderOperation::generate_code_for_inputs(GPUMaterial *material,
   const ListBaseT<GPUMaterialTexture> textures = GPU_material_textures(material);
   int input_slot_location = textures.count();
   for (GPUMaterialAttribute &attribute : attributes) {
-    const InputDescriptor &input_descriptor = get_input_descriptor(attribute.name);
+    const InputDescriptor &input_descriptor = get_input_descriptor(UString(attribute.name));
     shader_create_info.sampler(input_slot_location,
                                gpu_image_type_from_result_type(input_descriptor.type),
                                attribute.name,
@@ -1224,7 +1219,7 @@ std::string ShaderOperation::generate_code_for_inputs(GPUMaterial *material,
   std::stringstream declare_attributes;
   declare_attributes << "struct {\n";
   for (GPUMaterialAttribute &attribute : attributes) {
-    const InputDescriptor &input_descriptor = get_input_descriptor(attribute.name);
+    const InputDescriptor &input_descriptor = get_input_descriptor(UString(attribute.name));
     const std::string type = glsl_type_from_result_type(input_descriptor.type);
     declare_attributes << "  " << type << " v" << attribute.id << ";\n";
   }
@@ -1240,7 +1235,7 @@ std::string ShaderOperation::generate_code_for_inputs(GPUMaterial *material,
    * with an appropriate swizzle and cast for its type. */
   std::stringstream initialize_attributes;
   for (GPUMaterialAttribute &attribute : attributes) {
-    const InputDescriptor &input_descriptor = get_input_descriptor(attribute.name);
+    const InputDescriptor &input_descriptor = get_input_descriptor(UString(attribute.name));
     initialize_attributes << "var_attrs.v" << attribute.id << " = ";
     if (input_descriptor.type == ResultType::Float4x4) {
       initialize_attributes << "texture_load_float4x4(" << attribute.name

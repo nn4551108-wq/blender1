@@ -44,13 +44,17 @@
 #include "BKE_icons.hh"
 #include "BKE_image.hh"
 #include "BKE_image_format.hh"
+#include "BKE_image_pack.hh"
+#include "BKE_image_render.hh"
 #include "BKE_image_save.hh"
+#include "BKE_image_tiles.hh"
 #include "BKE_layer.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_library.hh"
 #include "BKE_main.hh"
 #include "BKE_mask.hh"
 #include "BKE_packedFile.hh"
+#include "BKE_render_slots.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
 
@@ -202,7 +206,7 @@ static Image *image_from_context(const bContext *C)
 
   /* Image editor. */
   SpaceImage *sima = CTX_wm_space_image(C);
-  return (sima) ? sima->image : nullptr;
+  return (sima) ? ED_space_image(sima) : nullptr;
 }
 
 static ImageUser *image_user_from_context(const bContext *C)
@@ -230,7 +234,7 @@ static ImageUser image_user_from_context_and_active_tile(const bContext *C, Imag
     iuser = *iuser_context;
   }
   else {
-    BKE_imageuser_default(&iuser);
+    BKE_image_user_default(&iuser);
   }
 
   /* Use the file associated with the active tile. Otherwise use the first tile. */
@@ -278,9 +282,10 @@ static bool image_from_context_editable_has_data_poll_active_tile(bContext *C)
 
 static bool image_not_packed_poll(bContext *C)
 {
-  /* Do not run 'replace' on packed images, it does not give user expected results at all. */
+  /* Do not run 'replace' on packed images, it does not give user expected results at all.
+   * Scene render result and viewer images must keep their type. */
   Image *ima = image_from_context(C);
-  return (ima && ima->packedfiles.is_empty());
+  return (ima && ima->packedfiles.is_empty() && BKE_image_owner_scene(ima) == nullptr);
 }
 
 static void image_view_all(SpaceImage *sima, ARegion *region, wmOperator *op)
@@ -296,16 +301,17 @@ static void image_view_all(SpaceImage *sima, ARegion *region, wmOperator *op)
   h = height * aspy;
 
   float xof = 0.0f, yof = 0.0f;
-  if ((sima->image == nullptr) || (sima->image->source == IMA_SRC_TILED)) {
+  Image *image = ED_space_image(sima);
+  if ((image == nullptr) || (image->source == IMA_SRC_TILED)) {
     /* Extend the shown area to cover all UDIM tiles. */
     int x_tiles, y_tiles;
-    if (sima->image == nullptr) {
+    if (image == nullptr) {
       x_tiles = sima->tile_grid_shape[0];
       y_tiles = sima->tile_grid_shape[1];
     }
     else {
       x_tiles = y_tiles = 1;
-      for (ImageTile &tile : sima->image->tiles) {
+      for (ImageTile &tile : image->tiles) {
         int tile_x = (tile.tile_number - 1001) % 10;
         int tile_y = (tile.tile_number - 1001) / 10;
         x_tiles = max_ii(x_tiles, tile_x + 1);
@@ -1054,8 +1060,8 @@ static wmOperatorStatus image_view_selected_exec(bContext *C, wmOperator * /*op*
     if (!ED_mask_selected_minmax(C, min, max, false, false)) {
       return OPERATOR_CANCELLED;
     }
-    BKE_mask_coord_to_image(sima->image, &sima->iuser, min, min);
-    BKE_mask_coord_to_image(sima->image, &sima->iuser, max, max);
+    BKE_mask_coord_to_image(ED_space_image(sima), &sima->iuser, min, min);
+    BKE_mask_coord_to_image(ED_space_image(sima), &sima->iuser, max, max);
   }
   rctf bounds{};
   bounds.xmin = min[0];
@@ -1349,6 +1355,7 @@ static void image_open_cancel(bContext * /*C*/, wmOperator *op)
 
 static Image *image_open_single(Main *bmain,
                                 Library *owner_library,
+                                const Scene *scene,
                                 wmOperator *op,
                                 const ImageFrameRange *range,
                                 const bool use_multiview)
@@ -1383,6 +1390,7 @@ static Image *image_open_single(Main *bmain,
     ima->flag |= IMA_USE_VIEWS;
     ima->views_format = imf->views_format;
     *ima->stereo3d_format = imf->stereo3d_format;
+    BKE_image_views_init_from_scene(ima, scene);
   }
   else {
     ima->flag &= ~IMA_USE_VIEWS;
@@ -1395,7 +1403,7 @@ static Image *image_open_single(Main *bmain,
       ImageTile *first_tile = ima->tiles.first();
       first_tile->tile_number = range->offset;
       for (LinkData &node : range->udim_tiles) {
-        BKE_image_add_tile(ima, POINTER_AS_INT(node.data), nullptr);
+        BKE_image_tile_add(ima, POINTER_AS_INT(node.data), nullptr);
       }
     }
     else if (range->length > 1) {
@@ -1432,7 +1440,7 @@ static wmOperatorStatus image_open_exec(bContext *C, wmOperator *op)
   ListBaseT<ImageFrameRange> ranges = ED_image_filesel_detect_sequences(
       blendfile_path, root_path, op, use_udim);
   for (ImageFrameRange &range : ranges) {
-    Image *ima_range = image_open_single(bmain, owner_library, op, &range, use_multiview);
+    Image *ima_range = image_open_single(bmain, owner_library, scene, op, &range, use_multiview);
 
     /* take the first image */
     if ((ima == nullptr) && ima_range) {
@@ -1509,14 +1517,17 @@ static wmOperatorStatus image_open_exec(bContext *C, wmOperator *op)
     else {
       iuser->offset = frame_ofs - 1;
     }
-    iuser->scene = scene;
-    BKE_image_init_imageuser(ima, iuser);
   }
 
   /* XXX BKE_packedfile_unpack_image frees image buffers */
   ED_preview_kill_jobs(CTX_wm_manager(C), bmain);
 
   BKE_image_signal(bmain, ima, iuser, IMA_SIGNAL_RELOAD);
+
+  if (iuser) {
+    BKE_image_user_init(ima, iuser);
+  }
+
   WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
 
   op->customdata = nullptr;
@@ -1533,7 +1544,7 @@ static wmOperatorStatus image_open_invoke(bContext *C, wmOperator *op, const wmE
   Scene *scene = CTX_data_scene(C);
 
   if (sima) {
-    ima = sima->image;
+    ima = ED_space_image(sima);
   }
 
   if (ima == nullptr) {
@@ -1693,7 +1704,7 @@ static wmOperatorStatus image_file_browse_exec(bContext *C, wmOperator *op)
 
   /* If loading into a tiled texture, ensure that the filename is tokenized. */
   if (ima->source == IMA_SRC_TILED) {
-    BKE_image_ensure_tile_token(filepath);
+    BKE_image_tile_token_ensure(filepath);
   }
 
   PropertyRNA *imaprop;
@@ -1845,36 +1856,40 @@ static wmOperatorStatus image_replace_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   SpaceImage *sima = CTX_wm_space_image(C);
+  Image *ima = ED_space_image(sima);
   char filepath[FILE_MAX];
 
-  if (!sima->image) {
+  if (!ima) {
     return OPERATOR_CANCELLED;
   }
 
   RNA_string_get(op->ptr, "filepath", filepath);
 
   /* we can't do much if the filepath is longer than FILE_MAX :/ */
-  STRNCPY(sima->image->filepath, filepath);
+  STRNCPY(ima->filepath, filepath);
 
-  if (sima->image->source == IMA_SRC_GENERATED) {
-    sima->image->source = IMA_SRC_FILE;
-    BKE_image_signal(bmain, sima->image, &sima->iuser, IMA_SIGNAL_SRC_CHANGE);
+  if (ima->source == IMA_SRC_GENERATED) {
+    ima->source = IMA_SRC_FILE;
+    BKE_image_signal(bmain, ima, &sima->iuser, IMA_SIGNAL_SRC_CHANGE);
   }
 
   if (BLI_path_extension_check_array(filepath, imb_ext_movie)) {
-    sima->image->source = IMA_SRC_MOVIE;
+    ima->source = IMA_SRC_MOVIE;
   }
   else {
-    sima->image->source = IMA_SRC_FILE;
+    ima->source = IMA_SRC_FILE;
   }
+
+  /* The new file may use different view suffixes, find its views with those of the scene. */
+  BKE_image_views_init_from_scene(ima, CTX_data_scene(C));
 
   /* XXX BKE_packedfile_unpack_image frees image buffers */
   ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
 
-  BKE_icon_changed(BKE_icon_id_ensure(&sima->image->id));
-  BKE_image_signal(bmain, sima->image, &sima->iuser, IMA_SIGNAL_RELOAD);
-  DEG_id_tag_update(&sima->image->id, 0);
-  WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, sima->image);
+  BKE_icon_changed(BKE_icon_id_ensure(&ima->id));
+  BKE_image_signal(bmain, ima, &sima->iuser, IMA_SIGNAL_RELOAD);
+  DEG_id_tag_update(&ima->id, 0);
+  WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
 
   return OPERATOR_FINISHED;
 }
@@ -1884,8 +1899,9 @@ static wmOperatorStatus image_replace_invoke(bContext *C,
                                              const wmEvent * /*event*/)
 {
   SpaceImage *sima = CTX_wm_space_image(C);
+  Image *ima = ED_space_image(sima);
 
-  if (!sima->image) {
+  if (!ima) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1894,10 +1910,10 @@ static wmOperatorStatus image_replace_invoke(bContext *C,
   }
 
   if (!RNA_struct_property_is_set(op->ptr, "relative_path")) {
-    RNA_boolean_set(op->ptr, "relative_path", BLI_path_is_rel(sima->image->filepath));
+    RNA_boolean_set(op->ptr, "relative_path", BLI_path_is_rel(ima->filepath));
   }
 
-  image_filesel(C, op, sima->image->filepath);
+  image_filesel(C, op, ima->filepath);
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -1994,8 +2010,11 @@ static ImageSaveData *image_save_as_init(bContext *C, wmOperator *op)
     RNA_string_set(op->ptr, "filepath", isd->opts.filepath);
   }
 
-  /* Enable save_copy by default for render results. */
-  if (image->source == IMA_SRC_VIEWER && !RNA_struct_property_is_set(op->ptr, "copy")) {
+  /* Enable save_copy by default for render results. Scene render result and viewer images
+   * are always saved as a copy. */
+  if ((image->source == IMA_SRC_VIEWER && !RNA_struct_property_is_set(op->ptr, "copy")) ||
+      BKE_image_owner_scene(image) != nullptr)
+  {
     RNA_boolean_set(op->ptr, "copy", true);
   }
 
@@ -2047,7 +2066,7 @@ static wmOperatorStatus image_save_as_exec(bContext *C, wmOperator *op)
   save_image_op(bmain, isd->image, isd->iuser, op, &isd->opts);
 
   if (isd->opts.save_copy == false) {
-    BKE_image_free_packedfiles(isd->image);
+    BKE_image_packedfiles_free(isd->image);
   }
 
   image_save_as_free(op);
@@ -2093,9 +2112,11 @@ static bool image_save_as_draw_check_prop(PointerRNA *ptr, PropertyRNA *prop, vo
 {
   ImageSaveData *isd = static_cast<ImageSaveData *>(user_data);
   const char *prop_id = RNA_property_identifier(prop);
+  /* Scene render result and viewer images are always saved as a copy. */
+  const bool always_copy = BKE_image_owner_scene(isd->image) != nullptr;
 
   return !(STREQ(prop_id, "filepath") || STREQ(prop_id, "directory") ||
-           STREQ(prop_id, "filename") ||
+           STREQ(prop_id, "filename") || (STREQ(prop_id, "copy") && always_copy) ||
            /* when saving a copy, relative path has no effect */
            (STREQ(prop_id, "relative_path") && RNA_boolean_get(ptr, "copy")) ||
            (STREQ(prop_id, "save_as_render") && isd->image->source == IMA_SRC_VIEWER));
@@ -2265,7 +2286,9 @@ static wmOperatorStatus image_save_exec(bContext *C, wmOperator *op)
 
   if (BKE_image_has_packedfile(image)) {
     /* Save packed files to memory. */
-    BKE_image_memorypack(image);
+    if (!BKE_image_pack_buffers(image, op->reports)) {
+      return OPERATOR_CANCELLED;
+    }
     /* Report since this can be called from key shortcuts. */
     BKE_reportf(op->reports, RPT_INFO, "Packed to memory image \"%s\"", image->filepath);
     return OPERATOR_FINISHED;
@@ -2476,7 +2499,14 @@ int ED_image_save_all_modified_info(const Main *bmain, ReportList *reports)
 
     if (image_should_be_saved(ima, &is_format_writable)) {
       if (BKE_image_has_packedfile(ima) || image_should_pack_during_save_all(ima)) {
-        if (ID_IS_EDITABLE(ima)) {
+        if (ima->type == IMA_TYPE_MULTILAYER) {
+          /* Not supported by #BKE_image_pack_buffers. */
+          BKE_reportf(reports,
+                      RPT_WARNING,
+                      "Packed multi-layer image cannot be saved: \"%s\"",
+                      ima->id.name + 2);
+        }
+        else if (ID_IS_EDITABLE(ima)) {
           num_saveable_images++;
         }
         else {
@@ -2532,7 +2562,7 @@ bool ED_image_save_all_modified(const bContext *C, ReportList *reports)
 
     if (image_should_be_saved(ima, &is_format_writable)) {
       if (BKE_image_has_packedfile(ima) || image_should_pack_during_save_all(ima)) {
-        BKE_image_memorypack(ima);
+        ok = BKE_image_pack_buffers(ima, reports) && ok;
       }
       else if (is_format_writable) {
         if (image_has_valid_path(ima)) {
@@ -2559,7 +2589,7 @@ void ED_image_internal_autosave_flush(const Main *bmain)
       if (BKE_image_has_packedfile(ima) || image_should_pack_during_save_all(ima) ||
           (is_format_writable && image_has_valid_path(ima)))
       {
-        BKE_image_autosave_memorypack(ima);
+        BKE_image_autosave_pack(ima);
       }
     }
   }
@@ -2608,7 +2638,7 @@ static wmOperatorStatus image_reload_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  BKE_image_clear_autosave(ima);
+  BKE_image_autosave_clear(ima);
 
   /* XXX BKE_packedfile_unpack_image frees image buffers */
   ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
@@ -3523,10 +3553,12 @@ static wmOperatorStatus image_pack_exec(bContext *C, wmOperator *op)
   }
 
   if (BKE_image_is_dirty(ima)) {
-    BKE_image_memorypack(ima);
+    if (!BKE_image_pack_buffers(ima, op->reports)) {
+      return OPERATOR_CANCELLED;
+    }
   }
   else {
-    BKE_image_packfiles(op->reports, ima, ID_BLEND_PATH(bmain, &ima->id));
+    BKE_image_pack_files(op->reports, ima, ID_BLEND_PATH(bmain, &ima->id));
   }
 
   WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
@@ -3703,13 +3735,14 @@ bool ED_space_image_color_sample(
   if (r_is_data) {
     *r_is_data = false;
   }
-  if (sima->image == nullptr) {
+  Image *image = ED_space_image(sima);
+  if (image == nullptr) {
     return false;
   }
 
   float uv[2];
   ui::view2d_region_to_view(&region->v2d, mval[0], mval[1], &uv[0], &uv[1]);
-  const int tile = BKE_image_get_tile_from_pos(sima->image, uv, uv, nullptr);
+  const int tile = BKE_image_tile_from_uv(image, uv, uv, nullptr);
 
   void *lock;
   ImBuf *ibuf = ED_space_image_acquire_buffer(sima, &lock, tile, true);
@@ -3725,7 +3758,7 @@ bool ED_space_image_color_sample(
     sub_v2_v2(uv, normalized_offset);
   }
 
-  const bool is_repeat_display = sima->image->source != IMA_SRC_TILED &&
+  const bool is_repeat_display = image->source != IMA_SRC_TILED &&
                                  ((sima->flag & SI_DRAW_TILE) != 0);
   if (is_repeat_display) {
     /* When displaying with "Repeat Image" and the mouse outside the main view, make sure we still
@@ -3816,7 +3849,7 @@ static wmOperatorStatus image_sample_line_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
   /* If the image has tiles, shift the positions accordingly. */
-  int tile = BKE_image_get_tile_from_pos(ima, uv1, uv1, ofs);
+  int tile = BKE_image_tile_from_uv(ima, uv1, uv1, ofs);
   sub_v2_v2(uv2, ofs);
 
   void *lock;
@@ -3934,30 +3967,33 @@ void IMAGE_OT_curves_point_set(wmOperatorType *ot)
 /** \name Cycle Render Slot Operator
  * \{ */
 
+/* Scene with the render slots of the render result in the context. */
+static Scene *render_slot_scene_from_context(bContext *C)
+{
+  const SpaceImage *sima = CTX_wm_space_image(C);
+  if (sima && (sima->flag & SI_RENDER_VIEWER) && sima->iuser_scene) {
+    return sima->iuser_scene;
+  }
+
+  Image *ima = image_from_context(C);
+  return (ima && ima->type == IMA_TYPE_R_RESULT) ? BKE_image_owner_scene(ima) : nullptr;
+}
+
 static bool image_cycle_render_slot_poll(bContext *C)
 {
-  Image *ima = image_from_context(C);
-
-  return (ima && ima->type == IMA_TYPE_R_RESULT);
+  return render_slot_scene_from_context(C) != nullptr;
 }
 
 static wmOperatorStatus image_cycle_render_slot_exec(bContext *C, wmOperator *op)
 {
-  Image *ima = image_from_context(C);
+  Scene *scene = render_slot_scene_from_context(C);
   const int direction = RNA_boolean_get(op->ptr, "reverse") ? -1 : 1;
 
-  if (!ED_image_slot_cycle(ima, direction)) {
+  if (!ED_image_slot_cycle(scene, direction)) {
     return OPERATOR_CANCELLED;
   }
 
   WM_event_add_notifier(C, NC_IMAGE | ND_DRAW, nullptr);
-
-  /* no undo push for browsing existing */
-  RenderSlot *slot = BKE_image_get_renderslot(ima, ima->render_slot);
-  if ((slot && slot->render) || ima->render_slot == ima->last_render_slot) {
-    return OPERATOR_CANCELLED;
-  }
-
   return OPERATOR_FINISHED;
 }
 
@@ -3966,7 +4002,7 @@ void IMAGE_OT_cycle_render_slot(wmOperatorType *ot)
   /* identifiers */
   ot->name = "Cycle Render Slot";
   ot->idname = "IMAGE_OT_cycle_render_slot";
-  ot->description = "Cycle through all non-void render slots";
+  ot->description = "Cycle through render slots with a render result";
 
   /* API callbacks. */
   ot->exec = image_cycle_render_slot_exec;
@@ -3987,10 +4023,9 @@ void IMAGE_OT_cycle_render_slot(wmOperatorType *ot)
 
 static wmOperatorStatus image_clear_render_slot_exec(bContext *C, wmOperator * /*op*/)
 {
-  Image *ima = image_from_context(C);
-  ImageUser *iuser = image_user_from_context(C);
+  Scene *scene = render_slot_scene_from_context(C);
 
-  if (!BKE_image_clear_renderslot(ima, iuser, ima->render_slot)) {
+  if (!BKE_render_slot_clear(scene, BKE_render_slot_active_index(scene))) {
     return OPERATOR_CANCELLED;
   }
 
@@ -4017,31 +4052,40 @@ void IMAGE_OT_clear_render_slot(wmOperatorType *ot)
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Add Render Slot Operator
+/** \name Snapshot Render Slot Operator
  * \{ */
 
-static wmOperatorStatus image_add_render_slot_exec(bContext *C, wmOperator * /*op*/)
+static bool image_snapshot_render_slot_poll(bContext *C)
 {
-  Image *ima = image_from_context(C);
+  Scene *scene = render_slot_scene_from_context(C);
+  return scene && BKE_render_slot_can_snapshot(scene, BKE_render_slot_active_index(scene));
+}
 
-  RenderSlot *slot = BKE_image_add_renderslot(ima, nullptr);
-  ima->render_slot = BLI_findindex(&ima->renderslots, slot);
+static wmOperatorStatus image_snapshot_render_slot_exec(bContext *C, wmOperator * /*op*/)
+{
+  Scene *scene = render_slot_scene_from_context(C);
+
+  if (!BKE_render_slot_snapshot(scene, BKE_render_slot_active_index(scene))) {
+    return OPERATOR_CANCELLED;
+  }
 
   WM_event_add_notifier(C, NC_IMAGE | ND_DRAW, nullptr);
 
   return OPERATOR_FINISHED;
 }
 
-void IMAGE_OT_add_render_slot(wmOperatorType *ot)
+void IMAGE_OT_snapshot_render_slot(wmOperatorType *ot)
 {
   /* identifiers */
-  ot->name = "Add Render Slot";
-  ot->idname = "IMAGE_OT_add_render_slot";
-  ot->description = "Add a new render slot";
+  ot->name = "Save Snapshot";
+  ot->idname = "IMAGE_OT_snapshot_render_slot";
+  ot->description =
+      "Save the displayed render as snapshot for comparison with the last render. The snapshot is "
+      "removed when closing Blender or opening another blend file";
 
   /* API callbacks. */
-  ot->exec = image_add_render_slot_exec;
-  ot->poll = image_cycle_render_slot_poll;
+  ot->exec = image_snapshot_render_slot_exec;
+  ot->poll = image_snapshot_render_slot_poll;
 
   /* flags */
   ot->flag = OPTYPE_REGISTER;
@@ -4053,12 +4097,30 @@ void IMAGE_OT_add_render_slot(wmOperatorType *ot)
 /** \name Remove Render Slot Operator
  * \{ */
 
-static wmOperatorStatus image_remove_render_slot_exec(bContext *C, wmOperator * /*op*/)
+/* Render slot of the "index" property, or the displayed one if negative. */
+static int render_slot_index_from_op(Scene *scene, wmOperator *op)
 {
-  Image *ima = image_from_context(C);
-  ImageUser *iuser = image_user_from_context(C);
+  const int index = RNA_int_get(op->ptr, "index");
+  return (index >= 0) ? index : BKE_render_slot_active_index(scene);
+}
 
-  if (!BKE_image_remove_renderslot(ima, iuser, ima->render_slot)) {
+static void render_slot_index_prop_def(wmOperatorType *ot)
+{
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("index")
+      .label("Index")
+      .description("Index of the render slot, or the displayed render slot if negative")
+      .default_value(-1)
+      .range(-1, INT_MAX)
+      .skip_save()
+      .hidden();
+}
+
+static wmOperatorStatus image_remove_render_slot_exec(bContext *C, wmOperator *op)
+{
+  Scene *scene = render_slot_scene_from_context(C);
+
+  if (!BKE_render_slot_remove(scene, render_slot_index_from_op(scene, op))) {
     return OPERATOR_CANCELLED;
   }
 
@@ -4072,7 +4134,7 @@ void IMAGE_OT_remove_render_slot(wmOperatorType *ot)
   /* identifiers */
   ot->name = "Remove Render Slot";
   ot->idname = "IMAGE_OT_remove_render_slot";
-  ot->description = "Remove the current render slot";
+  ot->description = "Remove a previous render or snapshot render slot";
 
   /* API callbacks. */
   ot->exec = image_remove_render_slot_exec;
@@ -4080,6 +4142,8 @@ void IMAGE_OT_remove_render_slot(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER;
+
+  render_slot_index_prop_def(ot);
 }
 
 /** \} */
@@ -4217,8 +4281,8 @@ static wmOperatorStatus image_read_viewlayers_exec(bContext *C, wmOperator * /*o
   SpaceImage *sima = CTX_wm_space_image(C);
   Image *ima;
 
-  ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_R_RESULT, "Render Result");
-  if (sima->image == nullptr) {
+  ima = BKE_image_scene_render_get(scene);
+  if (ED_space_image(sima) == nullptr) {
     ED_space_image_set(bmain, sima, ima, false);
   }
 
@@ -4379,7 +4443,7 @@ static bool do_fill_tile(PointerRNA *ptr, Image *ima, ImageTile *tile)
   tile->gen_flag = is_float ? IMA_GEN_FLOAT : eImage_GenFlag{};
   tile->gen_depth = RNA_boolean_get(ptr, "alpha") ? 32 : 24;
 
-  return BKE_image_fill_tile(ima, tile);
+  return BKE_image_tile_fill(ima, tile);
 }
 
 static void draw_fill_tile(PointerRNA *ptr, ui::Layout &layout)
@@ -4399,7 +4463,7 @@ static void draw_fill_tile(PointerRNA *ptr, ui::Layout &layout)
 static void tile_fill_init(PointerRNA *ptr, Image *ima, ImageTile *tile)
 {
   ImageUser iuser;
-  BKE_imageuser_default(&iuser);
+  BKE_image_user_default(&iuser);
   if (tile != nullptr) {
     iuser.tile = tile->tile_number;
   }
@@ -4484,12 +4548,12 @@ static wmOperatorStatus tile_add_exec(bContext *C, wmOperator *op)
   bool fill_tile = RNA_boolean_get(op->ptr, "fill");
   std::string label = RNA_string_get(op->ptr, "label");
 
-  /* BKE_image_add_tile assumes a pre-sorted list of tiles. */
-  BKE_image_sort_tiles(ima);
+  /* BKE_image_tile_add assumes a pre-sorted list of tiles. */
+  BKE_image_tiles_sort(ima);
 
   ImageTile *last_tile_created = nullptr;
   for (int tile_number = start_tile; tile_number <= end_tile; tile_number++) {
-    ImageTile *tile = BKE_image_add_tile(ima, tile_number, label.c_str());
+    ImageTile *tile = BKE_image_tile_add(ima, tile_number, label.c_str());
 
     if (tile != nullptr) {
       if (fill_tile) {
@@ -4613,7 +4677,7 @@ static wmOperatorStatus tile_remove_exec(bContext *C, wmOperator * /*op*/)
   Image *ima = CTX_data_edit_image(C);
 
   ImageTile *tile = static_cast<ImageTile *>(BLI_findlink(&ima->tiles, ima->active_tile_index));
-  if (!BKE_image_remove_tile(ima, tile)) {
+  if (!BKE_image_tile_remove(ima, tile)) {
     return OPERATOR_CANCELLED;
   }
 

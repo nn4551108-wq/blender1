@@ -335,6 +335,7 @@ const Span<EnumPropertyItem> rna_enum_object_axis_flip_items =
 #  include "BKE_editmesh.hh"
 #  include "BKE_effect.h"
 #  include "BKE_global.hh"
+#  include "BKE_image.hh"
 #  include "BKE_key.hh"
 #  include "BKE_layer.hh"
 #  include "BKE_lib_id.hh"
@@ -530,6 +531,11 @@ static void rna_Object_dependency_update(Main *bmain, Scene * /*scene*/, Pointer
 
 void rna_Object_data_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
+  Object *ob = id_cast<Object *>(ptr->owner_id);
+  if (ob->type == OB_EMPTY && ob->iuser && ob->data && GS(ob->data->name) == ID_IM) {
+    BKE_image_signal(bmain, id_cast<Image *>(ob->data), ob->iuser, IMA_SIGNAL_USER_NEW_IMAGE);
+  }
+
   rna_Object_internal_update_data_dependency(bmain, scene, ptr);
 }
 
@@ -1905,17 +1911,23 @@ bool rna_Object_modifiers_override_apply(Main *bmain,
   ParticleSystem *psys_dst = (mod_dst->type == eModifierType_ParticleSystem) ?
                                  (reinterpret_cast<ParticleSystemModifierData *>(mod_dst))->psys :
                                  nullptr;
-  const int persistent_uid = mod_dst->persistent_uid;
-  BKE_modifier_copydata(mod_src, mod_dst);
-  mod_dst->persistent_uid = persistent_uid;
-  if (mod_dst->type == eModifierType_ParticleSystem) {
+
+  /* Replace the added modifier with a copy of the source modifier. */
+  ModifierData *mod_new = BKE_modifier_copy_ex(mod_src, 0);
+  mod_new->persistent_uid = mod_dst->persistent_uid;
+  if (mod_anchor == mod_dst) {
+    mod_anchor = mod_dst->prev;
+  }
+  BLI_remlink(&ob_dst->modifiers, mod_dst);
+  BKE_modifier_free(mod_dst);
+  if (mod_new->type == eModifierType_ParticleSystem) {
+    /* Freeing the added modifier tagged its particle system for deletion. */
     psys_dst->flag &= ~PSYS_DELETE;
-    (reinterpret_cast<ParticleSystemModifierData *>(mod_dst))->psys = psys_dst;
+    (reinterpret_cast<ParticleSystemModifierData *>(mod_new))->psys = psys_dst;
   }
 
-  BLI_remlink(&ob_dst->modifiers, mod_dst);
   /* This handles nullptr anchor as expected by adding at head of list. */
-  BLI_insertlinkafter(&ob_dst->modifiers, mod_anchor, mod_dst);
+  BLI_insertlinkafter(&ob_dst->modifiers, mod_anchor, mod_new);
 
   //  printf("%s: We inserted a modifier '%s'...\n", __func__, mod_dst->name);
   if (bmain) {

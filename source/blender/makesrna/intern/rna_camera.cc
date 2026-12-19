@@ -31,6 +31,7 @@
 #  include "BLI_string.hh"
 
 #  include "BKE_camera.h"
+#  include "BKE_image.hh"
 #  include "BKE_lib_id.hh"
 #  include "BKE_main.hh"
 #  include "BKE_object.hh"
@@ -194,6 +195,12 @@ static void rna_Camera_background_images_remove(Camera *cam,
   WM_main_add_notifier(NC_CAMERA | ND_DRAW_RENDER_VIEWPORT, cam);
 }
 
+static void rna_CameraBackgroundImage_image_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
+{
+  CameraBGImage *bgpic = static_cast<CameraBGImage *>(ptr->data);
+  BKE_image_signal(bmain, bgpic->ima, &bgpic->iuser, IMA_SIGNAL_USER_NEW_IMAGE);
+}
+
 static void rna_Camera_background_images_clear(Camera *cam)
 {
   BKE_camera_background_image_clear(cam);
@@ -323,6 +330,16 @@ static void rna_def_camera_background_image(BlenderRNA *brna)
   static const EnumPropertyItem bgpic_source_items[] = {
       {CAM_BGIMG_SOURCE_IMAGE, "IMAGE", 0, "Image", ""},
       {CAM_BGIMG_SOURCE_MOVIE, "MOVIE_CLIP", 0, "Movie Clip", ""},
+      {CAM_BGIMG_SOURCE_RENDER_RESULT,
+       "RENDER_RESULT",
+       0,
+       "Render Result",
+       "Render result of the scene"},
+      {CAM_BGIMG_SOURCE_VIEWER_NODE,
+       "VIEWER_NODE",
+       0,
+       "Viewer Node",
+       "Active compositor Viewer node of the scene"},
   };
 
   static const EnumPropertyItem bgpic_camera_frame_items[] = {
@@ -365,7 +382,7 @@ static void rna_def_camera_background_image(BlenderRNA *brna)
       .description("Image displayed and edited in this space")
       .editable()
       .overridable_library()
-      .update(NC_CAMERA | ND_DRAW_RENDER_VIEWPORT);
+      .update(NC_CAMERA | ND_DRAW_RENDER_VIEWPORT, "rna_CameraBackgroundImage_image_update");
 
   srna.add_pointer("clip")
       .sdna("clip")

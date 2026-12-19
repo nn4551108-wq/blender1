@@ -71,6 +71,7 @@
 #include "BKE_geometry_set_instances.hh"
 #include "BKE_global.hh"
 #include "BKE_grease_pencil.hh"
+#include "BKE_image.hh"
 #include "BKE_key.hh"
 #include "BKE_lattice.hh"
 #include "BKE_layer.hh"
@@ -1512,6 +1513,7 @@ static wmOperatorStatus object_image_add_exec(bContext *C, wmOperator *op)
   BKE_object_empty_draw_type_set(ob, OB_EMPTY_IMAGE);
 
   ob->data = id_cast<ID *>(ima);
+  BKE_image_signal(CTX_data_main(C), ima, ob->iuser, IMA_SIGNAL_USER_NEW_IMAGE);
 
   return OPERATOR_FINISHED;
 }
@@ -1570,6 +1572,7 @@ static wmOperatorStatus object_image_add_invoke(bContext *C, wmOperator *op, con
   id_us_min(ob_cursor->data);
   ob_cursor->data = id_cast<ID *>(ima);
   id_us_plus(ob_cursor->data);
+  BKE_image_signal(CTX_data_main(C), ima, ob_cursor->iuser, IMA_SIGNAL_USER_NEW_IMAGE);
   return OPERATOR_FINISHED;
 }
 
@@ -2596,22 +2599,13 @@ static wmOperatorStatus object_delete_exec(bContext *C, wmOperator *op)
   BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
 
   /* Cancel light probe baking when deleting a volumetric light probe. */
-  bool has_volume_lightprobe = false;
-  CTX_DATA_BEGIN (C, Object *, ob, selected_objects) {
-    if (ob->type == OB_LIGHTPROBE &&
-        id_cast<LightProbe *>(ob->data)->type == LIGHTPROBE_TYPE_VOLUME)
-    {
-      has_volume_lightprobe = true;
-      break;
+  if (WM_jobs_has_running(wm, nullptr, WM_JOB_TYPE_LIGHT_BAKE)) {
+    Vector<Object *> selected_objects_vec;
+    CTX_DATA_BEGIN (C, Object *, ob, selected_objects) {
+      selected_objects_vec.append(ob);
     }
-  }
-  CTX_DATA_END;
-
-  if (has_volume_lightprobe && WM_jobs_has_running(wm, scene, WM_JOB_TYPE_LIGHT_BAKE)) {
-    WM_jobs_stop_type(wm, scene, WM_JOB_TYPE_LIGHT_BAKE);
-    BKE_report(op->reports,
-               RPT_WARNING,
-               "Light probe baking canceled because a volume light probe was deleted");
+    CTX_DATA_END;
+    object_delete_cancel_lightprobe_baking(C, op->reports, selected_objects_vec);
   }
 
   CTX_DATA_BEGIN (C, Object *, ob, selected_objects) {

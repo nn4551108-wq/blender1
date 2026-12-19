@@ -39,9 +39,12 @@
 #include "BKE_global.hh"
 #include "BKE_image.hh"
 #include "BKE_image_format.hh"
+#include "BKE_image_metadata.hh"
+#include "BKE_image_render.hh"
 #include "BKE_image_save.hh"
 #include "BKE_lib_query.hh"
 #include "BKE_main.hh"
+#include "BKE_render_slots.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
 #include "BKE_sound.hh"
@@ -115,9 +118,6 @@ struct OGLRender : public RenderJobBase {
   struct {
     ImBuf **ibufs_arr = nullptr;
   } seq_data;
-
-  Image *ima = nullptr;
-  ImageUser iuser = {};
 
   GPUOffScreen *ofs = nullptr;
   int sizex = 0;
@@ -249,10 +249,6 @@ static void screen_opengl_views_setup(OGLRender *oglrender)
         BLI_addtail(&rr->views, rv);
       }
     }
-  }
-
-  if (!(is_multiview && BKE_scene_multiview_is_stereo3d(rd))) {
-    oglrender->iuser.flag &= ~IMA_SHOW_STEREO;
   }
 
   /* will only work for non multiview correctly */
@@ -840,12 +836,10 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
   /* create render */
   oglrender->re = RE_NewSceneRender(scene);
 
-  /* create image and image user */
-  oglrender->ima = BKE_image_ensure_viewer(oglrender->bmain, IMA_TYPE_R_RESULT, "Render Result");
-  BKE_image_signal(oglrender->bmain, oglrender->ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_image_backup_render(oglrender->scene, oglrender->ima, true);
-
-  oglrender->iuser.scene = scene;
+  /* Clear render result image, and back up previous render to its slot. */
+  Image *ima = BKE_image_scene_render_get(scene);
+  BKE_image_signal(oglrender->bmain, ima, nullptr, IMA_SIGNAL_FREE);
+  BKE_render_slots_begin_render(oglrender->scene);
 
   /* create render result */
   RE_InitState(
@@ -947,6 +941,7 @@ static void screen_opengl_render_end(OGLRender *oglrender)
 
   WM_main_add_notifier(NC_SCENE | ND_RENDER_RESULT, oglrender->scene);
   G.is_rendering = false;
+  BKE_render_slots_end_render(oglrender->scene);
   oglrender->ended = true;
 }
 

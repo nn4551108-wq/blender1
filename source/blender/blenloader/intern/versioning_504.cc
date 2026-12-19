@@ -10,21 +10,33 @@
 
 #include "DNA_ID.h"
 #include "DNA_brush_types.h"
+#include "DNA_camera_types.h"
+#include "DNA_image_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
+#include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
+#include "DNA_space_types.h"
+#include "DNA_view3d_types.h"
+#include "DNA_windowmanager_types.h"
 #include "DNA_workspace_types.h"
 
 #include "BLI_listbase.hh"
+#include "BLI_set.hh"
+#include "BLI_string.hh"
 #include "BLI_sys_types.hh"
+#include "BLI_vector.hh"
 
 #include "BKE_brush.hh"
 #include "BKE_idtype.hh"
+#include "BKE_lib_id.hh"
+#include "BKE_lib_remap.hh"
 #include "BKE_main.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_paint.hh"
 #include "BKE_screen.hh"
+#include "BKE_workspace.hh"
 
 #include "readfile.hh"
 
@@ -36,8 +48,133 @@ namespace blender {
 
 // static CLG_LogRef LOG = {"blend.doversion"};
 
-void do_versions_after_linking_504(FileData * /*fd*/, Main * /*bmain*/)
+static void version_image_editor_render_viewer(Main &bmain)
 {
+  for (bScreen &screen : bmain.screens) {
+    for (ScrArea &area : screen.areabase) {
+      for (SpaceLink &sl : area.spacedata) {
+        if (sl.spacetype != SPACE_IMAGE) {
+          continue;
+        }
+        /* Switch from showing Render Result to Render Viewer. */
+        SpaceImage &sima = reinterpret_cast<SpaceImage &>(sl);
+        if (sima.image && ELEM(sima.image->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE)) {
+          if (sima.mode != SI_MODE_UV) {
+            sima.mode_prev = sima.mode;
+          }
+          /* Same as #ED_space_image_render_viewer_set, which keeps mask mode. */
+          if (sima.mode != SI_MODE_MASK) {
+            sima.mode = SI_MODE_VIEW;
+          }
+          sima.flag |= SI_RENDER_VIEWER;
+          sima.iuser.render_stage = IMA_RENDER_STAGE_COMPOSITOR;
+          if (sima.image->type == IMA_TYPE_R_RESULT) {
+            if (sima.iuser.flag & IMA_SHOW_SEQUENCER_SCENE) {
+              sima.iuser.render_stage = IMA_RENDER_STAGE_SEQUENCER;
+            }
+            else if (sima.iuser.layer > 0) {
+              /* Layer 0 used to be the composite result, followed by the render layers. Assume
+               * there was a composite result, as the render result is not saved. */
+              sima.iuser.render_stage = IMA_RENDER_STAGE_LAYERS;
+              sima.iuser.layer -= 1;
+            }
+          }
+          sima.render_display_compositor = (sima.image->type == IMA_TYPE_COMPOSITE) ?
+                                               SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER :
+                                               SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT;
+          sima.image = nullptr;
+        }
+      }
+    }
+  }
+}
+
+static void version_remove_viewer_images(Main &bmain)
+{
+  /* Library mains are still split here, only local data can reference local images. */
+  if (bmain.curlib) {
+    return;
+  }
+
+  Vector<ID *> images;
+  for (Image &ima : bmain.images) {
+    if (ima.source == IMA_SRC_VIEWER && ELEM(ima.type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE)) {
+      images.append(&ima.id);
+    }
+  }
+
+  /* Camera backgrounds now refer to the scene images through their source. */
+  for (Camera &camera : bmain.cameras) {
+    for (CameraBGImage &bgpic : camera.bg_images) {
+      if (bgpic.source != CAM_BGIMG_SOURCE_IMAGE || !bgpic.ima || !images.contains(&bgpic.ima->id))
+      {
+        continue;
+      }
+      bgpic.source = (bgpic.ima->type == IMA_TYPE_R_RESULT) ? CAM_BGIMG_SOURCE_RENDER_RESULT :
+                                                              CAM_BGIMG_SOURCE_VIEWER_NODE;
+    }
+  }
+
+  /* Deleting IDs is not allowed while library data is split into separate Mains, since users in
+   * other Mains would not be remapped. That is not an issue here, since only local data can use
+   * these local images. */
+  bmain.is_locked_for_linking = false;
+  for (ID *id : images) {
+    BKE_id_delete(
+        &bmain,
+        id,
+        {.extra_remapping_flags = (ID_REMAP_FORCE_UI_POINTERS | ID_REMAP_SKIP_USER_REFCOUNT |
+                                   ID_REMAP_SKIP_UPDATE_TAGGING | ID_REMAP_SKIP_USER_CLEAR),
+         .prevent_liboverride_revalidation = true,
+         .prevent_invariants_update = true});
+  }
+  bmain.is_locked_for_linking = true;
+}
+
+/**
+ * The wireframe threshold moved from the 3D viewport overlay settings to the scene. Use the value
+ * from the first 3D viewport displaying each scene in a window, if any.
+ */
+static void version_wireframe_threshold_to_scene(Main &bmain)
+{
+  for (Scene &scene : bmain.scenes) {
+    scene.display.wireframe_threshold = 1.0f;
+  }
+  Set<const Scene *> scenes_done;
+  for (wmWindowManager &wm : bmain.wm) {
+    for (wmWindow &win : wm.windows) {
+      Scene *scene = win.scene;
+      if (!scene || scenes_done.contains(scene)) {
+        continue;
+      }
+      const bScreen *screen = BKE_workspace_active_screen_get(win.workspace_hook);
+      if (!screen) {
+        continue;
+      }
+      for (const ScrArea &area : screen->areabase) {
+        const SpaceLink *space = area.spacedata.first();
+        if (space && space->spacetype == SPACE_VIEW3D) {
+          const View3D &v3d = *reinterpret_cast<const View3D *>(space);
+          scene->display.wireframe_threshold = v3d.overlay.wireframe_threshold_legacy;
+          scenes_done.add(scene);
+          break;
+        }
+      }
+    }
+  }
+}
+
+void do_versions_after_linking_504(FileData * /*fd*/, Main *bmain)
+{
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 16)) {
+    version_image_editor_render_viewer(*bmain);
+    version_remove_viewer_images(*bmain);
+  }
+
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 17)) {
+    version_wireframe_threshold_to_scene(*bmain);
+  }
+
   /**
    * Always bump subversion in BKE_blender_version.h when adding versioning
    * code here, and wrap it inside a MAIN_VERSION_FILE_ATLEAST check.

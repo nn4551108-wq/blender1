@@ -40,6 +40,7 @@
 #include "BKE_deform.hh"
 #include "BKE_editmesh.hh"
 #include "BKE_image.hh"
+#include "BKE_image_tiles.hh"
 #include "BKE_layer.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
@@ -152,7 +153,7 @@ void geometry::UVPackIsland_Params::setUDIMOffsetFromSpaceImage(const SpaceImage
 
   /* NOTE: Presently, when UDIM grid and tiled image are present together, only active tile for
    * the tiled image is considered. */
-  const Image *image = sima->image;
+  const Image *image = ED_space_image(sima);
   if (image && image->source == IMA_SRC_TILED) {
     ImageTile *active_tile = static_cast<ImageTile *>(
         BLI_findlink(&image->tiles, image->active_tile_index));
@@ -165,7 +166,7 @@ void geometry::UVPackIsland_Params::setUDIMOffsetFromSpaceImage(const SpaceImage
 
   /* TODO: Support storing an active UDIM when there are no tiles present.
    * Until then, use 2D cursor to find the active tile index for the UDIM grid. */
-  if (uv_coords_isect_udim(sima->image, sima->tile_grid_shape, sima->cursor)) {
+  if (uv_coords_isect_udim(ED_space_image(sima), sima->tile_grid_shape, sima->cursor)) {
     udim_base_offset[0] = floorf(sima->cursor[0]);
     udim_base_offset[1] = floorf(sima->cursor[1]);
   }
@@ -1350,7 +1351,7 @@ static float uv_nearest_image_tile_distance(const Image *image,
                                             const float coords[2],
                                             float nearest_tile_co[2])
 {
-  BKE_image_find_nearest_tile_with_offset(image, coords, nearest_tile_co);
+  BKE_image_tile_find_nearest(image, coords, nearest_tile_co);
 
   /* Add 0.5 to get tile center coordinates. */
   float nearest_tile_center_co[2] = {nearest_tile_co[0], nearest_tile_co[1]};

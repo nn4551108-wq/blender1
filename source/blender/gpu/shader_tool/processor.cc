@@ -349,6 +349,9 @@ SourceProcessor::Result SourceProcessor::convert_bsl()
 
     /* Cleanup to make output more human readable and smaller for runtime. */
     cleanup_whitespace(parser, true);
+    if (use_source_minification_) {
+      cleanup_trailing_spaces(parser);
+    }
     cleanup_empty_lines(parser);
     cleanup_line_directives(parser);
 
@@ -407,7 +410,9 @@ SourceProcessor::Result SourceProcessor::convert(metadata::Source external_sourc
     case Language::CPP:
       /* Should become BSL, but until the new compiler is fully working, fallback
        * to the legacy path. */
-      return (filename.starts_with("eevee_") || filename.starts_with("draw_")) ?
+      return (filename.starts_with("eevee_") || filename.starts_with("draw_") ||
+              filename.starts_with("select_") || filename.starts_with("image_") ||
+              filename.starts_with("overlay_") || filename.starts_with("gpencil_")) ?
                  convert_bsl() :
                  convert_bsl_legacy(external_sources_symbols);
     case Language::BSL:
@@ -531,6 +536,13 @@ metadata::Source SourceProcessor::parse_include_and_symbols(
   /* Add source file line directive first so that error lines are correct. */
   str = line_directive_prefix(filename) + str;
 
+  const bool do_preprocessor = str.find("pragma bsl preprocessor") != string::npos;
+  std::unordered_map<std::string, std::string> empty_defines;
+
+  if (do_preprocessor && external_defines == nullptr) {
+    external_defines = &empty_defines;
+  }
+
   Parser &parser = sources.new_source(error_handler);
   try {
     parser.set_str(str);
@@ -555,6 +567,8 @@ metadata::Source SourceProcessor::parse_include_and_symbols(
 
     parser.apply_mutations();
 
+    scan_external_symbols(sources, symbols, visited_files, external_defines);
+
     lower_preprocessor(parser, external_defines);
 
     parser.language = Language::BSL;
@@ -565,8 +579,6 @@ metadata::Source SourceProcessor::parse_include_and_symbols(
     lower_attribute_sequences_ast(parser);
 
     parser.apply_mutations();
-
-    scan_external_symbols(sources, symbols, visited_files);
 
     parser.include_id = sources.include_id_get();
 
@@ -661,10 +673,40 @@ void SourceProcessor::cleanup_whitespace(ParserT &parser, bool do_leading)
   parser.apply_mutations();
 }
 
+/* Successive mutations can introduce a lot of unneeded trailing spaces.
+ * Reduce all space sequences after a token to a single space.
+ * Whitespaces are parsed as part of the previous token. */
+void SourceProcessor::cleanup_trailing_spaces(Parser &parser)
+{
+  for (Token tok : parser) {
+    const string_view with_ws = tok.str_with_whitespace();
+    /* Select either the last non-whitespace character or the last newline character. */
+    const size_t anchor = with_ws.find_last_not_of(" ");
+    if (anchor == string::npos) {
+      continue;
+    }
+    /* Only trim sequences made purely of spaces. */
+    if (with_ws.size() - anchor - 1 > 1 &&
+        with_ws.find_first_not_of(' ', anchor + 1) == string::npos)
+    {
+      /* Keep the first space and remove the excess until the end of the token. */
+      parser.replace(tok.str_index_start() + anchor + 2, tok.str_index_last(), "");
+    }
+  }
+  parser.apply_mutations();
+}
+
 /* Parse defines in order to output them with the create infos.
  * This allow the create infos to use shared defines values. */
 void SourceProcessor::parse_defines(Parser &parser)
 {
+  /* Special case for this macro heavy file. The whole define parsing is EOL anyway. */
+  if (filename.ends_with("gpu_shader_smaa_lib.bsl.hh") ||
+      filename.ends_with("gpu_shader_material_radial_tiling_shared.bsl.hh"))
+  {
+    return;
+  }
+
   parser().foreach_match<true>("#A", [&](const vector<Token> &tokens) {
     if (tokens[1].str() == "define") {
       if (tokens[1].next().str().starts_with("gather_")) {
@@ -683,17 +725,8 @@ void SourceProcessor::parse_defines(Parser &parser)
 string SourceProcessor::get_create_info_placeholder(const string &name)
 {
   string placeholder;
-  placeholder += "#ifdef CREATE_INFO_RES_PASS_" + name + "\n";
-  placeholder += "CREATE_INFO_RES_PASS_" + name + "\n";
-  placeholder += "#endif\n";
-  placeholder += "#ifdef CREATE_INFO_RES_BATCH_" + name + "\n";
-  placeholder += "CREATE_INFO_RES_BATCH_" + name + "\n";
-  placeholder += "#endif\n";
-  placeholder += "#ifdef CREATE_INFO_RES_GEOMETRY_" + name + "\n";
-  placeholder += "CREATE_INFO_RES_GEOMETRY_" + name + "\n";
-  placeholder += "#endif\n";
-  placeholder += "#ifdef CREATE_INFO_RES_SHARED_VARS_" + name + "\n";
-  placeholder += "CREATE_INFO_RES_SHARED_VARS_" + name + "\n";
+  placeholder += "#ifdef CREATE_INFO_RES_" + name + "\n";
+  placeholder += "CREATE_INFO_RES_" + name + "\n";
   placeholder += "#endif\n";
   return placeholder;
 };
@@ -1049,7 +1082,7 @@ void SourceProcessor::lower_preprocessor(
     string result = preprocess(src, *external_defines, error_handler);
     parser.replace(parser.front(), parser.back(), result);
     parser.apply_mutations();
-    return;
+    /* The preprocessor keeps unsupported directives, remove them below. */
   }
 
   /* Remove unsupported directives. */
@@ -1062,6 +1095,9 @@ void SourceProcessor::lower_preprocessor(
       }
       else if (next.str() == "runtime_generated") {
         parser.erase(tokens.front(), next);
+      }
+      else if (next.str() == "bsl" && next.next().str() == "preprocessor") {
+        parser.erase(tokens.front(), next.next());
       }
     }
     else if (tokens[1].str() == "include" && tokens[1].next() == String) {
@@ -1080,7 +1116,7 @@ void SourceProcessor::lower_preprocessor_ast(
     string result = preprocess(src, *external_defines, error_handler);
     parser.replace(parser.front(), parser.back(), result);
     parser.apply_mutations();
-    return;
+    /* The preprocessor keeps unsupported directives, remove them below. */
   }
 
   /* Remove unsupported directives. */
@@ -1092,6 +1128,9 @@ void SourceProcessor::lower_preprocessor_ast(
         parser.erase(directive);
       }
       else if (pragma.str() == "runtime_generated") {
+        parser.erase(directive);
+      }
+      else if (pragma.str() == "bsl" && pragma.next().str() == "preprocessor") {
         parser.erase(directive);
       }
     }

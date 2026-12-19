@@ -273,6 +273,12 @@ add_blender_test(
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_ocio_config_tests.py
 )
 
+# Projects, written to `project.toml` & read back.
+add_blender_test(
+  script_project
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_project_tests.py
+)
+
 # test running operators doesn't segfault under various conditions
 if(WITH_TESTS_EXPERIMENTAL)
   add_blender_test(
@@ -379,6 +385,13 @@ add_blender_test(
 add_blender_test(
   imbuf_py_api
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_imbuf_py_api.py
+)
+
+add_blender_test(
+  image_multilayer
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_image_multilayer.py
+  --
+  --testdir "${TEST_SRC_DIR}/imbuf_io/multilayer"
 )
 
 add_blender_test(
@@ -1205,6 +1218,7 @@ if(TEST_SRC_DIR_EXISTS)
 
     pixel_nodes
     multiple_node_setups
+    zones
   )
 
   if(WITH_LIBMV)
@@ -1243,6 +1257,7 @@ if(WITH_GPU_COMPOSITOR_TESTS AND TEST_SRC_DIR_EXISTS)
 
     pixel_nodes
     multiple_node_setups
+    zones
   )
 
   if(WITH_LIBMV)
@@ -1858,6 +1873,9 @@ if(WITH_UI_TESTS)
     test_transform.view3d_mesh_edit_snap_to_self_shape_key
     test_transform.view3d_mesh_edit_snap_skips_hidden
     test_transform.view3d_mesh_edit_snap_skips_selection
+    test_transform.view3d_object_snap_skips_child
+    test_transform.view3d_mesh_edit_snap_to_curve_mesh
+    test_transform.view3d_mesh_edit_extrude_rotate_snap_active
     test_transform.view3d_curves_edit_transform_per_curve
     test_undo.compositor_make_group
     test_undo.text_editor_edit_mode_mix
