@@ -277,6 +277,62 @@ ccl_debug_printf("film_write_restir_sss_exit() SSS WRITE px=%u is_exit wrote=%f 
   return true;
 }
 
+/* Persist the entry point of a primary-hit disk subsurface path (after subsurface_bounce()). */
+ccl_device_inline void film_write_restir_sss_entry(KernelGlobals kg,
+                                                   ConstIntegratorState state,
+                                                   const ccl_private ShaderData *sd,
+                                                   ccl_global float *ccl_restrict render_buffer)
+{
+  if (!kernel_data.integrator.use_restir ||
+      kernel_data.film.pass_restir_sss_exit == PASS_UNUSED)
+  {
+    return;
+  }
+
+  /* Primary vertex only, same gating as film_write_restir_sss_exit(). */
+  const uint32_t path_flag = INTEGRATOR_STATE(state, path, flag);
+  if (INTEGRATOR_STATE(state, path, bounce) != 0 ||
+      !(path_flag & PATH_RAY_TRANSPARENT_BACKGROUND) ||
+      (path_flag & PATH_RAY_SHADOW_CATCHER_PASS))
+  {
+    return;
+  }
+
+  ccl_global float *record = film_pass_pixel_render_buffer(kg, state, render_buffer) +
+                             kernel_data.film.pass_restir_sss_exit;
+
+// TODO(Tri): Research random-walk
+  /* Only the disk (Burley) method has an exit density. */
+  const bool is_disk = (path_flag & PATH_RAY_SUBSURFACE_DISK) != 0;
+  /* Every other primary entry invalidates the record, so a stale one is never read. */
+  film_overwrite_pass_float(record + RESTIR_SSS_ENTRY_VALID, is_disk ? 1.0f : 0.0f);
+  if (!is_disk) {
+    return;
+  }
+
+  const float3 normal = INTEGRATOR_STATE(state, subsurface, N);
+  const float3 radius = spectrum_to_rgb(INTEGRATOR_STATE(state, subsurface, radius));
+  const float3 throughput = spectrum_to_rgb(INTEGRATOR_STATE(state, path, throughput));
+
+  ccl_global float *ptr = record + RESTIR_SSS_ENTRY_POSITION;
+  film_overwrite_pass_float(ptr++, sd->P.x);
+  film_overwrite_pass_float(ptr++, sd->P.y);
+  film_overwrite_pass_float(ptr++, sd->P.z);
+
+  film_overwrite_pass_float(ptr++, normal.x);
+  film_overwrite_pass_float(ptr++, normal.y);
+  film_overwrite_pass_float(ptr++, normal.z);
+
+  film_overwrite_pass_float(ptr++, radius.x);
+  film_overwrite_pass_float(ptr++, radius.y);
+  film_overwrite_pass_float(ptr, radius.z);
+
+  ptr = record + RESTIR_SSS_ENTRY_THROUGHPUT;
+  film_overwrite_pass_float(ptr++, throughput.x);
+  film_overwrite_pass_float(ptr++, throughput.y);
+  film_overwrite_pass_float(ptr, throughput.z);
+}
+
 ccl_device_inline void film_write_restir_volume_record(KernelGlobals kg,
                                                        ConstIntegratorState state,
                                                        const ccl_private ShaderData *sd,

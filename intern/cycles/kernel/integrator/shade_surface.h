@@ -1134,14 +1134,16 @@ ccl_device_forceinline int integrate_surface_bsdf_bssrdf_bounce(
 
   float3 rand_bsdf = path_state_rng_3D(kg, rng_state, PRNG_SURFACE_BSDF);
   const ccl_private ShaderClosure *sc = surface_shader_bsdf_bssrdf_pick(sd, &rand_bsdf);
-  /* The entry then loses ReSTIR only on paths that actually go to the exit, which is proportional
-   * to the SSS weight.*/
-  // const bool will_enter_sss = sc && CLOSURE_IS_BSSRDF(sc->type); // !!!(Tri): Unused
 
 #ifdef __SUBSURFACE__
   /* BSSRDF closure, we schedule subsurface intersection kernel. */
   if (CLOSURE_IS_BSSRDF(sc->type)) {
-    return subsurface_bounce(kg, state, sd, sc);
+    const int label = subsurface_bounce(kg, state, sd, sc);
+
+    if (label & LABEL_SUBSURFACE_SCATTER) {
+      film_write_restir_sss_entry(kg, state, sd, render_buffer);
+    }
+    return label;
   }
 #endif
   if (CLOSURE_IS_RAY_PORTAL(sc->type)) {
@@ -1461,8 +1463,34 @@ ccl_device int integrate_surface(KernelGlobals kg,
       // film_write_restir_sss_exit(kg, state, &sd, render_buffer);
       is_sss_exit_primary = film_write_restir_sss_exit(kg, state, &sd, render_buffer);
 
-ccl_debug_printf("integrate_surface() px=%u is_sss_exit_primary=%u\n",
+ccl_debug_printf("integrate_surface(): px=%u is_sss_exit_primary=%u\n",
     INTEGRATOR_STATE(state, path, render_pixel_index), is_sss_exit_primary);
+
+      // !!!: DEBUG ONLY: tests write, read and recompute
+      if (is_sss_exit_primary) { // INTEGRATOR_STATE(state, path, bounce) alone would read stale record in a shadow-catcher pass
+        const ccl_global float *record = film_pass_pixel_render_buffer(kg, state, render_buffer) +
+                                         kernel_data.film.pass_restir_sss_exit;
+
+        if (record[RESTIR_SSS_ENTRY_VALID] == 1.0f) {
+          const Spectrum entry_radius = rgb_to_spectrum(make_float3(
+              record[RESTIR_SSS_ENTRY_RADIUS],
+              record[RESTIR_SSS_ENTRY_RADIUS + 1],
+              record[RESTIR_SSS_ENTRY_RADIUS + 2]));
+          const Spectrum effective = subsurface_disk_exit_profile(
+              entry_radius,
+              make_float3(record[RESTIR_SSS_ENTRY_POSITION],
+                          record[RESTIR_SSS_ENTRY_POSITION + 1],
+                          record[RESTIR_SSS_ENTRY_POSITION + 2]),
+              make_float3(record[RESTIR_SSS_ENTRY_NORMAL],
+                          record[RESTIR_SSS_ENTRY_NORMAL + 1],
+                          record[RESTIR_SSS_ENTRY_NORMAL + 2]),
+              sd.P,
+              sd.Ng);
+          ccl_debug_printf("integrate_surface(): pixel=%u: entry_valid=1: effective=%f\n",
+                           INTEGRATOR_STATE(state, path, render_pixel_index),
+                           (double)average(effective));
+        }
+      }
 
       /* When coming from inside subsurface scattering, setup a diffuse
        * closure to perform lighting at the exit point. */
@@ -1487,7 +1515,7 @@ ccl_debug_printf("integrate_surface() px=%u is_sss_exit_primary=%u\n",
       }
 
 ccl_debug_printf(
-    "integrate_surface(): pixel=%u: bounce=%d: transparent_bounce=%d: sd_flag=%u: path_flag=%u: "
+    "integrate_surface() GI: pixel=%u: bounce=%d: transparent_bounce=%d: sd_flag=%u: path_flag=%u: "
     "diverted=%d: gather=%d\n\n",
     INTEGRATOR_STATE(state, path, render_pixel_index),
     (int)INTEGRATOR_STATE(state, path, bounce),

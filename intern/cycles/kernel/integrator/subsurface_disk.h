@@ -226,20 +226,6 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
     /* Evaluate profiles. */
     const Spectrum weight = subsurface_disk_eval(radius, disk_r, r) * w;
 
-//     Spectrum weight = subsurface_disk_eval(radius, disk_r, r) * w;
-// #if RESTIR_SSS_EXACT_AREA_PDF
-//     /* The profile at the real distance is a radial density, so the area-measure ratio against
-//      * the sampling pdf at the projected radius also needs disk_r / r. */
-//     weight *= (r > 0.0f) ? disk_r / r : 0.0f;
-// #endif
-
-//     if (INTEGRATOR_STATE(state, path, bounce) == 0) {
-//       ccl_debug_printf("subsurface_disk(): pixel=%u: hit=%d: disk_r=%f: r=%f: ratio=%f\n",
-//                        INTEGRATOR_STATE(state, path, render_pixel_index),
-//                        hit, (double)disk_r, (double)r,
-//                        (double)((r > 0.0f) ? disk_r / r : 0.0f));
-//     }
-
     /* Store result. */
     ss_isect.Ng[hit] = hit_Ng;
     weights[hit] = weight;

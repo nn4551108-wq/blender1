@@ -425,19 +425,19 @@ PassInfo Pass::get_info(const PassType type,
       break;
     case PASS_RESTIR_SSS_EXIT:
       /*
-        1        is_exit 
-        2-4      throughput
-        5-7      subsurface normal
-        8        is_volume
-        9-11     wi (= -ray.D)
-        12       g
-        13-15    P
-        16-18    direct_throughput.rgb (already divided by continuation_probability)
-        19-30    volume stack, 4 x (object, shader_lo16, shader_hi16)    
-        31       flag
-        32-34    throughput.rgb  
-      */
-      // !!!: 8-17 are unused for now!
+       * 0        is_exit
+       * 1        backfacing
+       * 2-4      throughput (at the exit)
+       * 5-7      subsurface normal
+       * 8        entry valid (disk SSS)
+       * 9-11     entry P
+       * 12-14    entry N
+       * 15-17    entry radius.rgb
+       * 18       spatial search radius in pixels (0 = global radius)
+       * 19-21    entry throughput.rgb
+       * 31       flag
+       * 32-34    throughput.rgb
+       */
       pass_info.num_components = 36;
       break;
 

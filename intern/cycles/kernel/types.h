@@ -62,6 +62,14 @@ CCL_NAMESPACE_BEGIN
 #define RESTIR_RESERVOIR_STRIDE 9
 #define RESTIR_PREV_SURFACE_DATA_STRIDE 11
 
+// MARK: - SSS exit record. Entry point of a disk subsurface path
+
+#define RESTIR_SSS_ENTRY_VALID 8
+#define RESTIR_SSS_ENTRY_POSITION 9
+#define RESTIR_SSS_ENTRY_NORMAL 12
+#define RESTIR_SSS_ENTRY_RADIUS 15
+#define RESTIR_SSS_ENTRY_THROUGHPUT 19
+
 // MARK: - ReSTIR GI (PT) reservor pass layout.
 
 #define RESTIR_PT_X2_P 0
