@@ -589,7 +589,7 @@ void popup_menu_reports(bContext *C, ReportList *reports)
       msg_next = strchr(msg, '\n');
       if (msg_next) {
         msg_next++;
-        BLI_strncpy_utf8(buf, msg, std::min(sizeof(buf), size_t(msg_next - msg)));
+        STRNCPY_UTF8(MutableCStr(buf).take_front(msg_next - msg), msg);
         msg = buf;
       }
       layout->label(msg, icon);
@@ -621,7 +621,7 @@ static void popup_menu_create_from_menutype(bContext *C,
         item_menutype_func(C, layout, mt);
       },
       true);
-
+  handle->srna_owner = mt->rna_ext.srna;
   STRNCPY_UTF8(handle->menu_idname, mt->idname);
 
   WorkspaceStatus status(C);
@@ -671,28 +671,33 @@ wmOperatorStatus popup_menu_invoke(bContext *C, const char *idname, ReportList *
 /** \name Popup Block API
  * \{ */
 
-void popup_block_invoke_ex(
-    bContext *C, BlockCreateFunc func, void *arg, FreeArgFunc arg_free, const bool can_refresh)
+void popup_block_invoke_ex(bContext *C,
+                           BlockCreateFunc func,
+                           void *arg,
+                           FreeArgFunc arg_free,
+                           const bool can_refresh,
+                           StructRNA *srna_owner)
 {
   wmWindow *window = CTX_wm_window(C);
 
   PopupBlockHandle *handle = popup_block_create(
       C, nullptr, nullptr, func, nullptr, arg, arg_free, can_refresh);
   handle->popup = true;
+  handle->srna_owner = srna_owner;
 
   /* Clear the status bar. */
   WorkspaceStatus status(C);
   status.item(" ", ICON_NONE);
 
   popup_handlers_add(C, &window->runtime->modalhandlers, handle, 0);
-  block_active_only_flagged_buttons(
-      C, handle->region, static_cast<Block *>(handle->region->runtime->uiblocks.first));
+  block_active_only_flagged_buttons(C, handle->region, handle->region->runtime->uiblocks.first());
   WM_event_add_mousemove(window);
 }
 
-void popup_block_invoke(bContext *C, BlockCreateFunc func, void *arg, FreeArgFunc arg_free)
+void popup_block_invoke(
+    bContext *C, BlockCreateFunc func, void *arg, FreeArgFunc arg_free, StructRNA *srna_owner)
 {
-  popup_block_invoke_ex(C, func, arg, arg_free, true);
+  popup_block_invoke_ex(C, func, arg, arg_free, true, srna_owner);
 }
 
 void popup_block_ex(bContext *C,
@@ -710,6 +715,9 @@ void popup_block_ex(bContext *C,
   handle->retvalue = 1;
 
   handle->popup_op = op;
+  if (op) {
+    handle->srna_owner = op->type->srna;
+  }
   handle->popup_arg = arg;
   handle->popup_func = popup_func;
   handle->cancel_func = cancel_func;
@@ -720,8 +728,7 @@ void popup_block_ex(bContext *C,
   status.item(" ", ICON_NONE);
 
   popup_handlers_add(C, &window->runtime->modalhandlers, handle, 0);
-  block_active_only_flagged_buttons(
-      C, handle->region, static_cast<Block *>(handle->region->runtime->uiblocks.first));
+  block_active_only_flagged_buttons(C, handle->region, handle->region->runtime->uiblocks.first());
   WM_event_add_mousemove(window);
 }
 
@@ -897,6 +904,23 @@ bool popup_block_name_exists(const bScreen *screen, const StringRef name)
         return true;
       }
     }
+  }
+  return false;
+}
+
+bool popup_region_from_operator(const bScreen *screen, const ARegion *region)
+{
+  /* Walk up parent popups, e.g. a popover opened from an operator dialog. Parents may
+   * already be closed, as with a context menu opened from a popover. */
+  while (region && BLI_findindex(&screen->regionbase, region) != -1) {
+    const Block *block = region->runtime->uiblocks.first();
+    if (!(block && block->handle)) {
+      return false;
+    }
+    if (block->handle->popup_op) {
+      return true;
+    }
+    region = block->handle->ctx_region_popup;
   }
   return false;
 }

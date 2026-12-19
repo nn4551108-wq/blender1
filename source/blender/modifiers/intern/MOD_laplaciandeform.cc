@@ -724,23 +724,21 @@ static void LaplacianDeformModifier_do(
   }
 }
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  LaplacianDeformModifierData *lmd = reinterpret_cast<LaplacianDeformModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(lmd, modifier);
+  return &MEM_new<LaplacianDeformModifierData>(__func__)->modifier;
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static ModifierData *copy_data(const ModifierData *md, const int /*flag*/)
 {
   const LaplacianDeformModifierData *lmd = reinterpret_cast<const LaplacianDeformModifierData *>(
       md);
-  LaplacianDeformModifierData *tlmd = reinterpret_cast<LaplacianDeformModifierData *>(target);
-
-  BKE_modifier_copydata_generic(md, target, flag);
+  LaplacianDeformModifierData *tlmd = MEM_new<LaplacianDeformModifierData>(__func__, *lmd);
 
   implicit_sharing::copy_shared_pointer(
       lmd->vertexco, lmd->vertexco_sharing_info, &tlmd->vertexco, &tlmd->vertexco_sharing_info);
   tlmd->cache_system = nullptr;
+  return &tlmd->modifier;
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
@@ -782,6 +780,7 @@ static void free_data(ModifierData *md)
   }
   implicit_sharing::free_shared_data(&lmd->vertexco, &lmd->vertexco_sharing_info);
   lmd->verts_num = 0;
+  MEM_delete(lmd);
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
@@ -816,29 +815,31 @@ static void panel_register(ARegionType *region_type)
 
 static void blend_write(BlendWriter *writer, const ID *id_owner, const ModifierData *md)
 {
-  LaplacianDeformModifierData lmd = *reinterpret_cast<const LaplacianDeformModifierData *>(md);
-  const bool is_undo = BLO_write_is_undo(writer);
-
-  if (ID_IS_OVERRIDE_LIBRARY(id_owner) && !is_undo) {
+  const LaplacianDeformModifierData *lmd = reinterpret_cast<const LaplacianDeformModifierData *>(
+      md);
+  const bool is_undo = writer->is_undo();
+  const bool without_bind_data = ID_IS_OVERRIDE_LIBRARY(id_owner) && !is_undo &&
+                                 (md->flag & eModifierFlag_OverrideLibrary_Local) == 0;
+  if (without_bind_data) {
+    /* Modifier coming from linked data cannot be bound from an override, so we can remove all
+     * binding data, can save a significant amount of memory. */
     BLI_assert(!ID_IS_LINKED(id_owner));
-    const bool is_local = (md->flag & eModifierFlag_OverrideLibrary_Local) != 0;
-    if (!is_local) {
-      /* Modifier coming from linked data cannot be bound from an override, so we can remove all
-       * binding data, can save a significant amount of memory. */
-      lmd.verts_num = 0;
-      lmd.vertexco = nullptr;
-      lmd.vertexco_sharing_info = nullptr;
-    }
+    writer->write_struct(lmd, [](BlendStructWriter<LaplacianDeformModifierData> &struct_writer) {
+      struct_writer.shallow_data.verts_num = 0;
+      struct_writer.shallow_data.vertexco = nullptr;
+      struct_writer.shallow_data.vertexco_sharing_info = nullptr;
+    });
+    return;
   }
 
-  if (lmd.vertexco != nullptr) {
-    BLO_write_shared(
-        writer, lmd.vertexco, sizeof(float[3]) * lmd.verts_num, lmd.vertexco_sharing_info, [&]() {
-          writer->write_float3_array(lmd.verts_num, lmd.vertexco);
-        });
+  if (lmd->vertexco != nullptr) {
+    writer->write_shared(lmd->vertexco,
+                         sizeof(float[3]) * lmd->verts_num,
+                         lmd->vertexco_sharing_info,
+                         [&]() { writer->write_float3_array(lmd->verts_num, lmd->vertexco); });
   }
 
-  writer->write_struct_at_address(md, &lmd);
+  writer->write_struct(lmd);
 }
 
 static void blend_read(BlendDataReader *reader, ModifierData *md)
@@ -863,7 +864,9 @@ ModifierTypeInfo modifierType_LaplacianDeform = {
     /*type*/ ModifierTypeType::OnlyDeform,
     /*flags*/ eModifierTypeFlag_AcceptsMesh | eModifierTypeFlag_SupportsEditmode,
     /*icon*/ ICON_MOD_MESHDEFORM,
+    /*new_data*/ new_data,
     /*copy_data*/ copy_data,
+    /*free_data*/ free_data,
 
     /*deform_verts*/ deform_verts,
     /*deform_matrices*/ nullptr,
@@ -872,9 +875,7 @@ ModifierTypeInfo modifierType_LaplacianDeform = {
     /*modify_mesh*/ nullptr,
     /*modify_geometry_set*/ nullptr,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ required_data_mask,
-    /*free_data*/ free_data,
     /*is_disabled*/ is_disabled,
     /*update_depsgraph*/ nullptr,
     /*depends_on_time*/ nullptr,

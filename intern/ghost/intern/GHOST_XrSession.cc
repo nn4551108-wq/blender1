@@ -14,6 +14,7 @@
 #include <sstream>
 
 #include "BLI_span.hh"
+#include "BLI_string.hh"
 
 #include "GHOST_Context.hh"
 #include "GHOST_IXrGraphicsBinding.hh"
@@ -629,6 +630,12 @@ bool GHOST_XrSession::isRunning() const
   }
 }
 
+void GHOST_XrSession::getRuntimeName(char *r_runtime_name)
+{
+  XrInstanceProperties instance_properties = context_->getInstanceProperties();
+  blender::BLI_strncpy(r_runtime_name, instance_properties.runtimeName, XR_MAX_RUNTIME_NAME_SIZE);
+}
+
 /** \} */ /* State Queries */
 
 /* -------------------------------------------------------------------- */
@@ -1033,6 +1040,7 @@ bool GHOST_XrSession::getControllerModelData(const char *subaction_path,
 
 static PFN_xrCreatePassthroughFB g_xrCreatePassthroughFB = nullptr;
 static PFN_xrCreatePassthroughLayerFB g_xrCreatePassthroughLayerFB = nullptr;
+static PFN_xrDestroyPassthroughFB g_xrDestroyPassthroughFB = nullptr;
 static PFN_xrPassthroughStartFB g_xrPassthroughStartFB = nullptr;
 static PFN_xrPassthroughLayerResumeFB g_xrPassthroughLayerResumeFB = nullptr;
 
@@ -1044,6 +1052,9 @@ static void init_passthrough_extension_functions(XrInstance instance)
   if (g_xrCreatePassthroughLayerFB == nullptr) {
     INIT_EXTENSION_FUNCTION(xrCreatePassthroughLayerFB);
   }
+  if (g_xrDestroyPassthroughFB == nullptr) {
+    INIT_EXTENSION_FUNCTION(xrDestroyPassthroughFB);
+  }
   if (g_xrPassthroughStartFB == nullptr) {
     INIT_EXTENSION_FUNCTION(xrPassthroughStartFB);
   }
@@ -1054,18 +1065,18 @@ static void init_passthrough_extension_functions(XrInstance instance)
 
 void GHOST_XrSession::enablePassthrough()
 {
+  oxr_->passthrough_supported = false;
+
   if (!context_->isExtensionEnabled(XR_FB_PASSTHROUGH_EXTENSION_NAME)) {
-    oxr_->passthrough_supported = false;
     return;
   }
 
   if (oxr_->passthrough_layer.layerHandle != XR_NULL_HANDLE) {
-    return; /* Already initialized */
+    oxr_->passthrough_supported = true;
+    return; /* Already initialized. */
   }
 
   init_passthrough_extension_functions(context_->getInstance());
-
-  XrResult result;
 
   XrPassthroughCreateInfoFB passthrough_create_info = {};
   passthrough_create_info.type = XR_TYPE_PASSTHROUGH_CREATE_INFO_FB;
@@ -1073,9 +1084,13 @@ void GHOST_XrSession::enablePassthrough()
   passthrough_create_info.flags |= XR_PASSTHROUGH_IS_RUNNING_AT_CREATION_BIT_FB;
 
   XrPassthroughFB passthrough_handle;
-  result = g_xrCreatePassthroughFB(oxr_->session, &passthrough_create_info, &passthrough_handle);
+  if (XR_FAILED(
+          g_xrCreatePassthroughFB(oxr_->session, &passthrough_create_info, &passthrough_handle)))
+  {
+    return;
+  }
 
-  XrPassthroughLayerCreateInfoFB passthrough_layer_create_info;
+  XrPassthroughLayerCreateInfoFB passthrough_layer_create_info = {};
   passthrough_layer_create_info.type = XR_TYPE_PASSTHROUGH_LAYER_CREATE_INFO_FB;
   passthrough_layer_create_info.next = nullptr;
   passthrough_layer_create_info.passthrough = passthrough_handle;
@@ -1083,8 +1098,13 @@ void GHOST_XrSession::enablePassthrough()
   passthrough_layer_create_info.purpose = XR_PASSTHROUGH_LAYER_PURPOSE_RECONSTRUCTION_FB;
 
   XrPassthroughLayerFB passthrough_layer_handle;
-  result = g_xrCreatePassthroughLayerFB(
-      oxr_->session, &passthrough_layer_create_info, &passthrough_layer_handle);
+  if (XR_FAILED(g_xrCreatePassthroughLayerFB(
+          oxr_->session, &passthrough_layer_create_info, &passthrough_layer_handle)))
+  {
+    /* A session can only have one passthrough feature, so a later retry needs this one gone. */
+    CHECK_XR_ASSERT(g_xrDestroyPassthroughFB(passthrough_handle));
+    return;
+  }
 
   g_xrPassthroughStartFB(passthrough_handle);
   g_xrPassthroughLayerResumeFB(passthrough_layer_handle);
@@ -1095,7 +1115,7 @@ void GHOST_XrSession::enablePassthrough()
   oxr_->passthrough_layer.space = XR_NULL_HANDLE;
   oxr_->passthrough_layer.layerHandle = passthrough_layer_handle;
 
-  oxr_->passthrough_supported = (result == XR_SUCCESS);
+  oxr_->passthrough_supported = true;
 }
 
 /** \} */ /* Meta Quest Passthrough */

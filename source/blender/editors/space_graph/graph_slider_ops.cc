@@ -26,6 +26,7 @@
 #include "DNA_scene_types.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "BLT_translation.hh"
@@ -198,11 +199,7 @@ static void reset_bezts(tGraphSliderOp *gso)
       ac, &anim_data, OPERATOR_DATA_FILTER, ac->data, eAnimCont_Types(ac->datatype));
 
   /* Loop through filtered data and reset bezts. */
-  for (ale = static_cast<bAnimListElem *>(anim_data.first),
-      link_bezt = static_cast<LinkData *>(gso->bezt_arr_list.first);
-       ale;
-       ale = ale->next)
-  {
+  for (ale = anim_data.first(), link_bezt = gso->bezt_arr_list.first(); ale; ale = ale->next) {
     FCurve *fcu = static_cast<FCurve *>(ale->key_data);
 
     if (fcu->bezt == nullptr) {
@@ -262,12 +259,10 @@ static void graph_slider_exit(bContext *C, wmOperator *op)
 
   ED_slider_destroy(C, gso->slider);
 
-  for (link = static_cast<LinkData *>(gso->bezt_arr_list.first); link != nullptr;
-       link = link->next)
-  {
+  for (link = gso->bezt_arr_list.first(); link != nullptr; link = link->next) {
     tBeztCopyData *copy = static_cast<tBeztCopyData *>(link->data);
     MEM_delete(copy->bezt);
-    MEM_delete_void(link->data);
+    MEM_delete(copy);
   }
 
   gso->bezt_arr_list.free_no_destruct();
@@ -410,7 +405,7 @@ static wmOperatorStatus graph_slider_invoke(bContext *C, wmOperator *op, const w
   gso->slider = ED_slider_create(C);
   ED_slider_init(gso->slider, event);
 
-  if (gso->bezt_arr_list.first == nullptr) {
+  if (gso->bezt_arr_list.first_ == nullptr) {
     BKE_report(op->reports, RPT_ERROR, "Cannot find keys to operate on");
     graph_slider_exit(C, op);
     return OPERATOR_CANCELLED;
@@ -514,7 +509,7 @@ static wmOperatorStatus decimate_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  tDecimModes mode = tDecimModes(RNA_enum_get(op->ptr, "mode"));
+  tDecimModes mode = RNA_enum_get<tDecimModes>(op->ptr, "mode");
   /* We want to be able to work on all available keyframes. */
   float factor = 1.0f;
   /* We don't want to limit the decimation to a certain error margin. */
@@ -586,7 +581,6 @@ static const EnumPropertyItem decimate_mode_items[] = {
      "Error Margin",
      "Use an error margin to specify how much the curve is allowed to deviate from the original "
      "path"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 void GRAPH_OT_decimate(wmOperatorType *ot)
@@ -606,34 +600,28 @@ void GRAPH_OT_decimate(wmOperatorType *ot)
   ot->poll = graphop_editable_keyframes_poll;
 
   /* Flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
   /* Properties */
-  RNA_def_enum(ot->srna,
-               "mode",
-               decimate_mode_items,
-               DECIM_RATIO,
-               "Mode",
-               "Which mode to use for decimation");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("mode")
+      .label("Mode")
+      .description("Which mode to use for decimation")
+      .items(decimate_mode_items)
+      .default_value(DECIM_RATIO);
 
-  RNA_def_float_factor(ot->srna,
-                       "factor",
-                       1.0f / 3.0f,
-                       0.0f,
-                       1.0f,
-                       "Factor",
-                       "The ratio of keyframes to remove",
-                       0.0f,
-                       1.0f);
-  RNA_def_float(ot->srna,
-                "remove_error_margin",
-                0.0f,
-                0.0f,
-                FLT_MAX,
-                "Max Error Margin",
-                "How much the new decimated curve is allowed to deviate from the original",
-                0.0f,
-                10.0f);
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Factor")
+      .description("The ratio of keyframes to remove")
+      .default_value(1.0f / 3.0f)
+      .range(0.0f, 1.0f)
+      .step(1);
+  srna.add_float("remove_error_margin")
+      .label("Max Error Margin")
+      .description("How much the new decimated curve is allowed to deviate from the original")
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.0f, 10.0f)
+      .step(1);
 }
 
 /** \} */
@@ -714,15 +702,13 @@ void GRAPH_OT_blend_to_neighbor(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float_factor(ot->srna,
-                       "factor",
-                       0.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Blend",
-                       "The blend factor with 0 being the current frame",
-                       -1.0f,
-                       1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Blend")
+      .description("The blend factor with 0 being the current frame")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */
@@ -801,15 +787,13 @@ void GRAPH_OT_breakdown(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float_factor(ot->srna,
-                       "factor",
-                       0.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Factor",
-                       "Favor either the left or the right key",
-                       -1.0f,
-                       1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Factor")
+      .description("Favor either the left or the right key")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */
@@ -907,15 +891,13 @@ void GRAPH_OT_blend_to_default(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float_factor(ot->srna,
-                       "factor",
-                       0.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Factor",
-                       "How much to blend to the default value",
-                       0.0f,
-                       1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Factor")
+      .description("How much to blend to the default value")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(0.0f, 1.0f)
+      .step(1);
 }
 /** \} */
 
@@ -1083,25 +1065,21 @@ void GRAPH_OT_ease(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float_factor(ot->srna,
-                       "factor",
-                       0.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Curve Bend",
-                       "Defines if the keys should be aligned on an ease-in or ease-out curve",
-                       -1.0f,
-                       1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Curve Bend")
+      .description("Defines if the keys should be aligned on an ease-in or ease-out curve")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1);
 
-  RNA_def_float(ot->srna,
-                "sharpness",
-                2.0f,
-                0.001f,
-                FLT_MAX,
-                "Sharpness",
-                "Higher values make the change more abrupt",
-                0.01f,
-                16.0f);
+  srna.add_float("sharpness")
+      .label("Sharpness")
+      .description("Higher values make the change more abrupt")
+      .default_value(2.0f)
+      .range(0.001f, FLT_MAX)
+      .soft_range(0.01f, 16.0f)
+      .step(1);
 }
 
 /** \} */
@@ -1186,15 +1164,13 @@ void GRAPH_OT_blend_offset(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float_factor(ot->srna,
-                       "factor",
-                       0.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Offset Factor",
-                       "Control which key to offset towards and how far",
-                       -1.0f,
-                       1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Offset Factor")
+      .description("Control which key to offset towards and how far")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */
@@ -1278,17 +1254,15 @@ void GRAPH_OT_blend_to_ease(wmOperatorType *ot)
   ot->poll = graphop_editable_keyframes_poll;
 
   /* Flags. */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float_factor(ot->srna,
-                       "factor",
-                       0.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Blend",
-                       "Favor either original data or ease curve",
-                       -1.0f,
-                       1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Blend")
+      .description("Favor either original data or ease curve")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */
@@ -1403,17 +1377,15 @@ void GRAPH_OT_match_slope(wmOperatorType *ot)
   ot->poll = graphop_editable_keyframes_poll;
 
   /* Flags. */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float_factor(ot->srna,
-                       "factor",
-                       0.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Factor",
-                       "Defines which keys to use as slope and how much to blend towards them",
-                       -1.0f,
-                       1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Factor")
+      .description("Defines which keys to use as slope and how much to blend towards them")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */
@@ -1501,15 +1473,13 @@ void GRAPH_OT_time_offset(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float_factor(ot->srna,
-                       "frame_offset",
-                       0.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Frame Offset",
-                       "How far in frames to offset the animation",
-                       -10.0f,
-                       10.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("frame_offset", PROP_FACTOR)
+      .label("Frame Offset")
+      .description("How far in frames to offset the animation")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-10.0f, 10.0f)
+      .step(1);
 }
 
 /** \} */
@@ -1529,7 +1499,6 @@ static const EnumPropertyItem shear_direction_items[] = {
      0,
      "From Right",
      "Shear the keys using the right key as reference"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void shear_graph_keys(bAnimContext *ac, const float factor, tShearDirection direction)
@@ -1582,7 +1551,7 @@ static void shear_modal_update(bContext *C, wmOperator *op)
   /* Reset keyframes to the state at invoke. */
   reset_bezts(gso);
   const float factor = slider_factor_get_and_remember(op);
-  const tShearDirection direction = tShearDirection(RNA_enum_get(op->ptr, "direction"));
+  const tShearDirection direction = RNA_enum_get<tShearDirection>(op->ptr, "direction");
 
   shear_draw_status_header(C, gso, direction);
 
@@ -1598,7 +1567,7 @@ static wmOperatorStatus shear_modal(bContext *C, wmOperator *op, const wmEvent *
 
   switch (event->type) {
     case EVT_DKEY: {
-      tShearDirection direction = tShearDirection(RNA_enum_get(op->ptr, "direction"));
+      tShearDirection direction = RNA_enum_get<tShearDirection>(op->ptr, "direction");
       RNA_enum_set(op->ptr,
                    "direction",
                    (direction == SHEAR_FROM_LEFT) ? SHEAR_FROM_RIGHT : SHEAR_FROM_LEFT);
@@ -1624,7 +1593,7 @@ static wmOperatorStatus shear_invoke(bContext *C, wmOperator *op, const wmEvent 
   tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
   gso->modal_update = shear_modal_update;
   gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
-  const tShearDirection direction = tShearDirection(RNA_enum_get(op->ptr, "direction"));
+  const tShearDirection direction = RNA_enum_get<tShearDirection>(op->ptr, "direction");
 
   shear_draw_status_header(C, gso, direction);
   ED_slider_factor_bounds_set(gso->slider, -1, 1);
@@ -1643,7 +1612,7 @@ static wmOperatorStatus shear_exec(bContext *C, wmOperator *op)
   }
 
   const float factor = RNA_float_get(op->ptr, "factor");
-  const tShearDirection direction = tShearDirection(RNA_enum_get(op->ptr, "direction"));
+  const tShearDirection direction = RNA_enum_get<tShearDirection>(op->ptr, "direction");
 
   shear_graph_keys(&ac, factor, direction);
 
@@ -1671,22 +1640,19 @@ void GRAPH_OT_shear(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float_factor(ot->srna,
-                       "factor",
-                       0.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Shear Factor",
-                       "The amount of shear to apply",
-                       -1.0f,
-                       1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Shear Factor")
+      .description("The amount of shear to apply")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1);
 
-  RNA_def_enum(ot->srna,
-               "direction",
-               shear_direction_items,
-               SHEAR_FROM_LEFT,
-               "Direction",
-               "Which end of the segment to use as a reference to shear from");
+  srna.add_enum("direction")
+      .label("Direction")
+      .description("Which end of the segment to use as a reference to shear from")
+      .items(shear_direction_items)
+      .default_value(SHEAR_FROM_LEFT);
 }
 
 /** \} */
@@ -1766,15 +1732,14 @@ void GRAPH_OT_scale_average(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float_factor(ot->srna,
-                       "factor",
-                       1.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Scale Factor",
-                       "The scale factor applied to the curve segments",
-                       0.0f,
-                       2.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Scale Factor")
+      .description("The scale factor applied to the curve segments")
+      .default_value(1.0f)
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(0.0f, 2.0f)
+      .step(1);
 }
 
 /** \} */
@@ -2003,37 +1968,31 @@ void GRAPH_OT_gaussian_smooth(wmOperatorType *ot)
   ot->poll = graphop_editable_keyframes_poll;
 
   /* Flags. */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float_factor(ot->srna,
-                       "factor",
-                       1.0f,
-                       0.0f,
-                       FLT_MAX,
-                       "Factor",
-                       "How much to blend to the default value",
-                       0.0f,
-                       1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Factor")
+      .description("How much to blend to the default value")
+      .default_value(1.0f)
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.0f, 1.0f)
+      .step(1);
 
-  RNA_def_float(ot->srna,
-                "sigma",
-                0.33f,
-                0.001f,
-                FLT_MAX,
-                "Sigma",
-                "The shape of the gaussian distribution, lower values make it sharper",
-                0.001f,
-                100.0f);
+  srna.add_float("sigma")
+      .label("Sigma")
+      .description("The shape of the gaussian distribution, lower values make it sharper")
+      .default_value(0.33f)
+      .range(0.001f, FLT_MAX)
+      .soft_range(0.001f, 100.0f)
+      .step(1);
 
-  RNA_def_int(ot->srna,
-              "filter_width",
-              6,
-              1,
-              64,
-              "Filter Width",
-              "How far to each side the operator will average the key values",
-              1,
-              32);
+  srna.add_int("filter_width")
+      .label("Filter Width")
+      .description("How far to each side the operator will average the key values")
+      .default_value(6)
+      .range(1, 64)
+      .soft_range(1, 32);
 }
 /** \} */
 
@@ -2270,55 +2229,42 @@ void GRAPH_OT_butterworth_smooth(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float(ot->srna,
-                "cutoff_frequency",
-                3.0f,
-                0.0f,
-                FLT_MAX,
-                "Frequency Cutoff (Hz)",
-                "Lower values give a smoother curve",
-                0.0f,
-                FLT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("cutoff_frequency")
+      .label("Frequency Cutoff (Hz)")
+      .description("Lower values give a smoother curve")
+      .default_value(3.0f)
+      .range(0.0f, FLT_MAX)
+      .step(1);
 
-  RNA_def_int(ot->srna,
-              "filter_order",
-              4,
-              1,
-              32,
-              "Filter Order",
-              "Higher values produce a harder frequency cutoff",
-              1,
-              16);
+  srna.add_int("filter_order")
+      .label("Filter Order")
+      .description("Higher values produce a harder frequency cutoff")
+      .default_value(4)
+      .range(1, 32)
+      .soft_range(1, 16);
 
-  RNA_def_int(ot->srna,
-              "samples_per_frame",
-              1,
-              1,
-              64,
-              "Samples per Frame",
-              "How many samples to calculate per frame, helps with subframe data",
-              1,
-              16);
+  srna.add_int("samples_per_frame")
+      .label("Samples per Frame")
+      .description("How many samples to calculate per frame, helps with subframe data")
+      .default_value(1)
+      .range(1, 64)
+      .soft_range(1, 16);
 
-  RNA_def_float_factor(ot->srna,
-                       "blend",
-                       1.0f,
-                       0,
-                       FLT_MAX,
-                       "Blend",
-                       "How much to blend to the smoothed curve",
-                       0.0f,
-                       1.0f);
+  srna.add_float("blend", PROP_FACTOR)
+      .label("Blend")
+      .description("How much to blend to the smoothed curve")
+      .default_value(1.0f)
+      .range(0, FLT_MAX)
+      .soft_range(0.0f, 1.0f)
+      .step(1);
 
-  RNA_def_int(ot->srna,
-              "blend_in_out",
-              1,
-              0,
-              INT_MAX,
-              "Blend In/Out",
-              "Linearly blend the smooth data to the border frames of the selection",
-              0,
-              128);
+  srna.add_int("blend_in_out")
+      .label("Blend In/Out")
+      .description("Linearly blend the smooth data to the border frames of the selection")
+      .default_value(1)
+      .range(0, INT_MAX)
+      .soft_range(0, 128);
 }
 /** \} */
 
@@ -2397,15 +2343,14 @@ void GRAPH_OT_push_pull(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float_factor(ot->srna,
-                       "factor",
-                       1.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Factor",
-                       "Control how far to push or pull the keys",
-                       0.0f,
-                       2.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Factor")
+      .description("Control how far to push or pull the keys")
+      .default_value(1.0f)
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(0.0f, 2.0f)
+      .step(1);
 }
 /** \} */
 
@@ -2416,7 +2361,6 @@ void GRAPH_OT_push_pull(wmOperatorType *ot)
 static const EnumPropertyItem scale_anchor_items[] = {
     {int(FCurveSegmentAnchor::LEFT), "LEFT", 0, "From Left", ""},
     {int(FCurveSegmentAnchor::RIGHT), "RIGHT", 0, "From Right", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void scale_from_neighbor_graph_keys(bAnimContext *ac,
@@ -2459,7 +2403,7 @@ static void scale_from_neighbor_draw_status_header(bContext *C, wmOperator *op)
   else {
     ED_slider_status_get(gso->slider, status);
     /* Operator specific functionality that extends beyond the slider. */
-    const FCurveSegmentAnchor anchor = FCurveSegmentAnchor(RNA_enum_get(op->ptr, "anchor"));
+    const FCurveSegmentAnchor anchor = RNA_enum_get<FCurveSegmentAnchor>(op->ptr, "anchor");
     ED_slider_status_get(gso->slider, status);
     status.item(fmt::format("{} ({})",
                             IFACE_("Direction"),
@@ -2478,7 +2422,7 @@ static void scale_from_neighbor_modal_update(bContext *C, wmOperator *op)
   /* Reset keyframes to the state at invoke. */
   reset_bezts(gso);
   const float factor = slider_factor_get_and_remember(op);
-  const FCurveSegmentAnchor anchor = FCurveSegmentAnchor(RNA_enum_get(op->ptr, "anchor"));
+  const FCurveSegmentAnchor anchor = RNA_enum_get<FCurveSegmentAnchor>(op->ptr, "anchor");
   scale_from_neighbor_graph_keys(&gso->ac, factor, anchor);
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
@@ -2493,14 +2437,14 @@ static wmOperatorStatus scale_from_neighbor_modal(bContext *C,
 
   switch (event->type) {
     case EVT_DKEY: {
-      FCurveSegmentAnchor anchor = FCurveSegmentAnchor(RNA_enum_get(op->ptr, "anchor"));
+      FCurveSegmentAnchor anchor = RNA_enum_get<FCurveSegmentAnchor>(op->ptr, "anchor");
       switch (anchor) {
         case FCurveSegmentAnchor::LEFT:
-          RNA_enum_set(op->ptr, "anchor", int(FCurveSegmentAnchor::RIGHT));
+          RNA_enum_set(op->ptr, "anchor", FCurveSegmentAnchor::RIGHT);
           break;
 
         case FCurveSegmentAnchor::RIGHT:
-          RNA_enum_set(op->ptr, "anchor", int(FCurveSegmentAnchor::LEFT));
+          RNA_enum_set(op->ptr, "anchor", FCurveSegmentAnchor::LEFT);
           break;
       }
       scale_from_neighbor_modal_update(C, op);
@@ -2544,7 +2488,7 @@ static wmOperatorStatus scale_from_neighbor_exec(bContext *C, wmOperator *op)
 
   const float factor = RNA_float_get(op->ptr, "factor");
 
-  const FCurveSegmentAnchor anchor = FCurveSegmentAnchor(RNA_enum_get(op->ptr, "anchor"));
+  const FCurveSegmentAnchor anchor = RNA_enum_get<FCurveSegmentAnchor>(op->ptr, "anchor");
   scale_from_neighbor_graph_keys(&ac, factor, anchor);
 
   /* Set notifier that keyframes have changed. */
@@ -2570,22 +2514,19 @@ void GRAPH_OT_scale_from_neighbor(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
-  RNA_def_float_factor(ot->srna,
-                       "factor",
-                       0.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Factor",
-                       "The factor to scale keys with",
-                       -1.0f,
-                       1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Factor")
+      .description("The factor to scale keys with")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1);
 
-  RNA_def_enum(ot->srna,
-               "anchor",
-               scale_anchor_items,
-               int(FCurveSegmentAnchor::LEFT),
-               "Reference Key",
-               "Which end of the segment to use as a reference to scale from");
+  srna.add_enum("anchor")
+      .label("Reference Key")
+      .description("Which end of the segment to use as a reference to scale from")
+      .items(scale_anchor_items)
+      .default_value(int(FCurveSegmentAnchor::LEFT));
 }
 
 /** \} */

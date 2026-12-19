@@ -166,6 +166,16 @@ namespace blender {
 #  define STORAGE_BUF_FREQ(slot, qualifiers, type_name, name, freq) \
     .storage_buf(slot, Qualifier::qualifiers, STRINGIFY(type_name), #name, Frequency::freq)
 
+#  define BUFFER_BINDING_ARRAY(slot, qualifiers, type_name, name) \
+    .buffer_binding_array(slot, Qualifier::qualifiers, STRINGIFY(type_name), #name)
+#  define BUFFER_BINDING_ARRAY_FREQ(slot, qualifiers, type_name, name, freq) \
+    .buffer_binding_array( \
+        slot, Qualifier::qualifiers, STRINGIFY(type_name), #name, Frequency::freq)
+
+#  define ACCELERATION_STRUCTURE(slot, name) .acceleration_structure(slot, #name)
+#  define ACCELERATION_STRUCTURE_FREQ(slot, name, freq) \
+    .acceleration_structure(slot, #name, Frequency::freq)
+
 #  define SAMPLER(slot, type, name) .sampler(slot, ImageType::type, #name)
 #  define SAMPLER_FREQ(slot, type, name, freq) \
     .sampler(slot, ImageType::type, #name, Frequency::freq)
@@ -198,7 +208,6 @@ namespace blender {
 #  define DEFINE_VALUE(name, value) .define(name, value)
 
 #  define DO_STATIC_COMPILATION() .do_static_compilation(true)
-#  define AUTO_RESOURCE_LOCATION() .auto_resource_location(true)
 
 /* TO REMOVE. */
 #  define METAL_BACKEND_ONLY() .metal_backend_only(true)
@@ -210,6 +219,7 @@ namespace blender {
 
 #  define MTL_MAX_TOTAL_THREADS_PER_THREADGROUP(value) \
     .mtl_max_total_threads_per_threadgroup(value)
+#  define NO_FAST_MATH() .no_fast_math()
 
 #else
 
@@ -273,6 +283,17 @@ namespace blender {
 #  define STORAGE_BUF_FREQ(slot, qualifiers, type_name, name, freq) \
     extern _##qualifiers type_name name;
 
+#  define BUFFER_BINDING_ARRAY(slot, qualifiers, type_name, name) \
+    struct name##_ref_t { \
+      _##qualifiers type_name *_ptr; \
+    }; \
+    extern const name##_ref_t name[];
+#  define BUFFER_BINDING_ARRAY_FREQ(slot, qualifiers, type_name, name, freq) \
+    BUFFER_BINDING_ARRAY(slot, qualifiers, type_name, name)
+
+#  define ACCELERATION_STRUCTURE(slot, name) accelerationStructure name;
+#  define ACCELERATION_STRUCTURE_FREQ(slot, name, freq) accelerationStructure name;
+
 #  define SAMPLER(slot, type, name) type name;
 #  define SAMPLER_FREQ(slot, type, name, freq) type name;
 
@@ -296,7 +317,6 @@ namespace blender {
 #  define DEFINE_VALUE(name, value)
 
 #  define DO_STATIC_COMPILATION()
-#  define AUTO_RESOURCE_LOCATION()
 
 /* TO REMOVE. */
 #  define METAL_BACKEND_ONLY()
@@ -311,6 +331,7 @@ namespace blender {
 #  define TYPEDEF_SOURCE(filename)
 
 #  define MTL_MAX_TOTAL_THREADS_PER_THREADGROUP(value)
+#  define NO_FAST_MATH()
 #endif
 
 #define _INFO_EXPAND2(a, b) ADDITIONAL_INFO(a) ADDITIONAL_INFO(b)
@@ -351,10 +372,30 @@ static inline Type to_type(const GPUType type)
       return Type::float3x3_t;
     case GPU_MAT4:
       return Type::float4x4_t;
-    default:
-      BLI_assert_msg(0, "Error: Cannot convert GPUType to shader::Type.");
-      return Type::float_t;
+    case GPU_INT:
+      return Type::int_t;
+    case GPU_INT2:
+      return Type::int2_t;
+    case GPU_INT3:
+      return Type::int3_t;
+    case GPU_INT4:
+      return Type::int4_t;
+    case GPU_BOOL:
+      return Type::bool_t;
+    case GPU_NONE:
+    case GPU_TEX1D_ARRAY:
+    case GPU_TEX2D:
+    case GPU_TEX2D_ARRAY:
+    case GPU_TEX3D:
+    case GPU_CLOSURE:
+    case GPU_ATTR:
+    case GPU_KERNEL_GLOBALS:
+    case GPU_SHADING_DATA:
+      break;
   }
+
+  BLI_assert_msg(0, "Error: Cannot convert GPUType to shader::Type.");
+  return Type::float_t;
 }
 
 static inline std::ostream &operator<<(std::ostream &stream, const Type type)
@@ -453,6 +494,7 @@ enum class BuiltinBits {
   FRONT_FACING = (1 << 4),
   GLOBAL_INVOCATION_ID = (1 << 5),
   INSTANCE_ID = (1 << 6),
+  INSTANCE_INDEX = INSTANCE_ID, /* Map to the same value. */
   /**
    * Allow setting the target layer when the output is a layered frame-buffer.
    * \note Emulated through geometry shader on older hardware.
@@ -483,21 +525,24 @@ enum class BuiltinBits {
   /* On metal, tag the shader to use argument buffer to overcome the 16 sampler limit. */
   USE_SAMPLER_ARG_BUFFER = (1 << 20),
 
-  /* WORKAROUND: Used to disable viewport index programmatically. */
-  NO_VIEWPORT_INDEX = (1 << 16),
+  /* Selective enablement of ray queries. */
+  RAY_QUERY = (1 << 21),
+
   /* Disable our own GPU shader preprocessor optimizer in case we can't ensure the
    * input is within spec. */
-  NO_PREPROCESSOR = (1 << 27),
-  /** If true, will bypass check that all buffer types have been linted by shader tool
+  NO_PREPROCESSOR = (1 << 23),
+  /**
+   * If true, will bypass check that all buffer types have been linted by shader tool
    * (e.g. using [[host_shared]]). This is needed for struct that are not parsed or are
-   * not yet supported by the host_shared check (false negative). */
-  NO_BUFFER_TYPE_LINTING = (1 << 27),
+   * not yet supported by the host_shared check (false negative).
+   */
+  NO_BUFFER_TYPE_LINTING = (1 << 24),
   /* Not a builtin but a flag we use to tag shaders that use the debug features. */
-  USE_PRINTF = (1 << 28),
-  USE_DEBUG_DRAW = (1 << 29),
+  USE_PRINTF = (1 << 25),
+  USE_DEBUG_DRAW = (1 << 26),
 
   /* Shader source needs to be implemented at runtime. */
-  RUNTIME_GENERATED = (1 << 30),
+  RUNTIME_GENERATED = (1 << 27),
 };
 ENUM_OPERATORS(BuiltinBits);
 
@@ -541,14 +586,16 @@ enum class ImageType {
 #  define TYPES_EXPAND(s) \
     AtomicUint##s, AtomicInt##s, usampler##s##Atomic = AtomicUint##s, \
                                  isampler##s##Atomic = AtomicInt##s
-  /** Atomic texture type wrappers.
+  /**
+   * Atomic texture type wrappers.
    * For OpenGL, these map to the equivalent (U)INT_* types.
    * NOTE: Atomic variants MUST be used if the texture bound to this resource has usage flag:
    * `GPU_TEXTURE_USAGE_ATOMIC`, even if atomic texture operations are not used in the given
    * shader.
    * The shader source MUST also utilize the correct atomic sampler handle e.g.
    * `usampler2DAtomic` in conjunction with these types, for passing texture/image resources into
-   * functions. */
+   * functions.
+   */
   TYPES_EXPAND(2D),
   TYPES_EXPAND(2DArray),
   TYPES_EXPAND(3D),
@@ -572,14 +619,16 @@ enum class ImageReadWriteType {
 #  define TYPES_EXPAND(s) \
     AtomicUint##s = int(ImageType::AtomicUint##s), AtomicInt##s = int(ImageType::AtomicInt##s), \
     uimage##s##Atomic = AtomicUint##s, iimage##s##Atomic = AtomicInt##s
-  /** Atomic texture type wrappers.
+  /**
+   * Atomic texture type wrappers.
    * For OpenGL, these map to the equivalent (U)INT_* types.
    * NOTE: Atomic variants MUST be used if the texture bound to this resource has usage flag:
    * `GPU_TEXTURE_USAGE_ATOMIC`, even if atomic texture operations are not used in the given
    * shader.
    * The shader source MUST also utilize the correct atomic sampler handle e.g.
    * `usampler2DAtomic` in conjunction with these types, for passing texture/image resources into
-   * functions. */
+   * functions.
+   */
   TYPES_EXPAND(2D),
   TYPES_EXPAND(2DArray),
   TYPES_EXPAND(3D),
@@ -608,10 +657,13 @@ enum class Qualifier {
   no_restrict = (1 << 0),
   read = (1 << 1),
   write = (1 << 2),
+  coherent = (1 << 3),
+  /** Coherent is paired with read_write for simplification.  */
+  read_write_coherent = coherent | read | write,
   /** Shorthand version of combined flags. */
   read_write = read | write,
   read_no_restrict = read | no_restrict,
-  QUALIFIER_MAX = (write << 1) - 1,
+  QUALIFIER_MAX = (coherent << 1) - 1,
 };
 ENUM_OPERATORS(Qualifier);
 
@@ -744,6 +796,17 @@ struct GeneratedSource {
 
 using GeneratedSourceList = Vector<shader::GeneratedSource, 0>;
 
+#  define TEST_EQUAL(a, b, _member) \
+    if (!((a)._member == (b)._member)) { \
+      return false; \
+    }
+
+#  define TEST_VECTOR_EQUAL(a, b, _vector) \
+    TEST_EQUAL(a, b, _vector.size()); \
+    for (auto i : _vector.index_range()) { \
+      TEST_EQUAL(a, b, _vector[i]); \
+    }
+
 /**
  * \brief Describe inputs & outputs, stage interfaces, resources and sources of a shader.
  *        If all data is correctly provided, this is all that is needed to create and compile
@@ -753,41 +816,6 @@ using GeneratedSourceList = Vector<shader::GeneratedSource, 0>;
  *            #ShaderCreateInfo are not freed until it is consumed or deleted.
  */
 struct ShaderCreateInfo {
-  /** Shader name for debugging. */
-  std::string name_;
-  /** True if the shader is static and can be pre-compiled at compile time. */
-  bool do_static_compilation_ = false;
-  /** True if the shader is not part of gpu_shader_create_info_list. */
-  bool is_generated_ = true;
-  /** If true, all additionally linked create info will be merged into this one. */
-  bool finalized_ = false;
-  /** If true, all resources will have an automatic location assigned. */
-  bool auto_resource_location_ = false;
-  /** If true, force depth and stencil tests to always happen before fragment shader invocation. */
-  bool early_fragment_test_ = false;
-  /** Allow optimization when fragment shader writes to `gl_FragDepth`. */
-  DepthWrite depth_write_ = DepthWrite::UNCHANGED;
-  /** GPU Backend compatibility flag. Temporary requirement until Metal enablement is fully
-   * complete. */
-  bool metal_backend_only_ = false;
-  /**
-   * Maximum length of all the resource names including each null terminator.
-   * Only for names used by #gpu::ShaderInterface.
-   */
-  size_t interface_names_size_ = 0;
-  /** Manually set builtins. */
-  BuiltinBits builtins_ = BuiltinBits::NONE;
-  /** Manually set generated code. */
-  std::string vertex_source_generated;
-  std::string fragment_source_generated;
-  std::string compute_source_generated;
-  std::string geometry_source_generated;
-  std::string typedef_source_generated;
-  /** Manually set generated dependencies file names. */
-  Vector<StringRefNull, 0> dependencies_generated;
-
-  GeneratedSourceList generated_sources;
-
   using ConditionFn = std::function<bool(Span<CompilationConstant>)>;
   struct Conditions : Vector<ConditionFn, 0> {
 
@@ -811,21 +839,66 @@ struct ShaderCreateInfo {
     }
   };
 
-#  define TEST_EQUAL(a, b, _member) \
-    if (!((a)._member == (b)._member)) { \
-      return false; \
-    }
+  /** Shader name for debugging. */
+  std::string name_;
+  /** True if the shader is static and can be pre-compiled at compile time. */
+  bool do_static_compilation_ = false;
+  /** True if the shader is not part of gpu_shader_create_info_list. */
+  bool is_generated_ = true;
+  /** If true, all additionally linked create info will be merged into this one. */
+  bool finalized_ = false;
+  /** If true, force depth and stencil tests to always happen before fragment shader invocation. */
+  bool early_fragment_test_ = false;
+  /** Allow optimization when fragment shader writes to `gl_FragDepth`. */
+  DepthWrite depth_write_ = DepthWrite::UNCHANGED;
+  /**
+   * GPU Backend compatibility flag. Temporary requirement until Metal enablement is fully
+   * complete.
+   */
+  bool metal_backend_only_ = false;
+  /**
+   * Maximum length of all the resource names including each null terminator.
+   * Only for names used by #gpu::ShaderInterface.
+   */
+  size_t interface_names_size_ = 0;
+  /** Manually set builtins. */
+  struct BuiltinBit {
+    BuiltinBits bit = BuiltinBits::NONE;
+    Conditions conditions;
 
-#  define TEST_VECTOR_EQUAL(a, b, _vector) \
-    TEST_EQUAL(a, b, _vector.size()); \
-    for (auto i : _vector.index_range()) { \
-      TEST_EQUAL(a, b, _vector[i]); \
+    bool operator==(const BuiltinBit &b) const
+    {
+      TEST_EQUAL(*this, b, bit);
+      return true;
     }
+  };
+  Vector<BuiltinBit, 0> builtins_;
+
+  BuiltinBits builtins_combined() const
+  {
+    BuiltinBits bits = BuiltinBits::NONE;
+    for (const BuiltinBit &value : builtins_) {
+      bits = BuiltinBits(bits | value.bit);
+    }
+    return bits;
+  }
+
+  /** Manually set generated code. */
+  std::string vertex_source_generated;
+  std::string fragment_source_generated;
+  std::string compute_source_generated;
+  std::string geometry_source_generated;
+  std::string typedef_source_generated;
+  /** Manually set generated dependencies file names. */
+  Vector<StringRefNull, 0> dependencies_generated;
+
+  GeneratedSourceList generated_sources;
 
   struct VertIn {
     int index;
     Type type;
     ResourceString name;
+    Conditions conditions;
 
     bool operator==(const VertIn &b) const
     {
@@ -877,6 +950,7 @@ struct ShaderCreateInfo {
     StringRefNull name;
     /* NOTE: Currently only supported by Metal. */
     int raster_order_group;
+    Conditions conditions;
 
     bool operator==(const FragOut &b) const
     {
@@ -897,6 +971,7 @@ struct ShaderCreateInfo {
     StringRefNull name;
     /* NOTE: Currently only supported by Metal. */
     int raster_order_group;
+    Conditions conditions;
 
     bool operator==(const SubpassIn &b) const
     {
@@ -934,7 +1009,6 @@ struct ShaderCreateInfo {
 
   struct Sampler {
     ImageType type;
-    GPUSamplerState sampler;
     StringRefNull name;
   };
 
@@ -956,12 +1030,25 @@ struct ShaderCreateInfo {
     ResourceString name;
   };
 
+  /** Array of storage buffers, each one containing an unsized array of `type_name`. */
+  struct BufferBindingArray {
+    Qualifier qualifiers;
+    StringRefNull type_name;
+    StringRefNull name;
+  };
+
+  struct AccelerationStructure {
+    StringRefNull name;
+  };
+
   struct Resource {
     enum BindType {
       UNIFORM_BUFFER = 0,
       STORAGE_BUFFER,
       SAMPLER,
       IMAGE,
+      ACCELERATION_STRUCTURE,
+      BUFFER_BINDING_ARRAY,
     };
 
     /* Name of the create info that declared this resource. */
@@ -974,6 +1061,8 @@ struct ShaderCreateInfo {
       Image image;
       UniformBuf uniformbuf;
       StorageBuf storagebuf;
+      AccelerationStructure acceleration_structure;
+      BufferBindingArray buffer_binding_array;
     };
 
     Resource(const ShaderCreateInfo &info, BindType type, int _slot, ConditionFn cond)
@@ -998,7 +1087,6 @@ struct ShaderCreateInfo {
           break;
         case SAMPLER:
           TEST_EQUAL(*this, b, sampler.type);
-          TEST_EQUAL(*this, b, sampler.sampler);
           TEST_EQUAL(*this, b, sampler.name);
           break;
         case IMAGE:
@@ -1006,6 +1094,14 @@ struct ShaderCreateInfo {
           TEST_EQUAL(*this, b, image.type);
           TEST_EQUAL(*this, b, image.qualifiers);
           TEST_EQUAL(*this, b, image.name);
+          break;
+        case ACCELERATION_STRUCTURE:
+          TEST_EQUAL(*this, b, acceleration_structure.name);
+          break;
+        case BUFFER_BINDING_ARRAY:
+          TEST_EQUAL(*this, b, buffer_binding_array.qualifiers);
+          TEST_EQUAL(*this, b, buffer_binding_array.type_name);
+          TEST_EQUAL(*this, b, buffer_binding_array.name);
           break;
       }
       return true;
@@ -1044,13 +1140,30 @@ struct ShaderCreateInfo {
     return all_resources;
   }
 
-  Vector<StageInterfaceInfo *, 0> vertex_out_interfaces_;
-  Vector<StageInterfaceInfo *, 0> geometry_out_interfaces_;
+  struct StageInterfaceInfoHandle {
+    StageInterfaceInfo *iface;
+    Conditions conditions;
+
+    operator StageInterfaceInfo *() const
+    {
+      return iface;
+    }
+
+    bool operator==(const StageInterfaceInfoHandle &b) const
+    {
+      TEST_EQUAL(*this, b, iface);
+      return true;
+    }
+  };
+
+  Vector<StageInterfaceInfoHandle, 0> vertex_out_interfaces_;
+  Vector<StageInterfaceInfoHandle, 0> geometry_out_interfaces_;
 
   struct PushConst {
     Type type;
     ResourceString name;
     int array_size;
+    Conditions conditions;
 
     int array_size_safe() const
     {
@@ -1105,6 +1218,8 @@ struct ShaderCreateInfo {
   ushort mtl_max_threads_per_threadgroup_ = 0;
 #  endif
 
+  bool with_fast_math_ = true;
+
  public:
   ShaderCreateInfo(const char *name);
 
@@ -1122,16 +1237,17 @@ struct ShaderCreateInfo {
   /** \name Shaders in/outs (fixed function pipeline config)
    * \{ */
 
-  Self &vertex_in(int slot, Type type, StringRefNull name)
+  Self &vertex_in(int slot, Type type, StringRefNull name, ConditionFn cond = nullptr)
   {
-    vertex_inputs_.append({slot, type, name});
+    vertex_inputs_.append({slot, type, name, cond ? Conditions(cond) : Conditions()});
     interface_names_size_ += name.size() + 1;
     return *static_cast<Self *>(this);
   }
 
-  Self &vertex_out(StageInterfaceInfo &interface)
+  Self &vertex_out(StageInterfaceInfo &interface, ConditionFn cond = nullptr)
   {
-    vertex_out_interfaces_.append(&interface);
+    vertex_out_interfaces_.append(
+        StageInterfaceInfoHandle{&interface, cond ? Conditions(cond) : Conditions()});
     return *static_cast<Self *>(this);
   }
 
@@ -1171,9 +1287,9 @@ struct ShaderCreateInfo {
    * appended in the geometry shader IF AND ONLY IF the vertex_out interface instance name matches
    * the geometry_out interface instance name.
    */
-  Self &geometry_out(StageInterfaceInfo &interface)
+  Self &geometry_out(StageInterfaceInfo &interface, ConditionFn cond = nullptr)
   {
-    geometry_out_interfaces_.append(&interface);
+    geometry_out_interfaces_.append_as(&interface, cond ? Conditions(cond) : Conditions());
     return *static_cast<Self *>(this);
   }
 
@@ -1181,9 +1297,11 @@ struct ShaderCreateInfo {
                      Type type,
                      StringRefNull name,
                      DualBlend blend = DualBlend::NONE,
-                     int raster_order_group = -1)
+                     int raster_order_group = -1,
+                     ConditionFn cond = nullptr)
   {
-    fragment_outputs_.append({slot, type, blend, name, raster_order_group});
+    fragment_outputs_.append(
+        {slot, type, blend, name, raster_order_group, cond ? Conditions(cond) : Conditions()});
     return *static_cast<Self *>(this);
   }
 
@@ -1351,6 +1469,35 @@ struct ShaderCreateInfo {
     return *static_cast<Self *>(this);
   }
 
+  Self &buffer_binding_array(int slot,
+                             Qualifier qualifiers,
+                             StringRefNull type_name,
+                             StringRefNull name,
+                             Frequency freq = Frequency::PASS,
+                             ConditionFn cond = nullptr)
+  {
+    Resource res(*this, Resource::BindType::BUFFER_BINDING_ARRAY, slot, cond);
+    res.buffer_binding_array.qualifiers = qualifiers;
+    res.buffer_binding_array.type_name = type_name;
+    res.buffer_binding_array.name = name;
+    resources_get_(freq).append(res);
+    interface_names_size_ += name.size() + 1;
+    return *static_cast<Self *>(this);
+  }
+
+  Self &acceleration_structure(int slot,
+                               StringRefNull name,
+                               Frequency freq = Frequency::PASS,
+                               ConditionFn cond = nullptr)
+  {
+    Resource res(*this, Resource::BindType::ACCELERATION_STRUCTURE, slot, cond);
+    res.acceleration_structure.name = name;
+    resources_get_(freq).append(res);
+    interface_names_size_ += name.size() + 1;
+    builtins(BuiltinBits::RAY_QUERY);
+    return *(Self *)this;
+  }
+
   Self &image(int slot,
               TextureFormat format,
               Qualifier qualifiers,
@@ -1373,15 +1520,11 @@ struct ShaderCreateInfo {
                 ImageType type,
                 StringRefNull name,
                 Frequency freq = Frequency::PASS,
-                GPUSamplerState sampler = GPUSamplerState::internal_sampler(),
                 ConditionFn cond = nullptr)
   {
     Resource res(*this, Resource::BindType::SAMPLER, slot, cond);
     res.sampler.type = type;
     res.sampler.name = name;
-    /* Produces ASAN errors for the moment. */
-    // res.sampler.sampler = sampler;
-    UNUSED_VARS(sampler);
     resources_get_(freq).append(res);
     interface_names_size_ += name.size() + 1;
     return *static_cast<Self *>(this);
@@ -1438,14 +1581,17 @@ struct ShaderCreateInfo {
    * 128bytes.
    * \{ */
 
-  Self &push_constant(Type type, StringRefNull name, int array_size = 0)
+  Self &push_constant(Type type,
+                      StringRefNull name,
+                      int array_size = 0,
+                      ConditionFn cond = nullptr)
   {
     /* We don't have support for UINT push constants yet, use INT instead. */
     BLI_assert(type != Type::uint_t);
     BLI_assert_msg(name.find("[") == -1,
                    "Array syntax is forbidden for push constants."
                    "Use the array_size parameter instead.");
-    push_constants_.append({type, name, array_size});
+    push_constants_.append_as(type, name, array_size, cond ? Conditions(cond) : Conditions());
     interface_names_size_ += name.size() + 1;
     return *static_cast<Self *>(this);
   }
@@ -1474,9 +1620,9 @@ struct ShaderCreateInfo {
     return *static_cast<Self *>(this);
   }
 
-  Self &builtins(BuiltinBits builtin)
+  Self &builtins(BuiltinBits builtin, ConditionFn cond = nullptr)
   {
-    builtins_ |= builtin;
+    builtins_.append_as(builtin, cond ? Conditions(cond) : Conditions());
     return *static_cast<Self *>(this);
   }
 
@@ -1484,12 +1630,6 @@ struct ShaderCreateInfo {
   Self &depth_write(DepthWrite value)
   {
     depth_write_ = value;
-    return *static_cast<Self *>(this);
-  }
-
-  Self &auto_resource_location(bool value)
-  {
-    auto_resource_location_ = value;
     return *static_cast<Self *>(this);
   }
 
@@ -1520,9 +1660,9 @@ struct ShaderCreateInfo {
     return *static_cast<Self *>(this);
   }
 
-  Self &additional_info_with_condition(StringRefNull info_name, ConditionFn cond)
+  Self &additional_info_with_condition(StringRefNull info_name, ConditionFn cond = nullptr)
   {
-    additional_infos_.append({info_name, {cond}});
+    additional_infos_.append_as(info_name, cond ? Conditions(cond) : Conditions());
     return *static_cast<Self *>(this);
   }
 
@@ -1567,6 +1707,17 @@ struct ShaderCreateInfo {
     return *static_cast<Self *>(this);
   }
 
+  /**
+   * Allow to disable fast math for this shader.
+   * Might not be available on all platform or API.
+   * Will propagate to other create infos.
+   */
+  Self &no_fast_math()
+  {
+    with_fast_math_ = false;
+    return *static_cast<Self *>(this);
+  }
+
   /** \} */
 
   /* -------------------------------------------------------------------- */
@@ -1582,14 +1733,29 @@ struct ShaderCreateInfo {
   void finalize(const bool recursive = false);
 
   std::string resource_guard_defines(Span<CompilationConstant> constants) const;
+  std::string iface_guard_defines() const;
 
-  void extend_predicate(Vector<Resource, 0> &resource_vector,
-                        ShaderCreateInfo::Resource res_copy,
-                        Span<ConditionFn> additional_conditions) const;
+  /** Append #copy with #additional_conditions added to its own. */
+  template<typename T>
+  void extend_predicate(Vector<T, 0> &vector,
+                        T copy,
+                        Span<ConditionFn> additional_conditions) const
+  {
+    copy.conditions.extend(additional_conditions);
+    /* IMPORTANT: We keep duplicates until we evaluate the conditions. */
+    vector.append(copy);
+  }
+
   void assert_no_overlap(const ShaderCreateInfo &info,
                          const bool test,
                          const StringRefNull error) const;
-  void set_resource_slot(Resource &res, int &images, int &samplers, int &ubos, int &ssbos) const;
+  void set_resource_slot(Resource &res,
+                         int &images,
+                         int &samplers,
+                         int &ubos,
+                         int &ssbos,
+                         int &acceleration_structures,
+                         int &buffer_binding_arrays) const;
   std::string check_error() const;
   bool is_vulkan_compatible() const;
 
@@ -1608,7 +1774,7 @@ struct ShaderCreateInfo {
    * code. So we do not compare name and some other internal stuff. */
   bool operator==(const ShaderCreateInfo &b) const
   {
-    TEST_EQUAL(*this, b, builtins_);
+    TEST_VECTOR_EQUAL(*this, b, builtins_);
     TEST_EQUAL(*this, b, vertex_source_generated);
     TEST_EQUAL(*this, b, fragment_source_generated);
     TEST_EQUAL(*this, b, compute_source_generated);
@@ -1654,6 +1820,14 @@ struct ShaderCreateInfo {
           break;
         case Resource::BindType::IMAGE:
           stream << "IMAGE(" << res.slot << ", " << res.image.name << ")" << std::endl;
+          break;
+        case Resource::BindType::ACCELERATION_STRUCTURE:
+          stream << "ACCELERATION_STRUCTURE(" << res.slot << ", "
+                 << res.acceleration_structure.name << ")" << std::endl;
+          break;
+        case Resource::BindType::BUFFER_BINDING_ARRAY:
+          stream << "BUFFER_BINDING_ARRAY(" << res.slot << ", " << res.buffer_binding_array.name
+                 << ")" << std::endl;
           break;
       }
     };
@@ -1731,8 +1905,6 @@ struct ShaderCreateInfo {
     }
     return slot;
   }
-
-  std::string buffer_typename(StringRefNull type_name, bool uniform_buffer = false) const;
 
   /** \} */
 

@@ -25,7 +25,7 @@ static int gpu_shader_camera(GPUMaterial *mat,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "camera", in, out);
+  return GPU_stack_link(mat, node, "camera", in, out, GPU_kernel_globals(), GPU_shading_data());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -55,6 +55,8 @@ void register_node_type_sh_camera()
   ntype.declare = file_ns::node_declare;
   ntype.gpu_fn = file_ns::gpu_shader_camera;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.deduplicate_equal = bke::node_equal_common;
+  ntype.deduplicate_hash = bke::node_hash_common;
 
   bke::node_register_type(ntype);
 }

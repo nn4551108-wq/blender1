@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup geo
+ */
+
 #ifdef WITH_OPENVDB
 #  include <openvdb/openvdb.h>
 #endif
@@ -29,49 +33,16 @@
 
 namespace blender::geometry {
 
-static void translate_positions(MutableSpan<float3> positions, const float3 &translation)
-{
-  threading::parallel_for(positions.index_range(), 2048, [&](const IndexRange range) {
-    for (float3 &position : positions.slice(range)) {
-      position += translation;
-    }
-  });
-}
-
-static void translate_pointcloud(PointCloud &pointcloud, const float3 translation)
-{
-  if (math::is_zero(translation)) {
-    return;
-  }
-
-  std::optional<Bounds<float3>> bounds;
-  if (pointcloud.runtime->bounds_cache.is_cached()) {
-    bounds = pointcloud.runtime->bounds_cache.data();
-  }
-
-  bke::MutableAttributeAccessor attributes = pointcloud.attributes_for_write();
-  bke::SpanAttributeWriter position = attributes.lookup_or_add_for_write_span<float3>(
-      "position", bke::AttrDomain::Point);
-  translate_positions(position.span, translation);
-  position.finish();
-
-  if (bounds) {
-    bounds->min += translation;
-    bounds->max += translation;
-    pointcloud.runtime->bounds_cache.ensure([&](Bounds<float3> &r_data) { r_data = *bounds; });
-  }
-}
-
 static void transform_pointcloud(PointCloud &pointcloud, const float4x4 &transform)
 {
   bke::MutableAttributeAccessor attributes = pointcloud.attributes_for_write();
-  bke::SpanAttributeWriter position = attributes.lookup_or_add_for_write_span<float3>(
+  bke::SpanAttributeWriter position = attributes.ensure_for_write_span<float3>(
       "position", bke::AttrDomain::Point);
   math::transform_points(transform, position.span);
   position.finish();
 }
 
-static void translate_greasepencil(GreasePencil &grease_pencil, const float3 translation)
+static void translate_greasepencil_layers(GreasePencil &grease_pencil, const float3 translation)
 {
   using namespace blender::bke::greasepencil;
   for (const int layer_index : grease_pencil.layers().index_range()) {
@@ -79,6 +50,19 @@ static void translate_greasepencil(GreasePencil &grease_pencil, const float3 tra
     float4x4 local_transform = layer.local_transform();
     local_transform.location() += translation;
     layer.set_local_transform(local_transform);
+  }
+}
+
+static void translate_greasepencil_points(GreasePencil &grease_pencil, const float3 translation)
+{
+  using namespace blender::bke::greasepencil;
+  for (const int layer_index : grease_pencil.layers().index_range()) {
+    Drawing *drawing = grease_pencil.get_eval_drawing(grease_pencil.layer(layer_index));
+    if (drawing == nullptr || drawing->strokes().is_empty()) {
+      continue;
+    }
+    drawing->strokes_for_write().translate(translation);
+    drawing->tag_positions_changed();
   }
 }
 
@@ -222,7 +206,7 @@ static void transform_gizmo_edit_hints(bke::GizmoEditHints &edit_hints, const fl
 static void translate_curve_edit_hints(bke::CurvesEditHints &edit_hints, const float3 &translation)
 {
   if (const std::optional<MutableSpan<float3>> positions = edit_hints.positions_for_write()) {
-    translate_positions(*positions, translation);
+    math::translate_points(*positions, translation);
   }
 }
 
@@ -233,11 +217,9 @@ static void translate_gizmos_edit_hints(bke::GizmoEditHints &edit_hints, const f
   }
 }
 
-void translate_geometry(bke::GeometrySet &geometry, const float3 translation)
+static void translate_mesh_curves_pointcloud_instances(bke::GeometrySet &geometry,
+                                                       const float3 translation)
 {
-  if (math::is_zero(translation)) {
-    return;
-  }
   if (Curves *curves = geometry.get_curves_for_write()) {
     curves->geometry.wrap().translate(translation);
   }
@@ -245,16 +227,35 @@ void translate_geometry(bke::GeometrySet &geometry, const float3 translation)
     bke::mesh_translate(*mesh, translation, false);
   }
   if (PointCloud *pointcloud = geometry.get_pointcloud_for_write()) {
-    translate_pointcloud(*pointcloud, translation);
-  }
-  if (GreasePencil *grease_pencil = geometry.get_grease_pencil_for_write()) {
-    translate_greasepencil(*grease_pencil, translation);
-  }
-  if (Volume *volume = geometry.get_volume_for_write()) {
-    translate_volume(*volume, translation);
+    bke::pointcloud_translate(*pointcloud, translation);
   }
   if (bke::Instances *instances = geometry.get_instances_for_write()) {
     translate_instances(*instances, translation);
+  }
+}
+
+void translate_points_and_instances(bke::GeometrySet &geometry, const float3 translation)
+{
+  if (math::is_zero(translation)) {
+    return;
+  }
+  translate_mesh_curves_pointcloud_instances(geometry, translation);
+  if (GreasePencil *grease_pencil = geometry.get_grease_pencil_for_write()) {
+    translate_greasepencil_points(*grease_pencil, translation);
+  }
+}
+
+void translate_geometry(bke::GeometrySet &geometry, const float3 translation)
+{
+  if (math::is_zero(translation)) {
+    return;
+  }
+  translate_mesh_curves_pointcloud_instances(geometry, translation);
+  if (GreasePencil *grease_pencil = geometry.get_grease_pencil_for_write()) {
+    translate_greasepencil_layers(*grease_pencil, translation);
+  }
+  if (Volume *volume = geometry.get_volume_for_write()) {
+    translate_volume(*volume, translation);
   }
   if (bke::CurvesEditHints *curve_edit_hints = geometry.get_curve_edit_hints_for_write()) {
     translate_curve_edit_hints(*curve_edit_hints, translation);

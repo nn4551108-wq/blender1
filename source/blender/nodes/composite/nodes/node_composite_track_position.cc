@@ -53,7 +53,6 @@ static const EnumPropertyItem mode_items[] = {
      0,
      N_("Absolute Frame"),
      N_("Returns the position and speed of the marker at the given absolute frame")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -72,27 +71,31 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Vector>("Speed"_ustr).subtype(PROP_VELOCITY).dimensions(4);
 }
 
-static void node_init(const bContext *C, PointerRNA *ptr)
+static void node_init(bNodeTree * /*node_tree*/, bNode *node)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
-
   NodeTrackPosData *data = MEM_new<NodeTrackPosData>(__func__);
   node->storage = data;
+}
 
+static void node_init_api(const bContext *C, PointerRNA *node_ptr)
+{
   const Scene *scene = CTX_data_scene(C);
-  if (scene->clip) {
-    MovieClip *clip = scene->clip;
-    MovieTracking *tracking = &clip->tracking;
+  MovieClip *movie_clip = scene->clip;
+  if (!movie_clip) {
+    return;
+  }
 
-    node->id = &clip->id;
-    id_us_plus(&clip->id);
+  bNode *node = node_ptr->data_as<bNode>();
+  node->id = &movie_clip->id;
+  id_us_plus(&movie_clip->id);
 
-    const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
-    STRNCPY_UTF8(data->tracking_object, tracking_object->name);
+  NodeTrackPosData &data = node_storage(*node);
+  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(
+      &movie_clip->tracking);
+  STRNCPY_UTF8(data.tracking_object, tracking_object->name);
 
-    if (tracking_object->active_track) {
-      STRNCPY_UTF8(data->track_name, tracking_object->active_track->name);
-    }
+  if (tracking_object->active_track) {
+    STRNCPY_UTF8(data.track_name, tracking_object->active_track->name);
   }
 }
 
@@ -149,9 +152,7 @@ class TrackPositionOperation : public NodeOperation {
 
   void execute_position(MovieTrackingTrack *track, float2 current_marker_position, int2 size)
   {
-    Result &x_result = this->get_result("X");
-    Result &y_result = this->get_result("Y");
-    if (!x_result.should_compute() && !y_result.should_compute()) {
+    if (!this->is_result_needed("X"_ustr) && !this->is_result_needed("Y"_ustr)) {
       return;
     }
 
@@ -160,12 +161,14 @@ class TrackPositionOperation : public NodeOperation {
     const float2 reference_marker_position = compute_reference_marker_position(track);
     const float2 position = (current_marker_position - reference_marker_position) * float2(size);
 
-    if (x_result.should_compute()) {
+    if (this->is_result_needed("X"_ustr)) {
+      Result &x_result = this->get_result("X"_ustr);
       x_result.allocate_single_value();
       x_result.set_single_value(position.x);
     }
 
-    if (y_result.should_compute()) {
+    if (this->is_result_needed("Y"_ustr)) {
+      Result &y_result = this->get_result("Y"_ustr);
       y_result.allocate_single_value();
       y_result.set_single_value(position.y);
     }
@@ -173,10 +176,11 @@ class TrackPositionOperation : public NodeOperation {
 
   void execute_speed(MovieTrackingTrack *track, float2 current_marker_position, int2 size)
   {
-    Result &result = this->get_result("Speed");
-    if (!result.should_compute()) {
+    if (!this->is_result_needed("Speed"_ustr)) {
       return;
     }
+
+    Result &result = this->get_result("Speed"_ustr);
 
     /* Compute the speed as the difference between the previous marker position and the current
      * marker position. Notice that we compute the speed from the current to the previous position,
@@ -201,18 +205,18 @@ class TrackPositionOperation : public NodeOperation {
 
   void execute_invalid()
   {
-    Result &x_result = this->get_result("X");
-    if (x_result.should_compute()) {
+    if (this->is_result_needed("X"_ustr)) {
+      Result &x_result = this->get_result("X"_ustr);
       x_result.allocate_single_value();
       x_result.set_single_value(0.0f);
     }
-    Result &y_result = this->get_result("Y");
-    if (y_result.should_compute()) {
+    if (this->is_result_needed("Y"_ustr)) {
+      Result &y_result = this->get_result("Y"_ustr);
       y_result.allocate_single_value();
       y_result.set_single_value(0.0f);
     }
-    Result &speed_result = this->get_result("Speed");
-    if (speed_result.should_compute()) {
+    if (this->is_result_needed("Speed"_ustr)) {
+      Result &speed_result = this->get_result("Speed"_ustr);
       speed_result.allocate_single_value();
       speed_result.set_single_value(float4(0.0f));
     }
@@ -320,7 +324,7 @@ class TrackPositionOperation : public NodeOperation {
    * added to the current scene frame. See the get_mode() method for more information. */
   int get_relative_frame()
   {
-    return this->get_input("Frame").get_single_value_default<int>();
+    return this->get_input("Frame"_ustr).get_single_value_default<int>();
   }
 
   /* Get the frame where the marker will be retrieved. This is the absolute frame for the absolute
@@ -338,18 +342,23 @@ class TrackPositionOperation : public NodeOperation {
    * will be retrieved. See the get_mode() method for more information. */
   int get_absolute_frame()
   {
-    return this->get_input("Frame").get_single_value_default<int>();
+    return this->get_input("Frame"_ustr).get_single_value_default<int>();
   }
 
   CMPNodeTrackPositionMode get_mode()
   {
     return CMPNodeTrackPositionMode(
-        this->get_input("Mode").get_single_value_default<MenuValue>().value);
+        this->get_input("Mode"_ustr).get_single_value_default<MenuValue>().value);
   }
 
   MovieClip *get_movie_clip()
   {
     return id_cast<MovieClip *>(node().id);
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
   }
 };
 
@@ -370,9 +379,12 @@ static void node_register()
   ntype.nclass = NODE_CLASS_INPUT;
   ntype.declare = node_declare;
   ntype.draw_buttons = node_draw_buttons;
-  ntype.initfunc_api = node_init;
-  bke::node_type_storage(
-      ntype, "NodeTrackPosData", node_free_standard_storage, node_copy_standard_storage);
+  ntype.initfunc = node_init;
+  ntype.initfunc_api = node_init_api;
+  bke::node_type_storage(ntype,
+                         "NodeTrackPosData",
+                         node_free_standard_storage<NodeTrackPosData>,
+                         node_copy_standard_storage<NodeTrackPosData>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

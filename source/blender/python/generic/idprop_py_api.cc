@@ -8,6 +8,8 @@
 
 #include <algorithm>
 
+#include <fmt/format.h>
+
 #include <Python.h>
 
 #include "python_compat.hh" /* IWYU pragma: keep. */
@@ -23,6 +25,9 @@
 
 #include "DNA_ID.h" /* ID property definitions. */
 
+#include "RNA_access.hh"
+#include "RNA_types.hh"
+
 #define USE_STRING_COERCE
 
 #ifdef USE_STRING_COERCE
@@ -36,6 +41,8 @@ namespace blender {
 extern bool pyrna_id_FromPyObject(PyObject *obj, ID **id);
 extern PyObject *pyrna_id_CreatePyObject(ID *id);
 extern bool pyrna_id_CheckPyObject(PyObject *obj);
+extern bool pyrna_struct_CheckPyObject(PyObject *obj);
+extern PyObject *pyrna_struct_CreatePyObject(PointerRNA *ptr);
 
 /* Currently there is no need to expose this publicly. */
 static PyObject *BPy_IDGroup_IterKeys_CreatePyObject(BPy_IDProperty *group, const bool reversed);
@@ -48,6 +55,76 @@ static PyObject *BPy_IDGroup_ViewItems_CreatePyObject(BPy_IDProperty *group);
 
 static BPy_IDGroup_View *IDGroup_View_New_WithType(BPy_IDProperty *group, PyTypeObject *type);
 static int BPy_IDGroup_Contains(BPy_IDProperty *self, PyObject *value);
+
+/**
+ * Struct and util to gather some info about IDP_ARRAY items, based on its sub-type, and do common
+ * error handling.
+ */
+struct IDP_ArrayTypeInfo {
+  const PyTypeObject *item_py_type = nullptr;
+  const char *typecode = "";
+  const int item_size = -1;
+
+  std::string invalid_type_info = {};
+  bool is_valid = false;
+};
+
+static const IDP_ArrayTypeInfo &idp_array_subtype_info(eIDPropertyType array_subtype)
+{
+  static IDP_ArrayTypeInfo idp_float = {
+      .item_py_type = &PyFloat_Type,
+      .typecode = "f",
+      .item_size = int(sizeof(float)),
+      .is_valid = true,
+  };
+  static IDP_ArrayTypeInfo idp_double = {
+      .item_py_type = &PyFloat_Type,
+      .typecode = "d",
+      .item_size = int(sizeof(double)),
+      .is_valid = true,
+  };
+  static IDP_ArrayTypeInfo idp_bool = {
+      .item_py_type = &PyBool_Type,
+      .typecode = "b",
+      .item_size = int(sizeof(int8_t)),
+      .is_valid = true,
+  };
+  static IDP_ArrayTypeInfo idp_int = {
+      .item_py_type = &PyLong_Type,
+      .typecode = "i",
+      .item_size = int(sizeof(int32_t)),
+      .is_valid = true,
+  };
+  static IDP_ArrayTypeInfo idp_group = {
+      .invalid_type_info = fmt::format("Unsupported array of 'Group' items (type '{}')",
+                                       int(IDP_GROUP)),
+      .is_valid = false,
+  };
+  static IDP_ArrayTypeInfo idp_unknown = {
+      .invalid_type_info = "invalid/corrupt array type",
+      .is_valid = false,
+  };
+
+  switch (array_subtype) {
+    case IDP_FLOAT:
+      return idp_float;
+    case IDP_DOUBLE:
+      return idp_double;
+    case IDP_BOOLEAN:
+      return idp_bool;
+    case IDP_INT:
+      return idp_int;
+    case IDP_GROUP:
+      return idp_group;
+    default:
+      return idp_unknown;
+  }
+}
+
+static const IDP_ArrayTypeInfo &idp_array_subtype_info(char array_subtype)
+{
+  return idp_array_subtype_info(eIDPropertyType(array_subtype));
+}
 
 /* -------------------------------------------------------------------- */
 /** \name Python from ID-Property (Internal Conversions)
@@ -100,6 +177,20 @@ static PyObject *idprop_py_from_idp_group(ID *id, IDProperty *prop, IDProperty *
 static PyObject *idprop_py_from_idp_id(IDProperty *prop)
 {
   return pyrna_id_CreatePyObject(static_cast<ID *>(prop->data.pointer));
+}
+
+static PyObject *idprop_py_from_idp_struct(ID *id, IDProperty *prop)
+{
+  const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop->type);
+  if (!info || !prop->data.pointer) {
+    Py_RETURN_NONE;
+  }
+  StructRNA *srna = RNA_struct_find(info->rna_identifier.c_str());
+  if (srna == nullptr) {
+    Py_RETURN_NONE;
+  }
+  PointerRNA ptr = RNA_pointer_create_discrete(id, srna, prop->data.pointer);
+  return pyrna_struct_CreatePyObject(&ptr);
 }
 
 static PyObject *idprop_py_from_idp_array(ID *id, IDProperty *prop)
@@ -178,6 +269,8 @@ PyObject *BPy_IDGroup_WrapData(ID *id, IDProperty *prop, IDProperty *parent)
       return idprop_py_from_idp_idparray(id, prop); /* this could be better a internal type */
     case IDP_ID:
       return idprop_py_from_idp_id(prop);
+    IDP_ANY_STRUCT_TYPE_CASE:
+      return idprop_py_from_idp_struct(id, prop);
     default:
       Py_RETURN_NONE;
   }
@@ -474,6 +567,7 @@ static IDProperty *idp_from_PyFloat(IDProperty *prop_exist,
         case IDP_DOUBLE:
         case IDP_IDPARRAY:
         case IDP_BOOLEAN:
+        IDP_ANY_STRUCT_TYPE_CASE:
           break;
       }
     }
@@ -511,6 +605,7 @@ static IDProperty *idp_from_PyBool(IDProperty *prop_exist,
         case IDP_DOUBLE:
         case IDP_IDPARRAY:
         case IDP_BOOLEAN:
+        IDP_ANY_STRUCT_TYPE_CASE:
           break;
       }
     }
@@ -558,6 +653,7 @@ static IDProperty *idp_from_PyLong(IDProperty *prop_exist,
         case IDP_ID:
         case IDP_IDPARRAY:
         case IDP_BOOLEAN:
+        IDP_ANY_STRUCT_TYPE_CASE:
           break;
       }
     }
@@ -619,23 +715,18 @@ static IDProperty *idp_from_PyBytes(IDProperty *prop_exist,
                                     const bool can_create)
 {
   IDProperty *prop = nullptr;
-  Py_ssize_t value_len = PyBytes_GET_SIZE(ob);
-  const char *value = PyBytes_AS_STRING(ob);
+  const StringRef value(PyBytes_AS_STRING(ob), PyBytes_GET_SIZE(ob));
 
   if (prop_exist) {
     if (prop_exist->type == IDP_STRING && prop_exist->subtype == IDP_STRING_SUB_BYTE) {
-      IDP_AssignStringMaxSize(prop_exist, value, int(value_len) + 1);
+      IDP_AssignStringBytes(prop_exist, value);
       prop = prop_exist;
     }
     /* No conversion. */
   }
 
   if (!prop && can_create) {
-    IDPropertyTemplate val = {0};
-    val.string.str = value;
-    val.string.len = int(value_len);
-    val.string.subtype = IDP_STRING_SUB_BYTE;
-    prop = IDP_New(IDP_STRING, &val, name);
+    prop = IDP_NewStringBytes(value, name);
   }
 
   return prop;
@@ -1060,7 +1151,11 @@ IDProperty *BPy_IDProperty_FromPyObject(IDProperty *prop_exist,
     return idp_from_DatablockPointer(prop_exist, name, ob, do_conversion, can_create);
   }
   if (PyMapping_Check(ob)) {
-    return idp_from_PyMapping(prop_exist, name, ob, do_conversion, can_create);
+    /* Any bpy_struct succeeds the PyMapping_Check but fails further down with a more confusing
+     * error. Check this case early so that a more useful error message is created below. */
+    if (!pyrna_struct_CheckPyObject(ob)) {
+      return idp_from_PyMapping(prop_exist, name, ob, do_conversion, can_create);
+    }
   }
 
   PyErr_Format(
@@ -1215,6 +1310,15 @@ PyObject *BPy_IDGroup_MapDataToPy(IDProperty *prop)
       return idprop_py_from_idp_bool(prop);
     case IDP_ID:
       return idprop_py_from_idp_id(prop);
+    IDP_ANY_STRUCT_TYPE_CASE: {
+      /* Struct IDProperty can't be converted to a detached Python value because their lifetime is
+       * bound to the IDProperty. */
+      PyErr_Format(PyExc_TypeError,
+                   "cannot convert IDProperty '%s' of type '%s' to a Python value",
+                   prop->name,
+                   IDP_type_str(prop));
+      return nullptr;
+    }
     case IDP_ARRAY: {
       PyObject *seq = PyList_New(prop->len);
       int i;
@@ -1222,6 +1326,13 @@ PyObject *BPy_IDGroup_MapDataToPy(IDProperty *prop)
       if (!seq) {
         PyErr_Format(
             PyExc_RuntimeError, "%s: IDP_ARRAY: PyList_New(%d) failed", __func__, prop->len);
+        return nullptr;
+      }
+
+      const IDP_ArrayTypeInfo &type_info = idp_array_subtype_info(prop->subtype);
+      if (!type_info.is_valid) {
+        PyErr_Format(PyExc_RuntimeError, "%s: %s", __func__, type_info.invalid_type_info.c_str());
+        Py_DECREF(seq);
         return nullptr;
       }
 
@@ -1255,10 +1366,7 @@ PyObject *BPy_IDGroup_MapDataToPy(IDProperty *prop)
           break;
         }
         default:
-          PyErr_Format(
-              PyExc_RuntimeError, "%s: invalid/corrupt array type '%d'!", __func__, prop->subtype);
-          Py_DECREF(seq);
-          return nullptr;
+          BLI_assert_unreachable();
       }
 
       return seq;
@@ -1291,7 +1399,7 @@ PyObject *BPy_IDGroup_MapDataToPy(IDProperty *prop)
       PyObject *dict = _PyDict_NewPresized(prop->len);
       IDProperty *loop;
 
-      for (loop = static_cast<IDProperty *>(prop->data.group.first); loop; loop = loop->next) {
+      for (loop = prop->data.group.first(); loop; loop = loop->next) {
         PyObject *wrap = BPy_IDGroup_MapDataToPy(loop);
 
         /* BPy_IDGroup_MapDataToPy sets the error */
@@ -1474,7 +1582,7 @@ static PyObject *IDGroup_Iter_New_WithType(BPy_IDProperty *group,
     BLI_assert(!PyObject_GC_IsTracked((PyObject *)iter));
     PyObject_GC_Track(iter);
     iter->cur = static_cast<IDProperty *>(
-        (reversed ? group->prop->data.group.last : group->prop->data.group.first));
+        (reversed ? group->prop->data.group.last() : group->prop->data.group.first()));
     iter->len_init = group->prop->len;
   }
   else {
@@ -1753,7 +1861,14 @@ static PyObject *BPy_IDGroup_pop(BPy_IDProperty *self, PyObject *args)
   char *key;
   PyObject *def = nullptr;
 
-  if (!PyArg_ParseTuple(args, "s|O:pop", &key, &def)) {
+  if (!PyArg_ParseTuple(args,
+                        "s" /* `key` */
+                        "|" /* Optional arguments. */
+                        "O" /* `default` */
+                        ":pop",
+                        &key,
+                        &def))
+  {
     return nullptr;
   }
 
@@ -1799,9 +1914,7 @@ PyObject *BPy_Wrap_GetKeys(IDProperty *prop)
   IDProperty *loop;
   int i;
 
-  for (i = 0, loop = static_cast<IDProperty *>(prop->data.group.first); loop && (i < prop->len);
-       loop = loop->next, i++)
-  {
+  for (i = 0, loop = prop->data.group.first(); loop && (i < prop->len); loop = loop->next, i++) {
     PyList_SET_ITEM(list, i, PyUnicode_FromString(loop->name));
   }
 
@@ -1826,9 +1939,7 @@ PyObject *BPy_Wrap_GetValues(ID *id, IDProperty *prop)
   IDProperty *loop;
   int i;
 
-  for (i = 0, loop = static_cast<IDProperty *>(prop->data.group.first); loop;
-       loop = loop->next, i++)
-  {
+  for (i = 0, loop = prop->data.group.first(); loop; loop = loop->next, i++) {
     PyList_SET_ITEM(list, i, BPy_IDGroup_WrapData(id, loop, prop));
   }
 
@@ -1848,9 +1959,7 @@ PyObject *BPy_Wrap_GetItems(ID *id, IDProperty *prop)
   IDProperty *loop;
   int i;
 
-  for (i = 0, loop = static_cast<IDProperty *>(prop->data.group.first); loop;
-       loop = loop->next, i++)
-  {
+  for (i = 0, loop = prop->data.group.first(); loop; loop = loop->next, i++) {
     PyObject *item = PyTuple_New(2);
     PyTuple_SET_ITEMS(
         item, PyUnicode_FromString(loop->name), BPy_IDGroup_WrapData(id, loop, prop));
@@ -1970,6 +2079,15 @@ static PyObject *BPy_IDGroup_update(BPy_IDProperty *self, PyObject *value)
       Py_RETURN_NONE;
     }
 
+    /* Struct types should not be merged into arbitrary custom properties. They should just be used
+     * by RNA backed properties. */
+    if (IDP_contains_struct_type(other->prop)) {
+      PyErr_Format(PyExc_TypeError,
+                   "cannot update from IDProperty group '%s' because it contains struct types",
+                   other->prop->name);
+      return nullptr;
+    }
+
     /* XXX, possible one is inside the other */
     IDP_MergeGroup(self->prop, other->prop, true);
   }
@@ -2036,7 +2154,14 @@ static PyObject *BPy_IDGroup_get(BPy_IDProperty *self, PyObject *args)
   const char *key;
   PyObject *def = Py_None;
 
-  if (!PyArg_ParseTuple(args, "s|O:get", &key, &def)) {
+  if (!PyArg_ParseTuple(args,
+                        "s" /* `key` */
+                        "|" /* Optional arguments. */
+                        "O" /* `default` */
+                        ":get",
+                        &key,
+                        &def))
+  {
     return nullptr;
   }
 
@@ -2189,27 +2314,6 @@ PyTypeObject BPy_IDGroup_Type = {
 /** \name ID Array Methods
  * \{ */
 
-static PyTypeObject *idp_array_py_type(BPy_IDArray *self, size_t *elem_size)
-{
-  switch (self->prop->subtype) {
-    case IDP_FLOAT:
-      *elem_size = sizeof(float);
-      return &PyFloat_Type;
-    case IDP_DOUBLE:
-      *elem_size = sizeof(double);
-      return &PyFloat_Type;
-    case IDP_BOOLEAN:
-      *elem_size = sizeof(int8_t);
-      return &PyBool_Type;
-    case IDP_INT:
-      *elem_size = sizeof(int);
-      return &PyLong_Type;
-    default:
-      *elem_size = 0;
-      return nullptr;
-  }
-}
-
 static PyObject *BPy_IDArray_repr(BPy_IDArray *self)
 {
   return PyUnicode_FromFormat("<bpy id property array [%d]>", self->prop->len);
@@ -2225,30 +2329,12 @@ PyDoc_STRVAR(
     ":type: Literal['f', 'd', 'i', 'b']\n");
 static PyObject *BPy_IDArray_get_typecode(BPy_IDArray *self, void * /*closure*/)
 {
-  const char *typecode;
-  switch (self->prop->subtype) {
-    case IDP_FLOAT:
-      typecode = "f";
-      break;
-    case IDP_DOUBLE:
-      typecode = "d";
-      break;
-    case IDP_INT:
-      typecode = "i";
-      break;
-    case IDP_BOOLEAN:
-      typecode = "b";
-      break;
-    default: {
-      PyErr_Format(PyExc_RuntimeError,
-                   "%s: invalid/corrupt array type '%d'!",
-                   __func__,
-                   self->prop->subtype);
-
-      return nullptr;
-    }
+  const IDP_ArrayTypeInfo &type_info = idp_array_subtype_info(self->prop->subtype);
+  if (!type_info.is_valid) {
+    PyErr_Format(PyExc_RuntimeError, "%s: %s", __func__, type_info.invalid_type_info.c_str());
+    return nullptr;
   }
-  return PyUnicode_FromString(typecode);
+  return PyUnicode_FromString(type_info.typecode);
 }
 
 static PyGetSetDef BPy_IDArray_getseters[] = {
@@ -2308,6 +2394,12 @@ static Py_ssize_t BPy_IDArray_Len(BPy_IDArray *self)
 
 static PyObject *BPy_IDArray_GetItem(BPy_IDArray *self, Py_ssize_t index)
 {
+  const IDP_ArrayTypeInfo &type_info = idp_array_subtype_info(self->prop->subtype);
+  if (!type_info.is_valid) {
+    PyErr_Format(PyExc_RuntimeError, "%s: %s", __func__, type_info.invalid_type_info.c_str());
+    return nullptr;
+  }
+
   if (index < 0 || index >= self->prop->len) {
     PyErr_SetString(PyExc_IndexError, "index out of range!");
     return nullptr;
@@ -2322,16 +2414,20 @@ static PyObject *BPy_IDArray_GetItem(BPy_IDArray *self, Py_ssize_t index)
       return PyLong_FromLong(long(IDP_array_int_get(self->prop)[index]));
     case IDP_BOOLEAN:
       return PyBool_FromLong(long(IDP_array_bool_get(self->prop)[index]));
+    default:
+      BLI_assert_unreachable();
+      return nullptr;
   }
-
-  PyErr_Format(
-      PyExc_RuntimeError, "%s: invalid/corrupt array type '%d'!", __func__, self->prop->subtype);
-
-  return nullptr;
 }
 
 static int BPy_IDArray_SetItem(BPy_IDArray *self, Py_ssize_t index, PyObject *value)
 {
+  const IDP_ArrayTypeInfo &type_info = idp_array_subtype_info(self->prop->subtype);
+  if (!type_info.is_valid) {
+    PyErr_Format(PyExc_RuntimeError, "%s: %s", __func__, type_info.invalid_type_info.c_str());
+    return -1;
+  }
+
   if (index < 0 || index >= self->prop->len) {
     PyErr_SetString(PyExc_RuntimeError, "index out of range!");
     return -1;
@@ -2372,6 +2468,9 @@ static int BPy_IDArray_SetItem(BPy_IDArray *self, Py_ssize_t index, PyObject *va
       IDP_array_bool_get(self->prop)[index] = i;
       break;
     }
+    default:
+      BLI_assert_unreachable();
+      return -1;
   }
   return 0;
 }
@@ -2395,6 +2494,12 @@ static PyObject *BPy_IDArray_slice(BPy_IDArray *self, int begin, int end)
   IDProperty *prop = self->prop;
   PyObject *tuple;
   int count;
+
+  const IDP_ArrayTypeInfo &type_info = idp_array_subtype_info(prop->subtype);
+  if (!type_info.is_valid) {
+    PyErr_Format(PyExc_RuntimeError, "%s: %s", __func__, type_info.invalid_type_info.c_str());
+    return nullptr;
+  }
 
   CLAMP(begin, 0, prop->len);
   if (end < 0) {
@@ -2434,6 +2539,11 @@ static PyObject *BPy_IDArray_slice(BPy_IDArray *self, int begin, int end)
       }
       break;
     }
+    default: {
+      BLI_assert_unreachable();
+      Py_DECREF(tuple);
+      return nullptr;
+    }
   }
 
   return tuple;
@@ -2442,11 +2552,19 @@ static PyObject *BPy_IDArray_slice(BPy_IDArray *self, int begin, int end)
 static int BPy_IDArray_ass_slice(BPy_IDArray *self, int begin, int end, PyObject *seq)
 {
   IDProperty *prop = self->prop;
-  size_t elem_size;
-  const PyTypeObject *py_type = idp_array_py_type(self, &elem_size);
+  const IDP_ArrayTypeInfo &type_info = idp_array_subtype_info(prop->subtype);
+  if (!type_info.is_valid) {
+    PyErr_Format(PyExc_RuntimeError, "%s: %s", __func__, type_info.invalid_type_info.c_str());
+    return -1;
+  }
+
+  size_t elem_size = size_t(type_info.item_size);
+  const PyTypeObject *py_type = type_info.item_py_type;
   size_t alloc_len;
   size_t size;
   void *vec;
+
+  BLI_assert(py_type);
 
   CLAMP(begin, 0, prop->len);
   CLAMP(end, 0, prop->len);
@@ -2503,10 +2621,8 @@ static PyObject *BPy_IDArray_subscript(BPy_IDArray *self, PyObject *item)
     return nullptr;
   }
 
-  PyErr_Format(PyExc_TypeError,
-               "vector indices must be integers, not %.200s",
-               __func__,
-               Py_TYPE(item)->tp_name);
+  PyErr_Format(
+      PyExc_TypeError, "vector indices must be integers, not %.200s", Py_TYPE(item)->tp_name);
   return nullptr;
 }
 
@@ -2548,27 +2664,17 @@ static PyMappingMethods BPy_IDArray_AsMapping = {
     /*mp_ass_subscript*/ reinterpret_cast<objobjargproc>(BPy_IDArray_ass_subscript),
 };
 
-static int itemsize_by_idarray_type(int array_type)
-{
-  if (array_type == IDP_INT) {
-    return sizeof(int);
-  }
-  if (array_type == IDP_FLOAT) {
-    return sizeof(float);
-  }
-  if (array_type == IDP_DOUBLE) {
-    return sizeof(double);
-  }
-  if (array_type == IDP_BOOLEAN) {
-    return sizeof(bool);
-  }
-  return -1; /* should never happen */
-}
-
 static int BPy_IDArray_getbuffer(BPy_IDArray *self, Py_buffer *view, int flags)
 {
   IDProperty *prop = self->prop;
-  const int itemsize = itemsize_by_idarray_type(prop->subtype);
+  const IDP_ArrayTypeInfo &type_info = idp_array_subtype_info(self->prop->subtype);
+  if (!type_info.is_valid) {
+    PyErr_Format(PyExc_BufferError, "%s: %s", __func__, type_info.invalid_type_info.c_str());
+    view->obj = nullptr;
+    return -1;
+  }
+
+  const int itemsize = type_info.item_size;
   const int length = itemsize * prop->len;
 
   if (PyBuffer_FillInfo(view,
@@ -2767,6 +2873,8 @@ static PyObject *BPyInit_idprop_types()
   PyModule_AddType(submodule, &BPy_IDGroup_IterItems_Type);
 
   PyModule_AddType(submodule, &BPy_IDArray_Type);
+
+  PyModule_AddType(submodule, &BPy_IDPropertyUIManager_Type);
 
   return submodule;
 }

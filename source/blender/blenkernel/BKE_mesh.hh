@@ -60,7 +60,7 @@ void vert_tris_from_corner_tris(Span<int> corner_verts,
                                 Span<int3> corner_tris,
                                 MutableSpan<int3> vert_tris);
 
-/** Return the triangle's three edge indices they are real edges, otherwise -1. */
+/** Return the triangle's three edge indices if they are real edges, otherwise -1. */
 int3 corner_tri_get_real_edges(Span<int2> edges,
                                Span<int> corner_verts,
                                Span<int> corner_edges,
@@ -247,7 +247,7 @@ void edges_sharp_from_angle_set(OffsetIndices<int> faces,
                                 Span<int> corner_verts,
                                 Span<int> corner_edges,
                                 Span<float3> face_normals,
-                                Span<int> corner_to_face,
+                                const RankedBitSpan &corner_to_face,
                                 Span<bool> sharp_faces,
                                 const float split_angle,
                                 MutableSpan<bool> sharp_edges);
@@ -290,6 +290,11 @@ void mesh_set_custom_normals_normalized(Mesh &mesh, MutableSpan<float3> corner_n
  */
 void mesh_set_custom_normals_from_verts(Mesh &mesh, MutableSpan<float3> vert_normals);
 void mesh_set_custom_normals_from_verts_normalized(Mesh &mesh, MutableSpan<float3> vert_normals);
+
+/** Convert tangent-space custom normals to free custom normals. */
+void mesh_custom_normals_to_free(Mesh &mesh);
+/** Convert free custom normals to tangent-space custom normals. */
+void mesh_custom_normals_to_tangent_space(Mesh &mesh);
 
 /** \} */
 
@@ -418,7 +423,8 @@ void mesh_sharp_edges_set_from_angle(Mesh &mesh, float angle, bool keep_sharp_ed
 
 /**
  * Calculate edge visibility based on vertex visibility, hides an edge when either of its
- * vertices are hidden. */
+ * vertices are hidden.
+ */
 void mesh_edge_hide_from_vert(Span<int2> edges, Span<bool> hide_vert, MutableSpan<bool> hide_edge);
 
 /* Hide faces when any of their vertices are hidden. */
@@ -438,6 +444,47 @@ void mesh_select_vert_flush(Mesh &mesh);
 void mesh_select_edge_flush(Mesh &mesh);
 /** Make vertex and edge selection consistent with faces. */
 void mesh_select_face_flush(Mesh &mesh);
+
+/** The name of the selection attribute of a vertex, edge or face domain. */
+StringRef mesh_select_attr_name(AttrDomain domain);
+/** The name of the hide attribute of a vertex, edge or face domain. */
+StringRef mesh_hide_attr_name(AttrDomain domain);
+
+/**
+ * Select every visible vertex, edge and face, and de-select the hidden ones.
+ * \return True when a visible element was not selected before.
+ */
+bool mesh_select_all(Mesh &mesh);
+/**
+ * De-select every vertex, edge and face, and clear the selection history.
+ * \return True when any element was selected before.
+ */
+bool mesh_deselect_all(Mesh &mesh);
+/**
+ * Invert the selection of the visible elements of \a domain. The other domains are not changed,
+ * so the selection is expected to be flushed from \a domain afterwards.
+ * \return True when \a domain has any visible elements.
+ */
+bool mesh_select_invert(Mesh &mesh, AttrDomain domain);
+
+/**
+ * The vertex positions edit mode is currently editing.
+ *
+ * When a shape key is active the edited coordinates live in that key's block and #Mesh::position
+ * holds the basis instead. For #BMesh, instead of choosing different positions during editing, the
+ * first conversion to #BMesh loads the active shape key
+ * positions into #BMVert::co.
+ */
+Span<float3> edit_mesh_positions(const Mesh &mesh);
+
+/**
+ * The active face, or none. #Mesh equivalent of #BM_mesh_active_face_get.
+ *
+ * \param is_sloppy: Without a valid #Mesh::act_face, fall back to the most recent visible face in
+ * the selection history, then to any selected face.
+ * \param is_selected: Only return a selected face.
+ */
+std::optional<int> mesh_active_face_get(const Mesh &mesh, bool is_sloppy, bool is_selected);
 
 /** Set the default name when adding a color attribute if there is no default yet. */
 void mesh_ensure_default_color_attribute_on_add(Mesh &mesh,
@@ -468,6 +515,7 @@ void mesh_remove_invalid_attribute_strings(Mesh &mesh);
  *
  * \param allow_missing_edges: When true, faces with missing edges are not treated as errors.
  * Missing edges are still computed, but no error is printed and the return value is not affected.
+ * The corner-to-edge mapping may be uninitialized and is always rebuilt without checking it.
  * Useful for importers that produce faces without edges.
  *
  * \return True if the mesh was valid (fixes were not applied).
@@ -487,10 +535,30 @@ bool mesh_is_valid(const Mesh &mesh, bool verbose = true);
 bool mesh_validate_material_indices(Mesh &mesh);
 
 /**
+ * Remove selection history elements (#Mesh::mselect) with indices outside of their domain's range.
+ * \return True if the selection history was valid.
+ */
+bool mesh_validate_selection_history(Mesh &mesh);
+
+/**
  * Check whether faces contain duplicate vertex indices.
  * \return a mask of all invalid faces.
  */
 IndexMask mesh_find_faces_duplicate_verts(const Mesh &mesh, IndexMaskMemory &memory);
+
+/**
+ * Find faces that use the same vertices as another face, in either winding direction. For every
+ * group of duplicates, the face that comes first in the mask isn't a part of the result. The faces
+ * must not contain the same vertex more than once.
+ *
+ * \param r_originals: Optional array with an element for every face, where the face that each
+ * duplicate face duplicates is stored.
+ */
+IndexMask find_duplicate_faces(OffsetIndices<int> faces,
+                               Span<int> corner_verts,
+                               const IndexMask &mask,
+                               IndexMaskMemory &memory,
+                               MutableSpan<int> r_originals = {});
 
 void mesh_apply_spatial_organization(Mesh &mesh);
 const AttributeAccessorFunctions &mesh_attribute_accessor_functions();

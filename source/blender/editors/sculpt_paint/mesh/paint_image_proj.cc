@@ -8,11 +8,13 @@
  */
 
 #include <algorithm>
+#include <atomic>
 #include <cfloat>
 #include <climits>
 #include <cmath>
 #include <cstring>
 
+#include "IMB_imbuf_types.hh"
 #include "MEM_guardedalloc.h"
 
 #ifdef WIN32
@@ -35,12 +37,11 @@
 #include "BLI_threads.hh"
 #include "BLI_utildefines.hh"
 
-#include "atomic_ops.h"
-
 #include "BLT_translation.hh"
 
 #include "IMB_imbuf.hh"
 #include "IMB_interp.hh"
+#include "IMB_partial_update.hh"
 
 #include "DNA_brush_types.h"
 #include "DNA_customdata_types.h"
@@ -110,6 +111,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_types.hh"
@@ -217,6 +219,11 @@ struct ProjPaintImage {
   Image *ima;
   ImageUser iuser;
   ImBuf *ibuf;
+
+  /* Regenerated in project_paint_op to avoid calling `_for_write()` in threaded loops. */
+  float *float_data_mut = nullptr;
+  uint8_t *byte_data_mut = nullptr;
+
   ImagePaintPartialRedraw *partRedrawRect;
   /** Only used to build undo tiles during painting. */
   volatile const void **undoRect;
@@ -297,6 +304,7 @@ struct ProjPaintState {
   BrushSwitchMode brush_switch_mode;
 
   float brush_size;
+  float pressure;
   Object *ob;
   /* for symmetry, we need to store modified object matrix */
   float obmat[4][4];
@@ -407,7 +415,7 @@ struct ProjPaintState {
   int bucketMin[2];
   int bucketMax[2];
   /** must lock threads while accessing these. */
-  int context_bucket_index;
+  std::atomic<int> context_bucket_index;
 
   CurveMapping *cavity_curve;
   BlurKernel *blurkernel;
@@ -474,6 +482,7 @@ struct ProjPaintState {
    * so a loop indirection is needed as well.
    */
   const float2 **poly_to_loop_uv;
+  std::optional<float2> poly_to_loop_uv_single;
   /** other UV map, use for cloning between layers. */
   const float2 **poly_to_loop_uv_clone;
 
@@ -524,7 +533,8 @@ struct ProjPixel {
 
   PixelPointer origColor;
   PixelStore newColor;
-  PixelPointer pixel;
+  /* For write access */
+  int pixel_offset;
 };
 
 struct ProjPixelClone {
@@ -768,14 +778,24 @@ static bool project_paint_PickColor(
   }
 
   const int3 &tri = ps->corner_tris_eval[tri_index];
-  PS_CORNER_TRI_ASSIGN_UV_3(
-      tri_uv, ps->poly_to_loop_uv, ps->corner_tri_faces_eval[tri_index], tri);
-
-  interp_v2_v2v2v2(uv, UNPACK3(tri_uv), w);
+  if (ps->poly_to_loop_uv_single) {
+    copy_v2_v2(uv, ps->poly_to_loop_uv_single.value());
+  }
+  else {
+    PS_CORNER_TRI_ASSIGN_UV_3(
+        tri_uv, ps->poly_to_loop_uv, ps->corner_tri_faces_eval[tri_index], tri);
+    interp_v2_v2v2v2(uv, UNPACK3(tri_uv), w);
+  }
 
   ima = project_paint_face_paint_image(ps, tri_index);
   /** we must have got the imbuf before getting here. */
-  int tile_number = project_paint_face_paint_tile(ima, tri_uv[0]);
+  int tile_number;
+  if (ps->poly_to_loop_uv_single) {
+    tile_number = project_paint_face_paint_tile(ima, ps->poly_to_loop_uv_single.value());
+  }
+  else {
+    tile_number = project_paint_face_paint_tile(ima, tri_uv[0]);
+  }
   /* XXX get appropriate ImageUser instead */
   ImageUser iuser;
   BKE_imageuser_default(&iuser);
@@ -1132,8 +1152,17 @@ static void project_face_winding_init(const ProjPaintState *ps, const int tri_in
   /* detect the winding of faces in uv space */
   const int3 &tri = ps->corner_tris_eval[tri_index];
   const int face_i = ps->corner_tri_faces_eval[tri_index];
-  const float *tri_uv[3] = {PS_CORNER_TRI_AS_UV_3(ps->poly_to_loop_uv, face_i, tri)};
-  float winding = cross_tri_v2(tri_uv[0], tri_uv[1], tri_uv[2]);
+  float winding;
+  if (ps->poly_to_loop_uv_single) {
+    /* Could also just init this to 0 */
+    winding = cross_tri_v2(ps->poly_to_loop_uv_single.value(),
+                           ps->poly_to_loop_uv_single.value(),
+                           ps->poly_to_loop_uv_single.value());
+  }
+  else {
+    const float *tri_uv[3] = {PS_CORNER_TRI_AS_UV_3(ps->poly_to_loop_uv, face_i, tri)};
+    winding = cross_tri_v2(tri_uv[0], tri_uv[1], tri_uv[2]);
+  }
 
   if (winding > 0) {
     ps->faceWindingFlags[tri_index] |= PROJ_FACE_WINDING_CW;
@@ -1153,8 +1182,10 @@ static bool check_seam(const ProjPaintState *ps,
 {
   const int3 &orig_tri = ps->corner_tris_eval[orig_face];
   const int orig_poly_i = ps->corner_tri_faces_eval[orig_face];
-  const float *orig_tri_uv[3] = {
-      PS_CORNER_TRI_AS_UV_3(ps->poly_to_loop_uv, orig_poly_i, orig_tri)};
+  const float *orig_tri_uv[3];
+  if (!ps->poly_to_loop_uv_single) {
+    PS_CORNER_TRI_ASSIGN_UV_3(orig_tri_uv, ps->poly_to_loop_uv, orig_poly_i, orig_tri);
+  }
   /* vert indices from face vert order indices */
   const uint i1 = ps->corner_verts_eval[orig_tri[orig_i1_fidx]];
   const uint i2 = ps->corner_verts_eval[orig_tri[orig_i2_fidx]];
@@ -1180,11 +1211,23 @@ static bool check_seam(const ProjPaintState *ps,
       /* Only need to check if 'i2_fidx' is valid because
        * we know i1_fidx is the same vert on both faces. */
       if (i2_fidx != -1) {
-        const float *tri_uv[3] = {PS_CORNER_TRI_AS_UV_3(ps->poly_to_loop_uv, face_i, tri)};
+        const float *tri_uv[3];
+        if (!ps->poly_to_loop_uv_single) {
+          PS_CORNER_TRI_ASSIGN_UV_3(tri_uv, ps->poly_to_loop_uv, face_i, tri);
+        }
         Image *tpage = project_paint_face_paint_image(ps, tri_index);
         Image *orig_tpage = project_paint_face_paint_image(ps, orig_face);
-        int tile = project_paint_face_paint_tile(tpage, tri_uv[0]);
-        int orig_tile = project_paint_face_paint_tile(orig_tpage, orig_tri_uv[0]);
+        int tile;
+        int orig_tile;
+        if (ps->poly_to_loop_uv_single) {
+          tile = project_paint_face_paint_tile(tpage, ps->poly_to_loop_uv_single.value());
+          orig_tile = project_paint_face_paint_tile(orig_tpage,
+                                                    ps->poly_to_loop_uv_single.value());
+        }
+        else {
+          tile = project_paint_face_paint_tile(tpage, tri_uv[0]);
+          orig_tile = project_paint_face_paint_tile(orig_tpage, orig_tri_uv[0]);
+        }
 
         BLI_assert(i1_fidx != -1);
 
@@ -1201,11 +1244,18 @@ static bool check_seam(const ProjPaintState *ps,
           project_face_winding_init(ps, tri_index);
         }
 
+        bool has_same_image;
+        if (ps->poly_to_loop_uv_single) {
+          has_same_image = (orig_tpage == tpage) && (orig_tile == tile);
+        }
+        else {
+          has_same_image = (orig_tpage == tpage) && (orig_tile == tile) &&
+                           cmp_uv(orig_tri_uv[orig_i1_fidx], tri_uv[i1_fidx]) &&
+                           cmp_uv(orig_tri_uv[orig_i2_fidx], tri_uv[i2_fidx]);
+        }
+
         /* first test if they have the same image */
-        if ((orig_tpage == tpage) && (orig_tile == tile) &&
-            cmp_uv(orig_tri_uv[orig_i1_fidx], tri_uv[i1_fidx]) &&
-            cmp_uv(orig_tri_uv[orig_i2_fidx], tri_uv[i2_fidx]))
-        {
+        if (has_same_image) {
           /* if faces don't have the same winding in uv space,
            * they are on the same side so edge is boundary */
           if ((ps->faceWindingFlags[tri_index] & PROJ_FACE_WINDING_CW) !=
@@ -1233,7 +1283,7 @@ static VertSeam *find_adjacent_seam(const ProjPaintState *ps,
                                     VertSeam **r_seam)
 {
   ListBaseT<VertSeam> *vert_seams = &ps->vertSeams[vert_index];
-  VertSeam *seam = static_cast<VertSeam *>(vert_seams->first);
+  VertSeam *seam = vert_seams->first();
   VertSeam *adjacent = nullptr;
 
   while (seam->loop != loop_index) {
@@ -1403,7 +1453,10 @@ static void insert_seam_vert_array(const ProjPaintState *ps,
 {
   const int3 &tri = ps->corner_tris_eval[tri_index];
   const int face_i = ps->corner_tri_faces_eval[tri_index];
-  const float *tri_uv[3] = {PS_CORNER_TRI_AS_UV_3(ps->poly_to_loop_uv, face_i, tri)};
+  const float *tri_uv[3];
+  if (!ps->poly_to_loop_uv_single) {
+    PS_CORNER_TRI_ASSIGN_UV_3(tri_uv, ps->poly_to_loop_uv, face_i, tri);
+  }
   const int fidx[2] = {fidx1, ((fidx1 + 1) % 3)};
   float vec[2];
 
@@ -1415,7 +1468,13 @@ static void insert_seam_vert_array(const ProjPaintState *ps,
   vseam->tri = tri_index;
   vseam->loop = tri[fidx[0]];
 
-  sub_v2_v2v2(vec, tri_uv[fidx[1]], tri_uv[fidx[0]]);
+  if (ps->poly_to_loop_uv_single) {
+    copy_v2_v2(vec, ps->poly_to_loop_uv_single.value());
+  }
+  else {
+    sub_v2_v2v2(vec, tri_uv[fidx[1]], tri_uv[fidx[0]]);
+  }
+
   vec[0] *= ibuf_x;
   vec[1] *= ibuf_y;
   vseam->angle = atan2f(vec[1], vec[0]);
@@ -1424,17 +1483,27 @@ static void insert_seam_vert_array(const ProjPaintState *ps,
   BLI_assert((ps->faceWindingFlags[tri_index] & PROJ_FACE_WINDING_INIT) != 0);
   vseam->normal_cw = (ps->faceWindingFlags[tri_index] & PROJ_FACE_WINDING_CW);
 
-  copy_v2_v2(vseam->uv, tri_uv[fidx[0]]);
+  if (ps->poly_to_loop_uv_single) {
+    copy_v2_v2(vseam->uv, ps->poly_to_loop_uv_single.value());
+  }
+  else {
+    copy_v2_v2(vseam->uv, tri_uv[fidx[0]]);
+  }
 
   vseam[1] = vseam[0];
   vseam[1].angle += vseam[1].angle > 0.0f ? -M_PI : M_PI;
   vseam[1].normal_cw = !vseam[1].normal_cw;
-  copy_v2_v2(vseam[1].uv, tri_uv[fidx[1]]);
+  if (ps->poly_to_loop_uv_single) {
+    copy_v2_v2(vseam->uv, ps->poly_to_loop_uv_single.value());
+  }
+  else {
+    copy_v2_v2(vseam[1].uv, tri_uv[fidx[1]]);
+  }
 
   for (uint i = 0; i < 2; i++) {
     const int vert = ps->corner_verts_eval[tri[fidx[i]]];
     ListBaseT<VertSeam> *list = &ps->vertSeams[vert];
-    VertSeam *item = static_cast<VertSeam *>(list->first);
+    VertSeam *item = list->first();
 
     while (item && item->angle < vseam[i].angle) {
       item = item->next;
@@ -1841,9 +1910,7 @@ static int project_paint_undo_subtiles(const TileInfo *tinf, int tx, int ty)
                                                        tx,
                                                        ty,
                                                        &pjIma->maskRect[tile_index],
-                                                       &pjIma->valid[tile_index],
-                                                       true,
-                                                       false))
+                                                       &pjIma->valid[tile_index]))
       {
         if (ibuf->float_data()) {
           undorect = ibuf->float_data();
@@ -1861,9 +1928,7 @@ static int project_paint_undo_subtiles(const TileInfo *tinf, int tx, int ty)
                                                        tx,
                                                        ty,
                                                        nullptr,
-                                                       &pjIma->valid[tile_index],
-                                                       true,
-                                                       false))
+                                                       &pjIma->valid[tile_index]))
       {
         if (ibuf->float_data()) {
           undorect = ibuf->float_data();
@@ -1874,7 +1939,7 @@ static int project_paint_undo_subtiles(const TileInfo *tinf, int tx, int ty)
       }
     }
 
-    BKE_image_mark_dirty(pjIma->ima, pjIma->ibuf);
+    IMB_mark_dirty(pjIma->ibuf);
     /* tile ready, publish */
     if (tinf->lock) {
       BLI_spin_lock(tinf->lock);
@@ -1940,16 +2005,15 @@ static ProjPixel *project_paint_uvpixel_init(const ProjPaintState *ps,
   BLI_assert(tile_offset < (ED_IMAGE_UNDO_TILE_SIZE * ED_IMAGE_UNDO_TILE_SIZE));
 
   projPixel->valid = projima->valid[tile_index];
+  projPixel->pixel_offset = (x_px + y_px * ibuf->x) * 4;
 
   if (ibuf->float_data()) {
-    projPixel->pixel.f_pt = ibuf->float_data_for_write() + ((x_px + y_px * ibuf->x) * 4);
     projPixel->origColor.f_pt = static_cast<float *>(
                                     const_cast<void *>(projima->undoRect[tile_index])) +
                                 4 * tile_offset;
     zero_v4(projPixel->newColor.f);
   }
   else {
-    projPixel->pixel.ch_pt = ibuf->byte_data_for_write() + (x_px + y_px * ibuf->x) * 4;
     projPixel->origColor.uint_pt = static_cast<uint *>(
                                        const_cast<void *>(projima->undoRect[tile_index])) +
                                    tile_offset;
@@ -2068,14 +2132,6 @@ static ProjPixel *project_paint_uvpixel_init(const ProjPaintState *ps,
     }
   }
 
-#ifdef PROJ_DEBUG_PAINT
-  if (ibuf->float_data()) {
-    projPixel->pixel.f_pt[0] = 0;
-  }
-  else {
-    projPixel->pixel.ch_pt[0] = 0;
-  }
-#endif
   /* pointer arithmetic */
   projPixel->image_index = projima - ps->projImages;
 
@@ -3044,7 +3100,10 @@ static void project_paint_face_init(const ProjPaintState *ps,
   const int3 &tri = ps->corner_tris_eval[tri_index];
   const int face_i = ps->corner_tri_faces_eval[tri_index];
   const int vert_tri[3] = {PS_CORNER_TRI_AS_VERT_INDEX_3(ps, tri)};
-  const float *tri_uv[3] = {PS_CORNER_TRI_AS_UV_3(ps->poly_to_loop_uv, face_i, tri)};
+  const float *tri_uv[3];
+  if (!ps->poly_to_loop_uv_single) {
+    PS_CORNER_TRI_ASSIGN_UV_3(tri_uv, ps->poly_to_loop_uv, face_i, tri);
+  }
 
   /* UV/pixel seeking data */
   /* Image X/Y-Pixel */
@@ -3104,14 +3163,22 @@ static void project_paint_face_init(const ProjPaintState *ps,
    * but since the first thing most people try is painting onto a quad- better make it work.
    */
 
-  tri_uv_pxoffset[0][0] = tri_uv[0][0] - xhalfpx;
-  tri_uv_pxoffset[0][1] = tri_uv[0][1] - yhalfpx;
+  if (ps->poly_to_loop_uv_single) {
+    float2 offset = ps->poly_to_loop_uv_single.value() - float2(xhalfpx, yhalfpx);
+    copy_v2_v2(tri_uv_pxoffset[0], offset);
+    copy_v2_v2(tri_uv_pxoffset[1], offset);
+    copy_v2_v2(tri_uv_pxoffset[2], offset);
+  }
+  else {
+    tri_uv_pxoffset[0][0] = tri_uv[0][0] - xhalfpx;
+    tri_uv_pxoffset[0][1] = tri_uv[0][1] - yhalfpx;
 
-  tri_uv_pxoffset[1][0] = tri_uv[1][0] - xhalfpx;
-  tri_uv_pxoffset[1][1] = tri_uv[1][1] - yhalfpx;
+    tri_uv_pxoffset[1][0] = tri_uv[1][0] - xhalfpx;
+    tri_uv_pxoffset[1][1] = tri_uv[1][1] - yhalfpx;
 
-  tri_uv_pxoffset[2][0] = tri_uv[2][0] - xhalfpx;
-  tri_uv_pxoffset[2][1] = tri_uv[2][1] - yhalfpx;
+    tri_uv_pxoffset[2][0] = tri_uv[2][0] - xhalfpx;
+    tri_uv_pxoffset[2][1] = tri_uv[2][1] - yhalfpx;
+  }
 
   {
     uv1co = tri_uv_pxoffset[0]; /* Was `tri_uv[i1];`. */
@@ -3995,8 +4062,6 @@ static void proj_paint_state_thread_init(ProjPaintState *ps, const bool reset_th
       ps->tile_lock = MEM_new_uninitialized<SpinLock>("projpaint_tile_lock");
       BLI_spin_init(ps->tile_lock);
     }
-
-    ED_image_paint_tile_lock_init();
   }
 
   for (int a = 0; a < ps->thread_tot; a++) {
@@ -4053,13 +4118,20 @@ static void project_paint_bleed_add_face_user(const ProjPaintState *ps,
   /* annoying but we need to add all faces even ones we never use elsewhere */
   if (ps->seam_bleed_px > 0.0f) {
     const int face_i = ps->corner_tri_faces_eval[tri_index];
-    const float *tri_uv[3] = {PS_CORNER_TRI_AS_UV_3(ps->poly_to_loop_uv, face_i, corner_tri)};
+    const float *tri_uv[3];
+    if (!ps->poly_to_loop_uv_single) {
+      PS_CORNER_TRI_ASSIGN_UV_3(tri_uv, ps->poly_to_loop_uv, face_i, corner_tri);
+    }
 
     /* Check for degenerate triangles. Degenerate faces cause trouble with bleed computations.
      * Ideally this would be checked later, not to add to the cost of computing non-degenerate
      * triangles, but that would allow other triangles to still find adjacent seams on degenerate
      * triangles, potentially causing incorrect results. */
-    if (area_tri_v2(UNPACK3(tri_uv)) > 0.0f) {
+    float area_tri = 0.0f;
+    if (!ps->poly_to_loop_uv_single) {
+      area_tri = area_tri_v2(UNPACK3(tri_uv));
+    }
+    if (area_tri > 0.0f) {
       const int vert_tri[3] = {PS_CORNER_TRI_AS_VERT_INDEX_3(ps, corner_tri)};
       void *tri_index_p = POINTER_FROM_INT(tri_index);
 
@@ -4370,9 +4442,7 @@ static void project_paint_build_proj_ima(ProjPaintState *ps,
   projIma = ps->projImages = static_cast<ProjPaintImage *>(
       BLI_memarena_alloc(arena, sizeof(ProjPaintImage) * ps->image_tot));
 
-  for (entry = static_cast<PrepareImageEntry *>(used_images->first); entry;
-       entry = entry->next, projIma++)
-  {
+  for (entry = used_images->first(); entry; entry = entry->next, projIma++) {
     projIma->iuser = entry->iuser;
     int size;
     projIma->ima = entry->ima;
@@ -4397,25 +4467,81 @@ static void project_paint_build_proj_ima(ProjPaintState *ps,
   }
 }
 
+/** The image being prepared, skips the lookup as adjacent faces typically share an image. */
+struct PrepareImageState {
+  Image *ima = nullptr;
+  int tile = -1;
+  int image_index = -1;
+};
+
+/**
+ * Return the index of `tpage` & `tile` in `used_images`,
+ * adding it when not found, -1 when the image has no buffer.
+ */
+static int project_paint_prepare_image_index(ProjPaintState *ps,
+                                             ListBaseT<PrepareImageEntry> &used_images,
+                                             Image *tpage,
+                                             const int tile,
+                                             PrepareImageState &state)
+{
+  if (state.ima == tpage && state.tile == tile) {
+    return state.image_index;
+  }
+
+  int image_index = 0;
+  for (PrepareImageEntry *e = used_images.first(); e; e = e->next, image_index++) {
+    if (e->ima == tpage && e->iuser.tile == tile) {
+      break;
+    }
+  }
+
+  if (image_index == ps->image_tot) {
+    /* XXX get appropriate ImageUser instead */
+    ImageUser iuser;
+    BKE_imageuser_default(&iuser);
+    iuser.tile = tile;
+    iuser.framenr = tpage->lastframe;
+    if (BKE_image_has_ibuf(tpage, &iuser)) {
+      PrepareImageEntry *e = MEM_new<PrepareImageEntry>("PrepareImageEntry");
+      e->ima = tpage;
+      e->iuser = iuser;
+      BLI_addtail(&used_images, e);
+      ps->image_tot++;
+    }
+    else {
+      image_index = -1;
+    }
+  }
+
+  state.ima = tpage;
+  state.tile = tile;
+  state.image_index = image_index;
+  return image_index;
+}
+
 static void project_paint_prepare_all_faces(ProjPaintState *ps,
                                             MemArena *arena,
                                             const ProjPaintFaceLookup *face_lookup,
                                             ProjPaintLayerClone *layer_clone,
-                                            const float2 *uv_map_base)
+                                            const float2 *uv_map_base,
+                                            const bool is_multi_view)
 {
   const bke::AttributeAccessor attributes = ps->mesh_eval->attributes();
   const StringRef active_uv_name = ps->mesh_eval->active_uv_map_name();
   /* Image Vars - keep track of images we have used */
   ListBaseT<PrepareImageEntry> used_images = {nullptr};
 
-  Image *tpage_last = nullptr, *tpage;
+  PrepareImageState image_state;
+  Image *tpage;
   TexPaintSlot *slot_last = nullptr;
   TexPaintSlot *slot = nullptr;
-  int tile_last = -1, tile;
-  int image_index = -1, tri_index;
+  int tile;
+  int tri_index;
   int prev_poly = -1;
   const Span<int3> corner_tris = ps->corner_tris_eval;
   const Span<int> tri_faces = ps->corner_tri_faces_eval;
+
+  std::optional<float2> single_value;
 
   BLI_assert(ps->image_tot == 0);
 
@@ -4434,6 +4560,9 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
             if (attr.varray.is_span()) {
               uv_map_base = attr.varray.get_internal_span().typed<float2>().data();
             }
+            else if (attr.varray.is_single()) {
+              single_value = attr.varray.typed<float2>().get_internal_single();
+            }
           }
         }
         tpage = ps->canvas_ima;
@@ -4446,6 +4575,9 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
                 if (attr.varray.is_span()) {
                   uv_map_base = attr.varray.get_internal_span().typed<float2>().data();
                 }
+                else if (attr.varray.is_single()) {
+                  single_value = attr.varray.typed<float2>().get_internal_single();
+                }
               }
             }
           }
@@ -4455,6 +4587,9 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
               if (attr.domain == bke::AttrDomain::Corner && attr.varray.type().is<float2>()) {
                 if (attr.varray.is_span()) {
                   uv_map_base = attr.varray.get_internal_span().typed<float2>().data();
+                }
+                else if (attr.varray.is_single()) {
+                  single_value = attr.varray.typed<float2>().get_internal_single();
                 }
               }
             }
@@ -4487,10 +4622,16 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
     else {
       tpage = ps->stencil_ima;
     }
+    BLI_assert(uv_map_base != nullptr || single_value.has_value());
 
-    ps->poly_to_loop_uv[tri_faces[tri_index]] = uv_map_base;
-
-    tile = project_paint_face_paint_tile(tpage, uv_map_base[corner_tris[tri_index][0]]);
+    if (single_value.has_value()) {
+      ps->poly_to_loop_uv_single = single_value;
+      tile = project_paint_face_paint_tile(tpage, single_value.value());
+    }
+    else {
+      ps->poly_to_loop_uv[tri_faces[tri_index]] = uv_map_base;
+      tile = project_paint_face_paint_tile(tpage, uv_map_base[corner_tris[tri_index][0]]);
+    }
 
 #ifndef PROJ_DEBUG_NOSEAMBLEED
     project_paint_bleed_add_face_user(ps, arena, corner_tris[tri_index], tri_index);
@@ -4500,9 +4641,21 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
       continue;
     }
 
-    BLI_assert(uv_map_base != nullptr);
+    if (!is_face_paintable || !tpage) {
+      continue;
+    }
 
-    if (is_face_paintable && tpage) {
+    int image_index = -1;
+
+    /* With symmetry, prepare images regardless of culling as `projImages` is shared between
+     * passes and a face culled in this pass may not be culled in another, see !164840. */
+    if (is_multi_view) {
+      image_index = project_paint_prepare_image_index(ps, used_images, tpage, tile, image_state);
+    }
+
+    /* Skip culled faces, these aren't added to `bucketFaces`,
+     * see #project_paint_delayed_face_init() below. */
+    {
       ProjPaintFaceCoSS coSS;
       proj_paint_face_coSS_init(ps, corner_tris[tri_index], &coSS);
 
@@ -4546,44 +4699,16 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
           }
         }
       }
+    }
 
-      if (tpage_last != tpage || tile_last != tile) {
-        image_index = 0;
-        for (PrepareImageEntry *e = static_cast<PrepareImageEntry *>(used_images.first); e;
-             e = e->next, image_index++)
-        {
-          if (e->ima == tpage && e->iuser.tile == tile) {
-            break;
-          }
-        }
+    if (!is_multi_view) {
+      image_index = project_paint_prepare_image_index(ps, used_images, tpage, tile, image_state);
+    }
 
-        if (image_index == ps->image_tot) {
-          /* XXX get appropriate ImageUser instead */
-          ImageUser iuser;
-          BKE_imageuser_default(&iuser);
-          iuser.tile = tile;
-          iuser.framenr = tpage->lastframe;
-          if (BKE_image_has_ibuf(tpage, &iuser)) {
-            PrepareImageEntry *e = MEM_new<PrepareImageEntry>("PrepareImageEntry");
-            e->ima = tpage;
-            e->iuser = iuser;
-            BLI_addtail(&used_images, e);
-            ps->image_tot++;
-          }
-          else {
-            image_index = -1;
-          }
-        }
-
-        tpage_last = tpage;
-        tile_last = tile;
-      }
-
-      if (image_index != -1) {
-        /* Initialize the faces screen pixels */
-        /* Add this to a list to initialize later */
-        project_paint_delayed_face_init(ps, corner_tris[tri_index], tri_index);
-      }
+    if (image_index != -1) {
+      /* Initialize the faces screen pixels */
+      /* Add this to a list to initialize later */
+      project_paint_delayed_face_init(ps, corner_tris[tri_index], tri_index);
     }
   }
 
@@ -4597,7 +4722,10 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
 }
 
 /* run once per stroke before projection painting */
-static void project_paint_begin(const bContext *C, ProjPaintState *ps, const char symmetry_flag)
+static void project_paint_begin(const bContext *C,
+                                ProjPaintState *ps,
+                                const bool is_multi_view,
+                                const char symmetry_flag)
 {
   ProjPaintLayerClone layer_clone;
   ProjPaintFaceLookup face_lookup;
@@ -4707,7 +4835,8 @@ static void project_paint_begin(const bContext *C, ProjPaintState *ps, const cha
 
   proj_paint_state_vert_flags_init(ps);
 
-  project_paint_prepare_all_faces(ps, arena, &face_lookup, &layer_clone, uv_map_base);
+  project_paint_prepare_all_faces(
+      ps, arena, &face_lookup, &layer_clone, uv_map_base, is_multi_view);
 }
 
 static void paint_proj_begin_clone(ProjPaintState *ps, const float mouse[2])
@@ -4759,7 +4888,7 @@ static void project_paint_end(ProjPaintState *ps)
     }
 
     /* must be set for non-shared */
-    BLI_assert(ps->poly_to_loop_uv || ps->is_shared_user);
+    BLI_assert(ps->poly_to_loop_uv || ps->poly_to_loop_uv_single || ps->is_shared_user);
     if (ps->poly_to_loop_uv) {
       MEM_delete(ps->poly_to_loop_uv);
     }
@@ -4772,8 +4901,6 @@ static void project_paint_end(ProjPaintState *ps)
       /* The void cast is needed when building without TBB. */
       MEM_delete_void((void *)ps->tile_lock);
     }
-
-    ED_image_paint_tile_lock_end();
 
 #ifndef PROJ_DEBUG_NOSEAMBLEED
     if (ps->seam_bleed_px > 0.0f) {
@@ -4854,7 +4981,7 @@ static bool project_image_refresh_tagged(ProjPaintState *ps)
         pr = &(projIma->partRedrawRect[i]);
         if (BLI_rcti_is_valid(&pr->dirty_region)) {
           set_imapaintpartial(pr);
-          imapaint_image_update(nullptr, projIma->ima, projIma->ibuf, &projIma->iuser, true);
+          imapaint_image_update(projIma->ibuf);
           redraw = true;
         }
 
@@ -4906,7 +5033,7 @@ static bool project_bucket_iter_init(ProjPaintState *ps, const float mval_f[2])
     ps->bucketMax[1] = ps->buckets_y;
   }
 
-  ps->context_bucket_index = ps->bucketMin[0] + ps->bucketMin[1] * ps->buckets_x;
+  ps->context_bucket_index.store(ps->bucketMin[0] + ps->bucketMin[1] * ps->buckets_x);
   return true;
 }
 
@@ -4919,8 +5046,8 @@ static bool project_bucket_iter_next(ProjPaintState *ps,
 
   const int max_bucket_idx = ps->bucketMax[0] + (ps->bucketMax[1] - 1) * ps->buckets_x;
 
-  for (int bidx = atomic_fetch_and_add_int32(&ps->context_bucket_index, 1); bidx < max_bucket_idx;
-       bidx = atomic_fetch_and_add_int32(&ps->context_bucket_index, 1))
+  for (int bidx = ps->context_bucket_index.fetch_add(1); bidx < max_bucket_idx;
+       bidx = ps->context_bucket_index.fetch_add(1))
   {
     const int bucket_y = bidx / ps->buckets_x;
     const int bucket_x = bidx - (bucket_y * ps->buckets_x);
@@ -4964,6 +5091,7 @@ struct ProjectHandle {
 
 static void do_projectpaint_clone(ProjPaintState *ps, ProjPixel *projPixel, float mask)
 {
+  uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut + projPixel->pixel_offset;
   const uchar *clone_pt = (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.ch;
 
   if (clone_pt[3]) {
@@ -4975,20 +5103,17 @@ static void do_projectpaint_clone(ProjPaintState *ps, ProjPixel *projPixel, floa
     clone_rgba[3] = uchar(clone_pt[3] * mask);
 
     if (ps->do_masking) {
-      IMB_blend_color_byte(projPixel->pixel.ch_pt,
-                           projPixel->origColor.ch_pt,
-                           clone_rgba,
-                           IMB_BlendMode(ps->blend));
+      IMB_blend_color_byte(data, projPixel->origColor.ch_pt, clone_rgba, IMB_BlendMode(ps->blend));
     }
     else {
-      IMB_blend_color_byte(
-          projPixel->pixel.ch_pt, projPixel->pixel.ch_pt, clone_rgba, IMB_BlendMode(ps->blend));
+      IMB_blend_color_byte(data, data, clone_rgba, IMB_BlendMode(ps->blend));
     }
   }
 }
 
 static void do_projectpaint_clone_f(ProjPaintState *ps, ProjPixel *projPixel, float mask)
 {
+  float *data = ps->projImages[projPixel->image_index].float_data_mut + projPixel->pixel_offset;
   const float *clone_pt = (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.f;
 
   if (clone_pt[3]) {
@@ -4997,12 +5122,10 @@ static void do_projectpaint_clone_f(ProjPaintState *ps, ProjPixel *projPixel, fl
     mul_v4_v4fl(clone_rgba, clone_pt, mask);
 
     if (ps->do_masking) {
-      IMB_blend_color_float(
-          projPixel->pixel.f_pt, projPixel->origColor.f_pt, clone_rgba, IMB_BlendMode(ps->blend));
+      IMB_blend_color_float(data, projPixel->origColor.f_pt, clone_rgba, IMB_BlendMode(ps->blend));
     }
     else {
-      IMB_blend_color_float(
-          projPixel->pixel.f_pt, projPixel->pixel.f_pt, clone_rgba, IMB_BlendMode(ps->blend));
+      IMB_blend_color_float(data, data, clone_rgba, IMB_BlendMode(ps->blend));
     }
   }
 }
@@ -5019,16 +5142,16 @@ static void do_projectpaint_smear(ProjPaintState *ps,
                                   LinkNode **smearPixels,
                                   const float co[2])
 {
+  const uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut +
+                        projPixel->pixel_offset;
   uchar rgba_ub[4];
 
   if (project_paint_PickColor(ps, co, nullptr, rgba_ub, true) == 0) {
     return;
   }
 
-  blend_color_interpolate_byte((reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.ch,
-                               projPixel->pixel.ch_pt,
-                               rgba_ub,
-                               mask);
+  blend_color_interpolate_byte(
+      (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.ch, data, rgba_ub, mask);
   BLI_linklist_prepend_arena(smearPixels, static_cast<void *>(projPixel), smearArena);
 }
 
@@ -5039,16 +5162,16 @@ static void do_projectpaint_smear_f(ProjPaintState *ps,
                                     LinkNode **smearPixels_f,
                                     const float co[2])
 {
+  const float *data = ps->projImages[projPixel->image_index].float_data_mut +
+                      projPixel->pixel_offset;
   float rgba[4];
 
   if (project_paint_PickColor(ps, co, rgba, nullptr, true) == 0) {
     return;
   }
 
-  blend_color_interpolate_float((reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.f,
-                                projPixel->pixel.f_pt,
-                                rgba,
-                                mask);
+  blend_color_interpolate_float(
+      (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.f, data, rgba, mask);
   BLI_linklist_prepend_arena(smearPixels_f, static_cast<void *>(projPixel), smearArena);
 }
 
@@ -5058,6 +5181,7 @@ static void do_projectpaint_soften_f(ProjPaintState *ps,
                                      MemArena *softenArena,
                                      LinkNode **softenPixels)
 {
+  float *data = ps->projImages[projPixel->image_index].float_data_mut + projPixel->pixel_offset;
   float accum_tot = 0.0f;
   int xk, yk;
   BlurKernel *kernel = ps->blurkernel;
@@ -5087,17 +5211,17 @@ static void do_projectpaint_soften_f(ProjPaintState *ps,
 
     if (ps->mode == BrushStrokeMode::Invert) {
       /* subtract blurred image from normal image gives high pass filter */
-      sub_v3_v3v3(rgba, projPixel->pixel.f_pt, rgba);
+      sub_v3_v3v3(rgba, data, rgba);
 
       /* now rgba_ub contains the edge result, but this should be converted to luminance to avoid
        * colored speckles appearing in final image, and also to check for threshold */
       rgba[0] = rgba[1] = rgba[2] = IMB_colormanagement_get_luminance(rgba);
       if (fabsf(rgba[0]) > ps->brush->sharp_threshold) {
-        float alpha = projPixel->pixel.f_pt[3];
-        projPixel->pixel.f_pt[3] = rgba[3] = mask;
+        float alpha = data[3];
+        data[3] = rgba[3] = mask;
 
         /* add to enhance edges */
-        blend_color_add_float(rgba, projPixel->pixel.f_pt, rgba);
+        blend_color_add_float(rgba, data, rgba);
         rgba[3] = alpha;
       }
       else {
@@ -5105,7 +5229,7 @@ static void do_projectpaint_soften_f(ProjPaintState *ps,
       }
     }
     else {
-      blend_color_interpolate_float(rgba, projPixel->pixel.f_pt, rgba, mask);
+      blend_color_interpolate_float(rgba, data, rgba, mask);
     }
 
     BLI_linklist_prepend_arena(softenPixels, static_cast<void *>(projPixel), softenArena);
@@ -5118,6 +5242,7 @@ static void do_projectpaint_soften(ProjPaintState *ps,
                                    MemArena *softenArena,
                                    LinkNode **softenPixels)
 {
+  uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut + projPixel->pixel_offset;
   float accum_tot = 0;
   int xk, yk;
   BlurKernel *kernel = ps->blurkernel;
@@ -5151,7 +5276,7 @@ static void do_projectpaint_soften(ProjPaintState *ps,
     if (ps->mode == BrushStrokeMode::Invert) {
       float rgba_pixel[4];
 
-      straight_uchar_to_premul_float(rgba_pixel, projPixel->pixel.ch_pt);
+      straight_uchar_to_premul_float(rgba_pixel, data);
 
       /* subtract blurred image from normal image gives high pass filter */
       sub_v3_v3v3(rgba, rgba_pixel, rgba);
@@ -5174,7 +5299,7 @@ static void do_projectpaint_soften(ProjPaintState *ps,
     }
     else {
       premul_float_to_straight_uchar(rgba_ub, rgba);
-      blend_color_interpolate_byte(rgba_ub, projPixel->pixel.ch_pt, rgba_ub, mask);
+      blend_color_interpolate_byte(rgba_ub, data, rgba_ub, mask);
     }
     BLI_linklist_prepend_arena(softenPixels, static_cast<void *>(projPixel), softenArena);
   }
@@ -5189,6 +5314,7 @@ static void do_projectpaint_draw(ProjPaintState *ps,
                                  int v)
 {
   const ProjPaintImage *img = &ps->projImages[projPixel->image_index];
+  uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut + projPixel->pixel_offset;
   float rgb[3];
   uchar rgba_ub[4];
 
@@ -5216,12 +5342,10 @@ static void do_projectpaint_draw(ProjPaintState *ps,
   rgba_ub[3] = f_to_char(mask);
 
   if (ps->do_masking) {
-    IMB_blend_color_byte(
-        projPixel->pixel.ch_pt, projPixel->origColor.ch_pt, rgba_ub, IMB_BlendMode(ps->blend));
+    IMB_blend_color_byte(data, projPixel->origColor.ch_pt, rgba_ub, IMB_BlendMode(ps->blend));
   }
   else {
-    IMB_blend_color_byte(
-        projPixel->pixel.ch_pt, projPixel->pixel.ch_pt, rgba_ub, IMB_BlendMode(ps->blend));
+    IMB_blend_color_byte(data, data, rgba_ub, IMB_BlendMode(ps->blend));
   }
 }
 
@@ -5230,6 +5354,7 @@ static void do_projectpaint_draw_f(ProjPaintState *ps,
                                    const float texrgb[3],
                                    float mask)
 {
+  float *data = ps->projImages[projPixel->image_index].float_data_mut + projPixel->pixel_offset;
   float rgba[4];
 
   copy_v3_v3(rgba, ps->paint_color_linear);
@@ -5242,44 +5367,40 @@ static void do_projectpaint_draw_f(ProjPaintState *ps,
   rgba[3] = mask;
 
   if (ps->do_masking) {
-    IMB_blend_color_float(
-        projPixel->pixel.f_pt, projPixel->origColor.f_pt, rgba, IMB_BlendMode(ps->blend));
+    IMB_blend_color_float(data, projPixel->origColor.f_pt, rgba, IMB_BlendMode(ps->blend));
   }
   else {
-    IMB_blend_color_float(
-        projPixel->pixel.f_pt, projPixel->pixel.f_pt, rgba, IMB_BlendMode(ps->blend));
+    IMB_blend_color_float(data, data, rgba, IMB_BlendMode(ps->blend));
   }
 }
 
 static void do_projectpaint_mask(ProjPaintState *ps, ProjPixel *projPixel, float mask)
 {
+  uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut + projPixel->pixel_offset;
   uchar rgba_ub[4];
   rgba_ub[0] = rgba_ub[1] = rgba_ub[2] = ps->stencil_value * 255.0f;
   rgba_ub[3] = f_to_char(mask);
 
   if (ps->do_masking) {
-    IMB_blend_color_byte(
-        projPixel->pixel.ch_pt, projPixel->origColor.ch_pt, rgba_ub, IMB_BlendMode(ps->blend));
+    IMB_blend_color_byte(data, projPixel->origColor.ch_pt, rgba_ub, IMB_BlendMode(ps->blend));
   }
   else {
-    IMB_blend_color_byte(
-        projPixel->pixel.ch_pt, projPixel->pixel.ch_pt, rgba_ub, IMB_BlendMode(ps->blend));
+    IMB_blend_color_byte(data, data, rgba_ub, IMB_BlendMode(ps->blend));
   }
 }
 
 static void do_projectpaint_mask_f(ProjPaintState *ps, ProjPixel *projPixel, float mask)
 {
+  float *data = ps->projImages[projPixel->image_index].float_data_mut + projPixel->pixel_offset;
   float rgba[4];
   rgba[0] = rgba[1] = rgba[2] = ps->stencil_value;
   rgba[3] = mask;
 
   if (ps->do_masking) {
-    IMB_blend_color_float(
-        projPixel->pixel.f_pt, projPixel->origColor.f_pt, rgba, IMB_BlendMode(ps->blend));
+    IMB_blend_color_float(data, projPixel->origColor.f_pt, rgba, IMB_BlendMode(ps->blend));
   }
   else {
-    IMB_blend_color_float(
-        projPixel->pixel.f_pt, projPixel->pixel.f_pt, rgba, IMB_BlendMode(ps->blend));
+    IMB_blend_color_float(data, data, rgba, IMB_BlendMode(ps->blend));
   }
 }
 
@@ -5292,19 +5413,21 @@ static void image_paint_partial_redraw_expand(ImagePaintPartialRedraw *cell,
   BLI_rcti_do_minmax_rcti(&cell->dirty_region, &rect_to_add);
 }
 
-static void copy_original_alpha_channel(ProjPixel *pixel, bool is_floatbuf)
+static void copy_original_alpha_channel(ProjPaintState *ps, ProjPixel *pixel, bool is_floatbuf)
 {
   /* Use the original alpha channel data instead of the modified one */
   if (is_floatbuf) {
+    float *data = ps->projImages[pixel->image_index].float_data_mut + pixel->pixel_offset;
     /* slightly more involved case since floats are in premultiplied space we need
      * to make sure alpha is consistent, see #44627 */
     float rgb_straight[4];
-    premul_to_straight_v4_v4(rgb_straight, pixel->pixel.f_pt);
+    premul_to_straight_v4_v4(rgb_straight, data);
     rgb_straight[3] = pixel->origColor.f_pt[3];
-    straight_to_premul_v4_v4(pixel->pixel.f_pt, rgb_straight);
+    straight_to_premul_v4_v4(data, rgb_straight);
   }
   else {
-    pixel->pixel.ch_pt[3] = pixel->origColor.ch_pt[3];
+    uint8_t *data = ps->projImages[pixel->image_index].byte_data_mut + pixel->pixel_offset;
+    data[3] = pixel->origColor.ch_pt[3];
   }
 }
 
@@ -5323,6 +5446,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
   LinkNode *node;
   ProjPixel *projPixel;
   Brush *brush = ps->brush;
+  const MTex *mtex = BKE_brush_mask_texture_get(brush, PaintMode::Texture3D);
 
   int last_index = -1;
   ProjPaintImage *last_projIma = nullptr;
@@ -5400,6 +5524,12 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
           last_projIma->touch = true;
           is_floatbuf = (last_projIma->ibuf->float_data() != nullptr);
         }
+
+        uint8_t *byte_data = ps->projImages[projPixel->image_index].byte_data_mut;
+        float *float_data = ps->projImages[projPixel->image_index].float_data_mut;
+
+        BLI_assert(byte_data != nullptr || float_data != nullptr);
+
         /* end copy */
 
         /* fill brushes */
@@ -5437,7 +5567,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
             if (is_floatbuf) {
               /* Convert to premutliplied. */
               mul_v3_fl(color_f, color_f[3]);
-              IMB_blend_color_float(projPixel->pixel.f_pt,
+              IMB_blend_color_float(float_data + projPixel->pixel_offset,
                                     projPixel->origColor.f_pt,
                                     color_f,
                                     IMB_BlendMode(ps->blend));
@@ -5459,7 +5589,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
                 unit_float_to_uchar_clamp_v3(projPixel->newColor.ch, color_f);
               }
               projPixel->newColor.ch[3] = unit_float_to_uchar_clamp(color_f[3]);
-              IMB_blend_color_byte(projPixel->pixel.ch_pt,
+              IMB_blend_color_byte(byte_data + projPixel->pixel_offset,
                                    projPixel->origColor.ch_pt,
                                    projPixel->newColor.ch,
                                    IMB_BlendMode(ps->blend));
@@ -5471,7 +5601,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               newColor_f[3] = float(projPixel->mask) * (1.0f / 65535.0f) * brush_alpha;
               copy_v3_v3(newColor_f, ps->paint_color_linear);
 
-              IMB_blend_color_float(projPixel->pixel.f_pt,
+              IMB_blend_color_float(float_data + projPixel->pixel_offset,
                                     projPixel->origColor.f_pt,
                                     newColor_f,
                                     IMB_BlendMode(ps->blend));
@@ -5482,7 +5612,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               projPixel->newColor.ch[3] = mask * 255 * brush_alpha;
 
               rgb_float_to_uchar(projPixel->newColor.ch, img->paint_color_byte);
-              IMB_blend_color_byte(projPixel->pixel.ch_pt,
+              IMB_blend_color_byte(byte_data + projPixel->pixel_offset,
                                    projPixel->origColor.ch_pt,
                                    projPixel->newColor.ch,
                                    IMB_BlendMode(ps->blend));
@@ -5490,7 +5620,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
           }
 
           if (lock_alpha) {
-            copy_original_alpha_channel(projPixel, is_floatbuf);
+            copy_original_alpha_channel(ps, projPixel, is_floatbuf);
           }
 
           last_partial_redraw_cell = last_projIma->partRedrawRect + projPixel->bb_cell_index;
@@ -5509,8 +5639,9 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
 
               mul_v4_v4fl(projPixel->newColor.f, projPixel->newColor.f, mask);
 
-              blend_color_mix_float(
-                  projPixel->pixel.f_pt, projPixel->origColor.f_pt, projPixel->newColor.f);
+              blend_color_mix_float(float_data + projPixel->pixel_offset,
+                                    projPixel->origColor.f_pt,
+                                    projPixel->newColor.f);
             }
           }
           else {
@@ -5523,8 +5654,9 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               float mask = float(projPixel->mask) * (1.0f / 65535.0f);
               projPixel->newColor.ch[3] *= mask;
 
-              blend_color_mix_byte(
-                  projPixel->pixel.ch_pt, projPixel->origColor.ch_pt, projPixel->newColor.ch);
+              blend_color_mix_byte(byte_data + projPixel->pixel_offset,
+                                   projPixel->origColor.ch_pt,
+                                   projPixel->newColor.ch);
             }
           }
         }
@@ -5554,15 +5686,20 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
 
             /* Mask texture. */
             if (ps->is_maskbrush) {
-              float texmask = BKE_brush_sample_masktex(
-                  ps->paint, ps->brush, projPixel->projCoSS, thread_index, pool);
+              float texmask = BKE_brush_sample_masktex(ps->paint,
+                                                       ps->brush,
+                                                       mtex,
+                                                       projPixel->projCoSS,
+                                                       ps->pressure,
+                                                       thread_index,
+                                                       pool);
               CLAMP(texmask, 0.0f, 1.0f);
               custom_mask *= texmask;
             }
 
             /* Color texture (alpha used as mask). */
             if (ps->is_texbrush) {
-              const MTex *mtex = BKE_brush_color_texture_get(brush, OB_MODE_TEXTURE_PAINT);
+              const MTex *mtex = BKE_brush_color_texture_get(brush, PaintMode::Texture3D);
               float3 samplecos;
               float4 texrgba;
 
@@ -5579,7 +5716,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               /* NOTE: for clone and smear,
                * we only use the alpha, could be a special function */
               BKE_brush_sample_tex_3d(
-                  ps->paint, brush, mtex, samplecos, texrgba, thread_index, pool);
+                  ps->paint, brush, mtex, samplecos, thread_index, pool, texrgba);
 
               copy_v3_v3(texrgb, texrgba);
               custom_mask *= texrgba[3];
@@ -5687,7 +5824,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               }
 
               if (lock_alpha) {
-                copy_original_alpha_channel(projPixel, is_floatbuf);
+                copy_original_alpha_channel(ps, projPixel, is_floatbuf);
               }
             }
 
@@ -5702,18 +5839,21 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
 
     for (node = smearPixels; node; node = node->next) { /* this won't run for a float image */
       projPixel = static_cast<ProjPixel *>(node->link);
-      *projPixel->pixel.uint_pt = (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.uint_;
+      uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut +
+                      projPixel->pixel_offset;
+      copy_v4_v4_uchar(data, reinterpret_cast<ProjPixelClone *>(projPixel)->clonepx.ch);
       if (lock_alpha) {
-        copy_original_alpha_channel(projPixel, false);
+        copy_original_alpha_channel(ps, projPixel, false);
       }
     }
 
     for (node = smearPixels_f; node; node = node->next) {
       projPixel = static_cast<ProjPixel *>(node->link);
-      copy_v4_v4(projPixel->pixel.f_pt,
-                 (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.f);
+      float *data = ps->projImages[projPixel->image_index].float_data_mut +
+                    projPixel->pixel_offset;
+      copy_v4_v4(data, (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.f);
       if (lock_alpha) {
-        copy_original_alpha_channel(projPixel, true);
+        copy_original_alpha_channel(ps, projPixel, true);
       }
     }
 
@@ -5723,17 +5863,21 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
 
     for (node = softenPixels; node; node = node->next) { /* this won't run for a float image */
       projPixel = static_cast<ProjPixel *>(node->link);
-      *projPixel->pixel.uint_pt = projPixel->newColor.uint_;
+      uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut +
+                      projPixel->pixel_offset;
+      copy_v4_v4_uchar(data, projPixel->newColor.ch);
       if (lock_alpha) {
-        copy_original_alpha_channel(projPixel, false);
+        copy_original_alpha_channel(ps, projPixel, false);
       }
     }
 
     for (node = softenPixels_f; node; node = node->next) {
       projPixel = static_cast<ProjPixel *>(node->link);
-      copy_v4_v4(projPixel->pixel.f_pt, projPixel->newColor.f);
+      float *data = ps->projImages[projPixel->image_index].float_data_mut +
+                    projPixel->pixel_offset;
+      copy_v4_v4(data, projPixel->newColor.f);
       if (lock_alpha) {
-        copy_original_alpha_channel(projPixel, true);
+        copy_original_alpha_channel(ps, projPixel, true);
       }
     }
 
@@ -5787,6 +5931,12 @@ static bool project_paint_op(void *state, const float lastpos[2], const float po
       IMB_byte_from_float(ps->reproject_ibuf);
       ps->reproject_ibuf_free_uchar = true;
     }
+  }
+
+  for (i = 0; i < ps->image_tot; i++) {
+    ps->projImages[i].float_data_mut = ps->projImages[i].ibuf->float_data_for_write();
+    ps->projImages[i].byte_data_mut = ps->projImages[i].ibuf->byte_data_for_write();
+    BLI_assert(ps->projImages[i].float_data_mut || ps->projImages[i].byte_data_mut);
   }
 
   /* get the threads running */
@@ -5860,7 +6010,6 @@ static bool project_paint_op(void *state, const float lastpos[2], const float po
       const int3 &tri = ps->corner_tris_eval[tri_index];
       const int vert_tri[3] = {PS_CORNER_TRI_AS_VERT_INDEX_3(ps, tri)};
       float world[3];
-      bke::PaintRuntime *paint_runtime = ps->paint->runtime;
 
       interp_v3_v3v3v3(world,
                        ps->vert_positions_eval[vert_tri[0]],
@@ -5868,10 +6017,8 @@ static bool project_paint_op(void *state, const float lastpos[2], const float po
                        ps->vert_positions_eval[vert_tri[2]],
                        w);
 
-      paint_runtime->average_stroke_counter++;
       mul_m4_v3(ps->obmat, world);
-      add_v3_v3(paint_runtime->average_stroke_accum, world);
-      paint_runtime->last_stroke_valid = true;
+      bke::paint::stroke_track_location(*ps->paint, world);
     }
   }
 
@@ -5895,6 +6042,7 @@ static void paint_proj_stroke_ps(const bContext * /*C*/,
   Scene *scene = ps->scene;
 
   ps->brush_size = size;
+  ps->pressure = pressure;
   ps->blend = brush->blend;
   if (eraser) {
     ps->blend = IMB_BLEND_ERASE_ALPHA;
@@ -6130,7 +6278,7 @@ void *paint_proj_new_stroke(bContext *C,
   ps_handle->brush = BKE_paint_brush(&settings->imapaint.paint);
 
   if (BKE_brush_color_jitter_get_settings(&settings->imapaint.paint, ps_handle->brush)) {
-    ps_handle->initial_hsv_jitter = seed_hsv_jitter();
+    ps_handle->initial_hsv_jitter = BKE_paint_seed_hsv_jitter();
   }
 
   if (mode == BrushStrokeMode::Invert) {
@@ -6145,8 +6293,9 @@ void *paint_proj_new_stroke(bContext *C,
   ps_handle->orig_brush_size = BKE_brush_size_get(ps_handle->paint, ps_handle->brush);
 
   Mesh *mesh = BKE_mesh_from_object(ob);
-  ps_handle->symmetry_flags = mesh->symmetry;
+  ps_handle->symmetry_flags = mesh->symmetry & ME_SYMMETRY_XYZ;
   ps_handle->ps_views_tot = 1 + (pow_i(2, count_bits_i(ps_handle->symmetry_flags)) - 1);
+  const bool is_multi_view = (ps_handle->ps_views_tot != 1);
 
   for (int i = 0; i < ps_handle->ps_views_tot; i++) {
     ProjPaintState *ps = MEM_new<ProjPaintState>("ProjectionPaintState");
@@ -6203,10 +6352,12 @@ void *paint_proj_new_stroke(bContext *C,
       PROJ_PAINT_STATE_SHARED_MEMCPY(ps, ps_handle->ps_views[0]);
     }
 
-    project_paint_begin(C, ps, symmetry_flag_views[i]);
+    project_paint_begin(C, ps, is_multi_view, symmetry_flag_views[i]);
     if (ps->mesh_eval == nullptr) {
       goto fail;
     }
+    /* Shared views index into the first view's `projImages`. */
+    BLI_assert(ps->image_tot == ps_handle->ps_views[0]->image_tot);
 
     paint_proj_begin_clone(ps, mouse);
   }
@@ -6243,7 +6394,7 @@ void paint_proj_redraw(const bContext *C, void *ps_handle_p, bool final)
   }
 }
 
-void paint_proj_stroke_done(void *ps_handle_p)
+void paint_proj_stroke_done(void *ps_handle_p, wmCursorOverlay *cursor)
 {
   ProjStrokeHandle *ps_handle = static_cast<ProjStrokeHandle *>(ps_handle_p);
 
@@ -6268,6 +6419,9 @@ void paint_proj_stroke_done(void *ps_handle_p)
   }
 
   MEM_delete(ps_handle);
+  if (cursor) {
+    WM_cursor_overlay_end(cursor);
+  }
 }
 /* use project paint to re-apply an image */
 static wmOperatorStatus texture_paint_camera_project_exec(bContext *C, wmOperator *op)
@@ -6354,7 +6508,7 @@ static wmOperatorStatus texture_paint_camera_project_exec(bContext *C, wmOperato
   scene.toolsettings->imapaint.flag |= IMAGEPAINT_DRAWING;
 
   /* allocate and initialize spatial data structures */
-  project_paint_begin(C, &ps, 0);
+  project_paint_begin(C, &ps, false, 0);
 
   if (ps.mesh_eval == nullptr) {
     BKE_brush_size_set(ps.paint, ps.brush, orig_brush_size);
@@ -6373,7 +6527,7 @@ static wmOperatorStatus texture_paint_camera_project_exec(bContext *C, wmOperato
   project_image_refresh_tagged(&ps);
 
   for (a = 0; a < ps.image_tot; a++) {
-    BKE_image_partial_update_mark_full_update(ps.projImages[a].ima);
+    IMB_partial_update_mark_full(ps.projImages[a].ibuf);
     WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ps.projImages[a].ima);
   }
 
@@ -6403,9 +6557,12 @@ void PAINT_OT_project_image(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_enum(ot->srna, "image", rna_enum_dummy_NULL_items, 0, "Image", "");
-  RNA_def_enum_funcs(prop, RNA_image_itemf);
-  RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("image")
+             .label("Image")
+             .items(rna_enum_dummy_NULL_items)
+             .items_func(RNA_image_itemf)
+             .enum_no_translate();
   ot->prop = prop;
 }
 
@@ -6459,7 +6616,7 @@ static wmOperatorStatus texture_paint_image_from_view_exec(bContext *C, wmOperat
 
   /* Create a copy of the overlays where they are all turned off, except the
    * texture paint overlay opacity */
-  View3D *v3d = static_cast<View3D *>(area->spacedata.first);
+  View3D *v3d = area->spacedata.first_as<View3D>();
   View3D v3d_copy = dna::shallow_copy(*v3d);
   v3d_copy.gridflag = eView3D_GridFlag{};
   v3d_copy.flag2 = eView3D_Flag2{};
@@ -6472,6 +6629,13 @@ static wmOperatorStatus texture_paint_image_from_view_exec(bContext *C, wmOperat
                           V3D_OVERLAY_HIDE_OBJECT_XTRAS | V3D_OVERLAY_HIDE_OBJECT_ORIGINS;
   v3d_copy.overlay.texture_paint_mode_opacity = v3d->overlay.texture_paint_mode_opacity;
 
+  Object *paint_ob = BKE_view_layer_active_object_get(CTX_data_view_layer(C));
+  std::optional<CanvasImageData> canvas;
+  if (paint_ob != nullptr) {
+    canvas = BKE_paint_canvas_image_get(settings->imapaint, *paint_ob);
+  }
+  const bool is_float = canvas.has_value() ? BKE_image_is_float(canvas->image) : false;
+
   ibuf = ED_view3d_draw_offscreen_imbuf(depsgraph,
                                         scene,
                                         eDrawType(v3d_copy.shading.type),
@@ -6479,7 +6643,7 @@ static wmOperatorStatus texture_paint_image_from_view_exec(bContext *C, wmOperat
                                         region,
                                         w,
                                         h,
-                                        ImBufFlags::ByteData,
+                                        is_float ? ImBufFlags::FloatData : ImBufFlags::ByteData,
                                         R_ALPHAPREMUL,
                                         nullptr,
                                         false,
@@ -6539,13 +6703,16 @@ void PAINT_OT_image_from_view(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER;
 
-  RNA_def_string_file_name(
-      ot->srna, "filepath", nullptr, FILE_MAX, "File Path", "Name of the file");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("filepath", PROP_FILENAME)
+      .label("File Path")
+      .description("Name of the file")
+      .maxlength(FILE_MAX);
 }
 
-/*********************************************
- * Data generation for projective texturing  *
- * *******************************************/
+/* -------------------------------------------------------------------- */
+/** \name Data Generation for Projective Texturing
+ * \{ */
 
 void ED_paint_data_warning(
     ReportList *reports, bool has_uvs, bool has_mat, bool has_tex, bool has_stencil)
@@ -6660,7 +6827,12 @@ bool ED_paint_proj_mesh_data_check(Scene &scene,
   return has_uvs && has_mat && has_tex && has_stencil;
 }
 
-/* Add layer operator */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Add Texture Paint Slot Operator
+ * \{ */
+
 enum {
   LAYER_BASE_COLOR,
   LAYER_SPECULAR,
@@ -6679,7 +6851,6 @@ static const EnumPropertyItem layer_type_items[] = {
     {LAYER_NORMAL, "NORMAL", 0, "Normal", ""},
     {LAYER_BUMP, "BUMP", 0, "Bump", ""},
     {LAYER_DISPLACEMENT, "DISPLACEMENT", 0, "Displacement", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static Material *get_or_create_current_material(bContext *C, Object *ob)
@@ -6749,8 +6920,8 @@ static std::optional<std::string> proj_paint_color_attribute_create(wmOperator *
   if (op) {
     RNA_string_get(op->ptr, "name", name);
     RNA_float_get_array(op->ptr, "color", color);
-    domain = bke::AttrDomain(RNA_enum_get(op->ptr, "domain"));
-    type = eCustomDataType(RNA_enum_get(op->ptr, "data_type"));
+    domain = RNA_enum_get<bke::AttrDomain>(op->ptr, "domain");
+    type = RNA_enum_get<eCustomDataType>(op->ptr, "data_type");
   }
 
   Mesh *mesh = id_cast<Mesh *>(ob.data);
@@ -6873,8 +7044,8 @@ static bool proj_paint_add_slot(bContext *C, wmOperator *op)
     }
 
     const ePaintCanvasSource slot_type = ob->mode == OB_MODE_SCULPT ?
-                                             ePaintCanvasSource(
-                                                 RNA_enum_get(op->ptr, "slot_type")) :
+                                             RNA_enum_get<ePaintCanvasSource>(op->ptr,
+                                                                              "slot_type") :
                                              PAINT_CANVAS_SOURCE_IMAGE;
 
     /* Create a new node. */
@@ -7004,13 +7175,11 @@ static wmOperatorStatus texture_paint_add_texture_paint_slot_exec(bContext *C, w
 
 static void get_default_texture_layer_name_for_object(Object *ob,
                                                       int texture_type,
-                                                      char *dst,
-                                                      int dst_maxncpy)
+                                                      MutableCStr dst)
 {
   Material *ma = BKE_object_material_get(ob, ob->actcol);
   const char *base_name = ma ? &ma->id.name[2] : &ob->id.name[2];
-  BLI_snprintf_utf8(
-      dst, dst_maxncpy, "%s %s", base_name, DATA_(layer_type_items[texture_type].name));
+  SNPRINTF_UTF8(dst, "%s %s", base_name, DATA_(layer_type_items[texture_type].name));
 }
 
 static wmOperatorStatus texture_paint_add_texture_paint_slot_invoke(bContext *C,
@@ -7025,7 +7194,7 @@ static wmOperatorStatus texture_paint_add_texture_paint_slot_invoke(bContext *C,
   /* Set default name. */
   char imagename[MAX_ID_NAME - 2];
   get_default_texture_layer_name_for_object(
-      ob, type, reinterpret_cast<char *>(&imagename), sizeof(imagename));
+      ob, type, MutableCStr(reinterpret_cast<char *>(&imagename), sizeof(imagename)));
   RNA_string_set(op->ptr, "name", imagename);
 
   /* Set default color. Copy the color from nodes, so it matches the existing material.
@@ -7047,7 +7216,7 @@ static void texture_paint_add_texture_paint_slot_ui(bContext *C, wmOperator *op)
   ePaintCanvasSource slot_type = PAINT_CANVAS_SOURCE_IMAGE;
 
   if (ob->mode == OB_MODE_SCULPT) {
-    slot_type = ePaintCanvasSource(RNA_enum_get(op->ptr, "slot_type"));
+    slot_type = RNA_enum_get<ePaintCanvasSource>(op->ptr, "slot_type");
     layout.prop(op->ptr, "slot_type", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
   }
 
@@ -7088,13 +7257,11 @@ static void texture_paint_add_texture_paint_slot_ui(bContext *C, wmOperator *op)
 
 void PAINT_OT_add_texture_paint_slot(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-  static float default_color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+  static const float default_color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 
-  static const EnumPropertyItem slot_type_items[3] = {
+  static const EnumPropertyItem slot_type_items[] = {
       {PAINT_CANVAS_SOURCE_IMAGE, "IMAGE", 0, "Image", ""},
       {PAINT_CANVAS_SOURCE_COLOR_ATTRIBUTE, "COLOR_ATTRIBUTE", 0, "Color Attribute", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -7112,65 +7279,87 @@ void PAINT_OT_add_texture_paint_slot(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Shared Properties */
-  prop = RNA_def_enum(ot->srna,
-                      "type",
-                      layer_type_items,
-                      0,
-                      "Material Layer Type",
-                      "Material layer type of new paint slot");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Material Layer Type")
+      .description("Material layer type of new paint slot")
+      .items(layer_type_items)
+      .hidden();
 
-  prop = RNA_def_enum(
-      ot->srna, "slot_type", slot_type_items, 0, "Slot Type", "Type of new paint slot");
+  srna.add_enum("slot_type")
+      .label("Slot Type")
+      .description("Type of new paint slot")
+      .items(slot_type_items);
 
-  prop = RNA_def_string(
-      ot->srna, "name", IMA_DEF_NAME, MAX_NAME, "Name", "Name for new paint slot source");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_string("name")
+      .label("Name")
+      .description("Name for new paint slot source")
+      .maxlength(MAX_NAME)
+      .default_value(IMA_DEF_NAME)
+      .skip_save();
 
-  prop = RNA_def_float_color(
-      ot->srna, "color", 4, nullptr, 0.0f, FLT_MAX, "Color", "Default fill color", 0.0f, 1.0f);
-  RNA_def_property_subtype(prop, PROP_COLOR_GAMMA);
-  RNA_def_property_float_array_default(prop, default_color);
+  srna.add_float_array("color", 4, PROP_COLOR)
+      .label("Color")
+      .description("Default fill color")
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.0f, 1.0f)
+      .step(1)
+      .subtype(PROP_COLOR_GAMMA)
+      .default_value(default_color);
 
   /* Image Properties */
-  prop = RNA_def_int(ot->srna, "width", 1024, 1, INT_MAX, "Width", "Image width", 1, 16384);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  srna.add_int("width")
+      .label("Width")
+      .description("Image width")
+      .default_value(1024)
+      .range(1, INT_MAX)
+      .soft_range(1, 16384)
+      .subtype(PROP_PIXEL);
 
-  prop = RNA_def_int(ot->srna, "height", 1024, 1, INT_MAX, "Height", "Image height", 1, 16384);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  srna.add_int("height")
+      .label("Height")
+      .description("Image height")
+      .default_value(1024)
+      .range(1, INT_MAX)
+      .soft_range(1, 16384)
+      .subtype(PROP_PIXEL);
 
-  RNA_def_boolean(ot->srna, "alpha", true, "Alpha", "Create an image with an alpha channel");
+  srna.add_bool("alpha")
+      .label("Alpha")
+      .description("Create an image with an alpha channel")
+      .default_value(true);
 
-  RNA_def_enum(ot->srna,
-               "generated_type",
-               rna_enum_image_generated_type_items,
-               IMA_GENTYPE_BLANK,
-               "Generated Type",
-               "Fill the image with a grid for UV map testing");
+  srna.add_enum("generated_type")
+      .label("Generated Type")
+      .description("Fill the image with a grid for UV map testing")
+      .items(rna_enum_image_generated_type_items)
+      .default_value(IMA_GENTYPE_BLANK);
 
-  RNA_def_boolean(ot->srna,
-                  "float",
-                  false,
-                  "32-bit Float",
-                  "Create image with 32-bit floating-point bit depth");
+  srna.add_bool("float")
+      .label("32-bit Float")
+      .description("Create image with 32-bit floating-point bit depth");
 
-  RNA_def_boolean(ot->srna, "tiled", false, "Tiled", "Create a tiled image");
+  srna.add_bool("tiled").label("Tiled").description("Create a tiled image");
 
   /* Color Attribute Properties */
-  RNA_def_enum(ot->srna,
-               "domain",
-               rna_enum_color_attribute_domain_items,
-               int(bke::AttrDomain::Point),
-               "Domain",
-               "Type of element that attribute is stored on");
+  srna.add_enum("domain")
+      .label("Domain")
+      .description("Type of element that attribute is stored on")
+      .items(rna_enum_color_attribute_domain_items)
+      .default_value(int(bke::AttrDomain::Point));
 
-  RNA_def_enum(ot->srna,
-               "data_type",
-               rna_enum_color_attribute_type_items,
-               CD_PROP_COLOR,
-               "Data Type",
-               "Type of data stored in attribute");
+  srna.add_enum("data_type")
+      .label("Data Type")
+      .description("Type of data stored in attribute")
+      .items(rna_enum_color_attribute_type_items)
+      .default_value(CD_PROP_COLOR);
 }
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Add Simple UVs Operator
+ * \{ */
 
 static wmOperatorStatus add_simple_uvs_exec(bContext *C, wmOperator * /*op*/)
 {
@@ -7213,5 +7402,7 @@ void PAINT_OT_add_simple_uvs(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 }
+
+/** \} */
 
 }  // namespace blender

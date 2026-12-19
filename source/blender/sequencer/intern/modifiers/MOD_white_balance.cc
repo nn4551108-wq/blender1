@@ -6,8 +6,6 @@
  * \ingroup sequencer
  */
 
-#include "BLI_math_vector_c.hh"
-
 #include "BLT_translation.hh"
 
 #include "DNA_sequence_types.h"
@@ -25,12 +23,6 @@
 
 namespace blender::seq {
 
-static void whiteBalance_init_data(StripModifierData *smd)
-{
-  WhiteBalanceModifierData *cbmd = reinterpret_cast<WhiteBalanceModifierData *>(smd);
-  copy_v3_fl(cbmd->white_value, 1.0f);
-}
-
 struct WhiteBalanceApplyOp {
   float multiplier[3];
 
@@ -45,9 +37,6 @@ struct WhiteBalanceApplyOp {
 
         float4 result;
         result.w = input.w;
-#if 0
-        mul_v3_v3(result, multiplier);
-#else
         /* similar to division without the clipping */
         for (int i = 0; i < 3; i++) {
           /* Prevent pow argument from being negative. This whole math
@@ -56,7 +45,6 @@ struct WhiteBalanceApplyOp {
           float f = max_ff(1.0f - input[i], 0.0f);
           result[i] = 1.0f - powf(f, this->multiplier[i]);
         }
-#endif
 
         mask.apply_mask(input, result);
         store_pixel_premul(result, image);
@@ -110,9 +98,9 @@ StripModifierTypeInfo seqModifierType_WhiteBalance = {
     /*name*/ CTX_N_(BLT_I18NCONTEXT_ID_SEQUENCE, "White Balance"),
     /*struct_name*/ "WhiteBalanceModifierData",
     /*struct_size*/ sizeof(WhiteBalanceModifierData),
-    /*init_data*/ whiteBalance_init_data,
+    /*new_data*/ modifier_new_data_default<WhiteBalanceModifierData>,
     /*free_data*/ nullptr,
-    /*copy_data*/ nullptr,
+    /*copy_data*/ modifier_copy_data_default<WhiteBalanceModifierData>,
     /*apply*/ whiteBalance_apply,
     /*panel_register*/ whiteBalance_register,
     /*blend_write*/ nullptr,

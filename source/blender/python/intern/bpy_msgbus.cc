@@ -227,7 +227,6 @@ static PyObject *bpy_msgbus_subscribe_rna(PyObject * /*self*/, PyObject *args, P
   PyObject *py_options = nullptr;
   const EnumPropertyItem py_options_enum[] = {
       {IS_PERSISTENT, "PERSISTENT", 0, ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
   int options = 0;
 
@@ -248,7 +247,7 @@ static PyObject *bpy_msgbus_subscribe_rna(PyObject * /*self*/, PyObject *args, P
       "O"  /* `owner` */
       "O!" /* `args` */
       "O"  /* `notify` */
-      "|$" /* Optional keyword only arguments. */
+      "|$" /* Optional, keyword only arguments. */
       "O!" /* `options` */
       ":subscribe_rna",
       _keywords,

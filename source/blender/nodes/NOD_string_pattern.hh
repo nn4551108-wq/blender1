@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup nodes
+ */
+
 #pragma once
 
 #include <variant>
@@ -80,6 +84,6 @@ class StringPattern {
   }
 };
 
-extern const EnumPropertyItem string_pattern_mode_items[];
+extern const Span<EnumPropertyItem> string_pattern_mode_items;
 
 }  // namespace blender::nodes

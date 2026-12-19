@@ -93,6 +93,7 @@ class QuickFur(ObjectModeOperator, Operator):
         import os
         from collections import namedtuple
 
+        # Note that `poll` doesn't check for selected meshes because this breaks redo, see: #163934.
         mesh_objects = [obj for obj in context.selected_objects if obj.type == 'MESH']
         if not mesh_objects:
             self.report({'ERROR'}, "Select at least one mesh object")
@@ -202,6 +203,10 @@ class QuickFur(ObjectModeOperator, Operator):
                         modifier_apply_error = True
 
             curves_object.modifiers.move(0, len(curves_object.modifiers) - 1)
+
+            for modifier in curves_object.modifiers:
+                if hasattr(modifier, "show_group_selector"):
+                    modifier.show_group_selector = False
 
         if mesh_with_zero_area:
             self.report({'WARNING'}, "Mesh has no face area")

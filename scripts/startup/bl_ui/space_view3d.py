@@ -15,6 +15,8 @@ from bl_ui.properties_paint_common import (
     brush_basic_grease_pencil_weight_settings,
     brush_basic_grease_pencil_vertex_settings,
     BrushAssetShelf,
+    draw_mesh_automasking_settings,
+    show_experimental_texture_paint,
 )
 from bl_ui.properties_grease_pencil_common import (
     AnnotationDataPanel,
@@ -53,6 +55,12 @@ def _toggle_xray_operator(layout, context, text=None):
         icon='XRAY',
         depress=draw_depressed,
     )
+
+
+def _has_selected_object_type(context, types):
+    # WARNING: this loops over all selected objects, *never* call from a poll function
+    # as it's too slow, only use when drawing menus.
+    return any(ob.type in types for ob in context.selected_objects)
 
 
 class VIEW3D_HT_tool_header(Header):
@@ -97,7 +105,7 @@ class VIEW3D_HT_tool_header(Header):
             if tool_mode == 'PAINT_TEXTURE':
                 layout.popover("VIEW3D_PT_tools_mask_texture")
             layout.popover("VIEW3D_PT_tools_brush_stroke")
-            layout.popover("VIEW3D_PT_tools_brush_falloff")
+            layout.popover("VIEW3D_PT_tools_brush_shape")
             layout.popover("VIEW3D_PT_tools_brush_display")
 
         # NOTE: general mode options should be added to `draw_mode_settings`.
@@ -186,6 +194,8 @@ class VIEW3D_HT_tool_header(Header):
                 row.popover(panel="VIEW3D_PT_sculpt_symmetry_for_topbar", text="")
             elif mode_string == 'PAINT_VERTEX':
                 row.popover(panel="VIEW3D_PT_tools_vertexpaint_symmetry_for_topbar", text="")
+            elif mode_string == 'PAINT_TEXTURE' and show_experimental_texture_paint(tool_settings.image_paint.brush):
+                row.popover(panel="VIEW3D_PT_tools_imagepaint_symmetry_for_topbar", text="")
         elif mode_string == 'SCULPT_CURVES':
             ob = context.object
             _row, sub = row_for_mirror()
@@ -286,7 +296,7 @@ class _draw_tool_settings_context_mode:
             layout.prop(brush, "blend", text="", expand=False)
 
         size = "size"
-        size_owner = ups if ups.use_unified_size else brush
+        size_owner = ups if brush.use_unified_size else brush
         if size_owner.use_locked_size == 'SCENE':
             size = "unprojected_size"
 
@@ -327,6 +337,7 @@ class _draw_tool_settings_context_mode:
             return False
 
         paint = context.tool_settings.image_paint
+        ups = paint.unified_paint_settings
         brush = paint.brush
 
         BrushAssetShelf.draw_popup_selector(layout, context, brush)
@@ -334,7 +345,44 @@ class _draw_tool_settings_context_mode:
         if brush is None:
             return False
 
-        brush_basic_texpaint_settings(layout, context, brush, compact=True)
+        if show_experimental_texture_paint(brush):
+            size = "size"
+            size_owner = ups if brush.use_unified_size else brush
+            if size_owner.use_locked_size == 'SCENE':
+                size = "unprojected_size"
+
+            capabilities = brush.image_paint_capabilities
+
+            if capabilities.has_color:
+                row = layout.row(align=True)
+                row.ui_units_x = 4
+                UnifiedPaintPanel.prop_unified_color(row, context, brush, "color", text="")
+                UnifiedPaintPanel.prop_unified_color(row, context, brush, "secondary_color", text="")
+                row.separator()
+                layout.prop(brush, "blend", text="", translate=False)
+
+            UnifiedPaintPanel.prop_unified(
+                layout,
+                context,
+                brush,
+                size,
+                pressure_name="use_pressure_size",
+                unified_name="use_unified_size",
+                slider=True,
+                text="Size",
+                header=True,
+            )
+            UnifiedPaintPanel.prop_unified(
+                layout,
+                context,
+                brush,
+                "strength",
+                pressure_name="use_pressure_strength",
+                unified_name="use_unified_strength",
+                header=True,
+            )
+        else:
+            brush_basic_texpaint_settings(layout, context, brush, compact=True)
 
         return True
 
@@ -420,7 +468,7 @@ class _draw_tool_settings_context_mode:
         ups = paint.unified_paint_settings
 
         size = "size"
-        size_owner = ups if ups.use_unified_size else brush
+        size_owner = ups if brush.use_unified_size else brush
         if size_owner.use_locked_size == 'SCENE':
             size = "unprojected_size"
 
@@ -452,8 +500,6 @@ class _draw_tool_settings_context_mode:
         # direction
         if brush.gpencil_sculpt_brush_type in {'THICKNESS', 'STRENGTH', 'PINCH', 'TWIST'}:
             layout.row().prop(brush, "direction", expand=True, text="")
-
-        # Brush falloff
         layout.popover("VIEW3D_PT_tools_brush_falloff")
 
         return True
@@ -489,9 +535,9 @@ class _draw_tool_settings_context_mode:
         BrushAssetShelf.draw_popup_selector(layout, context, brush)
 
         if brush.gpencil_vertex_brush_type not in {'BLUR', 'AVERAGE', 'SMEAR'}:
-            layout.separator(factor=0.4)
+            layout.separator(factor=layout.property_split_factor)
             ups = paint.unified_paint_settings
-            prop_owner = ups if ups.use_unified_color else brush
+            prop_owner = ups if brush.use_unified_color else brush
             layout.prop_with_popover(prop_owner, "color", text="", panel="TOPBAR_PT_grease_pencil_vertex_color")
 
         brush_basic_grease_pencil_vertex_settings(layout, context, brush, compact=True)
@@ -624,6 +670,8 @@ class _draw_tool_settings_context_mode:
             layout.popover("VIEW3D_PT_curves_sculpt_add_shape", text="Curve Shape")
         elif curves_tool == 'SLIDE':
             layout.popover("VIEW3D_PT_tools_brush_falloff")
+        elif curves_tool == 'CUT':
+            layout.prop(brush, "falloff_shape", expand=True)
 
         return True
 
@@ -663,8 +711,10 @@ class _draw_tool_settings_context_mode:
             brush_basic__draw_color_selector(context, layout, brush, brush.gpencil_settings)
 
         if grease_pencil_tool == 'TINT':
-            row.separator(factor=0.4)
-            row.prop_with_popover(brush, "color", text="", panel="TOPBAR_PT_grease_pencil_vertex_color")
+            row.separator(factor=layout.property_split_factor)
+            ups = paint.unified_paint_settings
+            prop_owner = ups if brush.use_unified_color else brush
+            row.prop_with_popover(prop_owner, "color", text="", panel="TOPBAR_PT_grease_pencil_vertex_color")
 
         from bl_ui.properties_paint_common import (
             brush_basic_grease_pencil_paint_settings,
@@ -967,9 +1017,9 @@ class VIEW3D_HT_header(Header):
             from bl_ui.space_toolsystem_common import ToolSelectPanelHelper
             tool = ToolSelectPanelHelper.tool_active_from_context(context)
 
+            paint = UnifiedPaintPanel.paint_settings_from_mode(context, 'SCULPT')
             is_paint_tool = False
             if tool.use_brushes:
-                paint = tool_settings.sculpt
                 brush = paint.brush
                 if brush:
                     is_paint_tool = brush.sculpt_brush_type in {'PAINT', 'SMEAR'}
@@ -982,15 +1032,7 @@ class VIEW3D_HT_header(Header):
             row = layout.row()
             row.active = is_paint_tool and color_type == 'VERTEX'
 
-            if context.preferences.experimental.use_sculpt_texture_paint:
-                canvas_source = tool_settings.paint_mode.canvas_source
-                icon = 'GROUP_VCOL' if canvas_source == 'COLOR_ATTRIBUTE' else canvas_source
-                row.popover(panel="VIEW3D_PT_slots_paint_canvas", icon=icon)
-                # TODO: Update this boolean condition so that the Canvas button is only active when
-                # the appropriate color types are selected in Solid mode, I.E. 'TEXTURE'
-                row.active = is_paint_tool
-            else:
-                row.popover(panel="VIEW3D_PT_slots_color_attributes", icon='GROUP_VCOL')
+            row.popover(panel="VIEW3D_PT_slots_color_attributes", icon='GROUP_VCOL')
 
             layout.popover(
                 panel="VIEW3D_PT_sculpt_snapping",
@@ -1000,25 +1042,41 @@ class VIEW3D_HT_header(Header):
             )
 
             layout.popover(
-                panel="VIEW3D_PT_sculpt_automasking",
+                panel="VIEW3D_PT_mesh_paint_automasking",
                 text="",
-                icon=VIEW3D_HT_header._mesh_paint_automasking_icon(tool_settings.sculpt),
+                icon=VIEW3D_HT_header._mesh_paint_automasking_icon(paint),
             )
 
         elif object_mode == 'VERTEX_PAINT':
             row = layout.row()
             row.popover(panel="VIEW3D_PT_slots_color_attributes", icon='GROUP_VCOL')
+
+            paint = UnifiedPaintPanel.paint_settings_from_mode(context, 'PAINT_VERTEX')
+
+            layout.popover(
+                panel="VIEW3D_PT_mesh_paint_automasking",
+                text="",
+                icon=VIEW3D_HT_header._mesh_paint_automasking_icon(paint),
+            )
         elif object_mode == 'VERTEX_GREASE_PENCIL':
             draw_topbar_grease_pencil_layer_panel(context, layout)
         elif object_mode == 'WEIGHT_PAINT':
             row = layout.row()
             row.popover(panel="VIEW3D_PT_slots_vertex_groups", icon='GROUP_VERTEX')
 
+            paint = UnifiedPaintPanel.paint_settings_from_mode(context, 'PAINT_WEIGHT')
+
             layout.popover(
                 panel="VIEW3D_PT_sculpt_snapping",
                 icon='SNAP_INCREMENT',
                 text="",
                 translate=False,
+            )
+
+            layout.popover(
+                panel="VIEW3D_PT_mesh_paint_automasking",
+                text="",
+                icon=VIEW3D_HT_header._mesh_paint_automasking_icon(paint),
             )
         elif object_mode == 'WEIGHT_GREASE_PENCIL':
             row = layout.row()
@@ -1107,6 +1165,16 @@ class VIEW3D_HT_header(Header):
         # sub.enabled = shading.type != 'RENDERED'
         sub.popover(panel="VIEW3D_PT_shading", text="")
 
+        # Pause the rendered viewport, for render engines that support it.
+        if shading.type == 'RENDERED':
+            rv3d = view.region_3d
+            if rv3d.support_pause_render:
+                layout.prop(
+                    rv3d, "pause_render",
+                    icon='PLAY' if rv3d.pause_render else 'PAUSE',
+                    text="",
+                )
+
     @staticmethod
     def _mesh_paint_automasking_icon(paint):
         automask_enabled = (
@@ -1136,7 +1204,16 @@ class VIEW3D_HT_header(Header):
 
     @staticmethod
     def _texture_mask_icon(ipaint):
-        mask_enabled = ipaint.use_stencil_layer or ipaint.use_cavity
+        if show_experimental_texture_paint(ipaint.brush):
+            automasking = ipaint.mesh_automasking_settings
+            mask_enabled = (
+                automasking.use_automasking_cavity or
+                automasking.use_automasking_cavity_inverted or
+                automasking.use_automasking_view_normal or
+                ipaint.use_stencil_layer
+            )
+        else:
+            mask_enabled = ipaint.use_stencil_layer or ipaint.use_cavity
         return 'CLIPUV_DEHLT' if mask_enabled else 'CLIPUV_HLT'
 
 
@@ -1160,7 +1237,7 @@ class VIEW3D_MT_editor_menus(Menu):
             elif mesh.use_paint_mask_vertex and mode_string in {'PAINT_WEIGHT', 'PAINT_VERTEX'}:
                 layout.menu("VIEW3D_MT_select_paint_mask_vertex")
         elif mode_string not in {
-                'SCULPT', 'SCULPT_CURVES', 'PAINT_GREASE_PENCIL', 'SCULPT_GREASE_PENCIL', 'WEIGHT_GREASE_PENCIL',
+                'SCULPT', 'SCULPT_CURVES', 'SCULPT_GREASE_PENCIL', 'WEIGHT_GREASE_PENCIL',
                 'VERTEX_GREASE_PENCIL',
         }:
             layout.menu("VIEW3D_MT_select_" + mode_string.lower())
@@ -1204,7 +1281,9 @@ class VIEW3D_MT_editor_menus(Menu):
                 layout.template_node_operator_asset_root_items()
 
         elif obj:
-            if mode_string not in {'PAINT_TEXTURE', 'SCULPT_CURVES', 'SCULPT_GREASE_PENCIL', 'VERTEX_GREASE_PENCIL'}:
+            if mode_string not in {
+                'PAINT_TEXTURE', 'SCULPT_CURVES', 'PAINT_GREASE_PENCIL', 'SCULPT_GREASE_PENCIL', 'VERTEX_GREASE_PENCIL'
+            }:
                 layout.menu("VIEW3D_MT_" + mode_string.lower())
             if mode_string == 'SCULPT':
                 layout.menu("VIEW3D_MT_mask")
@@ -1213,6 +1292,10 @@ class VIEW3D_MT_editor_menus(Menu):
             elif mode_string == 'SCULPT_CURVES':
                 layout.menu("VIEW3D_MT_select_sculpt_curves")
                 layout.menu("VIEW3D_MT_sculpt_curves")
+                layout.template_node_operator_asset_root_items()
+            elif mode_string == 'PAINT_GREASE_PENCIL':
+                layout.menu("VIEW3D_MT_paint_grease_pencil")
+                layout.menu("VIEW3D_MT_paint_grease_pencil_stroke")
                 layout.template_node_operator_asset_root_items()
             elif mode_string == 'VERTEX_GREASE_PENCIL':
                 layout.menu("VIEW3D_MT_select_edit_grease_pencil")
@@ -1249,6 +1332,7 @@ class ShowHideMenu:
         layout = self.layout
 
         layout.operator("{:s}.reveal".format(self._operator_name))
+        layout.separator()
         layout.operator("{:s}.hide".format(self._operator_name), text="Hide Selected").unselected = False
         layout.operator("{:s}.hide".format(self._operator_name), text="Hide Unselected").unselected = True
 
@@ -1284,10 +1368,7 @@ class VIEW3D_MT_transform(VIEW3D_MT_transform_base, Menu):
         layout = self.layout
         layout.separator()
         if context.mode == 'EDIT_MESH':
-            layout.operator("mesh.circularize", text="To Circle")
-            layout.operator("mesh.flatten", text="Flatten")
             layout.operator("transform.shrink_fatten", text="Shrink/Fatten")
-            layout.operator("mesh.space_edge_loops_evenly", text="Space Edge Loops Evenly")
             layout.operator("transform.skin_resize")
         elif context.mode in {'EDIT_CURVE', 'EDIT_GREASE_PENCIL', 'EDIT_CURVES', 'EDIT_POINTCLOUD'}:
             layout.operator("transform.transform", text="Radius").mode = 'CURVE_SHRINKFATTEN'
@@ -1326,7 +1407,6 @@ class VIEW3D_MT_transform_object(VIEW3D_MT_transform_base, Menu):
         layout.separator()
 
         layout.operator_context = 'EXEC_REGION_WIN'
-        # XXX: see `alignmenu()` in `edit.c` of b2.4x to get this working.
         layout.operator("transform.transform", text="Align to Transform Orientation").mode = 'ALIGN'
 
         layout.separator()
@@ -1359,21 +1439,28 @@ class VIEW3D_MT_transform_armature(VIEW3D_MT_transform_base, Menu):
                 layout.operator_context = 'EXEC_REGION_WIN'
                 layout.operator("transform.vertex_random", text="Randomize").offset = 0.1
                 layout.operator_context = 'INVOKE_REGION_WIN'
+            elif obj.mode == 'POSE':
+                layout.separator()
+
+                # Only show Align to Transform Orientation operator in pose mode, because in edit mode
+                # it might change the parent bone's length, or fail to align in certain cases.
+                layout.operator_context = 'EXEC_REGION_WIN'
+                layout.operator("transform.transform", text="Align to Transform Orientation").mode = 'ALIGN'
+                layout.operator_context = 'INVOKE_REGION_WIN'
 
             if obj.data.display_type == 'BBONE':
                 layout.separator()
-
                 layout.operator("transform.transform", text="Scale BBone").mode = 'BONE_SIZE'
+
             elif obj.data.display_type == 'ENVELOPE':
                 layout.separator()
-
-                layout.operator("transform.transform", text="Scale Envelope Distance").mode = 'BONE_SIZE'
+                layout.operator("transform.transform", text="Scale Envelope Distance").mode = 'BONE_ENVELOPE_DIST'
                 layout.operator("transform.transform", text="Scale Radius").mode = 'BONE_ENVELOPE'
 
         if context.edit_object and context.edit_object.type == 'ARMATURE':
             layout.separator()
 
-            layout.operator("armature.align")
+            layout.operator("armature.align", text="Align to Active Bone or Parent")
 
 
 class VIEW3D_MT_mirror(Menu):
@@ -1582,6 +1669,8 @@ class VIEW3D_MT_view_navigation(Menu):
 
         layout.operator("view3d.view_roll", text="Roll Left").type = 'LEFT'
         layout.operator("view3d.view_roll", text="Roll Right").type = 'RIGHT'
+        layout.operator("view3d.view_roll_set", text="Reset Roll")
+        layout.operator("view3d.view_flip")
 
         layout.separator()
 
@@ -1797,7 +1886,10 @@ class VIEW3D_MT_select_pose(Menu):
         layout.separator()
 
         layout.menu("POSE_MT_selection_sets_select", text="Bone Selection Set")
-        layout.operator("pose.select_constraint_target", text="Constraint Target")
+        layout.operator("pose.select_constraint_target", text="Constraint Targets")
+        layout.operator("pose.select_constrained_by_selection", text="Constraint Owners")
+        layout.operator("pose.select_scaled", text="Scaled")
+        layout.operator("pose.select_deform", text="Deform")
 
 
 class VIEW3D_MT_select_particle(Menu):
@@ -1907,6 +1999,21 @@ class VIEW3D_MT_edit_mesh_select_loops(Menu):
 
         layout.operator("mesh.loop_to_region", text="Loop Inner-Region")
         layout.operator("mesh.region_to_loop", text="Boundary of Selected")
+
+
+class VIEW3D_MT_edit_mesh_loops(Menu):
+    bl_label = "Loops"
+
+    def draw(self, _context):
+        layout = self.layout
+
+        layout.operator("mesh.bridge_edge_loops", text="Bridge")
+        layout.operator("mesh.circularize", text="To Circle")
+        layout.operator("mesh.curve_edge_loops_between_selected", text="Curve Between Selected")
+        layout.operator("mesh.flatten", text="Flatten")
+        layout.operator("mesh.relax_edge_loops", text="Relax")
+        layout.operator("mesh.space_edge_loops_evenly", text="Space Evenly")
+        layout.operator("mesh.fit_edge_loops_to_annotation", text="Fit to Annotation")
 
 
 class VIEW3D_MT_select_edit_mesh(Menu):
@@ -2096,8 +2203,8 @@ class VIEW3D_MT_edit_lattice_context_menu(Menu):
         layout = self.layout
 
         layout.menu("VIEW3D_MT_mirror")
-        layout.operator_menu_enum("lattice.flip", "axis")
         layout.menu("VIEW3D_MT_snap")
+        layout.operator_menu_enum("lattice.flip", "axis")
 
         layout.separator()
 
@@ -2184,6 +2291,26 @@ class VIEW3D_MT_select_edit_armature(Menu):
         props.extend = True
         props.direction = 'CHILD'
 
+        layout.operator("armature.select_deform", text="Deform")
+
+
+class VIEW3D_MT_select_paint_grease_pencil(Menu):
+    bl_label = "Select"
+
+    def draw(self, context):
+        layout = self.layout
+
+        layout.operator("grease_pencil.select_all", text="All").action = 'SELECT'
+        layout.operator("grease_pencil.select_all", text="None").action = 'DESELECT'
+        layout.operator("grease_pencil.select_all", text="Invert").action = 'INVERT'
+
+        layout.separator()
+
+        layout.operator_menu_enum("grease_pencil.select_by_stroke_type", "type", text="By Stroke Type")
+        layout.operator("grease_pencil.select_fill")
+
+        layout.template_node_operator_asset_menu_items(catalog_path=self.bl_label)
+
 
 class VIEW3D_MT_select_edit_grease_pencil(Menu):
     bl_label = "Select"
@@ -2217,6 +2344,7 @@ class VIEW3D_MT_select_edit_grease_pencil(Menu):
         layout.operator_menu_enum("grease_pencil.select_similar", "mode")
         layout.operator("grease_pencil.select_fill")
         layout.operator("grease_pencil.select_linked")
+        layout.operator("grease_pencil.select_linked", text="Deselect Linked").deselect = True
 
         layout.separator()
 
@@ -2251,6 +2379,43 @@ class VIEW3D_MT_paint_grease_pencil(Menu):
         layout.separator()
 
         layout.operator("paint.sample_color").merged = False
+
+
+class VIEW3D_MT_paint_grease_pencil_stroke(Menu):
+    bl_label = "Stroke"
+
+    def draw(self, context):
+        layout = self.layout
+
+        tool_settings = context.tool_settings
+        settings = tool_settings.gpencil_sculpt
+
+        layout.menu("VIEW3D_MT_transform")
+        layout.menu("VIEW3D_MT_mirror")
+        layout.menu("GREASE_PENCIL_MT_snap")
+
+        layout.separator()
+
+        layout.operator("grease_pencil.duplicate_move", text="Duplicate", icon='DUPLICATE')
+
+        layout.separator()
+
+        layout.operator("grease_pencil.stroke_split", text="Split")
+        layout.operator("grease_pencil.copy", text="Copy", icon='COPYDOWN')
+        layout.operator("grease_pencil.paste", text="Paste", icon='PASTEDOWN').type = 'ACTIVE'
+        layout.operator("grease_pencil.paste", text="Paste by Layer").type = 'LAYER'
+
+        layout.separator()
+
+        layout.operator("grease_pencil.set_uniform_thickness")
+        layout.operator("grease_pencil.set_uniform_opacity")
+        layout.prop(settings, "use_scale_thickness", text="Scale Thickness")
+
+        layout.separator()
+
+        layout.menu("VIEW3D_MT_edit_greasepencil_delete")
+
+        layout.template_node_operator_asset_menu_items(catalog_path=self.bl_label)
 
 
 class VIEW3D_MT_paint_vertex_grease_pencil(Menu):
@@ -2429,6 +2594,7 @@ class VIEW3D_MT_mesh_add(Menu):
         layout.operator("mesh.primitive_plane_add", text="Plane", icon='MESH_PLANE')
         layout.operator("mesh.primitive_cube_add", text="Cube", icon='MESH_CUBE')
         layout.operator("mesh.primitive_circle_add", text="Circle", icon='MESH_CIRCLE')
+        layout.operator("mesh.primitive_quad_sphere_add", text="Quad Sphere", icon='MESH_QUADSPHERE')
         layout.operator("mesh.primitive_uv_sphere_add", text="UV Sphere", icon='MESH_UVSPHERE')
         layout.operator("mesh.primitive_ico_sphere_add", text="Ico Sphere", icon='MESH_ICOSPHERE')
         layout.operator("mesh.primitive_cylinder_add", text="Cylinder", icon='MESH_CYLINDER')
@@ -2465,7 +2631,11 @@ class VIEW3D_MT_curve_add(Menu):
         layout.separator()
 
         layout.operator("object.curves_empty_hair_add", text="Empty Hair", icon='CURVES_DATA')
-        layout.operator("object.quick_fur", text="Fur", icon='CURVES_DATA')
+        # Grayed out here instead of the operator's poll function, see: #163934.
+        col = layout.column()
+        col.enabled = _has_selected_object_type(context, {'MESH'})
+        col.operator("object.quick_fur", text="Fur", icon='CURVES_DATA')
+        del col
 
         experimental = context.preferences.experimental
         if experimental.use_new_curves_tools:
@@ -2874,8 +3044,8 @@ class VIEW3D_MT_object(Menu):
         layout.separator()
 
         layout.operator_context = 'EXEC_REGION_WIN'
-        layout.operator("object.delete", text="Delete", icon='X').use_global = False
         layout.operator("object.delete", text="Delete Global").use_global = True
+        layout.operator("object.delete", text="Delete", icon='X').use_global = False
 
         layout.template_node_operator_asset_menu_items(catalog_path="Object")
 
@@ -2900,8 +3070,13 @@ class VIEW3D_MT_object_animation(Menu):
 
         layout.operator("nla.bake", text="Bake Action...")
         layout.operator("grease_pencil.bake_grease_pencil_animation", text="Bake Object Transform to Grease Pencil...")
-        layout.operator("anim.replace_action")
+        layout.operator("anim.replace_action", text="Replace Action...")
         layout.operator("anim.replace_action_new")
+        layout.operator("anim.replace_action_duplicate")
+
+        layout.separator()
+
+        layout.operator("anim.rotation_mode_convert")
 
 
 class VIEW3D_MT_object_rigid_body(Menu):
@@ -2915,12 +3090,8 @@ class VIEW3D_MT_object_rigid_body(Menu):
 
         layout.separator()
 
-        layout.operator("rigidbody.objects_remove", text="Remove")
-
-        layout.separator()
-
         layout.operator("rigidbody.shape_change", text="Change Shape")
-        layout.operator("rigidbody.mass_calculate", text="Calculate Mass")
+        layout.operator("rigidbody.mass_calculate", text="Calculate Mass...")
         layout.operator("rigidbody.object_settings_copy", text="Copy from Active")
         layout.operator("object.visual_transform_apply", text="Apply Transformation")
         layout.operator("rigidbody.bake_to_keyframes", text="Bake to Keyframes")
@@ -2928,6 +3099,10 @@ class VIEW3D_MT_object_rigid_body(Menu):
         layout.separator()
 
         layout.operator("rigidbody.connect", text="Connect")
+
+        layout.separator()
+
+        layout.operator("rigidbody.objects_remove", text="Remove", icon='X')
 
 
 class VIEW3D_MT_object_clear(Menu):
@@ -2998,7 +3173,7 @@ class VIEW3D_MT_object_context_menu(Menu):
 
             if not obj.data.dof.focus_object:
                 if view and view.camera == obj and view.region_3d.view_perspective == 'CAMERA':
-                    props = layout.operator("ui.eyedropper_depth", text="DOF Distance (Pick)")
+                    props = layout.operator("ui.eyedropper_depth", text="Pick DOF Distance")
                 else:
                     props = layout.operator("wm.context_modal_mouse", text="Adjust Focus Distance")
                     props.data_path_iter = "selected_editable_objects"
@@ -3166,6 +3341,8 @@ class VIEW3D_MT_object_context_menu(Menu):
         layout.menu("VIEW3D_MT_snap")
         layout.menu("VIEW3D_MT_object_parent")
         layout.operator_context = 'INVOKE_REGION_WIN'
+
+        layout.separator()
 
         if view and view.local_view:
             layout.operator("view3d.localview_remove_from")
@@ -3368,10 +3545,16 @@ class VIEW3D_MT_object_modifiers(Menu):
 class VIEW3D_MT_object_quick_effects(Menu):
     bl_label = "Quick Effects"
 
-    def draw(self, _context):
+    def draw(self, context):
         layout = self.layout
 
-        layout.operator("object.quick_fur")
+        # NOTE: graying out the menu item would be better handled by the operator's poll function,
+        # however `execute` changes the active object & selection (adding curves objects),
+        # so a poll that checks for mesh objects fails on redo, see: #163934.
+        col = layout.column()
+        col.enabled = _has_selected_object_type(context, {'MESH'})
+        col.operator("object.quick_fur")
+        del col
         layout.operator("object.quick_explode")
         layout.operator("object.quick_smoke")
         layout.operator("object.quick_liquid")
@@ -3741,10 +3924,6 @@ class VIEW3D_MT_sculpt(Menu):
 
         layout.separator()
 
-        layout.menu("VIEW3D_MT_add_object", text="Add Primitive")
-
-        layout.separator()
-
         sculpt_filters_types = [
             ('SMOOTH', iface_("Smooth", i18n_contexts.operator_default)),
             ('SURFACE_SMOOTH', iface_("Surface Smooth")),
@@ -3864,33 +4043,6 @@ class VIEW3D_MT_sculpt_trim(Menu):
 
         props = layout.operator("sculpt.trim_polyline_gesture", text="Polyline Add")
         props.trim_mode = 'JOIN'
-
-
-class VIEW3D_MT_add_object(Menu):
-    bl_label = "Add Primitive"
-
-    def draw(self, _context):
-        layout = self.layout
-
-        props = layout.operator("wm.tool_set_by_id", text="Add Cube")
-        props.name = "builtin.primitive_cube_add"
-        props.space_type = 'VIEW_3D'
-
-        props = layout.operator("wm.tool_set_by_id", text="Add Cylinder")
-        props.name = "builtin.primitive_cylinder_add"
-        props.space_type = 'VIEW_3D'
-
-        props = layout.operator("wm.tool_set_by_id", text="Add Cone")
-        props.name = "builtin.primitive_cone_add"
-        props.space_type = 'VIEW_3D'
-
-        props = layout.operator("wm.tool_set_by_id", text="Add UV Sphere")
-        props.name = "builtin.primitive_uv_sphere_add"
-        props.space_type = 'VIEW_3D'
-
-        props = layout.operator("wm.tool_set_by_id", text="Add Ico Sphere")
-        props.name = "builtin.primitive_ico_sphere_add"
-        props.space_type = 'VIEW_3D'
 
 
 class VIEW3D_MT_sculpt_curves(Menu):
@@ -4227,7 +4379,7 @@ class VIEW3D_MT_pose(Menu):
 
         layout.menu("VIEW3D_MT_transform_armature")
 
-        layout.menu("VIEW3D_MT_pose_transform")
+        layout.menu("VIEW3D_MT_pose_transform", text="Clear")
         layout.menu("VIEW3D_MT_pose_apply")
 
         layout.menu("VIEW3D_MT_snap")
@@ -4292,12 +4444,14 @@ class VIEW3D_MT_pose_slide(Menu):
 
     def draw(self, _context):
         layout = self.layout
-
+        operator_context = layout.operator_context
+        layout.operator_context = 'INVOKE_REGION_WIN'
         layout.operator("pose.blend_with_rest")
         layout.operator("pose.push")
         layout.operator("pose.relax")
         layout.operator("pose.breakdown")
         layout.operator("pose.blend_to_neighbor")
+        layout.operator_context = operator_context
 
 
 class VIEW3D_MT_pose_propagate(Menu):
@@ -4523,6 +4677,7 @@ class VIEW3D_MT_edit_mesh(Menu):
 
         layout.separator()
 
+        layout.menu("VIEW3D_MT_edit_mesh_loops")
         layout.menu("VIEW3D_MT_edit_mesh_merge", text="Merge")
         layout.menu("VIEW3D_MT_edit_mesh_split", text="Split")
         layout.operator_menu_enum("mesh.separate", "type")
@@ -4548,7 +4703,7 @@ class VIEW3D_MT_edit_mesh(Menu):
         layout.menu("VIEW3D_MT_edit_mesh_normals")
         layout.menu("VIEW3D_MT_edit_mesh_shading")
         layout.menu("VIEW3D_MT_edit_mesh_weights")
-        layout.operator("mesh.attribute_set")
+        layout.operator("mesh.attribute_set", text="Set Attribute...")
         layout.operator_menu_enum("mesh.sort_elements", "type", text="Sort Elements")
 
         layout.separator()
@@ -4558,7 +4713,7 @@ class VIEW3D_MT_edit_mesh(Menu):
 
         layout.separator()
 
-        layout.menu("VIEW3D_MT_edit_mesh_delete")
+        layout.menu("VIEW3D_MT_edit_mesh_delete", icon='X')
 
         layout.template_node_operator_asset_menu_items(catalog_path=self.bl_label)
 
@@ -4615,6 +4770,10 @@ class VIEW3D_MT_edit_mesh_context_menu(Menu):
 
             col.separator()
 
+            col.menu("VIEW3D_MT_edit_mesh_loops")
+
+            col.separator()
+
             col.operator("mesh.extrude_vertices_move", text="Extrude Vertices")
             col.operator("mesh.bevel", text="Bevel Vertices").affect = 'VERTICES'
 
@@ -4666,10 +4825,13 @@ class VIEW3D_MT_edit_mesh_context_menu(Menu):
 
             col.separator()
 
+            col.menu("VIEW3D_MT_edit_mesh_loops")
+
+            col.separator()
+
             col.operator("mesh.extrude_edges_move", text="Extrude Edges")
             col.operator("mesh.bevel", text="Bevel Edges").affect = 'EDGES'
-            if selected_edges_len >= 2:
-                col.operator("mesh.bridge_edge_loops")
+
             if selected_edges_len >= 1:
                 col.operator("mesh.edge_face_add", text="New Face from Edges")
             if selected_edges_len >= 2:
@@ -4736,15 +4898,16 @@ class VIEW3D_MT_edit_mesh_context_menu(Menu):
 
             col.separator()
 
+            col.menu("VIEW3D_MT_edit_mesh_loops")
+
+            col.separator()
+
             col.operator("view3d.edit_mesh_extrude_move_normal", text="Extrude Faces")
             col.operator("view3d.edit_mesh_extrude_move_shrink_fatten", text="Extrude Faces Along Normals")
             col.operator("mesh.extrude_faces_move", text="Extrude Individual Faces")
 
             col.operator("mesh.inset")
             col.operator("mesh.poke")
-
-            if selected_faces_len >= 2:
-                col.operator("mesh.bridge_edge_loops", text="Bridge Faces")
 
             col.separator()
 
@@ -4883,7 +5046,6 @@ class VIEW3D_MT_edit_mesh_edges(Menu):
 
         layout.operator("mesh.extrude_edges_move", text="Extrude Edges")
         layout.operator("mesh.bevel", text="Bevel Edges").affect = 'EDGES'
-        layout.operator("mesh.bridge_edge_loops")
         layout.operator("mesh.screw")
 
         layout.separator()
@@ -5260,8 +5422,8 @@ def draw_curve(self, _context):
 
     layout.separator()
 
+    layout.operator("curve.duplicate_move", text="Duplicate", icon='DUPLICATE')
     layout.operator("curve.spin")
-    layout.operator("curve.duplicate_move", icon='DUPLICATE')
 
     layout.separator()
 
@@ -5363,7 +5525,10 @@ class VIEW3D_MT_edit_curve_context_menu(Menu):
         layout.operator("curve.subdivide")
         layout.operator("curve.extrude_move")
         layout.operator("curve.make_segment")
-        layout.operator("curve.duplicate_move", icon='DUPLICATE')
+
+        layout.separator()
+
+        layout.operator("curve.duplicate_move", text="Duplicate", icon='DUPLICATE')
 
         layout.separator()
 
@@ -5397,12 +5562,12 @@ class VIEW3D_MT_edit_curve_context_menu(Menu):
         layout.separator()
 
         # Remove
+        layout.operator("curve.separate")
         layout.operator("curve.split")
         layout.operator("curve.decimate")
-        layout.operator("curve.separate")
         layout.operator("curve.dissolve_verts")
-        layout.operator("curve.delete", text="Delete Segment").type = 'SEGMENT'
-        layout.operator("curve.delete", text="Delete Point").type = 'VERT'
+        layout.operator("curve.delete", text="Delete Segments").type = 'SEGMENT'
+        layout.operator("curve.delete", text="Delete Points", icon='X').type = 'VERT'
 
 
 class VIEW3D_MT_edit_curve_delete(Menu):
@@ -5552,7 +5717,7 @@ class VIEW3D_MT_edit_font_context_menu(Menu):
 
         layout.separator()
 
-        layout.menu("VIEW3D_MT_edit_font")
+        layout.menu("VIEW3D_MT_edit_font", icon='X')
 
 
 class VIEW3D_MT_edit_meta(Menu):
@@ -5584,6 +5749,7 @@ class VIEW3D_MT_edit_meta_showhide(Menu):
         layout = self.layout
 
         layout.operator("mball.reveal_metaelems")
+        layout.separator()
         layout.operator("mball.hide_metaelems", text="Hide Selected").unselected = False
         layout.operator("mball.hide_metaelems", text="Hide Unselected").unselected = True
 
@@ -5626,14 +5792,19 @@ class VIEW3D_MT_edit_armature(Menu):
 
         layout.separator()
 
+        layout.operator("armature.subdivide", text="Subdivide")
         layout.operator("armature.extrude_move")
         layout.operator("armature.click_extrude")
-
         if arm.use_mirror_x:
             layout.operator("armature.extrude_forked")
 
+        layout.separator()
+
         layout.operator("armature.duplicate_move", icon='DUPLICATE')
-        layout.operator("armature.duplicate_rename")
+        layout.operator("armature.duplicate_rename", text="Duplicate and Rename...")
+
+        layout.separator()
+
         layout.operator("armature.fill")
 
         layout.separator()
@@ -5643,7 +5814,6 @@ class VIEW3D_MT_edit_armature(Menu):
 
         layout.separator()
 
-        layout.operator("armature.subdivide", text="Subdivide")
         layout.operator("armature.switch_direction", text="Switch Direction")
 
         layout.separator()
@@ -5656,9 +5826,6 @@ class VIEW3D_MT_edit_armature(Menu):
         layout.operator_context = 'INVOKE_DEFAULT'
         layout.operator("armature.move_to_collection", text="Move to Bone Collection")
         layout.menu("VIEW3D_MT_bone_collections")
-
-        layout.separator()
-
         layout.menu("VIEW3D_MT_edit_armature_parent")
 
         layout.separator()
@@ -5667,7 +5834,7 @@ class VIEW3D_MT_edit_armature(Menu):
 
         layout.separator()
 
-        layout.menu("VIEW3D_MT_edit_armature_delete")
+        layout.menu("VIEW3D_MT_edit_armature_delete", icon='X')
 
 
 class VIEW3D_MT_armature_context_menu(Menu):
@@ -5682,11 +5849,14 @@ class VIEW3D_MT_armature_context_menu(Menu):
         layout.operator_context = 'INVOKE_REGION_WIN'
 
         # Add
-        layout.operator("armature.subdivide", text="Subdivide")
-        layout.operator("armature.duplicate_move", text="Duplicate", icon='DUPLICATE')
         layout.operator("armature.extrude_move")
         if arm.use_mirror_x:
             layout.operator("armature.extrude_forked")
+        layout.operator("armature.subdivide", text="Subdivide")
+
+        layout.separator()
+
+        layout.operator("armature.duplicate_move", text="Duplicate", icon='DUPLICATE')
 
         layout.separator()
 
@@ -5763,7 +5933,9 @@ class VIEW3D_MT_edit_armature_delete(Menu):
 
         layout.separator()
 
-        layout.operator("armature.dissolve", text="Dissolve Bones")
+        row = layout.row()
+        row.operator_context = 'INVOKE_REGION_WIN'
+        row.operator("armature.dissolve", text="Dissolve Bones")
 
 
 class VIEW3D_MT_weight_grease_pencil(Menu):
@@ -5854,25 +6026,27 @@ class VIEW3D_MT_edit_greasepencil(Menu):
 
         layout.separator()
 
-        layout.operator("grease_pencil.duplicate_move", text="Duplicate", icon='DUPLICATE')
-
-        layout.separator()
-
-        layout.operator("grease_pencil.stroke_split", text="Split")
         layout.operator("grease_pencil.copy", text="Copy", icon='COPYDOWN')
         layout.operator("grease_pencil.paste", text="Paste", icon='PASTEDOWN').type = 'ACTIVE'
         layout.operator("grease_pencil.paste", text="Paste by Layer").type = 'LAYER'
 
         layout.separator()
 
-        layout.menu("VIEW3D_MT_edit_greasepencil_showhide")
-        layout.operator_menu_enum("grease_pencil.separate", "mode", text="Separate")
-        layout.menu("VIEW3D_MT_edit_greasepencil_cleanup")
-        layout.operator("grease_pencil.outline", text="Outline")
+        layout.operator("grease_pencil.duplicate_move", text="Duplicate", icon='DUPLICATE')
 
         layout.separator()
 
-        layout.menu("VIEW3D_MT_edit_greasepencil_delete")
+        layout.operator("grease_pencil.stroke_split", text="Split")
+        layout.operator_menu_enum("grease_pencil.separate", "mode", text="Separate")
+
+        layout.separator()
+
+        layout.menu("VIEW3D_MT_edit_greasepencil_showhide")
+        layout.menu("VIEW3D_MT_edit_greasepencil_cleanup")
+
+        layout.separator()
+
+        layout.menu("VIEW3D_MT_edit_greasepencil_delete", icon='X')
 
         layout.template_node_operator_asset_menu_items(catalog_path=self.bl_label)
 
@@ -5983,14 +6157,16 @@ class VIEW3D_MT_edit_curves(Menu):
         layout.separator()
 
         layout.operator("curves.duplicate_move", icon='DUPLICATE')
-        layout.operator("curves.extrude_move")
 
         layout.separator()
 
-        layout.operator("curves.attribute_set")
         layout.operator_menu_enum("curves.curve_type_set", "type")
         layout.operator("curves.cyclic_toggle")
         layout.template_node_operator_asset_menu_items(catalog_path=self.bl_label)
+
+        layout.separator()
+
+        layout.operator("curves.attribute_set", text="Set Attribute...")
 
         layout.separator()
 
@@ -6242,25 +6418,47 @@ class VIEW3D_MT_sculpt_mask_edit_pie(Menu):
         props.auto_iteration_count = False
 
 
-class VIEW3D_MT_sculpt_automasking_pie(Menu):
+class VIEW3D_MT_mesh_paint_automasking_pie(Menu):
     bl_label = "Automasking"
+
+    @classmethod
+    def poll(cls, context):
+        mode = context.mode
+        return mode != 'PAINT_TEXTURE' or (
+            bpy.context.preferences.experimental.use_3d_texture_paint and context.space_data.type == 'VIEW_3D')
 
     def draw(self, context):
         layout = self.layout
         pie = layout.menu_pie()
 
-        tool_settings = context.tool_settings
-        paint = tool_settings.sculpt
+        mode = context.mode
+        paint = UnifiedPaintPanel.paint_settings_from_mode(context, mode)
 
         settings = paint.mesh_automasking_settings
 
-        pie.prop(settings, "use_automasking_topology", text="Topology")
-        pie.prop(settings, "use_automasking_face_sets", text="Face Sets")
-        pie.prop(settings, "use_automasking_boundary_edges", text="Mesh Boundary")
-        pie.prop(settings, "use_automasking_boundary_face_sets", text="Face Sets Boundary")
+        if mode != 'PAINT_TEXTURE':
+            pie.prop(settings, "use_automasking_topology", text="Topology")
+        else:
+            pie.separator()
+        if mode == 'SCULPT':
+            pie.prop(settings, "use_automasking_face_sets", text="Face Sets")
+        else:
+            pie.separator()
+        if mode != 'PAINT_TEXTURE':
+            pie.prop(settings, "use_automasking_boundary_edges", text="Mesh Boundary")
+        else:
+            pie.separator()
+        if mode == 'SCULPT':
+            pie.prop(settings, "use_automasking_boundary_face_sets", text="Face Sets Boundary")
+        else:
+            pie.separator()
+
         pie.prop(settings, "use_automasking_cavity", text="Cavity")
         pie.prop(settings, "use_automasking_cavity_inverted", text="Cavity (Inverted)")
-        pie.prop(settings, "use_automasking_start_normal", text="Area Normal")
+        if mode != 'PAINT_TEXTURE':
+            pie.prop(settings, "use_automasking_start_normal", text="Area Normal")
+        else:
+            pie.separator()
         pie.prop(settings, "use_automasking_view_normal", text="View Normal")
 
 
@@ -6402,8 +6600,6 @@ class VIEW3D_PT_view3d_properties(Panel):
         sub = col.row()
         sub.active = view.region_3d.view_perspective == 'CAMERA'
         sub.prop(view.overlay, "show_camera_passepartout", text="Passepartout")
-
-        layout.separator()
 
         col = layout.column(align=True)
         col.prop(view, "use_render_border")
@@ -7198,7 +7394,7 @@ class VIEW3D_PT_overlay_geometry(Panel):
             row.prop(overlay, "show_wireframes", text="")
         sub = row.row()
         sub.active = overlay.show_wireframes or is_wireframes
-        sub.prop(overlay, "wireframe_threshold", text="Wireframe")
+        sub.prop(context.scene.display, "wireframe_threshold", text="Wireframe")
         sub.prop(overlay, "wireframe_opacity", text="Opacity")
 
         row = col.row(align=True)
@@ -8345,7 +8541,7 @@ class VIEW3D_PT_active_spline(Panel):
                     if col is None:
                         layout.separator()
                         col = layout.column(align=True)
-                    col.label(text=message, icon='INFO')
+                    col.label(text=message, icon='STATUS_INFO')
                 del col
 
 
@@ -8583,28 +8779,59 @@ class VIEW3D_PT_greasepencil_draw_context_menu(Panel):
 
         layout.prop(gp_settings, "stroke_type", expand=True)
 
-        if brush.gpencil_brush_type not in {'ERASE', 'CUTTER', 'EYEDROPPER'} and is_vertex:
+        if brush.gpencil_brush_type not in {'ERASE', 'TRIM', 'CARVER', 'EYEDROPPER'} and is_vertex:
             split = layout.split(factor=0.1)
-            split.prop(brush, "color", text="")
-            split.template_color_picker(brush, "color", value_slider=True)
+            ups = settings.unified_paint_settings
+            prop_owner = ups if brush.use_unified_color else brush
+            split.prop(prop_owner, "color", text="")
+            split.template_color_picker(prop_owner, "color", value_slider=True)
 
-        if brush.gpencil_brush_type not in {'FILL', 'CUTTER', 'ERASE'}:
-            if brush.use_locked_size == 'VIEW':
+        if brush.gpencil_brush_type not in {'FILL', 'TRIM', 'CARVER', 'ERASE'}:
+            size = "size"
+            if brush.use_locked_size != 'VIEW':
+                size = "unprojected_size"
+
+            if UnifiedPaintPanel.paint_settings_from_active_tool(context) is None:
                 row = layout.row(align=True)
                 row.prop(brush, "size", slider=True)
                 row.prop(brush, "use_pressure_size", text="", icon='STYLUS_PRESSURE')
             else:
-                row = layout.row(align=True)
-                row.prop(brush, "unprojected_size", text="Size", slider=True)
-                row.prop(brush, "use_pressure_size", text="", icon='STYLUS_PRESSURE')
+                UnifiedPaintPanel.prop_unified(
+                    layout,
+                    context,
+                    brush,
+                    size,
+                    unified_name="use_unified_size",
+                    pressure_name="use_pressure_size",
+                    text="Size",
+                    slider=True,
+                )
         if brush.gpencil_brush_type == 'ERASE':
-            row = layout.row(align=True)
-            row.prop(brush, "size", slider=True)
-            row.prop(brush, "use_pressure_size", text="", icon='STYLUS_PRESSURE')
-        if brush.gpencil_brush_type not in {'ERASE', 'FILL', 'CUTTER'}:
-            row = layout.row(align=True)
-            row.prop(brush, "strength", slider=True)
-            row.prop(brush, "use_pressure_strength", text="", icon='STYLUS_PRESSURE')
+            UnifiedPaintPanel.prop_unified(
+                layout,
+                context,
+                brush,
+                "size",
+                unified_name="use_unified_size",
+                pressure_name="use_pressure_size",
+                text="Size",
+                slider=True,
+            )
+        if brush.gpencil_brush_type not in {
+            'ERASE',
+            'FILL',
+            'TRIM',
+                'CARVER'} and UnifiedPaintPanel.paint_settings_from_active_tool(context) is not None:
+            UnifiedPaintPanel.prop_unified(
+                layout,
+                context,
+                brush,
+                "strength",
+                unified_name="use_unified_strength",
+                pressure_name="use_pressure_strength",
+                text="",
+                slider=True,
+            )
 
         layer = context.object.data.layers.active
 
@@ -8637,16 +8864,16 @@ class VIEW3D_PT_greasepencil_sculpt_context_menu(Panel):
         layout = self.layout
 
         ups = paint.unified_paint_settings
-        size_owner = ups if ups.use_unified_size else brush
-        strength_owner = ups if ups.use_unified_strength else brush
+        size_owner = ups if brush.use_unified_size else brush
+        strength_owner = ups if brush.use_unified_strength else brush
         row = layout.row(align=True)
         row.prop(size_owner, "size", text="")
         row.prop(brush, "use_pressure_size", text="", icon='STYLUS_PRESSURE')
-        row.prop(ups, "use_unified_size", text="", icon='BRUSHES_ALL')
+        row.prop(brush, "use_unified_size", text="", icon='BRUSHES_ALL')
         row = layout.row(align=True)
         row.prop(strength_owner, "strength", text="")
         row.prop(brush, "use_pressure_strength", text="", icon='STYLUS_PRESSURE')
-        row.prop(ups, "use_unified_strength", text="", icon='BRUSHES_ALL')
+        row.prop(brush, "use_unified_strength", text="", icon='BRUSHES_ALL')
 
         layer = context.object.data.layers.active
 
@@ -8677,7 +8904,7 @@ class VIEW3D_PT_greasepencil_vertex_paint_context_menu(Panel):
         if brush.gpencil_vertex_brush_type in {'DRAW', 'REPLACE'}:
             split = layout.split(factor=0.1)
             ups = settings.unified_paint_settings
-            prop_owner = ups if ups.use_unified_color else brush
+            prop_owner = ups if brush.use_unified_color else brush
             split.prop(prop_owner, "color", text="")
             split.template_color_picker(prop_owner, "color", value_slider=True)
 
@@ -8686,17 +8913,29 @@ class VIEW3D_PT_greasepencil_vertex_paint_context_menu(Panel):
             col.prop(gp_settings, "vertex_mode", text="")
             col.separator()
 
-        row = col.row(align=True)
-        row.prop(settings.unified_paint_settings, "size", text="Radius")
-        row.prop(brush, "use_pressure_size", text="", icon='STYLUS_PRESSURE')
+        UnifiedPaintPanel.prop_unified(
+            layout,
+            context,
+            brush,
+            "size",
+            unified_name="use_unified_size",
+            pressure_name="use_pressure_size",
+            text="Size",
+            slider=True,
+        )
 
         if brush.gpencil_vertex_brush_type in {'DRAW', 'BLUR', 'SMEAR'}:
             ups = settings.unified_paint_settings
-            strength_owner = ups if ups.use_unified_strength else brush
-            row = layout.row(align=True)
-            row.prop(strength_owner, "strength", text="")
-            row.prop(brush, "use_pressure_strength", text="", icon='STYLUS_PRESSURE')
-            row.prop(ups, "use_unified_strength", text="", icon='BRUSHES_ALL')
+            strength_owner = ups if brush.use_unified_strength else brush
+            UnifiedPaintPanel.prop_unified(
+                layout,
+                context,
+                brush,
+                "strength",
+                unified_name="use_unified_strength",
+                pressure_name="use_pressure_strength",
+                slider=True,
+            )
 
         layer = context.object.data.layers.active
 
@@ -8802,7 +9041,9 @@ class VIEW3D_PT_paint_texture_context_menu(Panel):
     def draw(self, context):
         layout = self.layout
 
-        brush = context.tool_settings.image_paint.brush
+        paint = context.tool_settings.image_paint
+        space = context.space_data
+        brush = paint.brush
         capabilities = brush.image_paint_capabilities
 
         if capabilities.has_color:
@@ -8812,13 +9053,21 @@ class VIEW3D_PT_paint_texture_context_menu(Panel):
             layout.prop(brush, "blend", text="")
 
         if capabilities.has_radius:
+            size = "size"
+            if space.type == 'VIEW_3D' and show_experimental_texture_paint(brush):
+                ups = paint.unified_paint_settings
+                size_owner = ups if brush.use_unified_size else brush
+                if size_owner.use_locked_size == 'SCENE':
+                    size = "unprojected_size"
+
             UnifiedPaintPanel.prop_unified(
                 layout,
                 context,
                 brush,
-                "size",
+                size,
                 unified_name="use_unified_size",
                 pressure_name="use_pressure_size",
+                text="Size",
                 slider=True,
             )
             UnifiedPaintPanel.prop_unified(
@@ -8875,7 +9124,7 @@ class VIEW3D_PT_paint_weight_context_menu(Panel):
         )
 
 
-class VIEW3D_PT_sculpt_automasking(Panel):
+class VIEW3D_PT_mesh_paint_automasking(Panel):
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'HEADER'
     bl_label = "Auto-Masking"
@@ -8884,83 +9133,21 @@ class VIEW3D_PT_sculpt_automasking(Panel):
     def draw(self, context):
         layout = self.layout
 
-        tool_settings = context.tool_settings
-        paint = tool_settings.sculpt
+        mode = context.mode
+        paint = UnifiedPaintPanel.paint_settings_from_mode(context, mode)
 
-        settings = paint.mesh_automasking_settings
+        use_face_set = False
+        use_operators = False
+        if mode == 'SCULPT':
+            use_face_set = True
+            use_operators = True
 
-        layout.label(text="Auto-Masking")
-
-        col = layout.column(align=True)
-        col.prop(settings, "use_automasking_topology", text="Topology")
-        col.prop(settings, "use_automasking_face_sets", text="Face Sets")
-
-        col.separator()
-
-        col = layout.column(align=True)
-        row = col.row()
-        row.prop(settings, "use_automasking_boundary_edges", text="Mesh Boundary")
-
-        if settings.use_automasking_boundary_edges:
-            props = row.operator("sculpt.mask_from_boundary", text="Create Mask")
-            props.settings_source = 'SCENE'
-            props.boundary_mode = 'MESH'
-
-        row = col.row()
-        row.prop(settings, "use_automasking_boundary_face_sets", text="Face Sets Boundary")
-
-        if settings.use_automasking_boundary_face_sets:
-            props = row.operator("sculpt.mask_from_boundary", text="Create Mask")
-            props.settings_source = 'SCENE'
-            props.boundary_mode = 'FACE_SETS'
-
-        if settings.use_automasking_boundary_edges or settings.use_automasking_boundary_face_sets:
-            col.prop(settings, "boundary_edges_propagation_steps")
-
-        col.separator()
-
-        col = layout.column(align=True)
-        row = col.row()
-        row.prop(settings, "use_automasking_cavity", text="Cavity")
-
-        is_cavity_active = settings.use_automasking_cavity or settings.use_automasking_cavity_inverted
-
-        if is_cavity_active:
-            props = row.operator("sculpt.mask_from_cavity", text="Create Mask")
-            props.settings_source = 'SCENE'
-
-        col.prop(settings, "use_automasking_cavity_inverted", text="Cavity (inverted)")
-
-        if is_cavity_active:
-            col = layout.column(align=True)
-            col.prop(settings, "cavity_factor", text="Factor")
-            col.prop(settings, "cavity_blur_steps", text="Blur")
-
-            col = layout.column()
-            col.prop(settings, "use_automasking_custom_cavity_curve", text="Custom Curve")
-
-            if settings.use_automasking_custom_cavity_curve:
-                col.template_curve_mapping(settings, "cavity_curve", brush=True)
-
-        col.separator()
-
-        col = layout.column(align=True)
-        col.prop(settings, "use_automasking_view_normal", text="View Normal")
-
-        if settings.use_automasking_view_normal:
-            col.prop(settings, "use_automasking_view_occlusion", text="Occlusion")
-            subcol = col.column(align=True)
-            subcol.active = not settings.use_automasking_view_occlusion
-            subcol.prop(settings, "view_normal_limit", text="Limit")
-            subcol.prop(settings, "view_normal_falloff", text="Falloff")
-
-        col = layout.column()
-        col.prop(settings, "use_automasking_start_normal", text="Area Normal")
-
-        if settings.use_automasking_start_normal:
-            col = layout.column(align=True)
-            col.prop(settings, "start_normal_limit", text="Limit")
-            col.prop(settings, "start_normal_falloff", text="Falloff")
+        draw_mesh_automasking_settings(
+            layout,
+            paint.mesh_automasking_settings,
+            topbar=True,
+            use_face_set=use_face_set,
+            use_operators=use_operators)
 
 
 class VIEW3D_PT_sculpt_context_menu(Panel):
@@ -8984,7 +9171,7 @@ class VIEW3D_PT_sculpt_context_menu(Panel):
 
         ups = paint.unified_paint_settings
         size = "size"
-        size_owner = ups if ups.use_unified_size else brush
+        size_owner = ups if brush.use_unified_size else brush
         if size_owner.use_locked_size == 'SCENE':
             size = "unprojected_size"
 
@@ -8993,6 +9180,7 @@ class VIEW3D_PT_sculpt_context_menu(Panel):
             context,
             brush,
             size,
+            unified_paint_settings_override=ups,
             unified_name="use_unified_size",
             pressure_name="use_pressure_size",
             text="Size",
@@ -9003,6 +9191,7 @@ class VIEW3D_PT_sculpt_context_menu(Panel):
             context,
             brush,
             "strength",
+            unified_paint_settings_override=ups,
             unified_name="use_unified_strength",
             pressure_name="use_pressure_strength",
             slider=True,
@@ -9064,24 +9253,20 @@ class TOPBAR_PT_grease_pencil_vertex_color(Panel):
             paint = context.scene.tool_settings.gpencil_paint
         elif ob.mode == 'VERTEX_GREASE_PENCIL':
             paint = context.scene.tool_settings.gpencil_vertex_paint
-        use_unified_paint = (ob.mode != 'PAINT_GREASE_PENCIL')
 
         ups = paint.unified_paint_settings
         brush = paint.brush
-        prop_owner = ups if use_unified_paint and ups.use_unified_color else brush
+        prop_owner = ups if brush.use_unified_color else brush
 
         col = layout.column()
         col.template_color_picker(prop_owner, "color", value_slider=True)
 
         sub_row = layout.row(align=True)
-        if use_unified_paint:
-            UnifiedPaintPanel.prop_unified_color(sub_row, context, brush, "color", text="")
-            UnifiedPaintPanel.prop_unified_color(sub_row, context, brush, "secondary_color", text="")
-        else:
-            sub_row.prop(brush, "color", text="")
-            sub_row.prop(brush, "secondary_color", text="")
+        UnifiedPaintPanel.prop_unified_color(sub_row, context, brush, "color", text="")
+        UnifiedPaintPanel.prop_unified_color(sub_row, context, brush, "secondary_color", text="")
 
         sub_row.operator("paint.brush_colors_flip", icon='FILE_REFRESH', text="")
+        sub_row.prop(ups, "use_unified_color", text="", icon='BRUSHES_ALL')
 
         row = layout.row(align=True)
         row.template_ID(paint, "palette", new="palette.new")
@@ -9299,6 +9484,7 @@ classes = (
     VIEW3D_MT_select_edit_lattice,
     VIEW3D_MT_select_edit_armature,
     VIEW3D_MT_select_edit_grease_pencil,
+    VIEW3D_MT_select_paint_grease_pencil,
     VIEW3D_MT_select_paint_mask,
     VIEW3D_MT_select_paint_mask_vertex,
     VIEW3D_MT_select_edit_pointcloud,
@@ -9354,7 +9540,6 @@ classes = (
     VIEW3D_MT_sculpt_transform,
     VIEW3D_MT_sculpt_showhide,
     VIEW3D_MT_sculpt_trim,
-    VIEW3D_MT_add_object,
     VIEW3D_MT_mask,
     VIEW3D_MT_face_sets,
     VIEW3D_MT_face_sets_init,
@@ -9381,6 +9566,7 @@ classes = (
     VIEW3D_MT_edit_mesh_select_mode,
     VIEW3D_MT_edit_mesh_select_linked,
     VIEW3D_MT_edit_mesh_select_loops,
+    VIEW3D_MT_edit_mesh_loops,
     VIEW3D_MT_edit_mesh_extrude,
     VIEW3D_MT_edit_mesh_vertices,
     VIEW3D_MT_edit_mesh_edges,
@@ -9399,6 +9585,7 @@ classes = (
     VIEW3D_MT_edit_mesh_showhide,
     VIEW3D_MT_greasepencil_material_active,
     VIEW3D_MT_paint_grease_pencil,
+    VIEW3D_MT_paint_grease_pencil_stroke,
     VIEW3D_MT_paint_vertex_grease_pencil,
     VIEW3D_MT_edit_greasepencil_showhide,
     VIEW3D_MT_edit_greasepencil_cleanup,
@@ -9448,7 +9635,7 @@ classes = (
     VIEW3D_MT_orientations_pie,
     VIEW3D_MT_proportional_editing_falloff_pie,
     VIEW3D_MT_sculpt_mask_edit_pie,
-    VIEW3D_MT_sculpt_automasking_pie,
+    VIEW3D_MT_mesh_paint_automasking_pie,
     VIEW3D_MT_grease_pencil_sculpt_automasking_pie,
     VIEW3D_MT_wpaint_vgroup_lock_pie,
     VIEW3D_MT_sculpt_face_sets_edit_pie,
@@ -9509,7 +9696,7 @@ classes = (
     VIEW3D_PT_paint_vertex_context_menu,
     VIEW3D_PT_paint_texture_context_menu,
     VIEW3D_PT_paint_weight_context_menu,
-    VIEW3D_PT_sculpt_automasking,
+    VIEW3D_PT_mesh_paint_automasking,
     VIEW3D_PT_sculpt_context_menu,
     TOPBAR_PT_grease_pencil_materials,
     TOPBAR_PT_grease_pencil_vertex_color,

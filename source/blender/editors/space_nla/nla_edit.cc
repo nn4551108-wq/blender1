@@ -37,6 +37,7 @@
 #include "ED_screen.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -182,8 +183,6 @@ static wmOperatorStatus nlaedit_enable_tweakmode_exec(bContext *C, wmOperator *o
 
 void NLA_OT_tweakmode_enter(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Enter Tweak Mode";
   ot->idname = "NLA_OT_tweakmode_enter";
@@ -198,20 +197,18 @@ void NLA_OT_tweakmode_enter(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_boolean(ot->srna,
-                         "isolate_action",
-                         false,
-                         "Isolate Action",
-                         "Enable 'solo' on the NLA Track containing the active strip, "
-                         "to edit it without seeing the effects of the NLA stack");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("isolate_action")
+      .label("Isolate Action")
+      .description(
+          "Enable 'solo' on the NLA Track containing the active strip, "
+          "to edit it without seeing the effects of the NLA stack")
+      .skip_save();
 
-  prop = RNA_def_boolean(ot->srna,
-                         "use_upper_stack_evaluation",
-                         false,
-                         "Evaluate Upper Stack",
-                         "In tweak mode, display the effects of the tracks above the tweak strip");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("use_upper_stack_evaluation")
+      .label("Evaluate Upper Stack")
+      .description("In tweak mode, display the effects of the tracks above the tweak strip")
+      .skip_save();
 }
 
 /** \} */
@@ -292,8 +289,6 @@ static wmOperatorStatus nlaedit_disable_tweakmode_exec(bContext *C, wmOperator *
 
 void NLA_OT_tweakmode_exit(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Exit Tweak Mode";
   ot->idname = "NLA_OT_tweakmode_exit";
@@ -307,13 +302,13 @@ void NLA_OT_tweakmode_exit(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_boolean(ot->srna,
-                         "isolate_action",
-                         false,
-                         "Isolate Action",
-                         "Disable 'solo' on any of the NLA Tracks after exiting tweak mode "
-                         "to get things back to normal");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("isolate_action")
+      .label("Isolate Action")
+      .description(
+          "Disable 'solo' on any of the NLA Tracks after exiting tweak mode "
+          "to get things back to normal")
+      .skip_save();
 }
 
 /** \} */
@@ -340,7 +335,7 @@ static void get_nlastrip_extents(bAnimContext *ac, float *min, float *max, const
   *max = -999999999.0f;
 
   /* check if any tracks to set range with */
-  if (anim_data.first) {
+  if (anim_data.first_) {
     /* go through tracks, finding max extents */
     for (bAnimListElem &ale : anim_data) {
       NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
@@ -454,9 +449,7 @@ static bool nla_tracks_get_selected_extents(bAnimContext *ac, float *r_min, floa
   /* loop through all tracks, finding the first one that's selected */
   float ymax = NLATRACK_FIRST_TOP(ac);
 
-  for (bAnimListElem *ale = static_cast<bAnimListElem *>(anim_data.first); ale;
-       ale = ale->next, ymax -= NLATRACK_STEP(snla))
-  {
+  for (bAnimListElem *ale = anim_data.first(); ale; ale = ale->next, ymax -= NLATRACK_STEP(snla)) {
     const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
 
     /* must be selected... */
@@ -765,9 +758,12 @@ void NLA_OT_actionclip_add(wmOperatorType *ot)
 
   /* props */
   /* TODO: this would be nicer as an ID-pointer. */
-  prop = RNA_def_enum(ot->srna, "action", rna_enum_dummy_NULL_items, 0, "Action", "");
-  RNA_def_enum_funcs(prop, RNA_action_itemf);
-  RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("action")
+             .label("Action")
+             .items(rna_enum_dummy_NULL_items)
+             .items_func(RNA_action_itemf)
+             .enum_no_translate();
   ot->prop = prop;
 }
 
@@ -804,10 +800,10 @@ static wmOperatorStatus nlaedit_add_transition_exec(bContext *C, wmOperator *op)
     NlaStrip *s1, *s2;
 
     /* get initial pair of strips */
-    if (ELEM(nlt->strips.first, nullptr, nlt->strips.last)) {
+    if (ELEM(nlt->strips.first(), nullptr, nlt->strips.last())) {
       continue;
     }
-    s1 = static_cast<NlaStrip *>(nlt->strips.first);
+    s1 = nlt->strips.first();
     s2 = s1->next;
 
     /* loop over strips */
@@ -1172,7 +1168,7 @@ static wmOperatorStatus nlaedit_duplicate_exec(bContext *C, wmOperator *op)
      * strip ends up in a valid (local) track. */
 
     const bool is_liboverride = ID_IS_OVERRIDE_LIBRARY(ale.id);
-    for (strip = static_cast<NlaStrip *>(nlt->strips.first); strip; strip = next) {
+    for (strip = nlt->strips.first(); strip; strip = next) {
       next = strip->next;
 
       /* if selected, split the strip at its midpoint */
@@ -1245,11 +1241,9 @@ void NLA_OT_duplicate(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* own properties */
-  ot->prop = RNA_def_boolean(ot->srna,
-                             "linked",
-                             false,
-                             "Linked",
-                             "When duplicating strips, assign new copies of the actions they use");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_bool("linked").label("Linked").description(
+      "When duplicating strips, assign new copies of the actions they use");
 }
 
 /** \} */
@@ -1286,7 +1280,7 @@ static wmOperatorStatus nlaedit_delete_exec(bContext *C, wmOperator * /*op*/)
       continue;
     }
 
-    for (strip = static_cast<NlaStrip *>(nlt->strips.first); strip; strip = nstrip) {
+    for (strip = nlt->strips.first(); strip; strip = nstrip) {
       nstrip = strip->next;
 
       /* if selected, delete */
@@ -1455,7 +1449,7 @@ static wmOperatorStatus nlaedit_split_exec(bContext *C, wmOperator * /*op*/)
       continue;
     }
 
-    for (strip = static_cast<NlaStrip *>(nlt->strips.first); strip; strip = next) {
+    for (strip = nlt->strips.first(); strip; strip = next) {
       next = strip->next;
 
       /* if selected, split the strip at its midpoint */
@@ -1619,7 +1613,7 @@ static wmOperatorStatus nlaedit_swap_exec(bContext *C, wmOperator *op)
      * and this island has two strips inside it, then we should be able to just swap these still...
      */
     if (nlt->strips.is_empty() == false) {
-      NlaStrip *mstrip = static_cast<NlaStrip *>(nlt->strips.first);
+      NlaStrip *mstrip = nlt->strips.first();
 
       if ((mstrip->flag & NLASTRIP_FLAG_TEMP_META) &&
           BLI_listbase_count_is_equal_to(&mstrip->strips, 2))
@@ -1632,7 +1626,7 @@ static wmOperatorStatus nlaedit_swap_exec(bContext *C, wmOperator *op)
     /* get two selected strips only (these will be metas due to prev step) to operate on
      * - only allow swapping 2, as with more the context becomes unclear
      */
-    for (strip = static_cast<NlaStrip *>(nlt->strips.first); strip; strip = stripN) {
+    for (strip = nlt->strips.first(); strip; strip = stripN) {
       stripN = strip->next;
 
       if (strip->flag & NLASTRIP_FLAG_SELECT) {
@@ -1810,7 +1804,7 @@ static wmOperatorStatus nlaedit_move_up_exec(bContext *C, wmOperator * /*op*/)
     }
 
     /* for every selected strip, try to move */
-    for (NlaStrip *strip = static_cast<NlaStrip *>(nlt->strips.first); strip; strip = stripn) {
+    for (NlaStrip *strip = nlt->strips.first(); strip; strip = stripn) {
       stripn = strip->next;
 
       if (strip->flag & NLASTRIP_FLAG_SELECT) {
@@ -1901,7 +1895,7 @@ static wmOperatorStatus nlaedit_move_down_exec(bContext *C, wmOperator * /*op*/)
     }
 
     /* for every selected strip, try to move */
-    for (NlaStrip *strip = static_cast<NlaStrip *>(nlt->strips.first); strip; strip = stripn) {
+    for (NlaStrip *strip = nlt->strips.first(); strip; strip = stripn) {
       stripn = strip->next;
 
       if (strip->flag & NLASTRIP_FLAG_SELECT) {
@@ -2030,11 +2024,11 @@ void NLA_OT_action_sync_length(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_boolean(ot->srna,
-                             "active",
-                             true,
-                             "Active Strip Only",
-                             "Only sync the active length for the active strip");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_bool("active")
+                 .label("Active Strip Only")
+                 .description("Only sync the active length for the active strip")
+                 .default_value(true);
 }
 
 /** \} */
@@ -2175,7 +2169,7 @@ static wmOperatorStatus nlaedit_apply_scale_exec(bContext *C, wmOperator * /*op*
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   bool copied = false;
 
-  KeyframeEditData ked = {{nullptr}};
+  KeyframeEditData ked{};
 
   /* get editor data */
   if (ANIM_animdata_get_context(C, &ac) == 0) {
@@ -2365,7 +2359,6 @@ static const EnumPropertyItem prop_nlaedit_snap_types[] = {
     /* XXX as single entry? */
     {NLAEDIT_SNAP_NEAREST_SECOND, "NEAREST_SECOND", 0, "Selection to Nearest Second", ""},
     {NLAEDIT_SNAP_NEAREST_MARKER, "NEAREST_MARKER", 0, "Selection to Nearest Marker", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus nlaedit_snap_exec(bContext *C, wmOperator *op)
@@ -2410,7 +2403,7 @@ static wmOperatorStatus nlaedit_snap_exec(bContext *C, wmOperator *op)
     /* apply the snapping to all the temp meta-strips, then put them in a separate list to be added
      * back to the original only if they still fit
      */
-    for (NlaStrip *strip = static_cast<NlaStrip *>(nlt->strips.first); strip; strip = stripn) {
+    for (NlaStrip *strip = nlt->strips.first(); strip; strip = stripn) {
       stripn = strip->next;
 
       if (strip->flag & NLASTRIP_FLAG_TEMP_META) {
@@ -2452,7 +2445,7 @@ static wmOperatorStatus nlaedit_snap_exec(bContext *C, wmOperator *op)
     }
 
     /* try adding each meta-strip back to the track one at a time, to make sure they'll fit */
-    for (NlaStrip *strip = static_cast<NlaStrip *>(tmp_strips.first); strip; strip = stripn) {
+    for (NlaStrip *strip = tmp_strips.first(); strip; strip = stripn) {
       stripn = strip->next;
 
       /* remove from temp-strips list */
@@ -2513,7 +2506,8 @@ void NLA_OT_snap(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_nlaedit_snap_types, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(prop_nlaedit_snap_types);
 }
 
 /** \} */
@@ -2524,13 +2518,11 @@ void NLA_OT_snap(wmOperatorType *ot)
 /** \name Add F-Modifier Operator
  * \{ */
 
-static const EnumPropertyItem *nla_fmodifier_itemf(bContext *C,
-                                                   PointerRNA * /*ptr*/,
-                                                   PropertyRNA * /*prop*/,
-                                                   bool *r_free)
+static Span<EnumPropertyItem> nla_fmodifier_itemf(bContext *C,
+                                                  PointerRNA * /*ptr*/,
+                                                  PropertyRNA * /*prop*/,
+                                                  Vector<EnumPropertyItem> &r_items)
 {
-  EnumPropertyItem *item = nullptr;
-  int totitem = 0;
   int i = 0;
 
   if (C == nullptr) {
@@ -2552,14 +2544,11 @@ static const EnumPropertyItem *nla_fmodifier_itemf(bContext *C,
 
     index = RNA_enum_from_value(rna_enum_fmodifier_type_items, fmi->type);
     if (index != -1) { /* Not all types are implemented yet... */
-      RNA_enum_item_add(&item, &totitem, &rna_enum_fmodifier_type_items[index]);
+      r_items.append(rna_enum_fmodifier_type_items[index]);
     }
   }
 
-  RNA_enum_item_end(&item, &totitem);
-  *r_free = true;
-
-  return item;
+  return r_items;
 }
 
 static wmOperatorStatus nla_fmodifier_add_exec(bContext *C, wmOperator *op)
@@ -2641,8 +2630,6 @@ static wmOperatorStatus nla_fmodifier_add_exec(bContext *C, wmOperator *op)
 
 void NLA_OT_fmodifier_add(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Add F-Modifier";
   ot->idname = "NLA_OT_fmodifier_add";
@@ -2657,16 +2644,18 @@ void NLA_OT_fmodifier_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* id-props */
-  ot->prop = RNA_def_enum(ot->srna, "type", rna_enum_fmodifier_type_items, 0, "Type", "");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_ACTION);
-  RNA_def_enum_funcs(ot->prop, nla_fmodifier_itemf);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(rna_enum_fmodifier_type_items)
+                 .translation_context(BLT_I18NCONTEXT_ID_ACTION)
+                 .items_func(nla_fmodifier_itemf);
 
-  prop = RNA_def_boolean(ot->srna,
-                         "only_active",
-                         true,
-                         "Only Active",
-                         "Only add a F-Modifier of the specified type to the active strip");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_ACTION);
+  srna.add_bool("only_active")
+      .label("Only Active")
+      .description("Only add a F-Modifier of the specified type to the active strip")
+      .default_value(true)
+      .translation_context(BLT_I18NCONTEXT_ID_ACTION);
 }
 
 /** \} */
@@ -2738,11 +2727,11 @@ void NLA_OT_fmodifier_copy(wmOperatorType *ot)
 
   /* id-props */
 #if 0
-  ot->prop = RNA_def_boolean(ot->srna,
-                             "all",
-                             1,
-                             "All F-Modifiers",
-                             "Copy all the F-Modifiers, instead of just the active one");
+  ot->prop = rna::StructBuilder(ot->srna)
+                 .add_bool("all")
+                 .default_value(true)
+                 .label("All F-Modifiers")
+                 .description("Copy all the F-Modifiers, instead of just the active one");
 #endif
 }
 
@@ -2830,16 +2819,18 @@ void NLA_OT_fmodifier_paste(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_boolean(
-      ot->srna, "only_active", true, "Only Active", "Only paste F-Modifiers on active strip");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_ACTION);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_bool("only_active")
+                 .label("Only Active")
+                 .description("Only paste F-Modifiers on active strip")
+                 .default_value(true)
+                 .translation_context(BLT_I18NCONTEXT_ID_ACTION);
 
-  RNA_def_boolean(
-      ot->srna,
-      "replace",
-      false,
-      "Replace Existing",
-      "Replace existing F-Modifiers, instead of just appending to the end of the existing list");
+  srna.add_bool("replace")
+      .label("Replace Existing")
+      .description(
+          "Replace existing F-Modifiers, instead of just appending to the end of the existing "
+          "list");
 }
 
 /** \} */

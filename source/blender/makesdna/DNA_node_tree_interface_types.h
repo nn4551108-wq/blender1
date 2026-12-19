@@ -71,6 +71,8 @@ enum NodeTreeInterfaceSocketFlag : int {
   NODE_INTERFACE_SOCKET_OPTIONAL_LABEL = 1 << 10,
   /* Whether the socket is selected in the node group interface tree view. */
   NODE_INTERFACE_SOCKET_SELECT = 1 << 11,
+  /* Built-in closure value widgets (e.g. curves) are always drawn expanded. */
+  NODE_INTERFACE_SOCKET_ALWAYS_EXPANDED = 1 << 12,
 };
 ENUM_OPERATORS(NodeTreeInterfaceSocketFlag);
 
@@ -129,8 +131,8 @@ struct bNodeTreeInterfaceSocket {
   bNodeTreeInterfaceItem item;
 
   /* UI name of the socket. */
-  char *name = nullptr;
-  char *description = nullptr;
+  char *name_ = nullptr;
+  char *description_ = nullptr;
   /* Type idname of the socket to generate, e.g. "NodeSocketFloat". */
   char *socket_type = nullptr;
   NodeTreeInterfaceSocketFlag flag = {};
@@ -148,10 +150,17 @@ struct bNodeTreeInterfaceSocket {
   struct IDProperty *properties = nullptr;
 
   NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
-  char _pad[7] = {};
+
+  /* Needed to ensure forward compatibility of PROP_PIXEL socket subtype. */
+  char is_pixel_socket_forward_compat = false;
+
+  char _pad[6] = {};
 
 #ifdef __cplusplus
-  bke::bNodeSocketType *socket_typeinfo() const;
+  StringRefNull name() const;
+  StringRefNull description() const;
+
+  const bke::bNodeSocketType &socket_typeinfo() const;
   ColorGeometry4f socket_color() const;
 
   /**
@@ -181,8 +190,8 @@ struct bNodeTreeInterfacePanel {
   bNodeTreeInterfaceItem item;
 
   /* UI name of the panel. */
-  char *name = nullptr;
-  char *description = nullptr;
+  char *name_ = nullptr;
+  char *description_ = nullptr;
   NodeTreeInterfacePanelFlag flag = {};
   char _pad[4] = {};
 
@@ -193,6 +202,9 @@ struct bNodeTreeInterfacePanel {
   int identifier = 0;
 
 #ifdef __cplusplus
+  StringRefNull name() const;
+  StringRefNull description() const;
+
   IndexRange items_range() const;
   Span<const bNodeTreeInterfaceItem *> items() const;
   MutableSpan<bNodeTreeInterfaceItem *> items();

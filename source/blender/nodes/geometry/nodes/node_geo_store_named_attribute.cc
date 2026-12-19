@@ -11,6 +11,7 @@
 #include "RNA_enum_types.hh"
 
 #include "BKE_attribute_legacy_convert.hh"
+#include "BKE_grease_pencil.hh"
 #include "BKE_instances.hh"
 #include "BKE_mesh.hh"
 #include "BKE_type_conversions.hh"
@@ -83,6 +84,32 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
         node_storage(node).data_type = *type;
         params.update_and_connect_available_socket(node, "Value"_ustr);
       });
+    }
+  }
+}
+
+/* Need to tag the drawings because it's not handled by try_capture_field_on_geometry
+ * automatically yet.*/
+static void grease_pencil_add_missing_update_tags(const std::string &name,
+                                                  GeometrySet &geometry_set)
+{
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
+  if (name == "fill_id") {
+    for (GreasePencilDrawingBase *base : grease_pencil.drawings()) {
+      if (base->type != GP_DRAWING) {
+        continue;
+      }
+      bke::greasepencil::Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(base)->wrap();
+      drawing.tag_fills_changed();
+    }
+  }
+  else if (ELEM(name, "uv_rotation", "uv_translation", "uv_scale", "uv_shear")) {
+    for (GreasePencilDrawingBase *base : grease_pencil.drawings()) {
+      if (base->type != GP_DRAWING) {
+        continue;
+      }
+      bke::greasepencil::Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(base)->wrap();
+      drawing.tag_texture_matrices_changed();
     }
   }
 }
@@ -169,6 +196,9 @@ static void node_geo_exec(GeoNodeExecParams params)
               bke::mesh_ensure_default_color_attribute_on_add(mesh, name, domain, data_type);
               bke::mesh_ensure_default_uv_attribute_on_add(mesh, name, domain, data_type);
             }
+            if (component.type() == GeometryComponent::Type::GreasePencil) {
+              grease_pencil_add_missing_update_tags(name, geometry_set);
+            }
           }
           else if (component.attribute_domain_size(domain) != 0) {
             failure.store(true);
@@ -197,19 +227,21 @@ static void node_geo_exec(GeoNodeExecParams params)
 
 static void node_rna(StructRNA *srna)
 {
-  RNA_def_node_enum(
-      srna,
-      "data_type",
-      "Data Type",
-      "Type of data stored in attribute",
-      rna_enum_attribute_type_items,
-      NOD_storage_enum_accessors(data_type),
-      CD_PROP_FLOAT,
-      [](bContext * /*C*/, PointerRNA * /*ptr*/, PropertyRNA * /*prop*/, bool *r_free) {
-        *r_free = true;
-        return enum_items_filter(rna_enum_attribute_type_items,
-                                 enums::generic_attribute_type_supported);
-      });
+  RNA_def_node_enum(srna,
+                    "data_type",
+                    "Data Type",
+                    "Type of data stored in attribute",
+                    rna_enum_attribute_type_items,
+                    NOD_storage_enum_accessors(data_type),
+                    CD_PROP_FLOAT,
+                    [](bContext * /*C*/,
+                       PointerRNA * /*ptr*/,
+                       PropertyRNA * /*prop*/,
+                       Vector<EnumPropertyItem> &r_items) -> Span<EnumPropertyItem> {
+                      return enum_items_filter(rna_enum_attribute_type_items,
+                                               enums::generic_attribute_type_supported,
+                                               r_items);
+                    });
 
   RNA_def_node_enum(srna,
                     "domain",
@@ -233,8 +265,8 @@ static void node_register()
   ntype.nclass = NODE_CLASS_ATTRIBUTE;
   bke::node_type_storage(ntype,
                          "NodeGeometryStoreNamedAttribute",
-                         node_free_standard_storage,
-                         node_copy_standard_storage);
+                         node_free_standard_storage<NodeGeometryStoreNamedAttribute>,
+                         node_copy_standard_storage<NodeGeometryStoreNamedAttribute>);
   ntype.initfunc = node_init;
   ntype.declare = node_declare;
   ntype.gather_link_search_ops = node_gather_link_searches;

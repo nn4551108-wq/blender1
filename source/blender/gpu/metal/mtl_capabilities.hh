@@ -14,7 +14,7 @@ namespace blender::gpu {
 /** Upper Bound/Fixed Limits **/
 
 /** Must match because of #StateManager::image_formats. */
-#define MTL_MAX_IMAGE_SLOTS GPU_MAX_IMAGE
+#define MTL_MAX_IMAGE_SLOTS GPU_IMAGE_SLOT_MAX
 #define MTL_MAX_SAMPLER_SLOTS 64
 /* Theoretical limit is 128 no target hardware. */
 #define MTL_MAX_TEXTURE_SLOTS (MTL_MAX_SAMPLER_SLOTS + MTL_MAX_IMAGE_SLOTS)
@@ -54,6 +54,8 @@ struct MTLCapabilities {
   bool supports_texture_gather = false;
   bool supports_texture_atomics = false;
   bool supports_native_tile_inputs = false;
+  /* Hardware ray tracing (ray queries). */
+  bool supports_ray_tracing = false;
 
   /* GPU Family */
   bool supports_family_mac1 = false;

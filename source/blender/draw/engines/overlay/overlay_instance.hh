@@ -27,6 +27,7 @@
 #include "overlay_force_field.hh"
 #include "overlay_grease_pencil.hh"
 #include "overlay_grid.hh"
+#include "overlay_gsplat.hh"
 #include "overlay_lattice.hh"
 #include "overlay_light.hh"
 #include "overlay_lightprobe.hh"
@@ -45,6 +46,7 @@
 #include "overlay_sculpt.hh"
 #include "overlay_speaker.hh"
 #include "overlay_text.hh"
+#include "overlay_viewer_flat_geometry.hh"
 #include "overlay_wireframe.hh"
 #include "overlay_xray_fade.hh"
 
@@ -99,11 +101,13 @@ class Instance : public DrawEngine {
     Names names;
     Paints paints;
     Particles particles;
+    GSplats gsplats;
     PointClouds pointclouds;
     Prepass prepass;
     Relations relations = {selection_type_};
     Sculpts sculpts;
     Speakers speakers = {selection_type_};
+    ViewerFlatGeometry viewer_flat_geometry;
     Wireframe wireframe;
   } regular{selection_type_}, infront{selection_type_};
 

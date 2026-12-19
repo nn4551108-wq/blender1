@@ -51,6 +51,8 @@ class AssetRepresentation : NonCopyable, NonMovable {
   /* Mutable to allow lazy updating on name changes in #library_relative_identifier(). */
   mutable std::string relative_identifier_;
 
+  bool is_hidden_ = false;
+
   struct ExternalAsset {
     std::string name;
     int id_type = 0;
@@ -128,6 +130,12 @@ class AssetRepresentation : NonCopyable, NonMovable {
    * For online assets this triggers downloading of the preview.
    */
   void ensure_previewable(const bContext &C, ReportList *reports = nullptr);
+  /**
+   * Force this asset to be filtered out. Note that the asset may appear while the library is
+   * loading, since filtering is applied afterwards only.
+   */
+  void set_hidden();
+  bool is_hidden() const;
   /**
    * Get the preview of this asset.
    *
@@ -245,7 +253,7 @@ class AssetRepresentation : NonCopyable, NonMovable {
   /** Set the file status for on-disk assets. No-op for online-only assets. */
   void remote_file_status_set(RemoteAssetFileStatus status);
   /**
-   * Store the remote listing's online info on an on-disk asset so it can be re-downloaded.
+   * Store the remote listings online info on an on-disk asset so it can be re-downloaded.
    * Replaces any previously set online info.
    */
   void online_info_set(OnlineAssetInfo info);

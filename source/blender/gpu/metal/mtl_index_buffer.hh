@@ -59,7 +59,9 @@ class MTLIndexBuf : public IndexBuf {
   void read(uint32_t *data) const override;
 
   void upload_data() override;
-  void update_sub(uint32_t start, uint32_t len, const void *data) override;
+  void update_sub(Span<IndexBufUpdateRange> ranges, const void *data) override;
+
+  void copy_sub(IndexBuf &source_buf, Span<IndexBufCopyRange> ranges) override;
 
   /* #get_index_buffer can conditionally return an optimized index buffer of a
    * differing format, if it is concluded that optimization is preferred

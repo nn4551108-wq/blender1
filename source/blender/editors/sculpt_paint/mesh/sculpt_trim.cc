@@ -15,6 +15,7 @@
 #include "BLI_math_vector.hh"
 #include "BLI_math_vector_c.hh"
 #include "BLI_polyfill_2d.hh"
+#include "BLI_rect.hh"
 
 #include "BKE_brush.hh"
 #include "BKE_context.hh"
@@ -30,6 +31,7 @@
 #include "ED_sculpt.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -54,7 +56,7 @@ enum class OperationType {
 
 /* Intersect is not exposed in the UI because it does not work correctly with symmetry (it deletes
  * the symmetrical part of the mesh in the first symmetry pass). */
-static EnumPropertyItem operation_types[] = {
+static const EnumPropertyItem operation_types[] = {
     {int(OperationType::Difference),
      "DIFFERENCE",
      0,
@@ -66,14 +68,13 @@ static EnumPropertyItem operation_types[] = {
      0,
      "Join",
      "Join the new mesh as separate geometry, without performing any boolean operation"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 enum class OrientationType {
   View = 0,
   Surface = 1,
 };
-static EnumPropertyItem orientation_types[] = {
+static const EnumPropertyItem orientation_types[] = {
     {int(OrientationType::View),
      "VIEW",
      0,
@@ -84,7 +85,6 @@ static EnumPropertyItem orientation_types[] = {
      0,
      "Surface",
      "Use the surface normal to orientate the trimming shape"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 enum class ExtrudeMode {
@@ -92,7 +92,7 @@ enum class ExtrudeMode {
   Fixed = 1,
 };
 
-static EnumPropertyItem extrude_modes[] = {
+static const EnumPropertyItem extrude_modes[] = {
     {int(ExtrudeMode::Project),
      "PROJECT",
      0,
@@ -103,26 +103,24 @@ static EnumPropertyItem extrude_modes[] = {
      0,
      "Fixed",
      "Align trim geometry orthogonally for a shape with 90 degree angles"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem solver_items[] = {
-    {int(geometry::boolean::Solver::MeshArr),
+    {int(blender::geometry::boolean::Solver::MeshArr),
      "EXACT",
      0,
      "Exact",
      "Slower solver with the best results for coplanar faces"},
-    {int(geometry::boolean::Solver::Float),
+    {int(blender::geometry::boolean::Solver::Float),
      "FLOAT",
      0,
      "Float",
      "Simple solver with good performance, without support for overlapping geometry"},
-    {int(geometry::boolean::Solver::Manifold),
+    {int(blender::geometry::boolean::Solver::Manifold),
      "MANIFOLD",
      0,
      "Manifold",
      "Fastest solver that works only on manifold meshes but gives better results"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 struct TrimOperation {
@@ -141,7 +139,7 @@ struct TrimOperation {
   float3 initial_normal;
 
   OperationType mode;
-  geometry::boolean::Solver solver_mode;
+  blender::geometry::boolean::Solver solver_mode;
   OrientationType orientation;
   ExtrudeMode extrude_mode;
 };
@@ -283,6 +281,54 @@ static void calculate_depth(gesture::GestureData &gesture_data,
 
   r_depth_front = depth_front;
   r_depth_back = depth_back;
+}
+
+/**
+ * Convert the object-space axis-aligned bounding box (expressed as
+ * its minimum and maximum corners) into a screen-space rectangle,
+ * returns zero if the result is empty.
+ */
+static bool paint_convert_bb_to_rect(rcti *rect,
+                                     const float bb_min[3],
+                                     const float bb_max[3],
+                                     const ARegion &region,
+                                     const RegionView3D &rv3d,
+                                     const Object &ob)
+{
+  int i, j, k;
+
+  BLI_rcti_init_minmax(rect);
+
+  /* return zero if the bounding box has non-positive volume */
+  if (bb_min[0] > bb_max[0] || bb_min[1] > bb_max[1] || bb_min[2] > bb_max[2]) {
+    return false;
+  }
+
+  const float4x4 projection = ED_view3d_ob_project_mat_get(&rv3d, &ob);
+
+  for (i = 0; i < 2; i++) {
+    for (j = 0; j < 2; j++) {
+      for (k = 0; k < 2; k++) {
+        float vec[3];
+        int proj_i[2];
+        vec[0] = i ? bb_min[0] : bb_max[0];
+        vec[1] = j ? bb_min[1] : bb_max[1];
+        vec[2] = k ? bb_min[2] : bb_max[2];
+        /* convert corner to screen space */
+        const float2 proj = ED_view3d_project_float_v2_m4(&region, vec, projection);
+        /* expand 2D rectangle */
+
+        /* we could project directly to int? */
+        proj_i[0] = proj[0];
+        proj_i[1] = proj[1];
+
+        BLI_rcti_do_minmax_v(rect, proj_i);
+      }
+    }
+  }
+
+  /* return false if the rectangle has non-positive area */
+  return rect->xmin < rect->xmax && rect->ymin < rect->ymax;
 }
 
 /* Calculates a scalar factor to use to ensure a drawn line gesture
@@ -442,10 +488,7 @@ static void generate_geometry(gesture::GestureData &gesture_data)
   /* Get the triangulation for the front/back poly. */
   const int face_tris_num = bke::mesh::face_triangles_num(screen_points.size());
   Array<uint3> tris(face_tris_num);
-  BLI_polyfill_calc(reinterpret_cast<const float (*)[2]>(screen_points.data()),
-                    screen_points.size(),
-                    0,
-                    reinterpret_cast<uint(*)[3]>(tris.data()));
+  BLI_polyfill_calc(screen_points, 0, tris);
 
   /* Write the front face triangle indices. */
   MutableSpan<int> face_offsets = trim_operation->mesh->face_offsets_for_write();
@@ -527,7 +570,7 @@ static void gesture_begin(bContext &C, wmOperator &op, gesture::GestureData &ges
 
 static void apply_join_operation(Object &object, Mesh &sculpt_mesh, Mesh &trim_mesh)
 {
-  bke::GeometrySet joined = geometry::join_geometries(
+  bke::GeometrySet joined = blender::geometry::join_geometries(
       {bke::GeometrySet::from_mesh(&sculpt_mesh, bke::GeometryOwnershipType::ReadOnly),
        bke::GeometrySet::from_mesh(&trim_mesh, bke::GeometryOwnershipType::ReadOnly)},
       {});
@@ -542,50 +585,51 @@ static void apply_trim(gesture::GestureData &gesture_data)
   Mesh &sculpt_mesh = *id_cast<Mesh *>(object->data);
   Mesh &trim_mesh = *trim_operation->mesh;
 
-  geometry::boolean::Operation boolean_op;
+  blender::geometry::boolean::Operation boolean_op;
   switch (trim_operation->mode) {
     case OperationType::Intersect:
-      boolean_op = geometry::boolean::Operation::Intersect;
+      boolean_op = blender::geometry::boolean::Operation::Intersect;
       break;
     case OperationType::Difference:
-      boolean_op = geometry::boolean::Operation::Difference;
+      boolean_op = blender::geometry::boolean::Operation::Difference;
       break;
     case OperationType::Union:
-      boolean_op = geometry::boolean::Operation::Union;
+      boolean_op = blender::geometry::boolean::Operation::Union;
       break;
     case OperationType::Join:
       apply_join_operation(*object, sculpt_mesh, trim_mesh);
       return;
   }
 
-  geometry::boolean::BooleanOpParameters op_params;
+  blender::geometry::boolean::BooleanOpParameters op_params;
   op_params.boolean_mode = boolean_op;
   op_params.no_self_intersections = true;
   op_params.watertight = false;
   op_params.no_nested_components = true;
-  geometry::boolean::BooleanError error;
-  Mesh *result = geometry::boolean::mesh_boolean({&sculpt_mesh, &trim_mesh},
-                                                 {float4x4::identity(), float4x4::identity()},
-                                                 {Array<short>(), Array<short>()},
-                                                 op_params,
-                                                 trim_operation->solver_mode,
-                                                 nullptr,
-                                                 &error);
-  if (error.type == geometry::boolean::BooleanErrorType::NonManifold) {
+  blender::geometry::boolean::BooleanError error;
+  Mesh *result = blender::geometry::boolean::mesh_boolean(
+      {&sculpt_mesh, &trim_mesh},
+      {float4x4::identity(), float4x4::identity()},
+      {Array<short>(), Array<short>()},
+      op_params,
+      trim_operation->solver_mode,
+      nullptr,
+      &error);
+  if (error.type == blender::geometry::boolean::BooleanErrorType::NonManifold) {
     BKE_report(trim_operation->reports, RPT_ERROR, "Solver requires a manifold mesh");
     return;
   }
-  if (error.type == geometry::boolean::BooleanErrorType::ResultTooBig) {
+  if (error.type == blender::geometry::boolean::BooleanErrorType::ResultTooBig) {
     BKE_report(
         trim_operation->reports, RPT_ERROR, "Boolean result is too big for solver to handle");
     return;
   }
-  if (error.type == geometry::boolean::BooleanErrorType::SolverNotAvailable) {
+  if (error.type == blender::geometry::boolean::BooleanErrorType::SolverNotAvailable) {
     BKE_report(
         trim_operation->reports, RPT_ERROR, "Boolean solver not available (compiled without it)");
     return;
   }
-  if (error.type == geometry::boolean::BooleanErrorType::UnknownError) {
+  if (error.type == blender::geometry::boolean::BooleanErrorType::UnknownError) {
     BKE_report(trim_operation->reports, RPT_ERROR, "Unknown boolean error");
     return;
   }
@@ -637,11 +681,12 @@ static void init_operation(gesture::GestureData &gesture_data, wmOperator &op)
   trim_operation->op.apply_for_symmetry_pass = gesture_apply_for_symmetry_pass;
   trim_operation->op.end = gesture_end;
 
-  trim_operation->mode = OperationType(RNA_enum_get(op.ptr, "trim_mode"));
+  trim_operation->mode = RNA_enum_get<OperationType>(op.ptr, "trim_mode");
   trim_operation->use_cursor_depth = RNA_boolean_get(op.ptr, "use_cursor_depth");
-  trim_operation->orientation = OrientationType(RNA_enum_get(op.ptr, "trim_orientation"));
-  trim_operation->extrude_mode = ExtrudeMode(RNA_enum_get(op.ptr, "trim_extrude_mode"));
-  trim_operation->solver_mode = geometry::boolean::Solver(RNA_enum_get(op.ptr, "trim_solver"));
+  trim_operation->orientation = RNA_enum_get<OrientationType>(op.ptr, "trim_orientation");
+  trim_operation->extrude_mode = RNA_enum_get<ExtrudeMode>(op.ptr, "trim_extrude_mode");
+  trim_operation->solver_mode = RNA_enum_get<blender::geometry::boolean::Solver>(op.ptr,
+                                                                                 "trim_solver");
 
   /* If the cursor was not over the mesh, force the orientation to view. */
   if (!trim_operation->initial_hit) {
@@ -656,51 +701,39 @@ static void init_operation(gesture::GestureData &gesture_data, wmOperator &op)
 
 static void operator_properties(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int_array("location", 2, PROP_XYZ)
+      .label("Location")
+      .description("Mouse location")
+      .range(INT_MIN, INT_MAX)
+      .hidden()
+      .skip_save();
 
-  prop = RNA_def_int_vector(ot->srna,
-                            "location",
-                            2,
-                            nullptr,
-                            INT_MIN,
-                            INT_MAX,
-                            "Location",
-                            "Mouse location",
-                            INT_MIN,
-                            INT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_enum("trim_mode")
+      .label("Trim Mode")
+      .description(nullptr)
+      .items(operation_types)
+      .default_value(int(OperationType::Difference));
+  srna.add_bool("use_cursor_depth")
+      .label("Use Cursor for Depth")
+      .description(
+          "Use cursor location and radius for the dimensions and position of the trimming shape");
+  srna.add_enum("trim_orientation")
+      .label("Shape Orientation")
+      .description(nullptr)
+      .items(orientation_types)
+      .default_value(int(OrientationType::View));
+  srna.add_enum("trim_extrude_mode")
+      .label("Extrude Mode")
+      .description(nullptr)
+      .items(extrude_modes)
+      .default_value(int(ExtrudeMode::Fixed));
 
-  RNA_def_enum(ot->srna,
-               "trim_mode",
-               operation_types,
-               int(OperationType::Difference),
-               "Trim Mode",
-               nullptr);
-  RNA_def_boolean(
-      ot->srna,
-      "use_cursor_depth",
-      false,
-      "Use Cursor for Depth",
-      "Use cursor location and radius for the dimensions and position of the trimming shape");
-  RNA_def_enum(ot->srna,
-               "trim_orientation",
-               orientation_types,
-               int(OrientationType::View),
-               "Shape Orientation",
-               nullptr);
-  RNA_def_enum(ot->srna,
-               "trim_extrude_mode",
-               extrude_modes,
-               int(ExtrudeMode::Fixed),
-               "Extrude Mode",
-               nullptr);
-
-  RNA_def_enum(ot->srna,
-               "trim_solver",
-               solver_items,
-               int(geometry::boolean::Solver::Manifold),
-               "Solver",
-               nullptr);
+  srna.add_enum("trim_solver")
+      .label("Solver")
+      .description(nullptr)
+      .items(solver_items)
+      .default_value(int(blender::geometry::boolean::Solver::Manifold));
 }
 
 static bool can_invoke(const bContext &C)

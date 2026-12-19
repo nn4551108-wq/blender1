@@ -31,6 +31,7 @@
 #include "BLT_translation.hh"
 
 #include "BKE_context.hh"
+#include "BKE_global.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
 #include "BKE_node.hh"
@@ -53,6 +54,7 @@
 #include "RE_engine.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #ifdef WITH_PYTHON
@@ -221,11 +223,14 @@ static char *buf_tabs_to_spaces(const char *in_buf, const int tab_size, int *r_o
 BLI_INLINE int space_text_pixel_x_to_column(const SpaceText *st, const int x)
 {
   /* Add half the char width so mouse cursor selection is in between letters. */
-  return (x + (st->runtime->cwidth_px / 2)) / st->runtime->cwidth_px;
+  return (x + (st->runtime->char_width_px / 2)) / st->runtime->char_width_px;
 }
 
 static void text_select_update_primary_clipboard(const Text *text)
 {
+  if (G.background) {
+    return;
+  }
   if ((WM_capabilities_flag() & WM_CAPABILITY_CLIPBOARD_PRIMARY) == 0) {
     return;
   }
@@ -512,8 +517,10 @@ void TEXT_OT_open(wmOperatorType *ot)
                                  WM_FILESEL_FILEPATH | WM_FILESEL_RELPATH,
                                  FILE_DEFAULTDISPLAY,
                                  FILE_SORT_DEFAULT);
-  RNA_def_boolean(
-      ot->srna, "internal", false, "Make Internal", "Make text file internal after loading");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("internal")
+      .label("Make Internal")
+      .description("Make text file internal after loading");
 }
 
 /** \} */
@@ -1020,13 +1027,11 @@ void TEXT_OT_paste(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Properties. */
-  PropertyRNA *prop;
-  prop = RNA_def_boolean(ot->srna,
-                         "selection",
-                         false,
-                         "Selection",
-                         "Paste text selected elsewhere rather than copied (X11/Wayland only)");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("selection")
+      .label("Selection")
+      .description("Paste text selected elsewhere rather than copied (X11/Wayland only)")
+      .skip_save();
 }
 
 /** \} */
@@ -1384,7 +1389,6 @@ void TEXT_OT_comment_toggle(wmOperatorType *ot)
       {0, "TOGGLE", 0, "Toggle Comments", nullptr},
       {1, "COMMENT", 0, "Comment", nullptr},
       {-1, "UNCOMMENT", 0, "Un-Comment", nullptr},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* Identifiers. */
@@ -1399,9 +1403,13 @@ void TEXT_OT_comment_toggle(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Properties. */
-  PropertyRNA *prop;
-  prop = RNA_def_enum(ot->srna, "type", comment_items, 0, "Type", "Add or remove comments");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Add or remove comments")
+      .items(comment_items)
+      .hidden()
+      .skip_save();
 }
 
 /** \} */
@@ -1414,7 +1422,6 @@ enum { TO_SPACES, TO_TABS };
 static const EnumPropertyItem whitespace_type_items[] = {
     {TO_SPACES, "SPACES", 0, "To Spaces", nullptr},
     {TO_TABS, "TABS", 0, "To Tabs", nullptr},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus text_convert_whitespace_exec(bContext *C, wmOperator *op)
@@ -1566,12 +1573,12 @@ void TEXT_OT_convert_whitespace(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Properties. */
-  RNA_def_enum(ot->srna,
-               "type",
-               whitespace_type_items,
-               TO_SPACES,
-               "Type",
-               "Type of whitespace to convert to");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Type of whitespace to convert to")
+      .items(whitespace_type_items)
+      .default_value(TO_SPACES);
 }
 
 /** \} */
@@ -1702,7 +1709,6 @@ void TEXT_OT_move_lines(wmOperatorType *ot)
   static const EnumPropertyItem direction_items[] = {
       {TXT_MOVE_LINE_UP, "UP", 0, "Up", ""},
       {TXT_MOVE_LINE_DOWN, "DOWN", 0, "Down", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* Identifiers. */
@@ -1718,7 +1724,8 @@ void TEXT_OT_move_lines(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Properties. */
-  RNA_def_enum(ot->srna, "direction", direction_items, 1, "Direction", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction").label("Direction").items(direction_items).default_value(1);
 }
 
 /** \} */
@@ -1740,7 +1747,6 @@ static const EnumPropertyItem move_type_items[] = {
     {NEXT_LINE, "NEXT_LINE", 0, "Next Line", ""},
     {PREV_PAGE, "PREVIOUS_PAGE", 0, "Previous Page", ""},
     {NEXT_PAGE, "NEXT_PAGE", 0, "Next Page", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /**
@@ -2378,7 +2384,12 @@ void TEXT_OT_move(wmOperatorType *ot)
   ot->poll = text_edit_poll;
 
   /* Properties. */
-  RNA_def_enum(ot->srna, "type", move_type_items, LINE_BEGIN, "Type", "Where to move cursor to");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Where to move cursor to")
+      .items(move_type_items)
+      .default_value(LINE_BEGIN);
 }
 
 /** \} */
@@ -2406,12 +2417,12 @@ void TEXT_OT_move_select(wmOperatorType *ot)
   ot->poll = text_space_edit_poll;
 
   /* Properties. */
-  RNA_def_enum(ot->srna,
-               "type",
-               move_type_items,
-               LINE_BEGIN,
-               "Type",
-               "Where to move cursor to, to make a selection");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Where to move cursor to, to make a selection")
+      .items(move_type_items)
+      .default_value(LINE_BEGIN);
 }
 
 /** \} */
@@ -2424,9 +2435,7 @@ static wmOperatorStatus text_jump_exec(bContext *C, wmOperator *op)
 {
   Text *text = CTX_data_edit_text(C);
   int line = RNA_int_get(op->ptr, "line");
-  short nlines = txt_get_span(static_cast<TextLine *>(text->lines.first),
-                              static_cast<TextLine *>(text->lines.last)) +
-                 1;
+  short nlines = txt_get_span(text->lines.first(), text->lines.last()) + 1;
 
   if (line < 1) {
     txt_move_toline(text, 1, false);
@@ -2462,9 +2471,14 @@ void TEXT_OT_jump(wmOperatorType *ot)
   ot->poll = text_edit_poll;
 
   /* Properties. */
-  ot->prop = RNA_def_int(
-      ot->srna, "line", 1, 1, INT_MAX, "Line", "Line number to jump to", 1, 10000);
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_TEXT);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_int("line")
+                 .label("Line")
+                 .description("Line number to jump to")
+                 .default_value(1)
+                 .range(1, INT_MAX)
+                 .soft_range(1, 10000)
+                 .translation_context(BLT_I18NCONTEXT_ID_TEXT);
 }
 
 /** \} */
@@ -2478,11 +2492,16 @@ static const EnumPropertyItem delete_type_items[] = {
     {DEL_PREV_CHAR, "PREVIOUS_CHARACTER", 0, "Previous Character", ""},
     {DEL_NEXT_WORD, "NEXT_WORD", 0, "Next Word", ""},
     {DEL_PREV_WORD, "PREVIOUS_WORD", 0, "Previous Word", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus text_delete_exec(bContext *C, wmOperator *op)
 {
+#ifdef WITH_INPUT_IME
+  if (const std::optional<wmOperatorStatus> status = WM_operator_IME_edit_maybe(C)) {
+    return *status;
+  }
+#endif
+
   SpaceText *st = CTX_wm_space_text(C);
   Text *text = CTX_data_edit_text(C);
   int type = RNA_enum_get(op->ptr, "type");
@@ -2586,14 +2605,14 @@ void TEXT_OT_delete(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Properties. */
-  PropertyRNA *prop;
-  prop = RNA_def_enum(ot->srna,
-                      "type",
-                      delete_type_items,
-                      DEL_NEXT_CHAR,
-                      "Type",
-                      "Which part of the text to delete");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Which part of the text to delete")
+      .items(delete_type_items)
+      .default_value(DEL_NEXT_CHAR)
+      .hidden()
+      .skip_save();
 }
 
 /** \} */
@@ -2689,7 +2708,7 @@ static void text_scroll_state_init(TextScroll *tsc, SpaceText *st, ARegion *regi
   tsc->state.ofs_max[1] = max_ii(
       0, space_text_get_total_lines(st, region) - (st->runtime->viewlines / 2));
 
-  tsc->state.size_px[0] = st->runtime->cwidth_px;
+  tsc->state.size_px[0] = st->runtime->char_width_px;
   tsc->state.size_px[1] = TXT_LINE_HEIGHT(st);
 }
 
@@ -2892,8 +2911,8 @@ static wmOperatorStatus text_scroll_invoke(bContext *C, wmOperator *op, const wm
 
     copy_v2_v2_int(tsc->mval_prev, event->xy);
     /* Sensitivity of scroll set to 4pix per line/char. */
-    tsc->mval_delta[0] = (event->xy[0] - event->prev_xy[0]) * st->runtime->cwidth_px / 4;
-    tsc->mval_delta[1] = (event->xy[1] - event->prev_xy[1]) * st->runtime->lheight_px / 4;
+    tsc->mval_delta[0] = (event->xy[0] - event->prev_xy[0]) * st->runtime->char_width_px / 4;
+    tsc->mval_delta[1] = (event->xy[1] - event->prev_xy[1]) * st->runtime->line_height_px / 4;
     tsc->is_first = false;
     tsc->is_scrollbar = false;
     text_scroll_apply(C, op, event);
@@ -2925,10 +2944,14 @@ void TEXT_OT_scroll(wmOperatorType *ot)
   ot->flag = OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_XY | OPTYPE_INTERNAL;
 
   /* Properties. */
-  PropertyRNA *prop;
-  prop = RNA_def_int(
-      ot->srna, "lines", 1, INT_MIN, INT_MAX, "Lines", "Number of lines to scroll", -100, 100);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_TEXT);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("lines")
+      .label("Lines")
+      .description("Number of lines to scroll")
+      .default_value(1)
+      .range(INT_MIN, INT_MAX)
+      .soft_range(-100, 100)
+      .translation_context(BLT_I18NCONTEXT_ID_TEXT);
 }
 
 /** \} */
@@ -3034,10 +3057,14 @@ void TEXT_OT_scroll_bar(wmOperatorType *ot)
   ot->flag = OPTYPE_BLOCKING | OPTYPE_INTERNAL;
 
   /* Properties. */
-  PropertyRNA *prop;
-  prop = RNA_def_int(
-      ot->srna, "lines", 1, INT_MIN, INT_MAX, "Lines", "Number of lines to scroll", -100, 100);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_TEXT);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("lines")
+      .label("Lines")
+      .description("Number of lines to scroll")
+      .default_value(1)
+      .range(INT_MIN, INT_MAX)
+      .soft_range(-100, 100)
+      .translation_context(BLT_I18NCONTEXT_ID_TEXT);
 }
 
 /** \} */
@@ -3087,7 +3114,7 @@ static TextLine *space_text_get_line_pos_wrapped(const SpaceText *st,
                                                  const ARegion *region,
                                                  int *y)
 {
-  TextLine *linep = static_cast<TextLine *>(st->text->lines.first);
+  TextLine *linep = st->text->lines.first();
   int i, lines;
 
   if (*y < -st->top) {
@@ -3213,11 +3240,11 @@ static void space_text_cursor_set_to_pos_wrapped(
     }
   }
   else if (y < 0) { /* Before start of text. */
-    linep = static_cast<TextLine *>(st->text->lines.first);
+    linep = st->text->lines.first();
     charp = 0;
   }
   else { /* Beyond end of text. */
-    linep = static_cast<TextLine *>(st->text->lines.last);
+    linep = st->text->lines.last();
     charp = linep->len;
   }
 
@@ -3261,7 +3288,7 @@ static void text_cursor_set_to_pos(
       charp = &text->curc;
     }
 
-    y -= txt_get_span(static_cast<TextLine *>(text->lines.first), *linep) - st->top;
+    y -= txt_get_span(text->lines.first(), *linep) - st->top;
 
     if (y > 0) {
       while (y-- != 0) {
@@ -3382,7 +3409,7 @@ static wmOperatorStatus text_selection_set_invoke(bContext *C,
   ssel->mval_prev[0] = event->mval[0];
   ssel->mval_prev[1] = event->mval[1];
 
-  ssel->sell = txt_get_span(static_cast<TextLine *>(st->text->lines.first), st->text->sell);
+  ssel->sell = txt_get_span(st->text->lines.first(), st->text->sell);
   ssel->selc = st->text->selc;
 
   WM_event_add_modal_handler(C, op);
@@ -3479,8 +3506,9 @@ void TEXT_OT_cursor_set(wmOperatorType *ot)
   ot->poll = text_region_edit_poll;
 
   /* Properties. */
-  RNA_def_int(ot->srna, "x", 0, INT_MIN, INT_MAX, "X", "", INT_MIN, INT_MAX);
-  RNA_def_int(ot->srna, "y", 0, INT_MIN, INT_MAX, "Y", "", INT_MIN, INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("x").label("X").range(INT_MIN, INT_MAX);
+  srna.add_int("y").label("Y").range(INT_MIN, INT_MAX);
 }
 
 /** \} */
@@ -3508,7 +3536,7 @@ static wmOperatorStatus text_line_number_invoke(bContext *C,
   }
 
   if (!(mval[0] > 2 &&
-        mval[0] < (TXT_NUMCOL_WIDTH(st) + (TXT_BODY_LPAD * st->runtime->cwidth_px)) &&
+        mval[0] < (TXT_NUMCOL_WIDTH(st) + (TXT_BODY_LPAD * st->runtime->char_width_px)) &&
         mval[1] > 2 && mval[1] < region->winy - 2))
   {
     return OPERATOR_PASS_THROUGH;
@@ -3566,7 +3594,15 @@ static wmOperatorStatus text_insert_exec(bContext *C, wmOperator *op)
 
   space_text_drawcache_tag_update(st, false);
 
-  str = RNA_string_get_alloc(op->ptr, "text", nullptr, 0, &str_len);
+  str = RNA_string_get_alloc(op->ptr, "text", std::nullopt, &str_len);
+
+  /* NOTE: we rely on this check to ensure `done` will never be false,
+   * this area of code should be refactored not to depend on `done`
+   * being set as a side-effect of a successful insert. */
+  if (*str == '\0' || text->curl == nullptr) {
+    MEM_delete(str);
+    return OPERATOR_CANCELLED;
+  }
 
   ED_text_undo_push_init(C);
 
@@ -3585,9 +3621,8 @@ static wmOperatorStatus text_insert_exec(bContext *C, wmOperator *op)
 
   MEM_delete(str);
 
-  if (!done) {
-    return OPERATOR_CANCELLED;
-  }
+  BLI_assert(done);
+  UNUSED_VARS_NDEBUG(done);
 
   text_update_line_edited(text->curl);
 
@@ -3615,6 +3650,14 @@ static wmOperatorStatus text_insert_invoke(bContext *C, wmOperator *op, const wm
     int selc;
     int curc;
   } auto_close_select = {nullptr}, auto_close_select_backup = {nullptr};
+
+#ifdef WITH_INPUT_IME
+  if (const std::optional<wmOperatorStatus> status = WM_operator_IME_insert_maybe(
+          C, op, event, "text"))
+  {
+    return *status;
+  }
+#endif
 
   /* NOTE: the "text" property is always set from key-map,
    * so we can't use #RNA_struct_property_is_set, check the length instead. */
@@ -3722,8 +3765,6 @@ static wmOperatorStatus text_insert_invoke(bContext *C, wmOperator *op, const wm
 
 void TEXT_OT_insert(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* Identifiers. */
   ot->name = "Insert";
   ot->idname = "TEXT_OT_insert";
@@ -3738,9 +3779,11 @@ void TEXT_OT_insert(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Properties. */
-  prop = RNA_def_string(
-      ot->srna, "text", nullptr, 0, "Text", "Text to insert at the cursor position");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("text")
+      .label("Text")
+      .description("Text to insert at the cursor position")
+      .skip_save();
 }
 
 /** \} */
@@ -3811,7 +3854,7 @@ static wmOperatorStatus text_find_and_replace(bContext *C, wmOperator *op, short
       text = st->text = static_cast<Text *>(text->id.next);
     }
     else {
-      text = st->text = static_cast<Text *>(bmain->texts.first);
+      text = st->text = bmain->texts.first();
     }
     txt_move_toline(text, 0, false);
     space_text_update_cursor_moved(C);
@@ -3915,9 +3958,12 @@ void TEXT_OT_replace(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Properties. */
-  PropertyRNA *prop;
-  prop = RNA_def_boolean(ot->srna, "all", false, "Replace All", "Replace all occurrences");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all")
+      .label("Replace All")
+      .description("Replace all occurrences")
+      .hidden()
+      .skip_save();
 }
 
 /** \} */
@@ -4146,8 +4192,6 @@ static wmOperatorStatus text_jump_to_file_at_point_exec(bContext *C, wmOperator 
 
 void TEXT_OT_jump_to_file_at_point(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* Identifiers. */
   ot->name = "Jump to File at Point";
   ot->idname = "TEXT_OT_jump_to_file_at_point";
@@ -4159,14 +4203,28 @@ void TEXT_OT_jump_to_file_at_point(wmOperatorType *ot)
   /* Flags. */
   ot->flag = 0;
 
-  prop = RNA_def_string(ot->srna, "filepath", nullptr, FILE_MAX, "Filepath", "");
-  RNA_def_property_subtype(prop, PROP_FILEPATH);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-  prop = RNA_def_int(ot->srna, "line", 0, 0, INT_MAX, "Line", "Line to jump to", 1, 10000);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_TEXT);
-  prop = RNA_def_int(ot->srna, "column", 0, 0, INT_MAX, "Column", "Column to jump to", 1, 10000);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("filepath")
+      .label("Filepath")
+      .maxlength(FILE_MAX)
+      .subtype(PROP_FILEPATH)
+      .hidden()
+      .skip_save();
+  srna.add_int("line")
+      .label("Line")
+      .description("Line to jump to")
+      .range(0, INT_MAX)
+      .soft_range(1, 10000)
+      .hidden()
+      .skip_save()
+      .translation_context(BLT_I18NCONTEXT_ID_TEXT);
+  srna.add_int("column")
+      .label("Column")
+      .description("Column to jump to")
+      .range(0, INT_MAX)
+      .soft_range(1, 10000)
+      .hidden()
+      .skip_save();
 }
 
 /** \} */
@@ -4181,7 +4239,6 @@ static const EnumPropertyItem resolution_items[] = {
     {RESOLVE_RELOAD, "RELOAD", 0, "Reload", ""},
     {RESOLVE_SAVE, "SAVE", 0, "Save", ""},
     {RESOLVE_MAKE_INTERNAL, "MAKE_INTERNAL", 0, "Make Internal", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static bool text_resolve_conflict_poll(bContext *C)
@@ -4278,12 +4335,12 @@ void TEXT_OT_resolve_conflict(wmOperatorType *ot)
   ot->poll = text_resolve_conflict_poll;
 
   /* Properties. */
-  RNA_def_enum(ot->srna,
-               "resolution",
-               resolution_items,
-               RESOLVE_IGNORE,
-               "Resolution",
-               "How to solve conflict due to differences in internal and external text");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("resolution")
+      .label("Resolution")
+      .description("How to solve conflict due to differences in internal and external text")
+      .items(resolution_items)
+      .default_value(RESOLVE_IGNORE);
 }
 
 /** \} */
@@ -4317,8 +4374,10 @@ void TEXT_OT_to_3d_object(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* Properties. */
-  RNA_def_boolean(
-      ot->srna, "split_lines", false, "Split Lines", "Create one object per line in the text");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("split_lines")
+      .label("Split Lines")
+      .description("Create one object per line in the text");
 }
 
 /** \} */

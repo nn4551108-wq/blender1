@@ -161,33 +161,29 @@ static void calc_mesh(const Depsgraph &depsgraph,
                       const MeshAttributeData &attribute_data,
                       const bke::pbvh::MeshNode &node,
                       Object &object,
-                      BrushLocalData &tls,
                       const PositionDeformData &position_data)
 {
   SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const Span<int> verts = node.verts();
-  const Span<float3> positions = gather_data_mesh(position_data.eval, verts, tls.positions);
+  Array<float3, bke::pbvh::MESH_LEAF_LIMIT> positions(verts.size());
+  gather_data_mesh(position_data.eval, verts, positions.as_mutable_span());
   const OrigPositionData orig_data = orig_position_data_get_mesh(object, node);
 
-  tls.factors.resize(verts.size());
-  const MutableSpan<float> factors = tls.factors;
+  Array<float, bke::pbvh::MESH_LEAF_LIMIT> factors(verts.size());
   fill_factor_from_hide_and_mask(attribute_data.hide_vert, attribute_data.mask, verts, factors);
   auto_mask::calc_vert_factors(depsgraph, object, cache.automasking.get(), node, verts, factors);
 
-  tls.translations.resize(verts.size());
-  const MutableSpan<float3> translations = tls.translations;
+  Array<float3, bke::pbvh::MESH_LEAF_LIMIT> translations(verts.size());
   translations.fill(float3(0));
 
-  tls.segment_weights.resize(verts.size());
-  tls.segment_translations.resize(verts.size());
-  const MutableSpan<float> segment_weights = tls.segment_weights;
-  const MutableSpan<float3> segment_translations = tls.segment_translations;
+  Array<float, bke::pbvh::MESH_LEAF_LIMIT> segment_weights(verts.size());
+  Array<float3, bke::pbvh::MESH_LEAF_LIMIT> segment_translations(verts.size());
 
   for (const IKChainSegment &segment : cache.pose_ik_chain->segments) {
     calc_segment_translations(orig_data.positions, segment, segment_translations);
-    gather_data_mesh(segment.weights.as_span(), verts, segment_weights);
+    gather_data_mesh(segment.weights.as_span(), verts, segment_weights.as_mutable_span());
     scale_translations(segment_translations, segment_weights);
     add_arrays(translations, segment_translations);
   }
@@ -368,7 +364,8 @@ static void grow_factors_mesh(const ePaintSymmetryFlags symm,
                               const MutableSpan<float> pose_factor,
                               PoseGrowFactorData &gftd)
 {
-  const Span<int> verts = hide::node_visible_verts(node, hide_vert, tls.vert_indices);
+  Vector<int, bke::pbvh::MESH_LEAF_LIMIT> index_data;
+  const Span<int> verts = hide::node_visible_verts(node, hide_vert, index_data);
 
   calc_vert_neighbors(faces,
                       corner_verts,
@@ -1735,7 +1732,7 @@ static std::unique_ptr<IKChain> ik_chain_init_face_sets_fk_grids(const Depsgraph
 
   const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
-  const Span<int> grid_to_face_map = subdiv_ccg.grid_to_face_map;
+  const RankedBitSpan grid_to_face_map = subdiv_ccg.grid_to_face_map;
   const int grids_num = ss.subdiv_ccg->grids_num * key.grid_area;
 
   std::unique_ptr<IKChain> ik_chain = ik_chain_new(1, grids_num);
@@ -1765,7 +1762,7 @@ static std::unique_ptr<IKChain> ik_chain_init_face_sets_fk_grids(const Depsgraph
           floodfill_step[to_v_i] = floodfill_step[from_v_i];
         }
 
-        const int to_face_set = face_sets[grid_to_face_map[to_v.grid_index]];
+        const int to_face_set = face_sets[grid_to_face_map.rank(to_v.grid_index)];
         if (!visited_face_sets.contains(to_face_set)) {
           if (face_set::vert_has_unique_face_set(
                   faces, corner_verts, vert_to_face_map, face_sets, subdiv_ccg, to_v) &&
@@ -2224,8 +2221,7 @@ void do_pose_brush(const Depsgraph &depsgraph,
       const PositionDeformData position_data(depsgraph, ob);
       node_mask.foreach_index(
           [&](const int i) {
-            BrushLocalData &tls = all_tls.local();
-            calc_mesh(depsgraph, sd, brush, attribute_data, nodes[i], ob, tls, position_data);
+            calc_mesh(depsgraph, sd, brush, attribute_data, nodes[i], ob, position_data);
             bke::pbvh::update_node_bounds_mesh(position_data.eval, nodes[i]);
           },
           exec_mode::grain_size(1));

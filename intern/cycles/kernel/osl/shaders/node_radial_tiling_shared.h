@@ -6,7 +6,7 @@
  * radial_tiling_shared.hh
  * node_radial_tiling_shared.h
  * radial_tiling_shared.h
- * gpu_shader_material_radial_tiling_shared.glsl */
+ * gpu_shader_material_radial_tiling_shared.bsl.hh */
 
 /* The SVM implementation is used as the base shared version because multiple math function
  * identifiers are already used as macros in the SVM code, making a code adaption into an SVM
@@ -66,9 +66,16 @@
 #    ifdef ADAPT_TO_SVM
 /* No code adaption necessary for the SVM implementation as it is the base shared version. */
 #    else
-/* Adapt code to GLSL by default. */
+/* Adapt code to BSL by default. */
+#      pragma once
+#      pragma bsl preprocessor
+#      ifdef GPU_SHADER
+#        include "gpu_shader_math_base.bsl.hh"
+#        include "gpu_shader_math_constants.bsl.hh"
+#      endif
+
 #      define atanf atan
-#      define atan2f atan2
+#      define atan2f atan
 #      define ceilf ceil
 #      define cosf cos
 #      define fabsf abs
@@ -106,7 +113,7 @@
 /* Naming convention for the Radial Tiling node code:
  * Let x and y be 2D vectors.
  * The length of X is expressed as l_x, which is an abbreviation of length_x.
- * The counterclockwise unsinged angle in [0.0, M_TAU] from X to Y is expressed as x_A_y, which
+ * The counterclockwise unsigned angle in [0.0, M_TAU] from X to Y is expressed as x_A_y, which
  * is an abbreviation of x_Angle_y. The singed angle in [-M_PI, M_PI] from x to y is expressed
  * as x_SA_y, which is an abbreviation of x_SingedAngle_y. Counterclockwise angles are positive,
  * clockwise angles are negative. A signed angle from x to y of which the output is mirrored along
@@ -328,7 +335,7 @@ calculate_out_variables_irregular_circular(bool calculate_r_gon_parameter_field,
                                            float2 coord,
                                            float l_coord)
 {
-#ifdef ADAPT_TO_SVM
+#if defined(ADAPT_TO_SVM) || defined(GLSL_CPP_STUBS)
   /* Silence compiler warnings. */
   (void)calculate_r_gon_parameter_field;
   (void)calculate_max_unit_parameter;
@@ -830,7 +837,9 @@ ccl_device float4 calculate_out_variables(bool calculate_r_gon_parameter_field,
         if (segment_divider_A_coord < segment_divider_A_angle_bisector) {
           r_gon_parameter *= -float(1.0);
         }
-        if (normalize_r_gon_parameter && (r_gon_sides != float(2.0))) {
+        if (normalize_r_gon_parameter && (r_gon_sides != float(2.0)) &&
+            (l_angle_bisector != float(0.0)))
+        {
           r_gon_parameter /= l_angle_bisector * tanf(segment_divider_A_angle_bisector);
         }
       }
@@ -1014,7 +1023,7 @@ ccl_device float4 calculate_out_variables(bool calculate_r_gon_parameter_field,
           if (segment_divider_A_coord < segment_divider_A_angle_bisector) {
             r_gon_parameter *= -float(1.0);
           }
-          if (normalize_r_gon_parameter) {
+          if (normalize_r_gon_parameter && (l_angle_bisector != float(0.0))) {
             r_gon_parameter /= l_angle_bisector * tanf(segment_divider_A_angle_bisector);
           }
         }

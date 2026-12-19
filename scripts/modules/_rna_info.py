@@ -356,7 +356,7 @@ class InfoPropertyRNA:
             items_static = tuple(rna_prop.enum_items_static)
             self.enum_items[:] = [(item.identifier, item.name, item.description) for item in items]
             self.is_enum_flag = rna_prop.is_enum_flag
-            # Prioritize static items as this is never going to be allocated data and is therefor
+            # Prioritize static items as this is never going to be allocated data and is therefore
             # will be a stable match to compare against.
             item = (items_static or items)
             if item:
@@ -380,6 +380,9 @@ class InfoPropertyRNA:
                 self.default_str = self.default_str[0]
         elif self.type == "enum" and self.is_enum_flag:
             self.default = getattr(rna_prop, "default_flag", set())
+        elif self.type == "string" and self.subtype == "BYTE_STRING":
+            # The `default` attribute is a `str` which fails for non UTF8 bytes, access as bytes instead.
+            self.default = rna_prop.path_resolve("default", False).as_bytes()
         else:
             self.default = getattr(rna_prop, "default", None)
 
@@ -389,7 +392,7 @@ class InfoPropertyRNA:
             self.default_str = "None"
         elif self.type == "string":
             if self.subtype == "BYTE_STRING":
-                self.default_str = "b\"{:s}\"".format(self.default)
+                self.default_str = repr(self.default)
             else:
                 self.default_str = "\"{:s}\"".format(self.default)
         elif self.type == "enum":
@@ -559,9 +562,9 @@ class InfoPropertyRNA:
         # Pointer and collection properties can be `None` unless
         # `is_never_none` is set.  For arguments, check `default_str`
         # since any parameter defaulting to `None` must accept it.
-        if as_arg and self.default_str == "None":
+        if as_arg and self.default_str == "None" and not self.is_never_none:
             type_str += " | None"
-        elif not (as_arg or as_ret) and self.type == "pointer" and not self.is_never_none:
+        elif not as_arg and self.type == "pointer" and not self.is_never_none:
             type_str += " | None"
 
         if not (as_arg or as_ret):

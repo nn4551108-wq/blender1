@@ -6,7 +6,8 @@
  * \ingroup gpu
  *
  * GPUBackend derived class contain allocators that do not need a context bound.
- * The backend is init at startup and is accessible using GPU_backend_get() */
+ * The backend is init at startup and is accessible using GPU_backend_get()
+ */
 
 #pragma once
 
@@ -34,7 +35,11 @@ class Texture;
 class TexturePool;
 class UniformBuf;
 class StorageBuf;
+class BufferBindingArray;
 class VertBuf;
+class TopLevelAS;
+class BottomLevelAS;
+class WorkInFlight;
 
 class GPUBackend {
  protected:
@@ -62,6 +67,7 @@ class GPUBackend {
 
   virtual Batch *batch_alloc() = 0;
   virtual Fence *fence_alloc() = 0;
+  virtual WorkInFlight *work_in_flight_alloc(unsigned int max_in_flight) = 0;
   virtual FrameBuffer *framebuffer_alloc(const char *name) = 0;
   virtual IndexBuf *indexbuf_alloc() = 0;
   virtual PixelBuffer *pixelbuf_alloc(size_t size) = 0;
@@ -71,8 +77,24 @@ class GPUBackend {
   virtual TexturePool *texturepool_alloc() = 0;
   virtual UniformBuf *uniformbuf_alloc(size_t size, const char *name) = 0;
   virtual StorageBuf *storagebuf_alloc(size_t size, GPUUsageType usage, const char *name) = 0;
+  virtual BufferBindingArray *buffer_binding_array_alloc(size_t /*size*/, const char * /*name*/)
+  {
+    return nullptr;
+  };
   virtual VertBuf *vertbuf_alloc() = 0;
+  virtual TopLevelAS *tlas_alloc(const char *name) = 0;
+  virtual BottomLevelAS *blas_alloc(const char *name) = 0;
   virtual void shader_cache_dir_clear_old() = 0;
+  /* Returns true when GPU pipelines have been compiled on demand since the last frame reset.
+   * Backends such as Vulkan can create pipelines lazily during drawing outside the async shader
+   * compiler. Backends without deferred pipeline compilation always return false. */
+  virtual bool pipelines_compiled_since_last_reset()
+  {
+    return false;
+  }
+
+  /* Reset the on-demand pipeline compilation tracking. Called at the start of each redraw. */
+  virtual void reset_pipeline_compilation_tracking() {}
 
   /* Render Frame Coordination --
    * Used for performing per-frame actions globally */

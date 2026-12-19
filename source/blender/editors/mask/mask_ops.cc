@@ -44,6 +44,7 @@
 #include "UI_interface_icons.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "mask_intern.hh" /* own include */
@@ -60,10 +61,10 @@ Mask *ED_mask_new(bContext *C, const char *name)
 
   mask = BKE_mask_new(bmain, name);
 
-  if (area && area->spacedata.first) {
+  if (area && area->spacedata.first_) {
     switch (area->spacetype) {
       case SPACE_CLIP: {
-        SpaceClip *sc = static_cast<SpaceClip *>(area->spacedata.first);
+        SpaceClip *sc = area->spacedata.first_as<SpaceClip>();
         ED_space_clip_set_mask(C, sc, mask);
         break;
       }
@@ -72,7 +73,7 @@ Mask *ED_mask_new(bContext *C, const char *name)
         break;
       }
       case SPACE_IMAGE: {
-        SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+        SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
         ED_space_image_set_mask(C, sima, mask);
         break;
       }
@@ -168,7 +169,8 @@ void MASK_OT_new(wmOperatorType *ot)
   ot->poll = mask_new_poll;
 
   /* properties */
-  RNA_def_string(ot->srna, "name", nullptr, MAX_ID_NAME - 2, "Name", "Name of new mask");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("name").label("Name").description("Name of new mask").maxlength(MAX_ID_NAME - 2);
 }
 
 /******************** create new mask layer *********************/
@@ -204,7 +206,11 @@ void MASK_OT_layer_new(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_string(ot->srna, "name", nullptr, MAX_ID_NAME - 2, "Name", "Name of new mask layer");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("name")
+      .label("Name")
+      .description("Name of new mask layer")
+      .maxlength(MAX_ID_NAME - 2);
 }
 
 /******************** remove mask layer *********************/
@@ -324,16 +330,16 @@ static bool spline_under_mouse_get(const bContext *C,
                 (sc->user.render_flag & MCLIP_PROXY_RENDER_UNDISTORT) != 0;
   }
 
-  for (MaskLayer *mask_layer_orig = static_cast<MaskLayer *>(mask_orig->masklayers.first),
-                 *mask_layer_eval = static_cast<MaskLayer *>(mask_eval->masklayers.first);
+  for (MaskLayer *mask_layer_orig = mask_orig->masklayers.first(),
+                 *mask_layer_eval = mask_eval->masklayers.first();
        mask_layer_orig != nullptr;
        mask_layer_orig = mask_layer_orig->next, mask_layer_eval = mask_layer_eval->next)
   {
     if (mask_layer_orig->visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
       continue;
     }
-    for (MaskSpline *spline_orig = static_cast<MaskSpline *>(mask_layer_orig->splines.first),
-                    *spline_eval = static_cast<MaskSpline *>(mask_layer_eval->splines.first);
+    for (MaskSpline *spline_orig = mask_layer_orig->splines.first(),
+                    *spline_eval = mask_layer_eval->splines.first();
          spline_orig != nullptr;
          spline_orig = spline_orig->next, spline_eval = spline_eval->next)
     {
@@ -916,7 +922,7 @@ static wmOperatorStatus slide_point_modal(bContext *C, wmOperator *op, const wmE
         /* Don't key sliding feather UW's. */
         if ((data->action == SLIDE_ACTION_FEATHER && data->uw) == false) {
           if (animrig::is_autokey_on(scene)) {
-            ED_mask_layer_shape_auto_key(data->mask_layer, scene->r.cfra);
+            ED_mask_layer_shape_auto_key(C, data->mask_layer, scene->r.cfra);
           }
         }
 
@@ -961,8 +967,6 @@ static wmOperatorStatus slide_point_modal(bContext *C, wmOperator *op, const wmE
 
 void MASK_OT_slide_point(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Slide Point";
   ot->description = "Slide control points";
@@ -976,15 +980,15 @@ void MASK_OT_slide_point(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "slide_feather",
-                  false,
-                  "Slide Feather",
-                  "First try to slide feather instead of vertex");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("slide_feather")
+      .label("Slide Feather")
+      .description("First try to slide feather instead of vertex");
 
-  prop = RNA_def_boolean(
-      ot->srna, "is_new_point", false, "Slide New Point", "Newly created vertex is being slid");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("is_new_point")
+      .label("Slide New Point")
+      .description("Newly created vertex is being slid")
+      .skip_save();
 }
 
 /******************** slide spline curvature *********************/
@@ -1333,7 +1337,7 @@ static wmOperatorStatus slide_spline_curvature_modal(bContext *C,
       if (event->type == slide_data->event_invoke_type && event->val == KM_RELEASE) {
         /* Don't key sliding feather UW's. */
         if (animrig::is_autokey_on(scene)) {
-          ED_mask_layer_shape_auto_key(slide_data->mask_layer, scene->r.cfra);
+          ED_mask_layer_shape_auto_key(C, slide_data->mask_layer, scene->r.cfra);
         }
 
         WM_event_add_notifier(C, NC_MASK | NA_EDITED, slide_data->mask);
@@ -1469,7 +1473,7 @@ static wmOperatorStatus delete_exec(bContext *C, wmOperator * /*op*/)
       continue;
     }
 
-    spline = static_cast<MaskSpline *>(mask_layer.splines.first);
+    spline = mask_layer.splines.first();
 
     while (spline) {
       const int tot_point_orig = spline->tot_point;
@@ -1620,7 +1624,7 @@ static wmOperatorStatus mask_switch_direction_exec(bContext *C, wmOperator * /*o
 
     if (changed_layer) {
       if (animrig::is_autokey_on(scene)) {
-        ED_mask_layer_shape_auto_key(&mask_layer, scene->r.cfra);
+        ED_mask_layer_shape_auto_key(C, &mask_layer, scene->r.cfra);
       }
     }
   }
@@ -1682,7 +1686,7 @@ static wmOperatorStatus mask_normals_make_consistent_exec(bContext *C, wmOperato
 
     if (changed_layer) {
       if (animrig::is_autokey_on(scene)) {
-        ED_mask_layer_shape_auto_key(&mask_layer, scene->r.cfra);
+        ED_mask_layer_shape_auto_key(C, &mask_layer, scene->r.cfra);
       }
     }
   }
@@ -1719,7 +1723,7 @@ void MASK_OT_normals_make_consistent(wmOperatorType *ot)
 static wmOperatorStatus set_handle_type_exec(bContext *C, wmOperator *op)
 {
   Mask *mask = CTX_data_edit_mask(C);
-  eBezTriple_Handle handle_type = eBezTriple_Handle(RNA_enum_get(op->ptr, "type"));
+  eBezTriple_Handle handle_type = RNA_enum_get<eBezTriple_Handle>(op->ptr, "type");
 
   bool changed = false;
 
@@ -1777,7 +1781,6 @@ void MASK_OT_handle_type_set(wmOperatorType *ot)
       {HD_ALIGN, "ALIGNED", 0, "Aligned Single", ""},
       {HD_ALIGN_DOUBLESIDE, "ALIGNED_DOUBLESIDE", 0, "Aligned", ""},
       {HD_FREE, "FREE", 0, "Free", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -1794,7 +1797,12 @@ void MASK_OT_handle_type_set(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", editcurve_handle_type_items, 1, "Type", "Spline type");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .description("Spline type")
+                 .items(editcurve_handle_type_items)
+                 .default_value(1);
 }
 
 /* ********* clear/set restrict view *********/
@@ -1837,7 +1845,8 @@ void MASK_OT_hide_view_clear(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna, "select", true, "Select", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("select").label("Select").default_value(true);
 }
 
 static wmOperatorStatus mask_hide_view_set_exec(bContext *C, wmOperator *op)
@@ -1897,8 +1906,10 @@ void MASK_OT_hide_view_set(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(
-      ot->srna, "unselected", false, "Unselected", "Hide unselected rather than selected layers");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("unselected")
+      .label("Unselected")
+      .description("Hide unselected rather than selected layers");
 }
 
 static wmOperatorStatus mask_feather_weight_clear_exec(bContext *C, wmOperator * /*op*/)
@@ -2009,7 +2020,6 @@ void MASK_OT_layer_move(wmOperatorType *ot)
   static const EnumPropertyItem direction_items[] = {
       {-1, "UP", 0, "Up", ""},
       {1, "DOWN", 0, "Down", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -2025,12 +2035,11 @@ void MASK_OT_layer_move(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(ot->srna,
-               "direction",
-               direction_items,
-               0,
-               "Direction",
-               "Direction to move the active layer");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .description("Direction to move the active layer")
+      .items(direction_items);
 }
 
 /******************** mask move to layer operator *********************/
@@ -2126,8 +2135,6 @@ static wmOperatorStatus mask_move_to_layer_invoke(bContext *C,
 
 void MASK_OT_move_to_layer(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Move to Layer";
   ot->description = "Move the active spline to layer";
@@ -2142,12 +2149,17 @@ void MASK_OT_move_to_layer(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_string(
-      ot->srna, "target_layer_name", nullptr, INT16_MAX, "Name", "Target Mask Layer");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(
-      ot->srna, "add_new_layer", false, "New Layer", "Move selection to a new layer");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("target_layer_name")
+      .label("Name")
+      .description("Target Mask Layer")
+      .maxlength(INT16_MAX)
+      .skip_save();
+  srna.add_bool("add_new_layer")
+      .label("New Layer")
+      .description("Move selection to a new layer")
+      .hidden()
+      .skip_save();
 }
 
 /******************** duplicate *********************/
@@ -2221,7 +2233,7 @@ static wmOperatorStatus mask_duplicate_exec(bContext *C, wmOperator * /*op*/)
           }
 
           /* animation requires points added one by one */
-          if (mask_layer.splines_shapes.first) {
+          if (mask_layer.splines_shapes.first_) {
             new_spline->tot_point = 0;
             tot_point_shape_start = BKE_mask_layer_shape_spline_to_index(&mask_layer, new_spline);
           }
@@ -2233,7 +2245,7 @@ static wmOperatorStatus mask_duplicate_exec(bContext *C, wmOperator * /*op*/)
             }
             BKE_mask_point_select_set(new_point, true);
 
-            if (mask_layer.splines_shapes.first) {
+            if (mask_layer.splines_shapes.first_) {
               new_spline->tot_point++;
               BKE_mask_layer_shape_changed_add(
                   &mask_layer, tot_point_shape_start + b, true, false);

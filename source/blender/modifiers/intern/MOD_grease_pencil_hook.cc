@@ -38,20 +38,19 @@
 
 namespace blender {
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  auto *gpmd = reinterpret_cast<GreasePencilHookModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(gpmd, modifier);
+  GreasePencilHookModifierData *gpmd = MEM_new<GreasePencilHookModifierData>(__func__);
   modifier::greasepencil::init_influence_data(&gpmd->influence, true);
+  return &gpmd->modifier;
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static ModifierData *copy_data(const ModifierData *md, const int flag)
 {
   const auto *gmd = reinterpret_cast<const GreasePencilHookModifierData *>(md);
-  auto *tgmd = reinterpret_cast<GreasePencilHookModifierData *>(target);
-
-  BKE_modifier_copydata_generic(md, target, flag);
+  GreasePencilHookModifierData *tgmd = MEM_new<GreasePencilHookModifierData>(__func__, *gmd);
   modifier::greasepencil::copy_influence_data(&gmd->influence, &tgmd->influence, flag);
+  return &tgmd->modifier;
 }
 
 static void free_data(ModifierData *md)
@@ -59,6 +58,7 @@ static void free_data(ModifierData *md)
   auto *mmd = reinterpret_cast<GreasePencilHookModifierData *>(md);
 
   modifier::greasepencil::free_influence_data(&mmd->influence);
+  MEM_delete(mmd);
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
@@ -272,9 +272,7 @@ static void panel_draw(const bContext *C, Panel *panel)
 
   ui::Layout &col = layout.column(false);
   col.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  if (!RNA_pointer_is_null(&hook_object_ptr) &&
-      RNA_enum_get(&hook_object_ptr, "type") == OB_ARMATURE)
-  {
+  if (hook_object_ptr && RNA_enum_get(&hook_object_ptr, "type") == OB_ARMATURE) {
     PointerRNA hook_object_data_ptr = RNA_pointer_get(&hook_object_ptr, "data");
     col.prop_search(ptr, "subtarget", &hook_object_data_ptr, "bones", IFACE_("Bone"), ICON_NONE);
   }
@@ -295,7 +293,15 @@ static void panel_draw(const bContext *C, Panel *panel)
     sub->prop(ptr, "use_falloff_uniform", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
     if (RNA_enum_get(ptr, "falloff_type") == eWarp_Falloff_Curve) {
-      template_curve_mapping(sub, ptr, "custom_curve", 0, false, false, false, false, false);
+      template_curve_mapping(sub,
+                             ptr,
+                             "custom_curve",
+                             ui::CurveMappingLabels::None,
+                             false,
+                             false,
+                             false,
+                             false,
+                             false);
     }
   }
 
@@ -327,7 +333,9 @@ ModifierTypeInfo modifierType_GreasePencilHook = {
         eModifierTypeFlag_EnableInEditmode | eModifierTypeFlag_SupportsMapping,
     /*icon*/ ICON_HOOK,
 
+    /*new_data*/ new_data,
     /*copy_data*/ copy_data,
+    /*free_data*/ free_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
@@ -336,9 +344,7 @@ ModifierTypeInfo modifierType_GreasePencilHook = {
     /*modify_mesh*/ nullptr,
     /*modify_geometry_set*/ modify_geometry_set,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ nullptr,
-    /*free_data*/ free_data,
     /*is_disabled*/ is_disabled,
     /*update_depsgraph*/ update_depsgraph,
     /*depends_on_time*/ nullptr,

@@ -37,7 +37,7 @@ static int gpu_shader_normal(GPUMaterial *mat,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  GPUNodeLink *vec = GPU_uniform(out[0].vec);
+  GPUNodeLink *vec = GPU_uniform(out[0]);
   return GPU_stack_link(mat, node, "normal_new_shading", in, out, vec);
 }
 
@@ -71,6 +71,8 @@ void register_node_type_sh_normal()
   ntype.declare = file_ns::node_declare;
   ntype.gpu_fn = file_ns::gpu_shader_normal;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.deduplicate_equal = bke::node_equal_common;
+  ntype.deduplicate_hash = bke::node_hash_common;
 
   bke::node_register_type(ntype);
 }

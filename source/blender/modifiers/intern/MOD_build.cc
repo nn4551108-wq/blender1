@@ -6,6 +6,7 @@
  * \ingroup modifiers
  */
 
+#include "BLI_array_utils.hh"
 #include "MEM_guardedalloc.h"
 
 #include "BLI_utildefines.hh"
@@ -36,10 +37,9 @@
 
 namespace blender {
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  BuildModifierData *bmd = reinterpret_cast<BuildModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(bmd, modifier);
+  return &MEM_new<BuildModifierData>(__func__)->modifier;
 }
 
 static bool depends_on_time(Scene * /*scene*/, ModifierData * /*md*/)
@@ -71,9 +71,9 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   int *edgeMap = MEM_new_array_uninitialized<int>(size_t(edges_src.size()), __func__);
   int *faceMap = MEM_new_array_uninitialized<int>(size_t(faces_src.size()), __func__);
 
-  range_vn_i(vertMap, vert_src_num, 0);
-  range_vn_i(edgeMap, edges_src.size(), 0);
-  range_vn_i(faceMap, faces_src.size(), 0);
+  array_utils::fill_index_range<int>({vertMap, vert_src_num});
+  array_utils::fill_index_range<int>({edgeMap, edges_src.size()});
+  array_utils::fill_index_range<int>({faceMap, faces_src.size()});
 
   Scene *scene = DEG_get_input_scene(ctx->depsgraph);
   frac = (BKE_scene_ctime_get(scene) - bmd->start) / bmd->length;
@@ -288,7 +288,9 @@ ModifierTypeInfo modifierType_Build = {
     /*flags*/ eModifierTypeFlag_AcceptsMesh | eModifierTypeFlag_AcceptsCVs,
     /*icon*/ ICON_MOD_BUILD,
 
-    /*copy_data*/ BKE_modifier_copydata_generic,
+    /*new_data*/ new_data,
+    /*copy_data*/ BKE_modifier_copy_data_default<BuildModifierData>,
+    /*free_data*/ BKE_modifier_free_data_default<BuildModifierData>,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
@@ -297,9 +299,7 @@ ModifierTypeInfo modifierType_Build = {
     /*modify_mesh*/ modify_mesh,
     /*modify_geometry_set*/ nullptr,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ nullptr,
-    /*free_data*/ nullptr,
     /*is_disabled*/ nullptr,
     /*update_depsgraph*/ nullptr,
     /*depends_on_time*/ depends_on_time,

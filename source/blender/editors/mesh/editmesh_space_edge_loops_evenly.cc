@@ -21,6 +21,7 @@
 #include "ED_screen.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "UI_interface.hh"
@@ -41,7 +42,6 @@ static const EnumPropertyItem prop_interpolation_items[] = {
      0,
      "Linear",
      "Vertices are projected on existing edges"},
-    {0, nullptr},
 };
 
 /** Return true if at least two selected edges form a chain. */
@@ -74,13 +74,17 @@ static wmOperatorStatus edbm_space_edge_loops_evenly_exec(bContext *C, wmOperato
   bool lock[3];
   RNA_boolean_get_array(op->ptr, "lock", lock);
   bool has_edges_selected = false;
+  bool has_faces_selected = false;
   bool changed_multi = false;
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     if (bm->totedgesel > 0) {
       has_edges_selected = true;
+    }
+    if (bm->totfacesel > 0) {
+      has_faces_selected = true;
+      continue;
     }
     /* At least 2 connected edges are needed to form a chain.
      * This check isn't fool-proof since edges may be disconnected. */
@@ -92,7 +96,7 @@ static wmOperatorStatus edbm_space_edge_loops_evenly_exec(bContext *C, wmOperato
       continue;
     }
 
-    if (!EDBM_op_callf(em,
+    if (!EDBM_op_callf(bm,
                        op,
                        "space_edge_loops_evenly geom=%he interpolation=%i factor=%f "
                        "lock_x=%b lock_y=%b lock_z=%b",
@@ -113,7 +117,11 @@ static wmOperatorStatus edbm_space_edge_loops_evenly_exec(bContext *C, wmOperato
   }
 
   if (!changed_multi) {
-    if (!has_edges_selected) {
+    if (has_faces_selected) {
+      BKE_report(
+          op->reports, RPT_WARNING, "Operator requires separate edge loops, selected faces found");
+    }
+    else if (!has_edges_selected) {
       BKE_report(op->reports, RPT_WARNING, "No edges selected");
     }
     else {
@@ -155,15 +163,18 @@ void MESH_OT_space_edge_loops_evenly(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
   ot->ui = edbm_space_edge_loops_evenly_ui;
 
-  RNA_def_float_factor(
-      ot->srna, "factor", 1.0f, 0.0f, 1.0f, "Factor", "Force of the tool", 0.0f, 1.0f);
-  RNA_def_enum(ot->srna,
-               "interpolation",
-               prop_interpolation_items,
-               0,
-               "Interpolation",
-               "Algorithm used for interpolation");
-  RNA_def_boolean_array(ot->srna, "lock", 3, nullptr, "Lock", "Lock editing of the axis");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Factor")
+      .description("Spacing effect factor")
+      .default_value(1.0f)
+      .range(0.0f, 1.0f)
+      .step(1);
+  srna.add_enum("interpolation")
+      .label("Interpolation")
+      .description("Algorithm used for interpolation")
+      .items(prop_interpolation_items);
+  srna.add_bool_array("lock", 3).label("Lock").description("Lock editing of the axis");
 }
 
 }  // namespace blender

@@ -17,10 +17,11 @@
 #include "DNA_scene_types.h"
 #include "DNA_windowmanager_types.h"
 
-#include "BLI_ghash.hh"
+#include "BLI_map.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector_c.hh"
+#include "BLI_ordered_edge.hh"
 #include "BLI_span.hh"
 
 #include "BLT_translation.hh"
@@ -44,6 +45,7 @@
 #include "GPU_state.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -147,8 +149,6 @@ struct StitchState {
   float aspect;
   /* object for editmesh */
   Object *obedit;
-  /* editmesh, cached for use in modal handler */
-  BMEditMesh *em;
 
   /* element map for getting info about uv connectivity */
   UvElementMap *element_map;
@@ -163,7 +163,7 @@ struct StitchState {
   /* edge storage */
   UvEdge *edges;
   /* hash for quick lookup of edges */
-  GHash *edge_hash;
+  Map<OrderedEdge, UvEdge *> edge_hash;
   /* which islands to stop at (to make active) when pressing 'I' */
   bool *island_is_stitchable;
   /** Original-bounds state, only allocated when "Original Bounds" is in use. */
@@ -665,9 +665,6 @@ static void state_delete(StitchState *state)
     }
     stitch_preview_delete(state->stitch_preview);
     state->stitch_preview = nullptr;
-    if (state->edge_hash) {
-      BLI_ghash_free(state->edge_hash, nullptr, nullptr);
-    }
     MEM_delete(state);
   }
 }
@@ -684,7 +681,8 @@ static void state_delete_all(StitchStateContainer *ssc)
   }
 }
 
-static void stitch_uv_edge_generate_linked_edges(GHash *edge_hash, StitchState *state)
+static void stitch_uv_edge_generate_linked_edges(const Map<OrderedEdge, UvEdge *> &edge_hash,
+                                                 StitchState *state)
 {
   UvEdge *edges = state->edges;
   const int *map = state->map;
@@ -720,22 +718,13 @@ static void stitch_uv_edge_generate_linked_edges(GHash *edge_hash, StitchState *
         }
 
         if (iter2) {
-          int index1 = map[iter1 - element_map->storage];
-          int index2 = map[iter2 - element_map->storage];
-          UvEdge edgetmp;
+          const int index1 = map[iter1 - element_map->storage];
+          const int index2 = map[iter2 - element_map->storage];
           UvEdge *edge2, *eiter;
           bool valid = true;
 
-          /* make sure the indices are well behaved */
-          if (index1 > index2) {
-            std::swap(index1, index2);
-          }
-
-          edgetmp.uv1 = index1;
-          edgetmp.uv2 = index2;
-
           /* get the edge from the hash */
-          edge2 = static_cast<UvEdge *>(BLI_ghash_lookup(edge_hash, &edgetmp));
+          edge2 = edge_hash.lookup_default(OrderedEdge(index1, index2), nullptr);
 
           /* more iteration to make sure non-manifold case is handled nicely */
           for (eiter = edge; eiter; eiter = eiter->next) {
@@ -969,7 +958,7 @@ static void stitch_propagate_uv_final_position(const Scene *scene,
                                                StitchState *state,
                                                const bool final)
 {
-  BMesh *bm = state->em->bm;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(state->obedit);
   StitchPreviewer *preview = state->stitch_preview;
 
   const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
@@ -988,7 +977,7 @@ static void stitch_propagate_uv_final_position(const Scene *scene,
       if (final) {
         copy_v2_v2(luv, final_position[index].uv);
 
-        uvedit_uv_select_enable(scene, state->em->bm, l);
+        uvedit_uv_select_enable(scene, bm, l);
       }
       else {
         int face_preview_pos =
@@ -1050,7 +1039,7 @@ static int stitch_process_data(StitchStateContainer *ssc,
   StitchPreviewer *preview;
   IslandStitchData *island_stitch_data = nullptr;
   int previous_island = ssc->static_island;
-  BMesh *bm = state->em->bm;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(state->obedit);
   BMFace *efa;
   BMIter iter;
   UVVertAverage *final_position = nullptr;
@@ -1590,27 +1579,6 @@ static int stitch_process_data_all(StitchStateContainer *ssc, const Scene *scene
   return 1;
 }
 
-/* Stitch hash initialization functions */
-static uint uv_edge_hash(const void *key)
-{
-  const UvEdge *edge = static_cast<const UvEdge *>(key);
-  BLI_assert(edge->uv1 < edge->uv2);
-  return (BLI_ghashutil_uinthash(edge->uv2) + BLI_ghashutil_uinthash(edge->uv1));
-}
-
-static bool uv_edge_compare(const void *a, const void *b)
-{
-  const UvEdge *edge1 = static_cast<const UvEdge *>(a);
-  const UvEdge *edge2 = static_cast<const UvEdge *>(b);
-  BLI_assert(edge1->uv1 < edge1->uv2);
-  BLI_assert(edge2->uv1 < edge2->uv2);
-
-  if ((edge1->uv1 == edge2->uv1) && (edge1->uv2 == edge2->uv2)) {
-    return false;
-  }
-  return true;
-}
-
 /* select all common edges */
 static void stitch_select_edge(UvEdge *edge, StitchState *state, int always_select)
 {
@@ -1895,8 +1863,6 @@ static void stitch_draw(const bContext * /*C*/, ARegion * /*region*/, void *arg)
 
 static UvEdge *uv_edge_get(BMLoop *l, StitchState *state)
 {
-  UvEdge tmp_edge;
-
   UvElement *element1 = BM_uv_element_get(state->element_map, l);
   UvElement *element2 = BM_uv_element_get(state->element_map, l->next);
 
@@ -1904,19 +1870,10 @@ static UvEdge *uv_edge_get(BMLoop *l, StitchState *state)
     return nullptr;
   }
 
-  int uv1 = state->map[element1 - state->element_map->storage];
-  int uv2 = state->map[element2 - state->element_map->storage];
+  const int uv1 = state->map[element1 - state->element_map->storage];
+  const int uv2 = state->map[element2 - state->element_map->storage];
 
-  if (uv1 < uv2) {
-    tmp_edge.uv1 = uv1;
-    tmp_edge.uv2 = uv2;
-  }
-  else {
-    tmp_edge.uv1 = uv2;
-    tmp_edge.uv2 = uv1;
-  }
-
-  return static_cast<UvEdge *>(BLI_ghash_lookup(state->edge_hash, &tmp_edge));
+  return state->edge_hash.lookup_default(OrderedEdge(uv1, uv2), nullptr);
 }
 
 static StitchState *stitch_init(const Scene *scene,
@@ -1926,7 +1883,7 @@ static StitchState *stitch_init(const Scene *scene,
                                 const Span<UvElementID> to_select)
 {
   /* for fast edge lookup... */
-  GHash *edge_hash;
+  Map<OrderedEdge, UvEdge *> temp_edge_hash;
   /* ...and actual edge storage */
   UvEdge *edges;
   int total_edges;
@@ -1935,27 +1892,25 @@ static StitchState *stitch_init(const Scene *scene,
   BMFace *efa;
   BMLoop *l;
   BMIter iter, liter;
-  GHashIterator gh_iter;
   UvEdge *all_edges;
   StitchState *state;
   ToolSettings *ts = scene->toolsettings;
 
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
-  const BMUVOffsets offsets = BM_uv_map_offsets_get(em->bm);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
 
-  state = MEM_new_zeroed<StitchState>("stitch state obj");
+  state = MEM_new<StitchState>("stitch state obj");
 
   /* initialize state */
   state->obedit = obedit;
-  state->em = em;
 
-  uvedit_select_prepare(scene, em->bm);
+  uvedit_select_prepare(scene, bm);
 
   /* Workaround for sync-select & face-select mode which implies all selected faces are detached,
    * for stitch this isn't useful behavior, see #86924. */
   const int selectmode_orig = scene->toolsettings->selectmode;
   scene->toolsettings->selectmode = SCE_SELECT_VERTEX;
-  state->element_map = BM_uv_element_map_create(state->em->bm, scene, false, true, true, true);
+  state->element_map = BM_uv_element_map_create(bm, scene, false, true, true, true);
   scene->toolsettings->selectmode = selectmode_orig;
 
   if (!state->element_map) {
@@ -1970,10 +1925,10 @@ static StitchState *stitch_init(const Scene *scene,
   if (ssc->only_selected_uvs) {
     state->orig_bounds = MEM_new<StitchStateOrigBounds>("stitch state orig bounds");
     state->orig_bounds->island_has_selected.resize(state->element_map->total_islands, false);
-    BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
       BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
-        if (uvedit_uv_select_test(scene, em->bm, l, offsets) &&
-            uvedit_uv_select_test(scene, em->bm, l->next, offsets))
+        if (uvedit_uv_select_test(scene, bm, l, offsets) &&
+            uvedit_uv_select_test(scene, bm, l->next, offsets))
         {
           UvElement *element = BM_uv_element_get(state->element_map, l);
           if (element) {
@@ -1995,19 +1950,20 @@ static StitchState *stitch_init(const Scene *scene,
   state->map = map = MEM_new_array_uninitialized<int>(state->element_map->total_uvs,
                                                       "uv_stitch_unique_map");
   /* Allocate the edge stack */
-  edge_hash = BLI_ghash_new(uv_edge_hash, uv_edge_compare, "stitch_edge_hash");
   all_edges = MEM_new_array_uninitialized<UvEdge>(state->element_map->total_uvs, "ssc_edges");
 
   BLI_assert(!state->stitch_preview); /* Paranoia. */
-  if (!state->uvs || !map || !edge_hash || !all_edges) {
+  if (!state->uvs || !map || !all_edges) {
     state_delete(state);
     return nullptr;
   }
 
+  temp_edge_hash.reserve(state->element_map->total_uvs);
+
   /* Index for the UvElements. */
   int counter = -1;
   /* initialize the unique UVs and map */
-  for (int i = 0; i < em->bm->totvert; i++) {
+  for (int i = 0; i < bm->totvert; i++) {
     UvElement *element = state->element_map->vertex[i];
     for (; element; element = element->next) {
       if (element->separate) {
@@ -2022,7 +1978,7 @@ static StitchState *stitch_init(const Scene *scene,
   counter = 0;
   /* Now, on to generate our uv connectivity data */
   const bool face_selected = !(ts->uv_flag & UV_FLAG_SELECT_SYNC);
-  BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(efa, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -2034,7 +1990,6 @@ static StitchState *stitch_init(const Scene *scene,
       UvElement *element = BM_uv_element_get(state->element_map, l);
       int itmp1 = element - state->element_map->storage;
       int itmp2 = BM_uv_element_get(state->element_map, l->next) - state->element_map->storage;
-      UvEdge *edge;
 
       int offset1 = map[itmp1];
       int offset2 = map[itmp2];
@@ -2054,19 +2009,20 @@ static StitchState *stitch_init(const Scene *scene,
         all_edges[counter].uv2 = offset1;
       }
 
-      edge = static_cast<UvEdge *>(BLI_ghash_lookup(edge_hash, &all_edges[counter]));
+      UvEdge *&edge = temp_edge_hash.lookup_or_add(
+          OrderedEdge(all_edges[counter].uv1, all_edges[counter].uv2), nullptr);
       if (edge) {
         edge->flag = 0;
       }
       else {
-        BLI_ghash_insert(edge_hash, &all_edges[counter], &all_edges[counter]);
+        edge = &all_edges[counter];
         all_edges[counter].flag = STITCH_BOUNDARY;
       }
       counter++;
     }
   }
 
-  total_edges = BLI_ghash_len(edge_hash);
+  total_edges = int(temp_edge_hash.size());
   state->edges = edges = MEM_new_array_uninitialized<UvEdge>(total_edges, "stitch_edges");
 
   /* I assume any system will be able to at least allocate an iterator :p */
@@ -2079,21 +2035,21 @@ static StitchState *stitch_init(const Scene *scene,
 
   /* fill the edges with data */
   int i = 0;
-  GHASH_ITER (gh_iter, edge_hash) {
-    edges[i++] = *(static_cast<UvEdge *>(BLI_ghashIterator_getKey(&gh_iter)));
+  for (const UvEdge *edge : temp_edge_hash.values()) {
+    edges[i++] = *edge;
   }
 
   /* cleanup temporary stuff */
   MEM_delete(all_edges);
 
-  BLI_ghash_free(edge_hash, nullptr, nullptr);
+  temp_edge_hash.clear();
 
   /* Refill an edge hash to create edge connectivity data. */
-  state->edge_hash = edge_hash = BLI_ghash_new(uv_edge_hash, uv_edge_compare, "stitch_edge_hash");
+  state->edge_hash.reserve(total_edges);
   for (i = 0; i < total_edges; i++) {
-    BLI_ghash_insert(edge_hash, edges + i, edges + i);
+    state->edge_hash.add_new(OrderedEdge(edges[i].uv1, edges[i].uv2), edges + i);
   }
-  stitch_uv_edge_generate_linked_edges(edge_hash, state);
+  stitch_uv_edge_generate_linked_edges(state->edge_hash, state);
 
   /***** calculate 2D normals for boundary uvs *****/
 
@@ -2126,7 +2082,7 @@ static StitchState *stitch_init(const Scene *scene,
     int faceIndex, elementIndex;
     UvElement *element;
 
-    BM_mesh_elem_table_ensure(em->bm, BM_FACE);
+    BM_mesh_elem_table_ensure(bm, BM_FACE);
 
     int selected_count = to_select.size();
 
@@ -2137,7 +2093,7 @@ static StitchState *stitch_init(const Scene *scene,
       while (selected_count--) {
         faceIndex = to_select[selected_count].faceIndex;
         elementIndex = to_select[selected_count].elementIndex;
-        efa = BM_face_at_index(em->bm, faceIndex);
+        efa = BM_face_at_index(bm, faceIndex);
         element = BM_uv_element_get(
             state->element_map,
             static_cast<BMLoop *>(BM_iter_at_index(nullptr, BM_LOOPS_OF_FACE, efa, elementIndex)));
@@ -2149,11 +2105,10 @@ static StitchState *stitch_init(const Scene *scene,
                                                                    "uv_stitch_selection_stack");
 
       while (selected_count--) {
-        UvEdge tmp_edge, *edge;
         int uv1, uv2;
         faceIndex = to_select[selected_count].faceIndex;
         elementIndex = to_select[selected_count].elementIndex;
-        efa = BM_face_at_index(em->bm, faceIndex);
+        efa = BM_face_at_index(bm, faceIndex);
         element = BM_uv_element_get(
             state->element_map,
             static_cast<BMLoop *>(BM_iter_at_index(nullptr, BM_LOOPS_OF_FACE, efa, elementIndex)));
@@ -2165,16 +2120,7 @@ static StitchState *stitch_init(const Scene *scene,
                 BM_iter_at_index(nullptr, BM_LOOPS_OF_FACE, efa, (elementIndex + 1) % efa->len)));
         uv2 = map[element - state->element_map->storage];
 
-        if (uv1 < uv2) {
-          tmp_edge.uv1 = uv1;
-          tmp_edge.uv2 = uv2;
-        }
-        else {
-          tmp_edge.uv1 = uv2;
-          tmp_edge.uv2 = uv1;
-        }
-
-        edge = static_cast<UvEdge *>(BLI_ghash_lookup(edge_hash, &tmp_edge));
+        UvEdge *edge = state->edge_hash.lookup_default(OrderedEdge(uv1, uv2), nullptr);
 
         stitch_select_edge(edge, state, true);
       }
@@ -2190,9 +2136,9 @@ static StitchState *stitch_init(const Scene *scene,
       state->selection_stack = MEM_new_array_uninitialized<void *>(state->total_separate_uvs,
                                                                    "uv_stitch_selection_stack");
 
-      BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+      BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
         BM_ITER_ELEM_INDEX (l, &liter, efa, BM_LOOPS_OF_FACE, i) {
-          if (uvedit_uv_select_test(scene, em->bm, l, offsets)) {
+          if (uvedit_uv_select_test(scene, bm, l, offsets)) {
             UvElement *element = BM_uv_element_get(state->element_map, l);
             if (element) {
               stitch_select_uv(element, state, 1);
@@ -2205,7 +2151,7 @@ static StitchState *stitch_init(const Scene *scene,
       state->selection_stack = MEM_new_array_uninitialized<void *>(state->total_separate_edges,
                                                                    "uv_stitch_selection_stack");
 
-      BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+      BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
         if (!(ts->uv_flag & UV_FLAG_SELECT_SYNC) &&
             (BM_elem_flag_test(efa, BM_ELEM_HIDDEN) || !BM_elem_flag_test(efa, BM_ELEM_SELECT)))
         {
@@ -2213,7 +2159,7 @@ static StitchState *stitch_init(const Scene *scene,
         }
 
         BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
-          if (uvedit_edge_select_test(scene, em->bm, l, offsets)) {
+          if (uvedit_edge_select_test(scene, bm, l, offsets)) {
             UvEdge *edge = uv_edge_get(l, state);
             if (edge) {
               stitch_select_edge(edge, state, true);
@@ -2232,7 +2178,7 @@ static StitchState *stitch_init(const Scene *scene,
     state->tris_per_island[i] = 0;
   }
 
-  BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     UvElement *element = BM_uv_element_get(state->element_map, BM_FACE_FIRST_LOOP(efa));
 
     if (element) {
@@ -2321,15 +2267,6 @@ static StitchStateContainer *stitch_settings_init_for_operator(const Span<Object
     return nullptr;
   }
 
-  if (objects.size() > RNA_MAX_ARRAY_LENGTH) {
-    BKE_reportf(op->reports,
-                RPT_ERROR,
-                "Stitching only works with less than %i objects selected (%i selected)",
-                RNA_MAX_ARRAY_LENGTH,
-                int(objects.size()));
-    return nullptr;
-  }
-
   StitchStateContainer *ssc = MEM_new<StitchStateContainer>("stitch collection");
   ToolSettings *ts = scene->toolsettings;
 
@@ -2392,7 +2329,7 @@ static int stitch_init_all(const Scene *scene,
                            const StitchModes stored_mode,
                            wmOperator *op)
 {
-  if (objects.is_empty() || objects.size() > RNA_MAX_ARRAY_LENGTH) {
+  if (objects.is_empty()) {
     return 0;
   }
 
@@ -2501,7 +2438,7 @@ static StitchStateContainer *stitch_init_from_operator(bContext *C, wmOperator *
                                objects,
                                CTX_wm_region(C),
                                ssc,
-                               StitchModes(RNA_enum_get(op->ptr, "stored_mode")),
+                               RNA_enum_get<StitchModes>(op->ptr, "stored_mode"),
                                op))
   {
     MEM_SAFE_DELETE(ssc);
@@ -2528,9 +2465,8 @@ static wmOperatorStatus stitch_invoke(bContext *C, wmOperator *op, const wmEvent
   for (uint ob_index = 0; ob_index < ssc->objects_len; ob_index++) {
     StitchState *state = ssc->states[ob_index];
     Object *obedit = state->obedit;
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (synced_selection && (em->bm->totvertsel == 0)) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (synced_selection && (bm->totvertsel == 0)) {
       continue;
     }
 
@@ -2592,7 +2528,7 @@ static void stitch_exit(bContext *C, wmOperator *op, int finished)
     }
 
     PropertyRNA *prop = RNA_struct_find_property(op->ptr, "objects_selection_count");
-    RNA_def_property_array(prop, ssc->objects_len);
+    RNA_def_property_array_length_set(prop, ssc->objects_len);
     RNA_int_set_array(op->ptr, "objects_selection_count", objs_selection_count);
     MEM_delete(objs_selection_count);
   }
@@ -2609,9 +2545,8 @@ static void stitch_exit(bContext *C, wmOperator *op, int finished)
   for (uint ob_index = 0; ob_index < ssc->objects_len; ob_index++) {
     StitchState *state = ssc->states[ob_index];
     Object *obedit = state->obedit;
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (synced_selection && (em->bm->totvertsel == 0)) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (synced_selection && (bm->totvertsel == 0)) {
       continue;
     }
 
@@ -2863,12 +2798,9 @@ static wmOperatorStatus stitch_modal(bContext *C, wmOperator *op, const wmEvent 
 
 void UV_OT_stitch(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   static const EnumPropertyItem stitch_modes[] = {
       {STITCH_VERT, "VERTEX", 0, "Vertex", ""},
       {STITCH_EDGE, "EDGE", 0, "Edge", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -2885,77 +2817,58 @@ void UV_OT_stitch(wmOperatorType *ot)
   ot->poll = ED_operator_uvedit;
 
   /* properties */
-  RNA_def_boolean(
-      ot->srna, "use_limit", false, "Use Limit", "Stitch UVs within a specified limit distance");
-  RNA_def_boolean(ot->srna,
-                  "snap_islands",
-                  true,
-                  "Snap Islands",
-                  "Snap islands together (on edge stitch mode, rotates the islands too)");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_limit")
+      .label("Use Limit")
+      .description("Stitch UVs within a specified limit distance");
+  srna.add_bool("snap_islands")
+      .label("Snap Islands")
+      .description("Snap islands together (on edge stitch mode, rotates the islands too)")
+      .default_value(true);
 
-  RNA_def_float(ot->srna,
-                "limit",
-                0.01f,
-                0.0f,
-                FLT_MAX,
-                "Limit",
-                "Limit distance in normalized coordinates",
-                0.0,
-                FLT_MAX);
-  RNA_def_int(ot->srna,
-              "static_island",
-              0,
-              0,
-              INT_MAX,
-              "Static Island",
-              "Island that stays in place when stitching islands",
-              0,
-              INT_MAX);
-  RNA_def_int(ot->srna,
-              "active_object_index",
-              0,
-              0,
-              INT_MAX,
-              "Active Object",
-              "Index of the active object",
-              0,
-              INT_MAX);
-  RNA_def_boolean(ot->srna,
-                  "midpoint_snap",
-                  false,
-                  "Snap at Midpoint",
-                  "UVs are stitched at midpoint instead of at static island");
-  RNA_def_boolean(ot->srna, "clear_seams", true, "Clear Seams", "Clear seams of stitched edges");
-  RNA_def_enum(ot->srna,
-               "mode",
-               stitch_modes,
-               STITCH_VERT,
-               "Operation Mode",
-               "Use vertex or edge stitching");
-  prop = RNA_def_enum(ot->srna,
-                      "stored_mode",
-                      stitch_modes,
-                      STITCH_VERT,
-                      "Stored Operation Mode",
-                      "Use vertex or edge stitching");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_collection_runtime(ot->srna, "selection", RNA_SelectedUvElement, "Selection", "");
-  /* Selection should not be editable or viewed in toolbar */
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_float("limit")
+      .label("Limit")
+      .description("Limit distance in normalized coordinates")
+      .default_value(0.01f)
+      .range(0.0f, FLT_MAX)
+      .step(1);
+  srna.add_int("static_island")
+      .label("Static Island")
+      .description("Island that stays in place when stitching islands")
+      .range(0, INT_MAX);
+  srna.add_int("active_object_index")
+      .label("Active Object")
+      .description("Index of the active object")
+      .range(0, INT_MAX);
+  srna.add_bool("midpoint_snap")
+      .label("Snap at Midpoint")
+      .description("UVs are stitched at midpoint instead of at static island");
+  srna.add_bool("clear_seams")
+      .label("Clear Seams")
+      .description("Clear seams of stitched edges")
+      .default_value(true);
+  srna.add_enum("mode")
+      .label("Operation Mode")
+      .description("Use vertex or edge stitching")
+      .items(stitch_modes)
+      .default_value(STITCH_VERT);
+  srna.add_enum("stored_mode")
+      .label("Stored Operation Mode")
+      .description("Use vertex or edge stitching")
+      .items(stitch_modes)
+      .default_value(STITCH_VERT)
+      .hidden();
+  srna.add_collection("selection")
+      .struct_type(RNA_SelectedUvElement)
+      .label("Selection")
+      /* Selection should not be editable or viewed in toolbar */
+      .hidden();
 
   /* test should not be editable or viewed in toolbar */
-  prop = RNA_def_int_array(ot->srna,
-                           "objects_selection_count",
-                           1,
-                           nullptr,
-                           0,
-                           INT_MAX,
-                           "Objects Selection Count",
-                           "",
-                           0,
-                           INT_MAX);
-  RNA_def_property_array(prop, 6);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_int_array("objects_selection_count", 6)
+      .label("Objects Selection Count")
+      .range(0, INT_MAX)
+      .hidden();
 }
 
 }  // namespace blender

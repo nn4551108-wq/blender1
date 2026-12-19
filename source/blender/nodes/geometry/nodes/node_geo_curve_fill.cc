@@ -26,7 +26,6 @@ NODE_STORAGE_FUNCS(NodeGeometryCurveFill)
 static const EnumPropertyItem mode_items[] = {
     {GEO_NODE_CURVE_FILL_MODE_TRIANGULATED, "TRIANGLES", 0, N_("Triangles"), ""},
     {GEO_NODE_CURVE_FILL_MODE_NGONS, "NGONS", 0, N_("N-gons"), ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* See #CDT_output_type in BLI_delaunay_2d.hh for winding rule details. */
@@ -41,7 +40,6 @@ static const EnumPropertyItem fill_rule_items[] = {
      0,
      N_("Non-Zero"),
      N_("Overlapping curves with the same winding direction are filled as a union")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -74,12 +72,11 @@ static void node_init(bNodeTree * /*tree*/, bNode *node)
 }
 
 static void fill_curve_vert_indices(const OffsetIndices<int> offsets,
-                                    MutableSpan<Vector<int>> faces)
+                                    MutableSpan<int> face_vert_indices)
 {
-  threading::parallel_for(faces.index_range(), 1024, [&](const IndexRange range) {
+  threading::parallel_for(offsets.index_range(), 1024, [&](const IndexRange range) {
     for (const int i : range) {
-      faces[i].resize(offsets[i].size());
-      array_utils::fill_index_range<int>(faces[i], offsets[i].start());
+      array_utils::fill_index_range<int>(face_vert_indices.slice(offsets[i]), offsets[i].start());
     }
   });
 }
@@ -97,14 +94,14 @@ static meshintersect::CDT_result<double> do_cdt(const bke::CurvesGeometry &curve
     }
   });
 
-  Array<Vector<int>> faces(curves.curves_num());
-  fill_curve_vert_indices(points_by_curve, faces);
+  Array<int> face_vert_indices(positions.size());
+  fill_curve_vert_indices(points_by_curve, face_vert_indices);
 
   meshintersect::CDT_input<double> input;
-  input.need_ids = false;
-  input.vert = std::move(positions_2d);
-  input.face = std::move(faces);
-
+  input.vert = positions_2d;
+  input.face_offsets = points_by_curve;
+  input.face_vert_indices = face_vert_indices;
+  input.needed_ids = CDT_NO_ORIG_IDS;
   return delaunay_2d_calc(input, output_type);
 }
 
@@ -132,13 +129,14 @@ static meshintersect::CDT_result<double> do_cdt_with_mask(const bke::CurvesGeome
       },
       exec_mode::grain_size(1024));
 
-  Array<Vector<int>> faces(points_by_curve_masked.size());
-  fill_curve_vert_indices(points_by_curve_masked, faces);
+  Array<int> face_vert_indices(positions_2d.size());
+  fill_curve_vert_indices(points_by_curve_masked, face_vert_indices);
 
   meshintersect::CDT_input<double> input;
-  input.need_ids = false;
-  input.vert = std::move(positions_2d);
-  input.face = std::move(faces);
+  input.vert = positions_2d;
+  input.face_offsets = points_by_curve_masked;
+  input.face_vert_indices = face_vert_indices;
+  input.needed_ids = CDT_NO_ORIG_IDS;
 
   return delaunay_2d_calc(input, output_type);
 }
@@ -158,10 +156,8 @@ static Array<meshintersect::CDT_result<double>> do_group_aware_cdt(
     return {do_cdt(curves, output_type)};
   }
 
-  VectorSet<int> group_indexing;
   IndexMaskMemory mask_memory;
-  const Vector<IndexMask> group_masks = IndexMask::from_group_ids(
-      curve_group_ids, mask_memory, group_indexing);
+  const Vector<IndexMask> group_masks = IndexMask::from_group_ids(curve_group_ids, mask_memory);
   const int groups_num = group_masks.size();
 
   Array<meshintersect::CDT_result<double>> cdt_results(groups_num);
@@ -241,8 +237,7 @@ static Mesh *cdts_to_mesh(const Span<meshintersect::CDT_result<double>> results)
 
       MutableSpan<int2> edges = all_edges.slice(edges_range);
       for (const int i : result.edge.index_range()) {
-        edges[i] = int2(result.edge[i].first + verts_range.start(),
-                        result.edge[i].second + verts_range.start());
+        edges[i] = result.edge[i] + int(verts_range.start());
       }
 
       MutableSpan<int> face_offsets = all_face_offsets.slice(faces_range);
@@ -383,8 +378,10 @@ static void node_register()
   ntype.enum_name_legacy = "FILL_CURVE";
   ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeGeometryCurveFill", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryCurveFill",
+                         node_free_standard_storage<NodeGeometryCurveFill>,
+                         node_copy_standard_storage<NodeGeometryCurveFill>);
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
   bke::node_register_type(ntype);

@@ -51,11 +51,13 @@
 
 #include "ED_image.hh"
 #include "ED_object.hh"
+#include "ED_paint.hh"
 #include "ED_screen.hh"
 #include "ED_sculpt.hh"
 
 #include "../paint_intern.hh"
 #include "mesh_brush_common.hh"
+#include "mesh_paint.hh"
 #include "paint_mask.hh"
 #include "sculpt_automask.hh"
 #include "sculpt_color.hh"
@@ -65,6 +67,7 @@
 #include "sculpt_undo.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "UI_interface.hh"
@@ -98,7 +101,7 @@ static wmOperatorStatus set_persistent_base_exec(bContext *C, wmOperator * /*op*
     return OPERATOR_CANCELLED;
   }
 
-  BKE_sculpt_update_object_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
 
   switch (bke::object::pbvh_get(ob)->type()) {
     case bke::pbvh::Type::Mesh: {
@@ -300,17 +303,16 @@ static void SCULPT_OT_symmetrize(wmOperatorType *ot)
   ot->exec = symmetrize_exec;
   ot->poll = no_multires_poll;
 
-  PropertyRNA *prop = RNA_def_float(ot->srna,
-                                    "merge_tolerance",
-                                    0.0005f,
-                                    0.0f,
-                                    std::numeric_limits<float>::max(),
-                                    "Merge Distance",
-                                    "Distance within which symmetrical vertices are merged",
-                                    0.0f,
-                                    1.0f);
-
-  RNA_def_property_ui_range(prop, 0.0, std::numeric_limits<float>::max(), 0.001, 5);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("merge_tolerance")
+      .label("Merge Distance")
+      .description("Distance within which symmetrical vertices are merged")
+      .default_value(0.0005f)
+      .range(0.0f, std::numeric_limits<float>::max())
+      .soft_range(0.0f, 1.0f)
+      .soft_range(0.0, std::numeric_limits<float>::max())
+      .step(0.001)
+      .precision(5);
 }
 
 /** \} */
@@ -319,31 +321,30 @@ static void SCULPT_OT_symmetrize(wmOperatorType *ot)
 /** \name Sculpt Mode Toggle Operator
  * \{ */
 
-static void init_sculpt_mode_session(Main &bmain, Depsgraph &depsgraph, Scene &scene, Object &ob)
+void object_sculpt_mode_enter(Main &bmain,
+                              Depsgraph &depsgraph,
+                              Scene &scene,
+                              Object &ob,
+                              const bool force_dyntopo,
+                              ReportList *reports)
 {
-  /* Create persistent sculpt mode data. */
-  BKE_sculpt_toolsettings_data_ensure(&bmain, &scene);
+  Mesh *mesh = BKE_mesh_from_object(&ob);
 
-  /* Create sculpt mode session data. */
-  if (ob.runtime->sculpt_session != nullptr) {
-    BKE_sculptsession_free(&ob);
+  /* Re-triangulating the mesh for position changes in sculpt mode isn't worth the performance
+   * impact, so delay triangulation updates until the user exits sculpt mode. */
+  mesh->runtime->corner_tris_cache.freeze();
+
+  if (!(fabsf(ob.scale[0] - ob.scale[1]) < 1e-4f && fabsf(ob.scale[1] - ob.scale[2]) < 1e-4f)) {
+    BKE_report(
+        reports, RPT_WARNING, "Object has non-uniform scale, sculpting may be unpredictable");
   }
-  ob.runtime->sculpt_session = MEM_new<SculptSession>(__func__);
-  ob.runtime->sculpt_session->mode_type = OB_MODE_SCULPT;
+  else if (is_negative_m4(ob.object_to_world().ptr())) {
+    BKE_report(reports, RPT_WARNING, "Object has negative scale, sculpting may be unpredictable");
+  }
 
-  /* Trigger evaluation of modifier stack to ensure
-   * multires modifier sets .runtime.ccg in
-   * the evaluated mesh.
-   */
-  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  ed::sculpt_paint::mode_enter_generic(bmain, depsgraph, scene, ob, OB_MODE_SCULPT);
 
-  BKE_scene_graph_evaluated_ensure(&depsgraph, &bmain);
-
-  /* This function expects a fully evaluated depsgraph. */
-  BKE_sculpt_update_object_for_edit(&depsgraph, &ob, false);
-
-  Mesh &mesh = *id_cast<Mesh *>(ob.data);
-  if (mesh.attributes().contains(".sculpt_face_set")) {
+  if (mesh->attributes().contains(".sculpt_face_set")) {
     /* Here we can detect geometry that was just added to Sculpt Mode as it has the
      * face_set_none assigned, so we can create a new face set for it. */
     /* In sculpt mode all geometry that is assigned to face_set_none is considered as not
@@ -357,75 +358,6 @@ static void init_sculpt_mode_session(Main &bmain, Depsgraph &depsgraph, Scene &s
     const int new_face_set = face_set::find_next_available_id(ob);
     face_set::initialize_none_to_id(id_cast<Mesh *>(ob.data), new_face_set);
   }
-}
-
-void ensure_valid_pivot(const Object &ob, Paint &paint)
-{
-  bke::PaintRuntime &paint_runtime = *paint.runtime;
-  const bke::pbvh::Tree *pbvh = bke::object::pbvh_get(ob);
-
-  /* Account for the case where no objects are evaluated. */
-  if (!pbvh) {
-    return;
-  }
-
-  /* No valid pivot? Use bounding box center. */
-  if (paint_runtime.average_stroke_counter == 0 || !paint_runtime.last_stroke_valid) {
-    const Bounds<float3> bounds = bke::pbvh::bounds_get(*pbvh);
-    const float3 center = math::midpoint(bounds.min, bounds.max);
-    const float3 location = math::transform_point(ob.object_to_world(), center);
-
-    copy_v3_v3(paint_runtime.average_stroke_accum, location);
-    paint_runtime.average_stroke_counter = 1;
-
-    /* Update last stroke position. */
-    paint_runtime.last_stroke_valid = true;
-  }
-}
-
-void object_sculpt_mode_enter(Main &bmain,
-                              Depsgraph &depsgraph,
-                              Scene &scene,
-                              Object &ob,
-                              const bool force_dyntopo,
-                              ReportList *reports)
-{
-  const eObjectMode mode_flag = OB_MODE_SCULPT;
-  Mesh *mesh = BKE_mesh_from_object(&ob);
-
-  /* Re-triangulating the mesh for position changes in sculpt mode isn't worth the performance
-   * impact, so delay triangulation updates until the user exits sculpt mode. */
-  mesh->runtime->corner_tris_cache.freeze();
-
-  /* Enter sculpt mode. */
-  ob.mode |= mode_flag;
-
-  init_sculpt_mode_session(bmain, depsgraph, scene, ob);
-
-  if (!(fabsf(ob.scale[0] - ob.scale[1]) < 1e-4f && fabsf(ob.scale[1] - ob.scale[2]) < 1e-4f)) {
-    BKE_report(
-        reports, RPT_WARNING, "Object has non-uniform scale, sculpting may be unpredictable");
-  }
-  else if (is_negative_m4(ob.object_to_world().ptr())) {
-    BKE_report(reports, RPT_WARNING, "Object has negative scale, sculpting may be unpredictable");
-  }
-
-  if (USER_EXPERIMENTAL_TEST(&U, use_sculpt_texture_paint)) {
-    BKE_texpaint_slots_refresh_object(&scene, &ob);
-
-    PaintModeSettings *paint_settings = &scene.toolsettings->paint_mode;
-    Image *image;
-    ImageUser *image_user;
-
-    if (BKE_paint_canvas_image_get(paint_settings, &ob, &image, &image_user)) {
-      ED_space_image_sync(&bmain, image, false);
-    }
-  }
-
-  Paint *paint = BKE_paint_get_active_from_paintmode(&scene, PaintMode::Sculpt);
-  BKE_paint_init(&bmain, &scene, PaintMode::Sculpt);
-
-  ED_paint_cursor_start(paint, brush_cursor_poll);
 
   /* Check dynamic-topology flag; re-enter dynamic-topology mode when changing modes,
    * As long as no data was added that is not supported. */
@@ -459,7 +391,7 @@ void object_sculpt_mode_enter(Main &bmain,
 
     if ((message_unsupported == nullptr) || force_dyntopo) {
       /* Needed because we may be entering this mode before the undo system loads. */
-      wmWindowManager *wm = static_cast<wmWindowManager *>(bmain.wm.first);
+      wmWindowManager *wm = bmain.wm.first();
       const bool has_undo = wm->runtime->undo_stack != nullptr;
       /* Undo push is needed to prevent memory leak. */
       if (has_undo) {
@@ -478,8 +410,6 @@ void object_sculpt_mode_enter(Main &bmain,
     }
   }
 
-  ensure_valid_pivot(ob, *paint);
-
   /* Flush object mode. */
   DEG_id_tag_update(&ob.id, ID_RECALC_SYNC_TO_EVAL);
 }
@@ -496,25 +426,11 @@ void object_sculpt_mode_enter(bContext *C, Depsgraph &depsgraph, ReportList *rep
 
 void object_sculpt_mode_exit(Main &bmain, Depsgraph &depsgraph, Scene &scene, Object &ob)
 {
-  const eObjectMode mode_flag = OB_MODE_SCULPT;
   Mesh *mesh = BKE_mesh_from_object(&ob);
 
   mesh->runtime->corner_tris_cache.unfreeze();
 
   multires_flush_sculpt_updates(&ob);
-
-  /* Not needed for now. */
-#if 0
-  MultiresModifierData *mmd = BKE_sculpt_multires_active(scene, ob);
-  const int flush_recalc = ed_object_sculptmode_flush_recalc_flag(scene, ob, mmd);
-#endif
-
-  /* Always for now, so leaving sculpt mode always ensures scene is in
-   * a consistent state. */
-  if (true || /* flush_recalc || */ (ob.runtime->sculpt_session && ob.runtime->sculpt_session->bm))
-  {
-    DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
-  }
 
   if (mesh->flag & ME_SCULPT_DYNAMIC_TOPOLOGY) {
     /* Dynamic topology must be disabled before exiting sculpt
@@ -526,18 +442,8 @@ void object_sculpt_mode_exit(Main &bmain, Depsgraph &depsgraph, Scene &scene, Ob
     mesh->flag |= ME_SCULPT_DYNAMIC_TOPOLOGY;
   }
 
-  /* Leave sculpt mode. */
-  ob.mode &= ~mode_flag;
-
-  BKE_sculptsession_free(&ob);
-
-  paint_cursor_delete_textures();
-
-  /* Never leave derived meshes behind. */
-  BKE_object_free_derived_caches(&ob);
-
-  /* Flush object mode. */
-  DEG_id_tag_update(&ob.id, ID_RECALC_SYNC_TO_EVAL);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  ed::sculpt_paint::mode_exit_generic(scene, ob, OB_MODE_SCULPT);
 }
 
 void object_sculpt_mode_exit(bContext *C, Depsgraph &depsgraph)
@@ -556,7 +462,6 @@ static wmOperatorStatus sculpt_mode_toggle_exec(bContext *C, wmOperator *op)
   Main &bmain = *CTX_data_main(C);
   Depsgraph *depsgraph = CTX_data_depsgraph_on_load(C);
   Scene &scene = *CTX_data_scene(C);
-  ToolSettings &ts = *scene.toolsettings;
   ViewLayer &view_layer = *CTX_data_view_layer(C);
   BKE_view_layer_synced_ensure(bmain, &scene, &view_layer);
   Object &ob = *BKE_view_layer_active_object_get(&view_layer);
@@ -577,7 +482,6 @@ static wmOperatorStatus sculpt_mode_toggle_exec(bContext *C, wmOperator *op)
       depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
     }
     object_sculpt_mode_enter(bmain, *depsgraph, scene, ob, false, op->reports);
-    BKE_paint_brushes_validate(&bmain, &ts.sculpt->paint);
 
     if (ob.mode & mode_flag) {
       Mesh *mesh = id_cast<Mesh *>(ob.data);
@@ -771,7 +675,7 @@ static wmOperatorStatus mask_by_color(bContext *C, wmOperator *op, const float2 
     return OPERATOR_CANCELLED;
   }
 
-  BKE_sculpt_update_object_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
 
   /* Tools that are not brushes do not have the brush gizmo to update the vertex as the mouse move,
    * so it needs to be updated here. */
@@ -829,38 +733,31 @@ static void SCULPT_OT_mask_by_color(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
 
-  ot->prop = RNA_def_boolean(
-      ot->srna, "contiguous", false, "Contiguous", "Mask only contiguous color areas");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_bool("contiguous")
+                 .label("Contiguous")
+                 .description("Mask only contiguous color areas");
 
-  ot->prop = RNA_def_boolean(ot->srna, "invert", false, "Invert", "Invert the generated mask");
-  ot->prop = RNA_def_boolean(
-      ot->srna,
-      "preserve_previous_mask",
-      false,
-      "Preserve Previous Mask",
-      "Preserve the previous mask and add or subtract the new one generated by the colors");
+  ot->prop = srna.add_bool("invert").label("Invert").description("Invert the generated mask");
+  ot->prop = srna.add_bool("preserve_previous_mask")
+                 .label("Preserve Previous Mask")
+                 .description(
+                     "Preserve the previous mask and add or subtract the new one generated by the "
+                     "colors");
 
-  RNA_def_float(ot->srna,
-                "threshold",
-                0.35f,
-                0.0f,
-                1.0f,
-                "Threshold",
-                "How much changes in color affect the mask generation",
-                0.0f,
-                1.0f);
+  srna.add_float("threshold")
+      .label("Threshold")
+      .description("How much changes in color affect the mask generation")
+      .default_value(0.35f)
+      .range(0.0f, 1.0f)
+      .step(1);
 
-  ot->prop = RNA_def_int_array(ot->srna,
-                               "location",
-                               2,
-                               nullptr,
-                               0,
-                               SHRT_MAX,
-                               "Location",
-                               "Region coordinates of sampling",
-                               0,
-                               SHRT_MAX);
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  ot->prop = srna.add_int_array("location", 2)
+                 .label("Location")
+                 .description("Region coordinates of sampling")
+                 .range(0, SHRT_MAX)
+                 .hidden()
+                 .skip_save();
 }
 
 /** \} */
@@ -877,26 +774,24 @@ enum class ApplyMaskMode : int8_t {
   Subtract,
 };
 
-static EnumPropertyItem mix_modes[] = {
+static const EnumPropertyItem mix_modes[] = {
     {int(ApplyMaskMode::Mix), "MIX", ICON_NONE, "Mix", ""},
     {int(ApplyMaskMode::Multiply), "MULTIPLY", ICON_NONE, "Multiply", ""},
     {int(ApplyMaskMode::Divide), "DIVIDE", ICON_NONE, "Divide", ""},
     {int(ApplyMaskMode::Add), "ADD", ICON_NONE, "Add", ""},
     {int(ApplyMaskMode::Subtract), "SUBTRACT", ICON_NONE, "Subtract", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 enum class MaskSettingsSource : int8_t { Operator, Scene, Brush };
 
-static EnumPropertyItem settings_sources[] = {
+static const EnumPropertyItem settings_sources[] = {
     {int(MaskSettingsSource::Operator),
      "OPERATOR",
      ICON_NONE,
      "Operator",
      "Use settings from operator properties"},
     {int(MaskSettingsSource::Brush), "BRUSH", ICON_NONE, "Brush", "Use settings from brush"},
-    {int(MaskSettingsSource::Scene), "SCENE", ICON_NONE, "Scene", "Use settings from scene"},
-    {0, nullptr, 0, nullptr, nullptr}};
+    {int(MaskSettingsSource::Scene), "SCENE", ICON_NONE, "Scene", "Use settings from scene"}};
 
 struct LocalData {
   Vector<float> mask;
@@ -1052,7 +947,7 @@ static void apply_mask_from_settings(const Depsgraph &depsgraph,
     case bke::pbvh::Type::Mesh: {
       Mesh &mesh = *id_cast<Mesh *>(object.data);
       bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
-      bke::SpanAttributeWriter mask = attributes.lookup_or_add_for_write_span<float>(
+      bke::SpanAttributeWriter mask = attributes.ensure_for_write_span<float>(
           ".sculpt_mask", bke::AttrDomain::Point);
       const VArraySpan hide_vert = *attributes.lookup<bool>(".hide_vert", bke::AttrDomain::Point);
       MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
@@ -1117,10 +1012,10 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
 
   ed::sculpt_paint::mask_overlay_check(*C, *op);
 
-  BKE_sculpt_update_object_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
   vert_random_access_ensure(ob);
 
-  const ApplyMaskMode mode = ApplyMaskMode(RNA_enum_get(op->ptr, "mix_mode"));
+  const ApplyMaskMode mode = RNA_enum_get<ApplyMaskMode>(op->ptr, "mix_mode");
   const float factor = RNA_float_get(op->ptr, "mix_factor");
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
@@ -1138,7 +1033,7 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
   /* TODO: This pattern of recreating the scene / brush and using them as the "settings" is weak
    * and can cause hard to find bugs due to modifying actual data. This should be refactored to
    * take in a options struct */
-  MaskSettingsSource src = MaskSettingsSource(RNA_enum_get(op->ptr, "settings_source"));
+  MaskSettingsSource src = RNA_enum_get<MaskSettingsSource>(op->ptr, "settings_source");
   switch (src) {
     case MaskSettingsSource::Operator:
       if (RNA_boolean_get(op->ptr, "invert")) {
@@ -1173,7 +1068,7 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
                                                        BRUSH_AUTOMASKING_CAVITY_USE_CURVE;
       }
       else {
-        scene_copy.mesh_automasking_settings->flags = 0;
+        scene_copy.mesh_automasking_settings->flags = eAutomasking_flag(0);
         BKE_report(op->reports, RPT_WARNING, "No active brush");
 
         return OPERATOR_CANCELLED;
@@ -1181,6 +1076,13 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
 
       break;
     case MaskSettingsSource::Scene:
+      scene_copy.mesh_automasking_settings->flags = sd.paint.mesh_automasking_settings->flags;
+      scene_copy.mesh_automasking_settings->cavity_factor =
+          sd.paint.mesh_automasking_settings->cavity_factor;
+      scene_copy.mesh_automasking_settings->cavity_curve =
+          sd.paint.mesh_automasking_settings->cavity_curve;
+      scene_copy.mesh_automasking_settings->cavity_blur_steps =
+          sd.paint.mesh_automasking_settings->cavity_blur_steps;
       /* Ensure only cavity masking is enabled. */
       scene_copy.mesh_automasking_settings->flags &= BRUSH_AUTOMASKING_CAVITY_ALL |
                                                      BRUSH_AUTOMASKING_CAVITY_USE_CURVE;
@@ -1195,7 +1097,7 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
   /* Create copy of brush with cleared automasking settings. */
   Brush brush_copy = dna::shallow_copy(*brush);
   MeshAutomaskingSettings brush_settings;
-  brush_settings.flags = 0;
+  brush_settings.flags = eAutomasking_flag(0);
   brush_settings.boundary_edges_propagation_steps = 1;
   brush_settings.cavity_curve = scene_copy.mesh_automasking_settings->cavity_curve;
 
@@ -1233,7 +1135,7 @@ static void mask_from_cavity_ui(bContext *C, wmOperator *op)
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
-  MaskSettingsSource source = MaskSettingsSource(RNA_enum_get(op->ptr, "settings_source"));
+  MaskSettingsSource source = RNA_enum_get<MaskSettingsSource>(op->ptr, "settings_source");
 
   if (!sd) {
     source = MaskSettingsSource::Operator;
@@ -1253,7 +1155,7 @@ static void mask_from_cavity_ui(bContext *C, wmOperator *op)
         template_curve_mapping(&layout,
                                &sculpt_ptr,
                                "automasking_cavity_curve_op",
-                               'v',
+                               ui::CurveMappingLabels::XYZ,
                                false,
                                false,
                                false,
@@ -1283,34 +1185,37 @@ static void SCULPT_OT_mask_from_cavity(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_enum(ot->srna, "mix_mode", mix_modes, int(ApplyMaskMode::Mix), "Mode", "Mix mode");
-  RNA_def_float(ot->srna, "mix_factor", 1.0f, 0.0f, 5.0f, "Mix Factor", "", 0.0f, 1.0f);
-  RNA_def_enum(ot->srna,
-               "settings_source",
-               settings_sources,
-               int(MaskSettingsSource::Operator),
-               "Settings",
-               "Use settings from here");
-  RNA_def_float(ot->srna,
-                "factor",
-                0.5f,
-                0.0f,
-                5.0f,
-                "Factor",
-                "The contrast of the cavity mask",
-                0.0f,
-                1.0f);
-  RNA_def_int(ot->srna,
-              "blur_steps",
-              2,
-              0,
-              25,
-              "Blur",
-              "The number of times the cavity mask is blurred",
-              0,
-              25);
-  RNA_def_boolean(ot->srna, "use_curve", false, "Custom Curve", "");
-  RNA_def_boolean(ot->srna, "invert", false, "Cavity (Inverted)", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("mix_mode")
+      .label("Mode")
+      .description("Mix mode")
+      .items(mix_modes)
+      .default_value(int(ApplyMaskMode::Mix));
+  srna.add_float("mix_factor")
+      .label("Mix Factor")
+      .default_value(1.0f)
+      .range(0.0f, 5.0f)
+      .soft_range(0.0f, 1.0f)
+      .step(1);
+  srna.add_enum("settings_source")
+      .label("Settings")
+      .description("Use settings from here")
+      .items(settings_sources)
+      .default_value(int(MaskSettingsSource::Operator));
+  srna.add_float("factor")
+      .label("Factor")
+      .description("The contrast of the cavity mask")
+      .default_value(0.5f)
+      .range(0.0f, 5.0f)
+      .soft_range(0.0f, 1.0f)
+      .step(1);
+  srna.add_int("blur_steps")
+      .label("Blur")
+      .description("The number of times the cavity mask is blurred")
+      .default_value(2)
+      .range(0, 25);
+  srna.add_bool("use_curve").label("Custom Curve");
+  srna.add_bool("invert").label("Cavity (Inverted)");
 }
 
 enum class MaskBoundaryMode : int8_t { Mesh, FaceSets };
@@ -1334,10 +1239,10 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
 
   ed::sculpt_paint::mask_overlay_check(*C, *op);
 
-  BKE_sculpt_update_object_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
   vert_random_access_ensure(ob);
 
-  const ApplyMaskMode mode = ApplyMaskMode(RNA_enum_get(op->ptr, "mix_mode"));
+  const ApplyMaskMode mode = RNA_enum_get<ApplyMaskMode>(op->ptr, "mix_mode");
   const float factor = RNA_float_get(op->ptr, "mix_factor");
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
@@ -1352,11 +1257,11 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
   MeshAutomaskingSettings automasking_settings;
   scene_copy.mesh_automasking_settings = &automasking_settings;
 
-  MaskSettingsSource src = MaskSettingsSource(RNA_enum_get(op->ptr, "settings_source"));
+  MaskSettingsSource src = RNA_enum_get<MaskSettingsSource>(op->ptr, "settings_source");
   switch (src) {
     case MaskSettingsSource::Operator: {
-      const MaskBoundaryMode boundary_mode = MaskBoundaryMode(
-          RNA_enum_get(op->ptr, "boundary_mode"));
+      const MaskBoundaryMode boundary_mode = RNA_enum_get<MaskBoundaryMode>(op->ptr,
+                                                                            "boundary_mode");
       switch (boundary_mode) {
         case MaskBoundaryMode::Mesh:
           scene_copy.mesh_automasking_settings->flags = BRUSH_AUTOMASKING_BOUNDARY_EDGES;
@@ -1379,7 +1284,7 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
                                                        BRUSH_AUTOMASKING_BOUNDARY_FACE_SETS;
       }
       else {
-        scene_copy.mesh_automasking_settings->flags = 0;
+        scene_copy.mesh_automasking_settings->flags = eAutomasking_flag(0);
         BKE_report(op->reports, RPT_WARNING, "No active brush");
 
         return OPERATOR_CANCELLED;
@@ -1387,6 +1292,10 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
 
       break;
     case MaskSettingsSource::Scene:
+      scene_copy.mesh_automasking_settings->flags = sd.paint.mesh_automasking_settings->flags;
+      scene_copy.mesh_automasking_settings->boundary_edges_propagation_steps =
+          sd.paint.mesh_automasking_settings->boundary_edges_propagation_steps;
+
       scene_copy.mesh_automasking_settings->flags &= BRUSH_AUTOMASKING_BOUNDARY_EDGES |
                                                      BRUSH_AUTOMASKING_BOUNDARY_FACE_SETS;
       break;
@@ -1395,7 +1304,7 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
   /* Create copy of brush with cleared automasking settings. */
   Brush brush_copy = dna::shallow_copy(*brush);
   MeshAutomaskingSettings brush_settings;
-  brush_settings.flags = 0;
+  brush_settings.flags = eAutomasking_flag(0);
   brush_settings.boundary_edges_propagation_steps = 1;
   /* Set a brush type that doesn't change topology so automasking isn't "disabled". */
   brush_copy.mesh_automasking_settings = &brush_settings;
@@ -1430,7 +1339,7 @@ static void mask_from_boundary_ui(bContext *C, wmOperator *op)
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
-  MaskSettingsSource source = MaskSettingsSource(RNA_enum_get(op->ptr, "settings_source"));
+  MaskSettingsSource source = RNA_enum_get<MaskSettingsSource>(op->ptr, "settings_source");
 
   if (!sd) {
     source = MaskSettingsSource::Operator;
@@ -1464,16 +1373,25 @@ static void SCULPT_OT_mask_from_boundary(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_enum(ot->srna, "mix_mode", mix_modes, int(ApplyMaskMode::Mix), "Mode", "Mix mode");
-  RNA_def_float(ot->srna, "mix_factor", 1.0f, 0.0f, 5.0f, "Mix Factor", "", 0.0f, 1.0f);
-  RNA_def_enum(ot->srna,
-               "settings_source",
-               settings_sources,
-               int(MaskSettingsSource::Operator),
-               "Settings",
-               "Use settings from here");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("mix_mode")
+      .label("Mode")
+      .description("Mix mode")
+      .items(mix_modes)
+      .default_value(int(ApplyMaskMode::Mix));
+  srna.add_float("mix_factor")
+      .label("Mix Factor")
+      .default_value(1.0f)
+      .range(0.0f, 5.0f)
+      .soft_range(0.0f, 1.0f)
+      .step(1);
+  srna.add_enum("settings_source")
+      .label("Settings")
+      .description("Use settings from here")
+      .items(settings_sources)
+      .default_value(int(MaskSettingsSource::Operator));
 
-  static EnumPropertyItem mask_boundary_modes[] = {
+  static const EnumPropertyItem mask_boundary_modes[] = {
       {int(MaskBoundaryMode::Mesh),
        "MESH",
        ICON_NONE,
@@ -1483,16 +1401,14 @@ static void SCULPT_OT_mask_from_boundary(wmOperatorType *ot)
        "FACE_SETS",
        ICON_NONE,
        "Face Sets",
-       "Calculate the boundary mask between face sets"},
-      {0, nullptr, 0, nullptr, nullptr}};
+       "Calculate the boundary mask between face sets"}};
 
-  RNA_def_enum(ot->srna,
-               "boundary_mode",
-               mask_boundary_modes,
-               int(MaskBoundaryMode::Mesh),
-               "Mode",
-               "Boundary type to mask");
-  RNA_def_int(ot->srna, "propagation_steps", 1, 1, 20, "Propagation Steps", "", 1, 20);
+  srna.add_enum("boundary_mode")
+      .label("Mode")
+      .description("Boundary type to mask")
+      .items(mask_boundary_modes)
+      .default_value(int(MaskBoundaryMode::Mesh));
+  srna.add_int("propagation_steps").label("Propagation Steps").default_value(1).range(1, 20);
 }
 
 /** \} */

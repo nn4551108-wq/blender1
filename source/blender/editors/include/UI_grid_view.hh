@@ -96,6 +96,8 @@ class AbstractGridView : public AbstractView {
   Map<StringRef, AbstractGridViewItem *> item_map_;
   GridViewStyle style_;
   int cols_per_row_ = 0;
+  /** Scroll once #cols_per_row_ is known, see #GridViewLayoutBuilder::build_from_view. */
+  bool scroll_active_into_view_on_draw_ = false;
 
  public:
   AbstractGridView();
@@ -131,6 +133,7 @@ class AbstractGridView : public AbstractView {
   AbstractViewItem *navigate_down(AbstractViewItem *from) override;
 
   void scroll_active_into_view(bContext *C, bool scroll_active_to_center = false) override;
+  void page_scroll(bContext *C, PageScrollDirection direction) override;
 
   IndexRange get_visible_range(const View2D &v2d,
                                const AbstractGridViewItem *force_visible_item) const;

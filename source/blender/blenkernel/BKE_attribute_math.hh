@@ -9,6 +9,7 @@
 #pragma once
 
 #include "BLI_array.hh"
+#include "BLI_bytes_type_common.hh"
 #include "BLI_color_types.hh"
 #include "BLI_cpp_type.hh"
 #include "BLI_generic_span.hh"
@@ -29,24 +30,42 @@ class GVArray;
 
 namespace bke::attribute_math {
 
+/** The C++ types of the attribute types that the static type utilities below support. */
+using AttributeTypes = TypeSequence<float,
+                                    float2,
+                                    float3,
+                                    float4,
+                                    int,
+                                    int2,
+                                    bool,
+                                    int8_t,
+                                    short2,
+                                    ColorGeometry4f,
+                                    ColorGeometry4b,
+                                    math::Quaternion,
+                                    float4x4>;
+
 /**
  * Utility function that simplifies calling a templated function based on a run-time data type.
  */
 template<typename Fn> inline void to_static_type(const CPPType &cpp_type, Fn &&fn)
 {
-  cpp_type.to_static_type<float,
-                          float2,
-                          float3,
-                          float4,
-                          int,
-                          int2,
-                          bool,
-                          int8_t,
-                          short2,
-                          ColorGeometry4f,
-                          ColorGeometry4b,
-                          math::Quaternion,
-                          float4x4>([&]<typename T>() { fn.template operator()<T>(); });
+  [&]<typename... Types>(TypeSequence<Types...> /*types*/) {
+    cpp_type.to_static_type<Types...>([&]<typename T>() { fn.template operator()<T>(); });
+  }(AttributeTypes());
+}
+
+/**
+ * Similar to #to_static_type, but for moving values around without interpreting them. The function
+ * is called with the type's #bytes_type::BytesType if it exists so that its code is shared
+ * between types with the same layout. If the bytes type doesn't exist, the type itself is used
+ * instead. Use #bytes_type::typed to retrieve spans.
+ */
+template<typename Fn> inline void to_static_bytes_type(const CPPType &cpp_type, Fn &&fn)
+{
+  [&]<typename... Types>(TypeSequence<Types...> /*types*/) {
+    bytes_type::to_common_bytes_type<Types...>(cpp_type, fn);
+  }(AttributeTypes());
 }
 
 template<typename Fn> inline void to_static_type(const bke::AttrType data_type, Fn &&fn)
@@ -533,6 +552,71 @@ inline ColorGeometry4f mix_indices(const Span<ColorGeometry4f> src,
 
 float4x4 mix_indices(Span<float4x4> src, Span<int> indices, Span<float> weights);
 
+template<typename T> inline T mix_span(const Span<T> src)
+{
+  T accum(0);
+  const float weight = math::rcp(float(src.size()));
+  for (const T &value : src) {
+    accum += value * weight;
+  }
+  return accum;
+}
+
+template<typename T, typename ToAccumFn, typename ToFinalFn>
+inline T mix_span(const Span<T> src, const ToAccumFn &to_accum_fn, const ToFinalFn &to_final_fn)
+{
+  using AccumT = std::invoke_result_t<ToAccumFn, T>;
+  static_assert(std::is_same_v<std::invoke_result_t<ToFinalFn, AccumT>, T>);
+  const float weight = math::rcp(float(src.size()));
+  AccumT accum(0);
+  for (const T &value : src) {
+    accum += to_accum_fn(value) * weight;
+  }
+  return to_final_fn(accum);
+}
+
+inline bool mix_span(const Span<bool> src)
+{
+  return std::ranges::any_of(src, [](const bool value) { return value; });
+}
+
+inline int mix_span(const Span<int> src)
+{
+  return mix_span(src, detail::int_to_double, detail::double_to_int);
+}
+
+inline int2 mix_span(const Span<int2> src)
+{
+  return mix_span(src, detail::int2_to_double2, detail::double2_to_int2);
+}
+
+inline int8_t mix_span(const Span<int8_t> src)
+{
+  return mix_span(src, detail::int8_t_to_float, detail::float_to_int8_t);
+}
+
+inline short2 mix_span(const Span<short2> src)
+{
+  return mix_span(src, detail::short2_to_float2, detail::float2_to_short2);
+}
+
+inline math::Quaternion mix_span(const Span<math::Quaternion> src)
+{
+  return mix_span(src, detail::quat_to_expmap, detail::expmap_to_quat);
+}
+
+inline ColorGeometry4b mix_span(const Span<ColorGeometry4b> src)
+{
+  return mix_span(src, detail::byte_color_to_float4, detail::float4_to_byte_color);
+}
+
+inline ColorGeometry4f mix_span(const Span<ColorGeometry4f> src)
+{
+  return ColorGeometry4f(mix_span(src.cast<float4>()));
+}
+
+float4x4 mix_span(Span<float4x4> src);
+
 template<typename T> class SimpleMixer {
  private:
   MutableSpan<T> buffer_;
@@ -892,6 +976,16 @@ void mix_groups(GSpan src,
                 Span<int> all_indices,
                 std::optional<Span<float>> all_weights,
                 GMutableSpan dst);
+/**
+ * Mix the source values of each group into the corresponding index in the destination mask.
+ * \param groups: Groups of source indices and weights for every index in #dst_mask.
+ */
+void mix_groups(GSpan src,
+                OffsetIndices<int> groups,
+                Span<int> all_indices,
+                std::optional<Span<float>> all_weights,
+                const IndexMask &dst_mask,
+                GMutableSpan dst);
 inline void mix_groups(GSpan src,
                        OffsetIndices<int> groups,
                        Span<int> all_indices,
@@ -903,46 +997,6 @@ inline void mix_groups(GSpan src, GroupedSpan<int> indices, GMutableSpan dst)
 {
   mix_groups(src, indices.offsets, indices.data, dst);
 }
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Generic Array Utils Implementations
- *
- * Extra implementations of functions from #BLI_array_utils.hh for all attribute types,
- * used to avoid templating the same logic for each type in many places.
- * \{ */
-
-/**
- * Move elements from [src_begin, src_end) to dest_begin.
- * dest_begin must be <= src_begin.
- */
-void shift_left(GMutableSpan data, int src_begin, int src_end, int dst_begin);
-
-/**
- * Move elements from [src_begin, src_end) to a range ending at dst_end.
- * dst_end must be >= src_end.
- */
-void shift_right(GMutableSpan data, int src_begin, int src_end, int dst_begin);
-
-void gather(GSpan src, Span<int> map, GMutableSpan dst);
-void gather(const GVArray &src, Span<int> map, GMutableSpan dst);
-void gather(GSpan src, Span<int> map, const IndexMask &dst_mask, GMutableSpan dst);
-void gather(const GVArray &src, Span<int> map, const IndexMask &dst_mask, GMutableSpan dst);
-void gather_group_to_group(OffsetIndices<int> src_offsets,
-                           OffsetIndices<int> dst_offsets,
-                           const IndexMask &selection,
-                           GSpan src,
-                           GMutableSpan dst);
-void gather_to_groups(OffsetIndices<int> dst_offsets,
-                      const IndexMask &src_selection,
-                      GSpan src,
-                      GMutableSpan dst);
-
-void gather_ranges_to_groups(Span<IndexRange> src_ranges,
-                             OffsetIndices<int> dst_offsets,
-                             GSpan src,
-                             GMutableSpan dst);
 
 /** \} */
 

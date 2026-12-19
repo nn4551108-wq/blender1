@@ -41,12 +41,15 @@
 
 namespace blender::nodes::node_composite_render_layer_cc {
 
-static void node_init(const bContext *context, PointerRNA *node_pointer)
+static void node_init(bNodeTree * /*node_tree*/, bNode *node)
 {
-  Scene *scene = CTX_data_scene(context);
-  bNode *node = node_pointer->data_as<bNode>();
   node->flag |= NODE_PREVIEW;
+}
 
+static void node_init_api(const bContext *C, PointerRNA *node_ptr)
+{
+  Scene *scene = CTX_data_scene(C);
+  bNode *node = node_ptr->data_as<bNode>();
   node->id = &scene->id;
   id_us_plus(node->id);
 }
@@ -243,7 +246,7 @@ static void node_extra_info(NodeExtraInfoParams &parameters)
     NodeExtraInfoRow row;
     row.text = RPT_("Node Unsupported");
     row.tooltip = TIP_("The Render Layers node is only supported for scene compositing");
-    row.icon = ICON_ERROR;
+    row.icon = ICON_STATUS_ERROR;
     parameters.rows.append(std::move(row));
   }
 
@@ -276,7 +279,7 @@ static void node_extra_info(NodeExtraInfoParams &parameters)
   NodeExtraInfoRow row;
   row.text = RPT_("Passes Not Supported");
   row.tooltip = TIP_("Render passes in the Viewport compositor are only supported in EEVEE");
-  row.icon = ICON_ERROR;
+  row.icon = ICON_STATUS_ERROR;
   parameters.rows.append(std::move(row));
 }
 
@@ -296,15 +299,15 @@ class RenderLayerOperation : public NodeOperation {
         continue;
       }
 
-      Result &result = this->get_result(output->identifier);
-      if (!result.should_compute()) {
+      if (!this->is_result_needed(output->identifier_ustr())) {
         continue;
       }
+
+      Result &result = this->get_result(output->identifier_ustr());
 
       if (StringRef(output->identifier) == "Alpha") {
         Result combined_pass = this->context().get_pass(scene, view_layer, RE_PASSNAME_COMBINED);
         extract_alpha(this->context(), combined_pass, result);
-        combined_pass.release();
         continue;
       }
 
@@ -312,7 +315,6 @@ class RenderLayerOperation : public NodeOperation {
       result.set_type(pass.type());
       result.set_precision(pass.precision());
       result.share_data(pass);
-      pass.release();
     }
   }
 
@@ -324,6 +326,15 @@ class RenderLayerOperation : public NodeOperation {
   const Scene *get_scene()
   {
     return reinterpret_cast<const Scene *>(this->node().id);
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    const bNodeSocket *alpha_output = this->node().output_by_identifier("Alpha"_ustr);
+    if (!alpha_output || !is_socket_available(alpha_output)) {
+      return false;
+    }
+    return this->is_result_needed(alpha_output->identifier_ustr());
   }
 };
 
@@ -342,7 +353,8 @@ static void node_register()
   ntype.enum_name_legacy = "R_LAYERS";
   ntype.nclass = NODE_CLASS_INPUT;
   ntype.flag |= NODE_PREVIEW;
-  ntype.initfunc_api = node_init;
+  ntype.initfunc = node_init;
+  ntype.initfunc_api = node_init_api;
   ntype.declare = node_declare;
   ntype.draw_buttons = node_draw_buttons;
   ntype.get_compositor_operation = get_compositor_operation;

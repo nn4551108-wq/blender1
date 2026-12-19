@@ -30,7 +30,6 @@ set(SRC
   intern/BLI_linklist_lockfree.cc
   intern/BLI_memarena.cc
   intern/BLI_memblock.cc
-  intern/BLI_memiter.cc
   intern/BLI_mempool.cc
   intern/BLI_mmap.cc
   intern/BLI_subprocess.cc
@@ -45,7 +44,6 @@ set(SRC
   intern/bit_bool_conversion.cc
   intern/bit_ref.cc
   intern/bit_span.cc
-  intern/bitmap.cc
   intern/bitmap_draw_2d.cc
   intern/boxpack_2d.cc
   intern/cache_mutex.cc
@@ -81,6 +79,7 @@ set(SRC
   intern/index_mask_expression.cc
   intern/index_range.cc
   intern/jitter_2d.cc
+  intern/kdtree.cc
   intern/lasso_2d.cc
   intern/lazy_threading.cc
   intern/length_parameterize.cc
@@ -141,6 +140,7 @@ set(SRC
   intern/string_search.cc
   intern/string_utf8.cc
   intern/string_utils.cc
+  intern/structure_of_array_conversion.cc
   intern/system.cc
   intern/task_graph.cc
   intern/task_iterator.cc
@@ -175,8 +175,8 @@ set(SRC
   BLI_array_state.hh
   BLI_array_store.hh
   BLI_array_store_utils.hh
-  BLI_array_utils_c.hh
   BLI_array_utils.hh
+  BLI_array_utils_c.hh
   BLI_asan.hh
   BLI_assert.hh
   BLI_astar.hh
@@ -195,6 +195,8 @@ set(SRC
   BLI_bounds_types.hh
   BLI_boxpack_2d.hh
   BLI_build_config.hh
+  BLI_bytes_type.hh
+  BLI_bytes_type_common.hh
   BLI_cache_mutex.hh
   BLI_color.hh
   BLI_color_mix.hh
@@ -206,6 +208,7 @@ set(SRC
   BLI_compression.hh
   BLI_compute_context.hh
   BLI_concurrent_map.hh
+  BLI_concurrent_set.hh
   BLI_console.hh
   BLI_convexhull_2d.hh
   BLI_cpp_type.hh
@@ -217,6 +220,7 @@ set(SRC
   BLI_disjoint_set.hh
   BLI_dot_export.hh
   BLI_dot_export_attribute_enums.hh
+  BLI_dot_export_fwd.hh
   BLI_dynamic_stack_buffer.hh
   BLI_dynstr.hh
   BLI_easing.hh
@@ -246,9 +250,10 @@ set(SRC
   BLI_generic_virtual_array.hh
   BLI_generic_virtual_vector_array.hh
   BLI_ghash.hh
+  BLI_group_values.hh
   BLI_gsqueue.hh
-  BLI_hash_c.hh
   BLI_hash.hh
+  BLI_hash_c.hh
   BLI_hash_fwd.hh
   BLI_hash_md5.hh
   BLI_hash_mm2a.hh
@@ -268,8 +273,7 @@ set(SRC
   BLI_iterator.hh
   BLI_jitter_2d.hh
   BLI_kdopbvh.hh
-  BLI_kdtree.hh
-  BLI_kdtree_types.hh
+  BLI_kdtree_new.hh
   BLI_lasso_2d.hh
   BLI_lazy_threading.hh
   BLI_length_parameterize.hh
@@ -287,46 +291,45 @@ set(SRC
   BLI_math_angle_types.hh
   BLI_math_axis_angle.hh
   BLI_math_axis_angle_types.hh
-  BLI_math_base_c.hh
   BLI_math_base.hh
+  BLI_math_base_c.hh
   BLI_math_base_safe.hh
   BLI_math_basis_types.hh
   BLI_math_bits.hh
   BLI_math_boolean.hh
-  BLI_math_color_c.hh
   BLI_math_color.hh
   BLI_math_color_blend.hh
+  BLI_math_color_c.hh
   BLI_math_constants.hh
   BLI_math_euler.hh
   BLI_math_euler_types.hh
   BLI_math_filter.hh
-  BLI_math_geom_c.hh
   BLI_math_geom.hh
+  BLI_math_geom_c.hh
   BLI_math_half.hh
   BLI_math_inline.hh
   BLI_math_interp.hh
-  BLI_math_matrix_c.hh
   BLI_math_matrix.hh
+  BLI_math_matrix_c.hh
   BLI_math_matrix_types.hh
   BLI_math_mpq.hh
   BLI_math_quaternion.hh
   BLI_math_quaternion_types.hh
-  BLI_math_rotation_c.hh
   BLI_math_rotation.hh
+  BLI_math_rotation_c.hh
   BLI_math_rotation_legacy.hh
   BLI_math_rotation_types.hh
   BLI_math_solvers.hh
   BLI_math_statistics.hh
   BLI_math_time.hh
-  BLI_math_vector_c.hh
   BLI_math_vector.hh
+  BLI_math_vector_c.hh
   BLI_math_vector_mpq_types.hh
   BLI_math_vector_swizzle.hh
   BLI_math_vector_types.hh
   BLI_math_vector_unroll.hh
   BLI_memarena.hh
   BLI_memblock.hh
-  BLI_memiter.hh
   BLI_memory_cache.hh
   BLI_memory_cache_file_load.hh
   BLI_memory_counter.hh
@@ -336,10 +339,14 @@ set(SRC
   BLI_mesh_boolean.hh
   BLI_mesh_intersect.hh
   BLI_mmap.hh
+  BLI_multi_eval.hh
+  BLI_multi_eval_varray.hh
   BLI_multi_value_map.hh
   BLI_mutex.hh
-  BLI_noise_c.hh
   BLI_noise.hh
+  BLI_noise_c.hh
+  BLI_noise_varray.hh
+  BLI_normalized_int_types.hh
   BLI_offset_indices.hh
   BLI_offset_span.hh
   BLI_ordered_edge.hh
@@ -351,8 +358,9 @@ set(SRC
   BLI_probing_strategies.hh
   BLI_quadric.hh
   BLI_radial_tiling.hh
-  BLI_rand_c.hh
   BLI_rand.hh
+  BLI_rand_c.hh
+  BLI_ranked_bit_span.hh
   BLI_random_access_iterator_mixin.hh
   BLI_rect.hh
   BLI_resource_scope.hh
@@ -367,8 +375,8 @@ set(SRC
   BLI_sort.hh
   BLI_sort_utils.hh
   BLI_span.hh
-  BLI_stack_c.hh
   BLI_stack.hh
+  BLI_stack_c.hh
   BLI_strict_flags.hh
   BLI_string.hh
   BLI_string_cursor_utf8.hh
@@ -377,12 +385,16 @@ set(SRC
   BLI_string_utf8.hh
   BLI_string_utf8_symbols.hh
   BLI_string_utils.hh
+  BLI_structure_of_array.hh
+  BLI_structure_of_array_conversion.hh
+  BLI_structure_of_array_fixed.hh
+  BLI_structure_of_array_pointer.hh
   BLI_sub_frame.hh
   BLI_subprocess.hh
   BLI_sys_types.hh
   BLI_system.hh
-  BLI_task_c.hh
   BLI_task.hh
+  BLI_task_c.hh
   BLI_task_size_hints.hh
   BLI_tempfile.hh
   BLI_threads.hh
@@ -423,8 +435,8 @@ set(LIB
   PRIVATE bf::extern::xxhash
   bf_intern_eigen
   PRIVATE bf::intern::guardedalloc
+  PRIVATE bf::intern::clog
   PRIVATE bf::extern::wcwidth
-  PRIVATE bf::intern::atomic
   PUBLIC bf::intern::profile
   PUBLIC bf::dependencies::fmt
   PRIVATE bf::dependencies::eigen
@@ -514,7 +526,6 @@ if(WITH_GTESTS)
     tests/BLI_bit_ref_test.cc
     tests/BLI_bit_span_test.cc
     tests/BLI_bit_vector_test.cc
-    tests/BLI_bitmap_test.cc
     tests/BLI_bounds_test.cc
     tests/BLI_build_config_test.cc
     tests/BLI_color_test.cc
@@ -553,8 +564,8 @@ if(WITH_GTESTS)
     tests/BLI_math_base_test.cc
     tests/BLI_math_bits_test.cc
     tests/BLI_math_color_test.cc
-    tests/BLI_math_geom_test.cc
     tests/BLI_math_geom_hh_test.cc
+    tests/BLI_math_geom_test.cc
     tests/BLI_math_half_test.cc
     tests/BLI_math_interp_test.cc
     tests/BLI_math_matrix_test.cc
@@ -565,13 +576,15 @@ if(WITH_GTESTS)
     tests/BLI_math_time_test.cc
     tests/BLI_math_vector_test.cc
     tests/BLI_math_vector_types_test.cc
-    tests/BLI_memiter_test.cc
     tests/BLI_memory_cache_test.cc
     tests/BLI_memory_counter_test.cc
     tests/BLI_memory_utils_test.cc
     tests/BLI_mesh_boolean_test.cc
     tests/BLI_mesh_intersect_test.cc
+    tests/BLI_multi_eval_test.cc
+    tests/BLI_multi_eval_varray_test.cc
     tests/BLI_multi_value_map_test.cc
+    tests/BLI_normalized_int_test.cc
     tests/BLI_offset_indices_test.cc
     tests/BLI_path_utils_test.cc
     tests/BLI_polyfill_2d_test.cc
@@ -589,6 +602,8 @@ if(WITH_GTESTS)
     tests/BLI_string_test.cc
     tests/BLI_string_utf8_test.cc
     tests/BLI_string_utils_test.cc
+    tests/BLI_structure_of_array_conversion_test.cc
+    tests/BLI_structure_of_array_test.cc
     tests/BLI_task_graph_test.cc
     tests/BLI_task_test.cc
     tests/BLI_tempfile_test.cc

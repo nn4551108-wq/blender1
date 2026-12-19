@@ -25,7 +25,7 @@
 #include "ANIM_keyframing.hh"
 
 #include "BKE_anim_data.hh"
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_context.hh"
 #include "BKE_fcurve.hh"
 #include "BKE_global.hh"
@@ -86,7 +86,7 @@ static int pyrna_struct_anim_args_parse_ex(PointerRNA *ptr,
   PropertyRNA *prop;
   PointerRNA r_ptr;
 
-  if (ptr->data == nullptr) {
+  if (!*ptr) {
     PyErr_Format(
         PyExc_TypeError, "%.200s this struct has no data, cannot be animated", error_prefix);
     return -1;
@@ -261,7 +261,7 @@ static int pyrna_struct_keyframe_parse(PointerRNA *ptr,
   char *keytype_name = nullptr;
   const char *path;
 
-  /* NOTE: `parse_str` MUST start with `s|iO&sO!`.
+  /* NOTE: `parse_str` MUST start with `s|$iO&sO!s`.
    * `frame` accepts `None` (meaning "current frame") via `PyC_ParseOptionalFloat`. */
   if (!PyArg_ParseTupleAndKeywords(args,
                                    kw,
@@ -368,7 +368,14 @@ PyObject *pyrna_struct_keyframe_insert(BPy_StructRNA *self, PyObject *args, PyOb
   if (pyrna_struct_keyframe_parse(&self->ptr.value(),
                                   args,
                                   kw,
-                                  "s|$iO&sO!s:bpy_struct.keyframe_insert()",
+                                  "s"  /* `data_path` */
+                                  "|$" /* Optional, keyword only arguments. */
+                                  "i"  /* `index` */
+                                  "O&" /* `frame` */
+                                  "s"  /* `group` */
+                                  "O!" /* `options` */
+                                  "s"  /* `keytype` */
+                                  ":bpy_struct.keyframe_insert()",
                                   "bpy_struct.keyframe_insert()",
                                   &path_full,
                                   &index,
@@ -433,31 +440,35 @@ PyObject *pyrna_struct_keyframe_insert(BPy_StructRNA *self, PyObject *args, PyOb
     }
   }
   else {
-    BLI_assert(BKE_id_is_in_global_main(self->ptr->owner_id));
-
-    const std::optional<StringRefNull> channel_group = group_name ? std::optional(group_name) :
-                                                                    std::nullopt;
-    PointerRNA id_pointer = RNA_id_pointer_create(self->ptr->owner_id);
-    CombinedKeyingResult combined_result = insert_keyframes(G_MAIN,
-                                                            &id_pointer,
-                                                            channel_group,
-                                                            {{path_full, {}, index}},
-                                                            std::nullopt,
-                                                            anim_eval_context,
-                                                            eBezTriple_KeyframeType(keytype),
-                                                            eInsertKeyFlags(options));
-    const int success_count = combined_result.get_count(SingleKeyingResult::SUCCESS);
-    if (success_count == 0) {
-      /* Ideally this would use the GUI presentation of RPT_ERROR, as the resulting pop-up has more
-       * vertical space than the single-line warning in the status bar. However, semantically these
-       * may not be errors at all, as skipping the keying of certain properties due to the 'only
-       * insert available' flag is not an error.
-       *
-       * Furthermore, using RPT_ERROR here would cause this function to raise a Python exception,
-       * rather than returning a boolean. */
-      combined_result.generate_reports(&reports, RPT_WARNING);
+    Main *bmain = self->ptr->owner_id->owner_bmain_for_write();
+    if (!bmain) {
+      BKE_report(&reports, RPT_ERROR, "Cannot keyframe non-original data");
     }
-    result = success_count != 0;
+    else {
+      const std::optional<StringRefNull> channel_group = group_name ? std::optional(group_name) :
+                                                                      std::nullopt;
+      PointerRNA id_pointer = RNA_id_pointer_create(self->ptr->owner_id);
+      CombinedKeyingResult combined_result = insert_keyframes(bmain,
+                                                              &id_pointer,
+                                                              channel_group,
+                                                              {{path_full, {}, index}},
+                                                              std::nullopt,
+                                                              anim_eval_context,
+                                                              eBezTriple_KeyframeType(keytype),
+                                                              eInsertKeyFlags(options));
+      const int success_count = combined_result.get_count(SingleKeyingResult::SUCCESS);
+      if (success_count == 0) {
+        /* Ideally this would use the GUI presentation of RPT_ERROR, as the resulting pop-up has
+         * more vertical space than the single-line warning in the status bar. However,
+         * semantically these may not be errors at all, as skipping the keying of certain
+         * properties due to the 'only insert available' flag is not an error.
+         *
+         * Furthermore, using RPT_ERROR here would cause this function to raise a Python exception,
+         * rather than returning a boolean. */
+        combined_result.generate_reports(&reports, RPT_WARNING);
+      }
+      result = success_count != 0;
+    }
   }
 
   MEM_delete(path_full);
@@ -510,7 +521,14 @@ PyObject *pyrna_struct_keyframe_delete(BPy_StructRNA *self, PyObject *args, PyOb
   if (pyrna_struct_keyframe_parse(&self->ptr.value(),
                                   args,
                                   kw,
-                                  "s|$iO&sOs!:bpy_struct.keyframe_delete()",
+                                  "s"  /* `data_path` */
+                                  "|$" /* Optional, keyword only arguments. */
+                                  "i"  /* `index` */
+                                  "O&" /* `frame` */
+                                  "s"  /* `group` */
+                                  "O!" /* `options` */
+                                  "s"  /* `keytype` */
+                                  ":bpy_struct.keyframe_delete()",
                                   "bpy_struct.keyframe_delete()",
                                   &path_full,
                                   &index,
@@ -619,7 +637,14 @@ PyObject *pyrna_struct_driver_add(BPy_StructRNA *self, PyObject *args)
 
   PYRNA_STRUCT_CHECK_OBJ(self);
 
-  if (!PyArg_ParseTuple(args, "s|i:driver_add", &path, &index)) {
+  if (!PyArg_ParseTuple(args,
+                        "s" /* `path` */
+                        "|" /* Optional arguments. */
+                        "i" /* `index` */
+                        ":driver_add",
+                        &path,
+                        &index))
+  {
     return nullptr;
   }
 
@@ -696,7 +721,14 @@ PyObject *pyrna_struct_driver_remove(BPy_StructRNA *self, PyObject *args)
 
   PYRNA_STRUCT_CHECK_OBJ(self);
 
-  if (!PyArg_ParseTuple(args, "s|i:driver_remove", &path, &index)) {
+  if (!PyArg_ParseTuple(args,
+                        "s" /* `path` */
+                        "|" /* Optional arguments. */
+                        "i" /* `index` */
+                        ":driver_remove",
+                        &path,
+                        &index))
+  {
     return nullptr;
   }
 

@@ -41,13 +41,11 @@ static void node_declare(NodeDeclarationBuilder &b)
   }
 }
 
-static void node_init(const bContext *C, PointerRNA *ptr)
+static void node_init_api(const bContext *C, PointerRNA *node_ptr)
 {
   Scene *scene = CTX_data_scene(C);
-  bNode *node = (bNode *)ptr->data;
-
-  /* store scene for dynamic declaration */
-  node->id = reinterpret_cast<ID *>(scene);
+  bNode *node = node_ptr->data_as<bNode>();
+  node->id = id_cast<ID *>(scene);
   id_us_plus(node->id);
 }
 
@@ -59,17 +57,24 @@ class SwitchViewOperation : public NodeOperation {
 
   void execute() override
   {
-    Result &result = get_result("Image");
+    Result &result = get_result("Image"_ustr);
 
-    /* A context that is not multi view, pass the first input through as a fallback. */
-    if (this->context().get_view_name().is_empty()) {
-      const Result &input = this->get_input(this->node().input_socket(0).identifier);
+    /* A context that is not multi view or a view with no matching input, pass the first input
+     * through as a fallback. */
+    const UString identifier = UString(this->context().get_view_name());
+    if (this->node().input_by_identifier(identifier) == nullptr) {
+      const Result &input = this->get_input(this->node().input_socket(0).identifier_ustr());
       result.share_data(input);
       return;
     }
 
-    const Result &input = this->get_input(this->context().get_view_name());
+    const Result &input = this->get_input(identifier);
     result.share_data(input);
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
   }
 };
 
@@ -88,7 +93,7 @@ static void node_register()
   ntype.enum_name_legacy = "VIEWSWITCH";
   ntype.nclass = NODE_CLASS_CONVERTER;
   ntype.declare = node_declare;
-  ntype.initfunc_api = node_init;
+  ntype.initfunc_api = node_init_api;
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

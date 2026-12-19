@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <variant>
@@ -15,17 +16,23 @@
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_quaternion_types.hh"
 #include "BLI_math_vector_types.hh"
+#include "BLI_string_ref.hh"
 
 #include "BLT_translation.hh"
 
+#include "GPU_context.hh"
 #include "GPU_shader.hh"
 #include "GPU_state.hh"
 #include "GPU_texture.hh"
 #include "GPU_texture_pool.hh"
 
+#include "NOD_geometry_nodes_bundle.hh"
+
+#include "COM_closure.hh"
 #include "COM_context.hh"
 #include "COM_derived_resources.hh"
 #include "COM_domain.hh"
+#include "COM_meta_data.hh"
 #include "COM_result.hh"
 #include "COM_utilities.hh"
 
@@ -67,6 +74,8 @@ bool Result::is_single_value_only_type(ResultType type)
     case ResultType::Scene:
     case ResultType::Text:
     case ResultType::Mask:
+    case ResultType::Bundle:
+    case ResultType::Closure:
       return true;
   }
 
@@ -119,6 +128,8 @@ gpu::TextureFormat Result::gpu_texture_format(ResultType type, ResultPrecision p
         case ResultType::Scene:
         case ResultType::Text:
         case ResultType::Mask:
+        case ResultType::Bundle:
+        case ResultType::Closure:
           /* Single only types do not support GPU code path. */
           BLI_assert(Result::is_single_value_only_type(type));
           BLI_assert_unreachable();
@@ -167,6 +178,8 @@ gpu::TextureFormat Result::gpu_texture_format(ResultType type, ResultPrecision p
         case ResultType::Scene:
         case ResultType::Text:
         case ResultType::Mask:
+        case ResultType::Bundle:
+        case ResultType::Closure:
           /* Single only types do not support GPU storage. */
           BLI_assert(Result::is_single_value_only_type(type));
           BLI_assert_unreachable();
@@ -204,6 +217,8 @@ eGPUDataFormat Result::gpu_data_format(ResultType type)
     case ResultType::Scene:
     case ResultType::Text:
     case ResultType::Mask:
+    case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not support GPU storage. */
       BLI_assert(Result::is_single_value_only_type(type));
       BLI_assert_unreachable();
@@ -398,6 +413,10 @@ const CPPType &Result::cpp_type(const ResultType type)
       return CPPType::get<Text *>();
     case ResultType::Mask:
       return CPPType::get<Mask *>();
+    case ResultType::Bundle:
+      return CPPType::get<nodes::BundlePtr>();
+    case ResultType::Closure:
+      return CPPType::get<ClosurePtr>();
   }
 
   BLI_assert_unreachable();
@@ -447,6 +466,10 @@ const char *Result::type_name(const ResultType type)
       return "text";
     case ResultType::Mask:
       return "mask";
+    case ResultType::Bundle:
+      return "bundle";
+    case ResultType::Closure:
+      return "closure";
   }
 
   BLI_assert_unreachable();
@@ -478,624 +501,12 @@ static Domain sanitize_domain_data_size(const Domain domain,
                                         const std::optional<ResultStorageType> storage_type)
 {
   Domain sanitized_domain = domain;
-  const bool use_gpu = storage_type.has_value() ? storage_type.value() == ResultStorageType::GPU :
-                                                  context.use_gpu();
+  const bool use_gpu = storage_type.has_value() ?
+                           storage_type.value() == ResultStorageType::GPUImage :
+                           context.use_gpu();
   const int max_size = use_gpu ? 8192 : 32768;
   sanitized_domain.data_size = math::clamp(domain.data_size, int2(1), int2(max_size));
   return sanitized_domain;
-}
-
-void Result::allocate_texture(const Domain domain,
-                              const bool from_pool,
-                              const std::optional<ResultStorageType> storage_type)
-{
-  /* Make sure we are not allocating a result that should not be computed. */
-  BLI_assert(this->should_compute());
-  BLI_assert(!Result::is_single_value_only_type(this->type()));
-
-  is_single_value_ = false;
-  domain_ = sanitize_domain_data_size(domain, *context_, storage_type);
-  this->allocate_data(domain_.data_size, from_pool, storage_type);
-}
-
-void Result::allocate_single_value()
-{
-  /* Make sure we are not allocating a result that should not be computed. */
-  BLI_assert(this->should_compute());
-
-  is_single_value_ = true;
-
-  /* Single values are stored in 1x1 image as well as the single value members. Further, they are
-   * always allocated from the pool. Finally, single value only types do not support GPU code
-   * paths, so we always allocate on CPU. */
-  if (Result::is_single_value_only_type(this->type())) {
-    this->allocate_data(int2(1), true, ResultStorageType::CPU);
-  }
-  else {
-    this->allocate_data(int2(1), true);
-  }
-
-  domain_ = Domain::identity();
-
-  /* It is important that we initialize single values because the variant member that stores single
-   * values need to have its type initialized. */
-  switch (type_) {
-    case ResultType::Float:
-      this->set_single_value(0.0f);
-      break;
-    case ResultType::Float2:
-      this->set_single_value(float2(0.0f));
-      break;
-    case ResultType::Float3:
-      this->set_single_value(float3(0.0f));
-      break;
-    case ResultType::Float4:
-      this->set_single_value(float4(0.0f));
-      break;
-    case ResultType::Color:
-      this->set_single_value(Color(0.0f));
-      break;
-    case ResultType::Int:
-      this->set_single_value(0);
-      break;
-    case ResultType::Int2:
-      this->set_single_value(int2(0));
-      break;
-    case ResultType::Int3:
-      this->set_single_value(int3(0));
-      break;
-    case ResultType::Int4:
-      this->set_single_value(int4(0));
-      break;
-    case ResultType::Bool:
-      this->set_single_value(false);
-      break;
-    case ResultType::Float4x4:
-      this->set_single_value(float4x4::zero());
-      break;
-    case ResultType::Menu:
-      this->set_single_value(nodes::MenuValue(0));
-      break;
-    case ResultType::Quaternion:
-      this->set_single_value(math::Quaternion(0.0f, 0.0f, 0.0f, 0.0f));
-      break;
-    case ResultType::String:
-      this->set_single_value(std::string(""));
-      break;
-    case ResultType::Object:
-      this->set_single_value(static_cast<Object *>(nullptr));
-      break;
-    case ResultType::Image:
-      this->set_single_value(static_cast<Image *>(nullptr));
-      break;
-    case ResultType::Font:
-      this->set_single_value(static_cast<VFont *>(nullptr));
-      break;
-    case ResultType::Scene:
-      this->set_single_value(static_cast<Scene *>(nullptr));
-      break;
-    case ResultType::Text:
-      this->set_single_value(static_cast<Text *>(nullptr));
-      break;
-    case ResultType::Mask:
-      this->set_single_value(static_cast<Mask *>(nullptr));
-      break;
-  }
-}
-
-void Result::allocate_invalid()
-{
-  this->allocate_single_value();
-}
-
-Result Result::upload_to_gpu(const bool from_pool) const
-{
-  BLI_assert(storage_type_ == ResultStorageType::CPU);
-  BLI_assert(this->is_allocated());
-  BLI_assert(!this->is_single_value());
-
-  Result result = Result(*context_, this->type(), this->precision());
-  result.allocate_texture(this->domain(), from_pool, ResultStorageType::GPU);
-
-  switch (this->type()) {
-    case ResultType::Float:
-    case ResultType::Color:
-    case ResultType::Quaternion:
-    case ResultType::Float4:
-    case ResultType::Float2:
-    case ResultType::Int:
-    case ResultType::Int2:
-    case ResultType::Int4:
-    case ResultType::Bool:
-    case ResultType::Menu:
-      GPU_texture_update(result, this->get_gpu_data_format(), this->cpu_data().data());
-      break;
-    case ResultType::Int3: {
-      /* Int3 is stored as an Int4 on GPU due to hardware limitations, so copy to an Int4 result
-       * before uploading. */
-      Result temporary_result = Result(*context_, ResultType::Int4, this->precision());
-      temporary_result.allocate_texture(this->domain(), false, ResultStorageType::CPU);
-      parallel_for(this->domain().data_size, [&](const int2 texel) {
-        temporary_result.store_pixel(texel, int4(this->load_pixel<int3>(texel), 0));
-      });
-      GPU_texture_update(result, this->get_gpu_data_format(), temporary_result.cpu_data().data());
-      temporary_result.release();
-      break;
-    }
-    case ResultType::Float3: {
-      /* Float3 is stored as a Float4 on GPU due to hardware limitations, so copy to a Float4
-       * result before uploading. */
-      Result temporary_result = Result(*context_, ResultType::Float4, this->precision());
-      temporary_result.allocate_texture(this->domain(), false, ResultStorageType::CPU);
-      parallel_for(this->domain().data_size, [&](const int2 texel) {
-        temporary_result.store_pixel(texel, float4(this->load_pixel<float3>(texel), 0.0f));
-      });
-      GPU_texture_update(result, this->get_gpu_data_format(), temporary_result.cpu_data().data());
-      temporary_result.release();
-      break;
-    }
-    case ResultType::Float4x4: {
-      const int2 size = this->domain().data_size;
-      Result temporary_result = Result(*context_, ResultType::Float4, this->precision());
-      /* Float4x4 is stored in a 4-layer array texture, with each layer storing a column, so copy
-       * to a result with 4 times the height, each slice storing a column. */
-      temporary_result.allocate_texture(size * int2(1, 4), false, ResultStorageType::CPU);
-      for (int i = 0; i < 4; i++) {
-        parallel_for(this->domain().data_size, [&](const int2 texel) {
-          temporary_result.store_pixel(texel + int2(0, size.y * i),
-                                       this->load_pixel<float4x4>(texel)[i]);
-        });
-      }
-      GPU_texture_update(result, this->get_gpu_data_format(), temporary_result.cpu_data().data());
-      temporary_result.release();
-      break;
-    }
-    case ResultType::String:
-    case ResultType::Object:
-    case ResultType::Image:
-    case ResultType::Font:
-    case ResultType::Scene:
-    case ResultType::Text:
-    case ResultType::Mask:
-      /* Single only types do not support GPU. */
-      break;
-  }
-  return result;
-}
-
-Result Result::download_to_cpu() const
-{
-  BLI_assert(storage_type_ == ResultStorageType::GPU);
-  BLI_assert(this->is_allocated());
-
-  Result result = Result(*context_, this->type(), this->precision());
-  result.allocate_texture(this->domain(), false, ResultStorageType::CPU);
-
-  GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
-
-  switch (this->type()) {
-    case ResultType::Float:
-    case ResultType::Color:
-    case ResultType::Quaternion:
-    case ResultType::Float4:
-    case ResultType::Float2:
-    case ResultType::Int:
-    case ResultType::Int2:
-    case ResultType::Int4:
-    case ResultType::Bool:
-    case ResultType::Menu:
-      GPU_texture_read(*this, this->get_gpu_data_format(), 0, result.cpu_data_for_write().data());
-      break;
-    case ResultType::Int3: {
-      if (this->channels_count() == 3) {
-        GPU_texture_read(
-            *this, this->get_gpu_data_format(), 0, result.cpu_data_for_write().data());
-        break;
-      }
-      /* Int3 is stored as an Int4 on GPU due to hardware limitations, so read to an Int4 result
-       * before copying to result. */
-      Result temporary_result = Result(*context_, ResultType::Int4, this->precision());
-      temporary_result.allocate_texture(this->domain(), false, ResultStorageType::CPU);
-      GPU_texture_read(
-          *this, this->get_gpu_data_format(), 0, temporary_result.cpu_data_for_write().data());
-      parallel_for(this->domain().data_size, [&](const int2 texel) {
-        result.store_pixel(texel, temporary_result.load_pixel<int4>(texel).xyz());
-      });
-      temporary_result.release();
-      break;
-    }
-    case ResultType::Float3: {
-      if (this->channels_count() == 3) {
-        GPU_texture_read(
-            *this, this->get_gpu_data_format(), 0, result.cpu_data_for_write().data());
-        break;
-      }
-      /* Float3 is stored as a Float4 on GPU due to hardware limitations, so read to a Float4
-       * result before copying to result. */
-      Result temporary_result = Result(*context_, ResultType::Float4, this->precision());
-      temporary_result.allocate_texture(this->domain(), false, ResultStorageType::CPU);
-      GPU_texture_read(
-          *this, this->get_gpu_data_format(), 0, temporary_result.cpu_data_for_write().data());
-      parallel_for(this->domain().data_size, [&](const int2 texel) {
-        result.store_pixel(texel, temporary_result.load_pixel<float4>(texel).xyz());
-      });
-      temporary_result.release();
-      break;
-    }
-    case ResultType::Float4x4: {
-      /* Float4x4 is stored in a 4-layer array texture, with each layer storing a column, so read
-       * to a result with 4 times the height, each slice storing a column, before finally copying
-       * and constructing the float4x4 in the result. */
-      const int2 size = this->domain().data_size;
-      Result temporary_result = Result(*context_, ResultType::Float4, this->precision());
-      temporary_result.allocate_texture(size * int2(1, 4), false, ResultStorageType::CPU);
-      GPU_texture_read(
-          *this, this->get_gpu_data_format(), 0, temporary_result.cpu_data_for_write().data());
-      parallel_for(this->domain().data_size, [&](const int2 texel) {
-        result.store_pixel(
-            texel,
-            float4x4(temporary_result.load_pixel<float4>(texel + int2(0, size.y * 0)),
-                     temporary_result.load_pixel<float4>(texel + int2(0, size.y * 1)),
-                     temporary_result.load_pixel<float4>(texel + int2(0, size.y * 2)),
-                     temporary_result.load_pixel<float4>(texel + int2(0, size.y * 3))));
-      });
-      temporary_result.release();
-      break;
-    }
-    case ResultType::String:
-    case ResultType::Object:
-    case ResultType::Image:
-    case ResultType::Font:
-    case ResultType::Scene:
-    case ResultType::Text:
-    case ResultType::Mask:
-      /* Single only types do not support GPU. */
-      break;
-  }
-
-  return result;
-}
-
-void Result::bind_as_texture(gpu::Shader *shader, const char *texture_name) const
-{
-  BLI_assert(storage_type_ == ResultStorageType::GPU);
-
-  /* Make sure any prior writes to the texture are reflected before reading from it. */
-  GPU_memory_barrier(GPU_BARRIER_TEXTURE_FETCH);
-
-  const int texture_image_unit = GPU_shader_get_sampler_binding(shader, texture_name);
-  GPU_texture_bind(this->gpu_texture(), texture_image_unit);
-}
-
-void Result::bind_as_image(gpu::Shader *shader, const char *image_name, bool read) const
-{
-  BLI_assert(storage_type_ == ResultStorageType::GPU);
-
-  /* Make sure any prior writes to the texture are reflected before reading from it. */
-  if (read) {
-    GPU_memory_barrier(GPU_BARRIER_SHADER_IMAGE_ACCESS);
-  }
-
-  const int image_unit = GPU_shader_get_sampler_binding(shader, image_name);
-  GPU_texture_image_bind(this->gpu_texture(), image_unit);
-}
-
-void Result::unbind_as_texture() const
-{
-  BLI_assert(storage_type_ == ResultStorageType::GPU);
-  GPU_texture_unbind(this->gpu_texture());
-}
-
-void Result::unbind_as_image() const
-{
-  BLI_assert(storage_type_ == ResultStorageType::GPU);
-  GPU_texture_image_unbind(this->gpu_texture());
-}
-
-void Result::share_data(const Result &source)
-{
-  BLI_assert(type_ == source.type_);
-  BLI_assert(!this->is_allocated() && source.is_allocated());
-
-  /* Overwrite everything except reference count. */
-  const int reference_count = reference_count_;
-  *this = source;
-  reference_count_ = reference_count;
-
-  /* Derived resources can't be shared, so reset them. */
-  derived_resources_ = nullptr;
-}
-
-/* Returns true if the given GPU texture is compatible with the type and precision of the given
- * result. */
-[[maybe_unused]] static bool is_compatible_texture(const gpu::Texture *texture,
-                                                   const Result &result)
-{
-  /* Float3 and Int3 types are an exception, see the documentation on the get_gpu_texture_format
-   * method for more information. */
-  if (result.type() == ResultType::Float3) {
-    if (GPU_texture_format(texture) ==
-        Result::gpu_texture_format(gpu::TextureFormat::SFLOAT_32_32_32, result.precision()))
-    {
-      return true;
-    }
-  }
-  else if (result.type() == ResultType::Int3) {
-    if (GPU_texture_format(texture) ==
-        Result::gpu_texture_format(gpu::TextureFormat::SINT_32_32_32, result.precision()))
-    {
-      return true;
-    }
-  }
-
-  return GPU_texture_format(texture) == result.get_gpu_texture_format();
-}
-
-void Result::share_data(gpu::Texture *texture, ImplicitSharingPtr<> sharing_info)
-{
-  BLI_assert(is_compatible_texture(texture, *this));
-  BLI_assert(!this->is_allocated());
-
-  gpu_texture_ = texture;
-  storage_type_ = ResultStorageType::GPU;
-  is_single_value_ = false;
-  domain_ = Domain(int2(GPU_texture_width(texture), GPU_texture_height(texture)));
-  sharing_info_ = std::move(sharing_info);
-}
-
-void Result::share_data(const void *data, const int2 size, ImplicitSharingPtr<> sharing_info)
-{
-  BLI_assert(!this->is_allocated());
-
-  const int64_t array_size = int64_t(size.x) * int64_t(size.y);
-  cpu_data_ = GSpan(this->get_cpp_type(), data, array_size);
-  storage_type_ = ResultStorageType::CPU;
-  domain_ = Domain(size);
-  sharing_info_ = std::move(sharing_info);
-}
-
-void Result::set_transformation(const float3x3 &transformation)
-{
-  domain_.transformation = transformation;
-}
-
-void Result::transform(const float3x3 &transformation)
-{
-  domain_.transform(transformation);
-}
-
-RealizationOptions &Result::get_realization_options()
-{
-  return domain_.realization_options;
-}
-
-const RealizationOptions &Result::get_realization_options() const
-{
-  return domain_.realization_options;
-}
-
-void Result::set_reference_count(int count)
-{
-  reference_count_ = count;
-}
-
-void Result::decrement_reference_count(int count)
-{
-  reference_count_ -= count;
-}
-
-void Result::release()
-{
-  /* Decrement the reference count, and if it is not yet zero, return and do not free. */
-  reference_count_--;
-  BLI_assert(reference_count_ >= 0);
-  if (reference_count_ != 0) {
-    return;
-  }
-
-  this->free();
-}
-
-void Result::free()
-{
-  if (!this->is_allocated()) {
-    return;
-  }
-
-  delete derived_resources_;
-  derived_resources_ = nullptr;
-
-  sharing_info_ = {};
-  switch (storage_type_) {
-    case ResultStorageType::GPU:
-      gpu_texture_ = nullptr;
-      break;
-    case ResultStorageType::CPU:
-      cpu_data_ = GSpan();
-      break;
-  }
-}
-
-bool Result::should_compute()
-{
-  return reference_count_ != 0;
-}
-
-DerivedResources &Result::derived_resources()
-{
-  if (!derived_resources_) {
-    derived_resources_ = new DerivedResources();
-  }
-  return *derived_resources_;
-}
-
-ResultType Result::type() const
-{
-  return type_;
-}
-
-ResultPrecision Result::precision() const
-{
-  return precision_;
-}
-
-void Result::set_type(ResultType type)
-{
-  /* Changing the type can only be done if it wasn't allocated yet. */
-  BLI_assert(!this->is_allocated());
-  type_ = type;
-}
-
-void Result::set_precision(ResultPrecision precision)
-{
-  /* Changing the precision can only be done if it wasn't allocated yet. */
-  BLI_assert(!this->is_allocated());
-  precision_ = precision;
-}
-
-bool Result::is_single_value() const
-{
-  return is_single_value_;
-}
-
-bool Result::is_allocated() const
-{
-  switch (storage_type_) {
-    case ResultStorageType::GPU:
-      return this->gpu_texture();
-    case ResultStorageType::CPU:
-      return this->cpu_data().data();
-  }
-
-  return false;
-}
-
-int Result::reference_count() const
-{
-  return reference_count_;
-}
-
-int64_t Result::channels_count() const
-{
-  if (storage_type_ == ResultStorageType::GPU) {
-    return GPU_texture_component_len(GPU_texture_format(this->gpu_texture()));
-  }
-
-  switch (type_) {
-    case ResultType::Float:
-    case ResultType::Int:
-    case ResultType::Bool:
-    case ResultType::Menu:
-      return 1;
-    case ResultType::Float2:
-    case ResultType::Int2:
-      return 2;
-    case ResultType::Float3:
-    case ResultType::Int3:
-      return 3;
-    case ResultType::Color:
-    case ResultType::Float4:
-    case ResultType::Int4:
-    case ResultType::Quaternion:
-      return 4;
-    case ResultType::Float4x4:
-      return 16;
-    case ResultType::String:
-    case ResultType::Object:
-    case ResultType::Image:
-    case ResultType::Font:
-    case ResultType::Scene:
-    case ResultType::Text:
-    case ResultType::Mask:
-      /* Single only types do not have channels. */
-      BLI_assert(Result::is_single_value_only_type(type_));
-      BLI_assert_unreachable();
-      break;
-  }
-
-  BLI_assert_unreachable();
-  return 4;
-}
-
-int64_t Result::size_in_bytes() const
-{
-  const int64_t pixel_size = this->get_cpp_type().size;
-  if (this->is_single_value()) {
-    return pixel_size;
-  }
-  const int2 image_size = this->domain().data_size;
-  return pixel_size * image_size.x * image_size.y;
-}
-
-GPointer Result::single_value() const
-{
-  return std::visit([](const auto &value) { return GPointer(&value); }, single_value_);
-}
-
-GMutablePointer Result::single_value()
-{
-  return std::visit([](auto &value) { return GMutablePointer(&value); }, single_value_);
-}
-
-void Result::update_single_value_data()
-{
-  BLI_assert(this->is_single_value());
-  BLI_assert(this->is_allocated());
-
-  switch (storage_type_) {
-    case ResultStorageType::GPU:
-      switch (type_) {
-        case ResultType::Float:
-        case ResultType::Float2:
-        case ResultType::Float4:
-        case ResultType::Color:
-        case ResultType::Int:
-        case ResultType::Int2:
-        case ResultType::Int4:
-        case ResultType::Bool:
-        case ResultType::Menu:
-        case ResultType::Quaternion:
-          GPU_texture_update(
-              this->gpu_texture(), this->get_gpu_data_format(), this->single_value().get());
-          break;
-        case ResultType::Float3: {
-          /* Float3 results are stored in 4-component textures due to hardware limitations. So
-           * pad the value with a zero before updating. */
-          const float4 vector_value = float4(this->get_single_value<float3>(), 0.0f);
-          GPU_texture_update(this->gpu_texture(), GPU_DATA_FLOAT, vector_value);
-          break;
-        }
-        case ResultType::Int3: {
-          /* Int3 results are stored in 4-component textures due to hardware limitations. So
-           * pad the value with a zero before updating. */
-          const int4 vector_value = int4(this->get_single_value<int3>(), 0);
-          GPU_texture_update(this->gpu_texture(), GPU_DATA_INT, vector_value);
-          break;
-        }
-        case ResultType::Float4x4: {
-          /* Float4x4 stores each column in one texture layer in a 4-layer texture. */
-          GPU_texture_update_sub(
-              this->gpu_texture(), GPU_DATA_FLOAT, this->single_value().get(), 0, 0, 0, 1, 1, 4);
-          break;
-        }
-        case ResultType::String:
-        case ResultType::Object:
-        case ResultType::Image:
-        case ResultType::Font:
-        case ResultType::Scene:
-        case ResultType::Text:
-        case ResultType::Mask:
-          /* Single only types do not support GPU storage. */
-          BLI_assert(Result::is_single_value_only_type(this->type()));
-          BLI_assert_unreachable();
-          break;
-      }
-      break;
-    case ResultStorageType::CPU:
-      this->get_cpp_type().copy_assign(this->single_value().get(),
-                                       this->cpu_data_for_write().data());
-      break;
-  }
 }
 
 /* A RAII structure that makes it easier to manage the different ways of allocating and freeing
@@ -1142,28 +553,652 @@ class GPUData {
   }
 };
 
-void Result::allocate_data(const int2 size,
-                           const bool from_pool,
-                           const std::optional<ResultStorageType> storage_type)
+void Result::allocate_texture(const Domain domain,
+                              const bool from_pool,
+                              const std::optional<ResultStorageType> storage_type)
+{
+  BLI_assert(!this->is_allocated());
+  BLI_assert(!Result::is_single_value_only_type(this->type()));
+
+  domain_ = sanitize_domain_data_size(domain, *context_, storage_type);
+
+  const bool use_gpu = storage_type.has_value() ?
+                           storage_type.value() == ResultStorageType::GPUImage :
+                           context_->use_gpu();
+  if (use_gpu) {
+    storage_type_ = ResultStorageType::GPUImage;
+    auto *new_texture = new ImplicitSharedValue<GPUData>(
+        domain_.data_size, this->type(), this->precision(), from_pool);
+    sharing_info_ = ImplicitSharingPtr<>(new_texture);
+    gpu_texture_ = new_texture->data.texture;
+    return;
+  }
+
+  storage_type_ = ResultStorageType::CPUImage;
+  const int64_t array_size = int64_t(domain_.data_size.x) * int64_t(domain_.data_size.y);
+  auto *new_array = new ImplicitSharedValue<GArray<>>(this->get_cpp_type(), array_size);
+  sharing_info_ = ImplicitSharingPtr<>(new_array);
+  cpu_data_ = new_array->data.as_span();
+}
+
+void Result::allocate_single_value()
 {
   BLI_assert(!this->is_allocated());
 
-  const bool use_gpu = storage_type.has_value() ? storage_type.value() == ResultStorageType::GPU :
-                                                  context_->use_gpu();
-  if (use_gpu) {
-    storage_type_ = ResultStorageType::GPU;
-    auto *new_texture = new ImplicitSharedValue<GPUData>(
-        size, this->type(), this->precision(), from_pool);
-    sharing_info_ = ImplicitSharingPtr<>(new_texture);
-    gpu_texture_ = new_texture->data.texture;
+  storage_type_ = ResultStorageType::SingleValue;
+
+  /* Single values do not have a domain, but we assign them an identity domain by convention. */
+  domain_ = Domain::identity();
+
+  /* It is important that we initialize single values because the variant member that stores single
+   * values need to have its type initialized. */
+  switch (type_) {
+    case ResultType::Float:
+      single_value_ = 0.0f;
+      break;
+    case ResultType::Float2:
+      single_value_ = float2(0.0f);
+      break;
+    case ResultType::Float3:
+      single_value_ = float3(0.0f);
+      break;
+    case ResultType::Float4:
+      single_value_ = float4(0.0f);
+      break;
+    case ResultType::Color:
+      single_value_ = Color(0.0f);
+      break;
+    case ResultType::Int:
+      single_value_ = 0;
+      break;
+    case ResultType::Int2:
+      single_value_ = int2(0);
+      break;
+    case ResultType::Int3:
+      single_value_ = int3(0);
+      break;
+    case ResultType::Int4:
+      single_value_ = int4(0);
+      break;
+    case ResultType::Bool:
+      single_value_ = false;
+      break;
+    case ResultType::Float4x4:
+      single_value_ = float4x4::zero();
+      break;
+    case ResultType::Menu:
+      single_value_ = nodes::MenuValue(0);
+      break;
+    case ResultType::Quaternion:
+      single_value_ = math::Quaternion(0.0f, 0.0f, 0.0f, 0.0f);
+      break;
+    case ResultType::String:
+      single_value_ = std::string("");
+      break;
+    case ResultType::Object:
+      single_value_ = static_cast<Object *>(nullptr);
+      break;
+    case ResultType::Image:
+      single_value_ = static_cast<Image *>(nullptr);
+      break;
+    case ResultType::Font:
+      single_value_ = static_cast<VFont *>(nullptr);
+      break;
+    case ResultType::Scene:
+      single_value_ = static_cast<Scene *>(nullptr);
+      break;
+    case ResultType::Text:
+      single_value_ = static_cast<Text *>(nullptr);
+      break;
+    case ResultType::Mask:
+      single_value_ = static_cast<Mask *>(nullptr);
+      break;
+    case ResultType::Bundle:
+      single_value_ = nodes::Bundle::create();
+      break;
+    case ResultType::Closure:
+      single_value_ = ClosurePtr();
+      break;
+  }
+}
+
+void Result::allocate_invalid()
+{
+  this->allocate_single_value();
+}
+
+Result Result::upload_to_gpu(const bool from_pool) const
+{
+  BLI_assert(storage_type_ == ResultStorageType::CPUImage);
+  BLI_assert(this->is_allocated());
+
+  Result result = Result(*context_, this->type(), this->precision());
+  result.allocate_texture(this->domain(), from_pool, ResultStorageType::GPUImage);
+
+  switch (this->type()) {
+    case ResultType::Float:
+    case ResultType::Color:
+    case ResultType::Quaternion:
+    case ResultType::Float4:
+    case ResultType::Float2:
+    case ResultType::Int:
+    case ResultType::Int2:
+    case ResultType::Int4:
+    case ResultType::Bool:
+    case ResultType::Menu:
+      GPU_texture_update(result, this->get_gpu_data_format(), this->cpu_data().data());
+      break;
+    case ResultType::Int3: {
+      /* Int3 is stored as an Int4 on GPU due to hardware limitations, so copy to an Int4 result
+       * before uploading. */
+      Result int4_result = Result(*context_, ResultType::Int4, this->precision());
+      int4_result.allocate_texture(this->domain(), false, ResultStorageType::CPUImage);
+      parallel_for(this->domain().data_size, [&](const int2 texel) {
+        int4_result.store_pixel(texel, int4(this->load_pixel<int3>(texel), 0));
+      });
+      GPU_texture_update(result, this->get_gpu_data_format(), int4_result.cpu_data().data());
+      break;
+    }
+    case ResultType::Float3: {
+      /* Float3 is stored as a Float4 on GPU due to hardware limitations, so copy to a Float4
+       * result before uploading. */
+      Result float4_result = Result(*context_, ResultType::Float4, this->precision());
+      float4_result.allocate_texture(this->domain(), false, ResultStorageType::CPUImage);
+      parallel_for(this->domain().data_size, [&](const int2 texel) {
+        float4_result.store_pixel(texel, float4(this->load_pixel<float3>(texel), 0.0f));
+      });
+      GPU_texture_update(result, this->get_gpu_data_format(), float4_result.cpu_data().data());
+      break;
+    }
+    case ResultType::Float4x4: {
+      const int2 size = this->domain().data_size;
+      Result columns_result = Result(*context_, ResultType::Float4, this->precision());
+      /* Float4x4 is stored in a 4-layer array texture, with each layer storing a column, so copy
+       * to a result with 4 times the height, each slice storing a column. */
+      columns_result.allocate_texture(size * int2(1, 4), false, ResultStorageType::CPUImage);
+      for (int i = 0; i < 4; i++) {
+        parallel_for(this->domain().data_size, [&](const int2 texel) {
+          columns_result.store_pixel(texel + int2(0, size.y * i),
+                                     this->load_pixel<float4x4>(texel)[i]);
+        });
+      }
+      GPU_texture_update(result, this->get_gpu_data_format(), columns_result.cpu_data().data());
+      break;
+    }
+    case ResultType::String:
+    case ResultType::Object:
+    case ResultType::Image:
+    case ResultType::Font:
+    case ResultType::Scene:
+    case ResultType::Text:
+    case ResultType::Mask:
+    case ResultType::Bundle:
+    case ResultType::Closure:
+      /* Single only types do not support GPU. */
+      break;
+  }
+  return result;
+}
+
+Result Result::download_to_cpu() const
+{
+  BLI_assert(storage_type_ == ResultStorageType::GPUImage);
+  BLI_assert(this->is_allocated());
+
+  Result result = Result(*context_, this->type(), this->precision());
+  result.allocate_texture(this->domain(), false, ResultStorageType::CPUImage);
+
+  GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
+
+  switch (this->type()) {
+    case ResultType::Float:
+    case ResultType::Color:
+    case ResultType::Quaternion:
+    case ResultType::Float4:
+    case ResultType::Float2:
+    case ResultType::Int:
+    case ResultType::Int2:
+    case ResultType::Int4:
+    case ResultType::Bool:
+    case ResultType::Menu:
+      GPU_texture_read(*this, this->get_gpu_data_format(), 0, result.cpu_data_for_write().data());
+      break;
+    case ResultType::Int3: {
+      if (this->channels_count() == 3) {
+        GPU_texture_read(
+            *this, this->get_gpu_data_format(), 0, result.cpu_data_for_write().data());
+        break;
+      }
+      /* Int3 is stored as an Int4 on GPU due to hardware limitations, so read to an Int4 result
+       * before copying to result. */
+      Result int4_result = Result(*context_, ResultType::Int4, this->precision());
+      int4_result.allocate_texture(this->domain(), false, ResultStorageType::CPUImage);
+      GPU_texture_read(
+          *this, this->get_gpu_data_format(), 0, int4_result.cpu_data_for_write().data());
+      parallel_for(this->domain().data_size, [&](const int2 texel) {
+        result.store_pixel(texel, int4_result.load_pixel<int4>(texel).xyz());
+      });
+      break;
+    }
+    case ResultType::Float3: {
+      if (this->channels_count() == 3) {
+        GPU_texture_read(
+            *this, this->get_gpu_data_format(), 0, result.cpu_data_for_write().data());
+        break;
+      }
+      /* Float3 is stored as a Float4 on GPU due to hardware limitations, so read to a Float4
+       * result before copying to result. */
+      Result float4_result = Result(*context_, ResultType::Float4, this->precision());
+      float4_result.allocate_texture(this->domain(), false, ResultStorageType::CPUImage);
+      GPU_texture_read(
+          *this, this->get_gpu_data_format(), 0, float4_result.cpu_data_for_write().data());
+      parallel_for(this->domain().data_size, [&](const int2 texel) {
+        result.store_pixel(texel, float4_result.load_pixel<float4>(texel).xyz());
+      });
+      break;
+    }
+    case ResultType::Float4x4: {
+      /* Float4x4 is stored in a 4-layer array texture, with each layer storing a column, so read
+       * to a result with 4 times the height, each slice storing a column, before finally copying
+       * and constructing the float4x4 in the result. */
+      const int2 size = this->domain().data_size;
+      Result columns_result = Result(*context_, ResultType::Float4, this->precision());
+      columns_result.allocate_texture(size * int2(1, 4), false, ResultStorageType::CPUImage);
+      GPU_texture_read(
+          *this, this->get_gpu_data_format(), 0, columns_result.cpu_data_for_write().data());
+      parallel_for(this->domain().data_size, [&](const int2 texel) {
+        result.store_pixel(
+            texel,
+            float4x4(columns_result.load_pixel<float4>(texel + int2(0, size.y * 0)),
+                     columns_result.load_pixel<float4>(texel + int2(0, size.y * 1)),
+                     columns_result.load_pixel<float4>(texel + int2(0, size.y * 2)),
+                     columns_result.load_pixel<float4>(texel + int2(0, size.y * 3))));
+      });
+      break;
+    }
+    case ResultType::String:
+    case ResultType::Object:
+    case ResultType::Image:
+    case ResultType::Font:
+    case ResultType::Scene:
+    case ResultType::Text:
+    case ResultType::Mask:
+    case ResultType::Bundle:
+    case ResultType::Closure:
+      /* Single only types do not support GPU. */
+      break;
+  }
+
+  return result;
+}
+
+/* Bind the given GPU texture to the texture image unit with the given name in the currently bound
+ * given shader. This also inserts a memory barrier for texture fetches to ensure any prior writes
+ * to the texture are reflected before reading from it. */
+static void bind_texture(gpu::Shader *shader, gpu::Texture *texture, const StringRef texture_name)
+{
+  /* Make sure any prior writes to the texture are reflected before reading from it. */
+  GPU_memory_barrier(GPU_BARRIER_TEXTURE_FETCH);
+
+  const int texture_image_unit = GPU_shader_get_sampler_binding(shader, texture_name.data());
+  GPU_texture_bind(texture, texture_image_unit);
+}
+
+void Result::bind_as_texture(gpu::Shader *shader, const char *texture_name) const
+{
+  BLI_assert(this->is_allocated());
+  BLI_assert(storage_type_ == ResultStorageType::GPUImage);
+  bind_texture(shader, this->gpu_texture(), texture_name);
+}
+
+gpu::Texture *Result::bind_as_texture_or_single_value(gpu::Shader *shader,
+                                                      const char *texture_name) const
+{
+  if (!this->is_single_value()) {
+    bind_as_texture(shader, texture_name);
+    return nullptr;
+  }
+
+  BLI_assert(this->is_allocated());
+
+  /* Create a 1x1 texture where the value will be stored. */
+  const gpu::TextureFormat format = this->get_gpu_texture_format();
+  const eGPUTextureUsage usage = GPU_TEXTURE_USAGE_GENERAL;
+  gpu::Texture *single_value_texture = nullptr;
+
+  /* Texture pool does not work on Vulkan at the moment. */
+  if (GPU_backend_get_type() == GPU_BACKEND_VULKAN) {
+    if (this->type() == ResultType::Float4x4) {
+      single_value_texture = GPU_texture_create_2d_array(
+          __func__, 1, 1, 4, 1, format, usage, nullptr);
+    }
+    else {
+      single_value_texture = GPU_texture_create_2d(__func__, 1, 1, 1, format, usage, nullptr);
+    }
   }
   else {
-    storage_type_ = ResultStorageType::CPU;
-    const int64_t array_size = int64_t(size.x) * int64_t(size.y);
-    auto *new_array = new ImplicitSharedValue<GArray<>>(this->get_cpp_type(), array_size);
-    sharing_info_ = ImplicitSharingPtr<>(new_array);
-    cpu_data_ = new_array->data.as_span();
+    if (this->type() == ResultType::Float4x4) {
+      single_value_texture = gpu::TexturePool::get().acquire_texture_2d_array(
+          int2(1, 1), 4, 1, format, usage);
+    }
+    else {
+      single_value_texture = gpu::TexturePool::get().acquire_texture_2d(
+          int2(1, 1), 1, format, usage);
+    }
   }
+
+  /* Upload the single value to the texture. */
+  switch (this->type()) {
+    case ResultType::Float:
+    case ResultType::Float2:
+    case ResultType::Float4:
+    case ResultType::Color:
+    case ResultType::Int:
+    case ResultType::Int2:
+    case ResultType::Int4:
+    case ResultType::Bool:
+    case ResultType::Menu:
+    case ResultType::Quaternion:
+      GPU_texture_update(
+          single_value_texture, this->get_gpu_data_format(), this->single_value().get());
+      break;
+    case ResultType::Float3: {
+      /* Float3 results are stored in 4-component textures due to hardware limitations. So
+       * pad the value with a zero before updating. */
+      const float4 vector_value = float4(this->get_single_value<float3>(), 0.0f);
+      GPU_texture_update(single_value_texture, GPU_DATA_FLOAT, vector_value);
+      break;
+    }
+    case ResultType::Int3: {
+      /* Int3 results are stored in 4-component textures due to hardware limitations. So
+       * pad the value with a zero before updating. */
+      const int4 vector_value = int4(this->get_single_value<int3>(), 0);
+      GPU_texture_update(single_value_texture, GPU_DATA_INT, vector_value);
+      break;
+    }
+    case ResultType::Float4x4: {
+      /* Float4x4 stores each column in one texture layer in a 4-layer texture. */
+      GPU_texture_update_sub(
+          single_value_texture, GPU_DATA_FLOAT, this->single_value().get(), 0, 0, 0, 1, 1, 4);
+      break;
+    }
+    case ResultType::String:
+    case ResultType::Object:
+    case ResultType::Image:
+    case ResultType::Font:
+    case ResultType::Scene:
+    case ResultType::Text:
+    case ResultType::Mask:
+    case ResultType::Bundle:
+    case ResultType::Closure:
+      /* Single only types do not support GPU storage. */
+      BLI_assert(Result::is_single_value_only_type(this->type()));
+      BLI_assert_unreachable();
+      break;
+  }
+
+  bind_texture(shader, single_value_texture, texture_name);
+  return single_value_texture;
+}
+
+void Result::bind_as_image(gpu::Shader *shader, const char *image_name, bool read) const
+{
+  BLI_assert(storage_type_ == ResultStorageType::GPUImage);
+
+  /* Make sure any prior writes to the texture are reflected before reading from it. */
+  if (read) {
+    GPU_memory_barrier(GPU_BARRIER_SHADER_IMAGE_ACCESS);
+  }
+
+  const int image_unit = GPU_shader_get_sampler_binding(shader, image_name);
+  GPU_texture_image_bind(this->gpu_texture(), image_unit);
+}
+
+void Result::unbind_as_texture() const
+{
+  BLI_assert(storage_type_ == ResultStorageType::GPUImage);
+  GPU_texture_unbind(this->gpu_texture());
+}
+
+void Result::unbind_as_texture_or_single_value(gpu::Texture *single_value_texture) const
+{
+  if (!this->is_single_value()) {
+    BLI_assert(!single_value_texture);
+    this->unbind_as_texture();
+    return;
+  }
+
+  BLI_assert(single_value_texture);
+  GPU_texture_unbind(single_value_texture);
+
+  /* Texture pool does not work on Vulkan at the moment. */
+  if (GPU_backend_get_type() == GPU_BACKEND_VULKAN) {
+    GPU_texture_free(single_value_texture);
+  }
+  else {
+    gpu::TexturePool::get().release_texture(single_value_texture);
+  }
+}
+
+void Result::unbind_as_image() const
+{
+  BLI_assert(storage_type_ == ResultStorageType::GPUImage);
+  GPU_texture_image_unbind(this->gpu_texture());
+}
+
+void Result::share_data(const Result &source)
+{
+  BLI_assert(type_ == source.type_);
+  BLI_assert(!this->is_allocated() && source.is_allocated());
+
+  *this = source;
+}
+
+/* Returns true if the given GPU texture is compatible with the type of the given result. */
+[[maybe_unused]] static bool is_compatible_texture(const gpu::Texture *texture,
+                                                   const Result &result)
+{
+  /* Float3 and Int3 types are an exception, see the documentation on the get_gpu_texture_format
+   * method for more information. */
+  if (result.type() == ResultType::Float3) {
+    if (ELEM(GPU_texture_format(texture),
+             gpu::TextureFormat::SFLOAT_32_32_32,
+             gpu::TextureFormat::SFLOAT_16_16_16))
+    {
+      return true;
+    }
+  }
+  else if (result.type() == ResultType::Int3) {
+    if (ELEM(GPU_texture_format(texture),
+             gpu::TextureFormat::SINT_32_32_32,
+             gpu::TextureFormat::SINT_16_16_16))
+    {
+      return true;
+    }
+  }
+
+  return Result::gpu_texture_format(GPU_texture_format(texture), result.precision()) ==
+         result.get_gpu_texture_format();
+}
+
+void Result::share_data(gpu::Texture *texture, ImplicitSharingPtr<> sharing_info)
+{
+  BLI_assert(texture && sharing_info.get());
+  BLI_assert(is_compatible_texture(texture, *this));
+  BLI_assert(!this->is_allocated());
+
+  gpu_texture_ = texture;
+  storage_type_ = ResultStorageType::GPUImage;
+  domain_ = Domain(int2(GPU_texture_width(texture), GPU_texture_height(texture)));
+  sharing_info_ = std::move(sharing_info);
+}
+
+void Result::share_data(const void *data, const int2 size, ImplicitSharingPtr<> sharing_info)
+{
+  BLI_assert(data && sharing_info.get());
+  BLI_assert(!this->is_allocated());
+
+  const int64_t array_size = int64_t(size.x) * int64_t(size.y);
+  cpu_data_ = GSpan(this->get_cpp_type(), data, array_size);
+  storage_type_ = ResultStorageType::CPUImage;
+  domain_ = Domain(size);
+  sharing_info_ = std::move(sharing_info);
+}
+
+void Result::set_transformation(const float3x3 &transformation)
+{
+  domain_.transformation = transformation;
+}
+
+void Result::transform(const float3x3 &transformation)
+{
+  domain_.transform(transformation);
+}
+
+RealizationOptions &Result::get_realization_options()
+{
+  return domain_.realization_options;
+}
+
+const RealizationOptions &Result::get_realization_options() const
+{
+  return domain_.realization_options;
+}
+
+void Result::reset()
+{
+  *this = Result(*context_, this->type(), this->precision());
+}
+
+DerivedResources &Result::derived_resources()
+{
+  if (!derived_resources_) {
+    derived_resources_ = std::make_shared<DerivedResources>();
+  }
+  return *derived_resources_;
+}
+
+MetaData &Result::meta_data_for_write()
+{
+  if (!meta_data_) {
+    meta_data_ = MetaData::create();
+  }
+  return meta_data_.ensure_mutable_inplace();
+}
+
+const MetaData &Result::meta_data() const
+{
+  if (!meta_data_) {
+    static const MetaDataPtr empty_meta_data = MetaData::create();
+    return *empty_meta_data;
+  }
+  return *meta_data_;
+}
+
+ResultType Result::type() const
+{
+  return type_;
+}
+
+ResultPrecision Result::precision() const
+{
+  return precision_;
+}
+
+void Result::set_type(ResultType type)
+{
+  /* Changing the type can only be done if it wasn't allocated yet. */
+  BLI_assert(!this->is_allocated());
+  type_ = type;
+}
+
+void Result::set_precision(ResultPrecision precision)
+{
+  /* Changing the precision can only be done if it wasn't allocated yet. */
+  BLI_assert(!this->is_allocated());
+  precision_ = precision;
+}
+
+bool Result::is_allocated() const
+{
+  switch (storage_type_) {
+    case ResultStorageType::SingleValue:
+      return !std::holds_alternative<std::monostate>(single_value_);
+    case ResultStorageType::GPUImage:
+      return this->gpu_texture();
+    case ResultStorageType::CPUImage:
+      return this->cpu_data().data();
+  }
+
+  return false;
+}
+
+int64_t Result::channels_count() const
+{
+  if (storage_type_ == ResultStorageType::GPUImage) {
+    return GPU_texture_component_len(GPU_texture_format(this->gpu_texture()));
+  }
+
+  switch (type_) {
+    case ResultType::Float:
+    case ResultType::Int:
+    case ResultType::Bool:
+    case ResultType::Menu:
+      return 1;
+    case ResultType::Float2:
+    case ResultType::Int2:
+      return 2;
+    case ResultType::Float3:
+    case ResultType::Int3:
+      return 3;
+    case ResultType::Color:
+    case ResultType::Float4:
+    case ResultType::Int4:
+    case ResultType::Quaternion:
+      return 4;
+    case ResultType::Float4x4:
+      return 16;
+    case ResultType::String:
+    case ResultType::Object:
+    case ResultType::Image:
+    case ResultType::Font:
+    case ResultType::Scene:
+    case ResultType::Text:
+    case ResultType::Mask:
+    case ResultType::Bundle:
+    case ResultType::Closure:
+      /* Single only types do not have channels. */
+      BLI_assert(Result::is_single_value_only_type(type_));
+      BLI_assert_unreachable();
+      break;
+  }
+
+  BLI_assert_unreachable();
+  return 4;
+}
+
+int64_t Result::size_in_bytes() const
+{
+  const int64_t pixel_size = this->get_cpp_type().size;
+  if (this->is_single_value()) {
+    return pixel_size;
+  }
+  const int2 image_size = this->domain().data_size;
+  return pixel_size * image_size.x * image_size.y;
+}
+
+GPointer Result::single_value() const
+{
+  BLI_assert(this->is_single_value());
+  BLI_assert(this->is_allocated());
+  return std::visit([](const auto &value) { return GPointer(&value); }, single_value_);
+}
+
+GMutablePointer Result::single_value()
+{
+  BLI_assert(this->is_single_value());
+  BLI_assert(this->is_allocated());
+  return std::visit([](auto &value) { return GMutablePointer(&value); }, single_value_);
 }
 
 StringRefNull to_string(const ResultPrecision &precision)

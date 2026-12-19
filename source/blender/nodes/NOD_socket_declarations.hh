@@ -2,9 +2,14 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup nodes
+ */
+
 #pragma once
 
 #include <cfloat>
+#include <climits>
 
 #include "NOD_bundle_type.hh"
 #include "NOD_menu_value.hh"
@@ -12,6 +17,8 @@
 
 #include "RNA_types.hh"
 
+#include "BKE_colorband.hh"
+#include "BKE_colortools.hh"
 #include "BKE_node_enum.hh"
 
 #include "BLI_color_types.hh"
@@ -35,6 +42,10 @@ class Float : public SocketDeclaration {
   float soft_min_value = -FLT_MAX;
   float soft_max_value = FLT_MAX;
   PropertySubType subtype = PROP_NONE;
+  /** Increment of the UI slider. */
+  float step = 0.1f;
+  /** Number of decimal places for the UI. */
+  int precision = 3;
 
   friend FloatBuilder;
 
@@ -52,6 +63,8 @@ class FloatBuilder : public SocketDeclarationBuilder<Float> {
   FloatBuilder &max(float value);
   FloatBuilder &default_value(float value);
   FloatBuilder &subtype(PropertySubType subtype);
+  FloatBuilder &step(float value);
+  FloatBuilder &precision(int value);
   FloatBuilder &try_copy_ui_data(const SocketDeclaration &other_decl) override;
 };
 
@@ -299,7 +312,7 @@ class MenuBuilder : public SocketDeclarationBuilder<Menu> {
 
   using StaticItemFilterFn = bool (*)(const EnumPropertyItem &item);
   /** Set the available items in the menu. The items array must have static lifetime. */
-  MenuBuilder &static_items(const EnumPropertyItem *items,
+  MenuBuilder &static_items(Span<EnumPropertyItem> items,
                             const StaticItemFilterFn filter_fn = nullptr);
 };
 
@@ -345,6 +358,12 @@ class Closure : public SocketDeclaration {
 
   static constexpr eNodeSocketDatatype static_socket_type = SOCK_CLOSURE;
 
+  ClosureSocketValueType closure_type = ClosureSocketValueType::None;
+  bool always_expanded = false;
+
+  std::unique_ptr<CurveMapping, CurveMappingDeleter> default_curve_mapping;
+  std::unique_ptr<ColorBand, ColorRampDeleter> default_color_ramp;
+
   friend ClosureBuilder;
 
   using Builder = ClosureBuilder;
@@ -357,12 +376,17 @@ class Closure : public SocketDeclaration {
 
 class ClosureBuilder : public SocketDeclarationBuilder<Closure> {
  public:
-  void create_signature(std::function<ClosureSignature(const bNode &)> create_signature);
+  ClosureBuilder &closure_type(ClosureSocketValueType type);
+  ClosureBuilder &always_expanded(bool value = true);
+  ClosureBuilder &default_curve_mapping(const CurveMapping *curve_mapping);
+  ClosureBuilder &default_color_ramp(const ColorBand *color_ramp);
+  ClosureBuilder &create_signature(
+      std::function<ClosureSignature(const bNode &)> create_signature);
 };
 
 class IDSocketDeclaration : public SocketDeclaration {
  public:
-  const char *idname;
+  UString idname;
   /**
    * Get the default ID pointer for this socket. This is a function to avoid dangling pointers,
    * since bNode::id pointers are remapped as ID pointers change, but pointers in socket
@@ -370,7 +394,7 @@ class IDSocketDeclaration : public SocketDeclaration {
    */
   std::function<ID *(const bNode &node)> default_value_fn;
 
-  IDSocketDeclaration(const char *idname);
+  IDSocketDeclaration(UString idname);
 
   bNodeSocket &build(bNodeTree &ntree, bNode &node) const override;
   bool matches(const bNodeSocket &socket) const override;
@@ -513,6 +537,25 @@ class Extend : public SocketDeclaration {
 
 class ExtendBuilder : public SocketDeclarationBuilder<Extend> {};
 
+class DynamicBuilder;
+
+class Dynamic : public SocketDeclaration {
+ private:
+  friend DynamicBuilder;
+
+ public:
+  static constexpr eNodeSocketDatatype static_socket_type = SOCK_DYNAMIC;
+
+  using Builder = DynamicBuilder;
+
+  bNodeSocket &build(bNodeTree &ntree, bNode &node) const override;
+  bool matches(const bNodeSocket &socket) const override;
+  bNodeSocket &update_or_build(bNodeTree &ntree, bNode &node, bNodeSocket &socket) const override;
+  bool can_connect(const bNodeSocket &socket) const override;
+};
+
+class DynamicBuilder : public SocketDeclarationBuilder<Dynamic> {};
+
 class CustomTypeBuilder;
 
 class Custom : public SocketDeclaration {
@@ -523,7 +566,7 @@ class Custom : public SocketDeclaration {
 
   using Builder = CustomTypeBuilder;
 
-  const char *idname_;
+  UString idname_;
   std::function<void(bNode &node, bNodeSocket &socket, const char *data_path)> init_socket_fn;
 
   bNodeSocket &build(bNodeTree &ntree, bNode &node) const override;
@@ -534,7 +577,7 @@ class Custom : public SocketDeclaration {
 
 class CustomTypeBuilder : public SocketDeclarationBuilder<Custom> {
  public:
-  CustomTypeBuilder &idname(const char *idname);
+  CustomTypeBuilder &idname(UString idname);
 
   CustomTypeBuilder &init_socket_fn(
       std::function<void(bNode &node, bNodeSocket &socket, const char *data_path)> fn)
@@ -569,6 +612,18 @@ inline FloatBuilder &FloatBuilder::default_value(const float value)
 inline FloatBuilder &FloatBuilder::subtype(PropertySubType subtype)
 {
   decl_->subtype = subtype;
+  return *this;
+}
+
+inline FloatBuilder &FloatBuilder::step(const float value)
+{
+  decl_->step = value;
+  return *this;
+}
+
+inline FloatBuilder &FloatBuilder::precision(const int value)
+{
+  decl_->precision = value;
   return *this;
 }
 
@@ -769,6 +824,24 @@ inline MenuBuilder &MenuBuilder::expanded(const bool value)
 /** \} */
 
 /* -------------------------------------------------------------------- */
+/** \name #ClosureBuilder Inline Methods
+ * \{ */
+
+inline ClosureBuilder &ClosureBuilder::closure_type(ClosureSocketValueType type)
+{
+  decl_->closure_type = type;
+  return *this;
+}
+
+inline ClosureBuilder &ClosureBuilder::always_expanded(const bool value)
+{
+  decl_->always_expanded = value;
+  return *this;
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
 /** \name #RotationBuilder Inline Methods
  * \{ */
 
@@ -784,27 +857,27 @@ inline RotationBuilder &RotationBuilder::default_value(const math::EulerXYZ &val
 /** \name #IDSocketDeclaration and Children Inline Methods
  * \{ */
 
-inline IDSocketDeclaration::IDSocketDeclaration(const char *idname) : idname(idname) {}
+inline IDSocketDeclaration::IDSocketDeclaration(const UString idname) : idname(idname) {}
 
-inline Object::Object() : IDSocketDeclaration("NodeSocketObject") {}
+inline Object::Object() : IDSocketDeclaration("NodeSocketObject"_ustr) {}
 
-inline Material::Material() : IDSocketDeclaration("NodeSocketMaterial") {}
+inline Material::Material() : IDSocketDeclaration("NodeSocketMaterial"_ustr) {}
 
-inline Collection::Collection() : IDSocketDeclaration("NodeSocketCollection") {}
+inline Collection::Collection() : IDSocketDeclaration("NodeSocketCollection"_ustr) {}
 
-inline Texture::Texture() : IDSocketDeclaration("NodeSocketTexture") {}
+inline Texture::Texture() : IDSocketDeclaration("NodeSocketTexture"_ustr) {}
 
-inline Image::Image() : IDSocketDeclaration("NodeSocketImage") {}
+inline Image::Image() : IDSocketDeclaration("NodeSocketImage"_ustr) {}
 
-inline Font::Font() : IDSocketDeclaration("NodeSocketFont") {}
+inline Font::Font() : IDSocketDeclaration("NodeSocketFont"_ustr) {}
 
-inline Scene::Scene() : IDSocketDeclaration("NodeSocketScene") {}
+inline Scene::Scene() : IDSocketDeclaration("NodeSocketScene"_ustr) {}
 
-inline Text::Text() : IDSocketDeclaration("NodeSocketText") {}
+inline Text::Text() : IDSocketDeclaration("NodeSocketText"_ustr) {}
 
-inline Mask::Mask() : IDSocketDeclaration("NodeSocketMask") {}
+inline Mask::Mask() : IDSocketDeclaration("NodeSocketMask"_ustr) {}
 
-inline Sound::Sound() : IDSocketDeclaration("NodeSocketSound") {}
+inline Sound::Sound() : IDSocketDeclaration("NodeSocketSound"_ustr) {}
 
 /** \} */
 
@@ -812,7 +885,7 @@ inline Sound::Sound() : IDSocketDeclaration("NodeSocketSound") {}
 /** \name #CustomTypeBuilder Inline Methods
  * \{ */
 
-inline CustomTypeBuilder &CustomTypeBuilder::idname(const char *idname)
+inline CustomTypeBuilder &CustomTypeBuilder::idname(const UString idname)
 {
   decl_->idname_ = idname;
   return *this;

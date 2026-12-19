@@ -20,7 +20,7 @@
 #include "DNA_scene_types.h"
 
 #include "BLI_array.hh"
-#include "BLI_bitmap.hh"
+#include "BLI_bit_vector.hh"
 #include "BLI_heap_simple.hh"
 #include "BLI_linklist.hh"
 #include "BLI_linklist_stack.hh"
@@ -55,6 +55,7 @@
 #include "BLT_translation.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -108,13 +109,12 @@ static wmOperatorStatus edbm_subdivide_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (!(em->bm->totedgesel || em->bm->totfacesel)) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (!(bm->totedgesel || bm->totfacesel)) {
       continue;
     }
 
-    BM_mesh_esubdivide(em->bm,
+    BM_mesh_esubdivide(bm,
                        BM_ELEM_SELECT,
                        smooth,
                        SUBD_FALLOFF_LIN,
@@ -145,13 +145,10 @@ static const EnumPropertyItem prop_mesh_cornervert_types[] = {
     {SUBD_CORNER_PATH, "PATH", 0, "Path", ""},
     {SUBD_CORNER_STRAIGHT_CUT, "STRAIGHT_CUT", 0, "Straight Cut", ""},
     {SUBD_CORNER_FAN, "FAN", 0, "Fan", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 void MESH_OT_subdivide(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Subdivide";
   ot->description = "Subdivide selected edges";
@@ -165,56 +162,52 @@ void MESH_OT_subdivide(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_int(ot->srna, "number_cuts", 1, 1, 100, "Number of Cuts", "", 1, 10);
-  /* avoid re-using last var because it can cause
-   * _very_ high poly meshes and annoy users (or worse crash) */
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("number_cuts")
+      .label("Number of Cuts")
+      .default_value(1)
+      .range(1, 100)
+      .soft_range(1, 10)
+      /* avoid re-using last var because it can cause
+       * _very_ high poly meshes and annoy users (or worse crash) */
+      .skip_save();
 
-  RNA_def_float(
-      ot->srna, "smoothness", 0.0f, 0.0f, 1e3f, "Smoothness", "Smoothness factor", 0.0f, 1.0f);
+  srna.add_float("smoothness")
+      .label("Smoothness")
+      .description("Smoothness factor")
+      .range(0.0f, 1e3f)
+      .soft_range(0.0f, 1.0f)
+      .step(1);
 
   WM_operatortype_props_advanced_begin(ot);
 
-  RNA_def_boolean(ot->srna,
-                  "ngon",
-                  true,
-                  "Create N-Gons",
-                  "When disabled, newly created faces are limited to 3 and 4 sided faces");
-  RNA_def_enum(
-      ot->srna,
-      "quadcorner",
-      prop_mesh_cornervert_types,
-      SUBD_CORNER_STRAIGHT_CUT,
-      "Quad Corner Type",
-      "How to subdivide quad corners (anything other than Straight Cut will prevent n-gons)");
+  srna.add_bool("ngon")
+      .label("Create N-Gons")
+      .description("When disabled, newly created faces are limited to 3 and 4 sided faces")
+      .default_value(true);
+  srna.add_enum("quadcorner")
+      .label("Quad Corner Type")
+      .description(
+          "How to subdivide quad corners (anything other than Straight Cut will prevent n-gons)")
+      .items(prop_mesh_cornervert_types)
+      .default_value(SUBD_CORNER_STRAIGHT_CUT);
 
-  RNA_def_float(ot->srna,
-                "fractal",
-                0.0f,
-                0.0f,
-                1e6f,
-                "Fractal",
-                "Fractal randomness factor",
-                0.0f,
-                1000.0f);
-  RNA_def_float(ot->srna,
-                "fractal_along_normal",
-                0.0f,
-                0.0f,
-                1.0f,
-                "Along Normal",
-                "Apply fractal displacement along normal only",
-                0.0f,
-                1.0f);
-  RNA_def_int(ot->srna,
-              "seed",
-              0,
-              0,
-              INT_MAX,
-              "Random Seed",
-              "Seed for the random number generator",
-              0,
-              255);
+  srna.add_float("fractal")
+      .label("Fractal")
+      .description("Fractal randomness factor")
+      .range(0.0f, 1e6f)
+      .soft_range(0.0f, 1000.0f)
+      .step(1);
+  srna.add_float("fractal_along_normal")
+      .label("Along Normal")
+      .description("Apply fractal displacement along normal only")
+      .range(0.0f, 1.0f)
+      .step(1);
+  srna.add_int("seed")
+      .label("Random Seed")
+      .description("Seed for the random number generator")
+      .range(0, INT_MAX)
+      .soft_range(0, 255);
 }
 
 /** \} */
@@ -244,42 +237,44 @@ static void mesh_operator_edgering_props(wmOperatorType *ot,
       {SUBD_RING_INTERP_LINEAR, "LINEAR", 0, "Linear", ""},
       {SUBD_RING_INTERP_PATH, "PATH", 0, "Blend Path", ""},
       {SUBD_RING_INTERP_SURF, "SURFACE", 0, "Blend Surface", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  PropertyRNA *prop;
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("number_cuts")
+      .label("Number of Cuts")
+      .default_value(cuts_default)
+      .range(0, 1000)
+      .soft_range(cuts_min, 64)
+      .skip_save();
 
-  prop = RNA_def_int(
-      ot->srna, "number_cuts", cuts_default, 0, 1000, "Number of Cuts", "", cuts_min, 64);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_enum("interpolation")
+      .label("Interpolation")
+      .description("Interpolation method")
+      .items(prop_subd_edgering_types)
+      .default_value(SUBD_RING_INTERP_PATH);
 
-  RNA_def_enum(ot->srna,
-               "interpolation",
-               prop_subd_edgering_types,
-               SUBD_RING_INTERP_PATH,
-               "Interpolation",
-               "Interpolation method");
-
-  RNA_def_float(
-      ot->srna, "smoothness", 1.0f, 0.0f, 1e3f, "Smoothness", "Smoothness factor", 0.0f, 2.0f);
+  srna.add_float("smoothness")
+      .label("Smoothness")
+      .description("Smoothness factor")
+      .default_value(1.0f)
+      .range(0.0f, 1e3f)
+      .soft_range(0.0f, 2.0f)
+      .step(1);
 
   /* profile-shape */
-  RNA_def_float(ot->srna,
-                "profile_shape_factor",
-                0.0f,
-                -1e3f,
-                1e3f,
-                "Profile Factor",
-                "How much intermediary new edges are shrunk/expanded",
-                -2.0f,
-                2.0f);
+  srna.add_float("profile_shape_factor")
+      .label("Profile Factor")
+      .description("How much intermediary new edges are shrunk/expanded")
+      .range(-1e3f, 1e3f)
+      .soft_range(-2.0f, 2.0f)
+      .step(1);
 
-  prop = RNA_def_property(ot->srna, "profile_shape", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_proportional_falloff_curve_only_items);
-  RNA_def_property_enum_default(prop, PROP_SMOOTH);
-  RNA_def_property_ui_text(prop, "Profile Shape", "Shape of the profile");
-  RNA_def_property_translation_context(prop,
-                                       BLT_I18NCONTEXT_ID_CURVE_LEGACY); /* Abusing id_curve :/ */
+  srna.add_enum("profile_shape")
+      .items(rna_enum_proportional_falloff_curve_only_items)
+      .default_value(PROP_SMOOTH)
+      .label("Profile Shape")
+      .description("Shape of the profile")
+      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY); /* Abusing id_curve :/ */
 }
 
 static void mesh_operator_edgering_props_get(wmOperator *op, EdgeRingOpSubdProps *op_props)
@@ -304,13 +299,13 @@ static wmOperatorStatus edbm_subdivide_edge_ring_exec(bContext *C, wmOperator *o
   mesh_operator_edgering_props_get(op, &op_props);
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totedgesel == 0) {
+    if (bm->totedgesel == 0) {
       continue;
     }
 
-    if (!EDBM_op_callf(em,
+    if (!EDBM_op_callf(bm,
                        op,
                        "subdivide_edgering edges=%he interp_mode=%i cuts=%i smooth=%f "
                        "profile_shape=%i profile_shape_factor=%f",
@@ -367,25 +362,26 @@ static wmOperatorStatus edbm_unsubdivide_exec(bContext *C, wmOperator *op)
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if ((em->bm->totvertsel == 0) && (em->bm->totedgesel == 0) && (em->bm->totfacesel == 0)) {
+    if ((bm->totvertsel == 0) && (bm->totedgesel == 0) && (bm->totfacesel == 0)) {
       continue;
     }
 
     BMOperator bmop;
-    EDBM_op_init(em, &bmop, op, "unsubdivide verts=%hv iterations=%i", BM_ELEM_SELECT, iterations);
+    EDBM_op_init(bm, &bmop, op, "unsubdivide verts=%hv iterations=%i", BM_ELEM_SELECT, iterations);
 
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
     if ((em->selectmode & SCE_SELECT_VERTEX) == 0) {
-      EDBM_selectmode_flush_ex(em, SCE_SELECT_VERTEX); /* need to flush vert->face first */
+      EDBM_selectmode_flush_ex(bm, SCE_SELECT_VERTEX); /* need to flush vert->face first */
     }
-    EDBM_selectmode_flush(em);
+    EDBM_selectmode_flush(bm, em->selectmode);
 
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -412,8 +408,13 @@ void MESH_OT_unsubdivide(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_int(
-      ot->srna, "iterations", 2, 1, 1000, "Iterations", "Number of times to un-subdivide", 1, 100);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("iterations")
+      .label("Iterations")
+      .description("Number of times to un-subdivide")
+      .default_value(2)
+      .range(1, 1000)
+      .soft_range(1, 100);
 }
 
 /** \} */
@@ -454,53 +455,53 @@ static wmOperatorStatus edbm_delete_exec(bContext *C, wmOperator *op)
   bool changed_multi = false;
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     const int type = RNA_enum_get(op->ptr, "type");
 
     switch (type) {
       case MESH_DELETE_VERT: /* Erase Vertices */
-        if (em->bm->totvertsel == 0) {
+        if (bm->totvertsel == 0) {
           continue;
         }
-        BM_custom_loop_normals_to_vector_layer(em->bm);
-        if (!EDBM_op_callf(em, op, "delete geom=%hv context=%i", BM_ELEM_SELECT, DEL_VERTS)) {
+        BM_custom_loop_normals_to_vector_layer(bm);
+        if (!EDBM_op_callf(bm, op, "delete geom=%hv context=%i", BM_ELEM_SELECT, DEL_VERTS)) {
           continue;
         }
         break;
       case MESH_DELETE_EDGE: /* Erase Edges */
-        if (em->bm->totedgesel == 0) {
+        if (bm->totedgesel == 0) {
           continue;
         }
-        BM_custom_loop_normals_to_vector_layer(em->bm);
-        if (!EDBM_op_callf(em, op, "delete geom=%he context=%i", BM_ELEM_SELECT, DEL_EDGES)) {
+        BM_custom_loop_normals_to_vector_layer(bm);
+        if (!EDBM_op_callf(bm, op, "delete geom=%he context=%i", BM_ELEM_SELECT, DEL_EDGES)) {
           continue;
         }
         break;
       case MESH_DELETE_FACE: /* Erase Faces */
-        if (em->bm->totfacesel == 0) {
+        if (bm->totfacesel == 0) {
           continue;
         }
-        BM_custom_loop_normals_to_vector_layer(em->bm);
-        if (!EDBM_op_callf(em, op, "delete geom=%hf context=%i", BM_ELEM_SELECT, DEL_FACES)) {
+        BM_custom_loop_normals_to_vector_layer(bm);
+        if (!EDBM_op_callf(bm, op, "delete geom=%hf context=%i", BM_ELEM_SELECT, DEL_FACES)) {
           continue;
         }
         break;
       case MESH_DELETE_EDGE_FACE: /* Edges and Faces */
-        if ((em->bm->totedgesel == 0) && (em->bm->totfacesel == 0)) {
+        if ((bm->totedgesel == 0) && (bm->totfacesel == 0)) {
           continue;
         }
-        BM_custom_loop_normals_to_vector_layer(em->bm);
-        if (!EDBM_op_callf(em, op, "delete geom=%hef context=%i", BM_ELEM_SELECT, DEL_EDGESFACES))
+        BM_custom_loop_normals_to_vector_layer(bm);
+        if (!EDBM_op_callf(bm, op, "delete geom=%hef context=%i", BM_ELEM_SELECT, DEL_EDGESFACES))
         {
           continue;
         }
         break;
       case MESH_DELETE_ONLY_FACE: /* Only faces. */
-        if (em->bm->totfacesel == 0) {
+        if (bm->totfacesel == 0) {
           continue;
         }
-        BM_custom_loop_normals_to_vector_layer(em->bm);
-        if (!EDBM_op_callf(em, op, "delete geom=%hf context=%i", BM_ELEM_SELECT, DEL_ONLYFACES)) {
+        BM_custom_loop_normals_to_vector_layer(bm);
+        if (!EDBM_op_callf(bm, op, "delete geom=%hf context=%i", BM_ELEM_SELECT, DEL_ONLYFACES)) {
           continue;
         }
         break;
@@ -511,9 +512,9 @@ static wmOperatorStatus edbm_delete_exec(bContext *C, wmOperator *op)
 
     changed_multi = true;
 
-    EDBM_flag_disable_all(em, BM_ELEM_SELECT);
+    EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
 
-    BM_custom_loop_normals_from_vector_layer(em->bm, false);
+    BM_custom_loop_normals_from_vector_layer(bm, false);
 
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -536,7 +537,6 @@ void MESH_OT_delete(wmOperatorType *ot)
       {MESH_DELETE_FACE, "FACE", 0, "Faces", ""},
       {MESH_DELETE_EDGE_FACE, "EDGE_FACE", 0, "Only Edges & Faces", ""},
       {MESH_DELETE_ONLY_FACE, "ONLY_FACE", 0, "Only Faces", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -554,13 +554,14 @@ void MESH_OT_delete(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          prop_mesh_delete_types,
-                          MESH_DELETE_VERT,
-                          "Type",
-                          "Method used for deleting mesh data");
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .description("Method used for deleting mesh data")
+                 .items(prop_mesh_delete_types)
+                 .default_value(MESH_DELETE_VERT)
+                 .hidden()
+                 .skip_save();
 }
 
 /** \} */
@@ -601,9 +602,7 @@ static wmOperatorStatus edbm_delete_loose_exec(bContext *C, wmOperator *op)
   const bool use_faces = (RNA_boolean_get(op->ptr, "use_faces") && totelem_old_sel[2]);
 
   for (Object *obedit : objects) {
-
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     BMIter iter;
 
     BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
@@ -644,7 +643,7 @@ static wmOperatorStatus edbm_delete_loose_exec(bContext *C, wmOperator *op)
       BM_mesh_delete_hflag_context(bm, BM_ELEM_TAG, DEL_VERTS);
     }
 
-    EDBM_flag_disable_all(em, BM_ELEM_SELECT);
+    EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
 
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -677,9 +676,13 @@ void MESH_OT_delete_loose(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_boolean(ot->srna, "use_verts", true, "Vertices", "Remove loose vertices");
-  RNA_def_boolean(ot->srna, "use_edges", true, "Edges", "Remove loose edges");
-  RNA_def_boolean(ot->srna, "use_faces", false, "Faces", "Remove loose faces");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_verts")
+      .label("Vertices")
+      .description("Remove loose vertices")
+      .default_value(true);
+  srna.add_bool("use_edges").label("Edges").description("Remove loose edges").default_value(true);
+  srna.add_bool("use_faces").label("Faces").description("Remove loose faces");
 }
 
 /** \} */
@@ -696,13 +699,13 @@ static wmOperatorStatus edbm_collapse_edge_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totedgesel == 0) {
+    if (bm->totedgesel == 0) {
       continue;
     }
 
-    if (!EDBM_op_callf(em, op, "collapse edges=%he uvs=%b", BM_ELEM_SELECT, true)) {
+    if (!EDBM_op_callf(bm, op, "collapse edges=%he uvs=%b", BM_ELEM_SELECT, true)) {
       continue;
     }
 
@@ -929,15 +932,16 @@ static wmOperatorStatus edbm_add_edge_face_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if ((em->bm->totvertsel == 0) && (em->bm->totedgesel == 0) && (em->bm->totfacesel == 0)) {
+    if ((bm->totvertsel == 0) && (bm->totedgesel == 0) && (bm->totfacesel == 0)) {
       continue;
     }
 
-    bool use_smooth = edbm_add_edge_face__smooth_get(em->bm);
-    int totedge_orig = em->bm->totedge;
-    int totface_orig = em->bm->totface;
+    bool use_smooth = edbm_add_edge_face__smooth_get(bm);
+    int totedge_orig = bm->totedge;
+    int totface_orig = bm->totface;
 
     BMOperator bmop;
 #ifdef USE_FACE_CREATE_SEL_EXTEND
@@ -946,9 +950,9 @@ static wmOperatorStatus edbm_add_edge_face_exec(bContext *C, wmOperator *op)
 
     /* be extra clever, figure out if a partial selection should be extended so we can create
      * geometry with single vert or single edge selection. */
-    ele_desel = edbm_add_edge_face_exec__tricky_extend_sel(em->bm);
+    ele_desel = edbm_add_edge_face_exec__tricky_extend_sel(bm);
 #endif
-    if (!EDBM_op_init(em,
+    if (!EDBM_op_init(bm,
                       &bmop,
                       op,
                       "contextual_create geom=%hfev mat_nr=%i use_smooth=%b",
@@ -959,11 +963,11 @@ static wmOperatorStatus edbm_add_edge_face_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
     /* cancel if nothing was done */
-    if ((totedge_orig == em->bm->totedge) && (totface_orig == em->bm->totface)) {
-      EDBM_op_finish(em, &bmop, op, true);
+    if ((totedge_orig == bm->totedge) && (totface_orig == bm->totface)) {
+      EDBM_op_finish(bm, &bmop, op, true);
       continue;
     }
 #ifdef USE_FACE_CREATE_SEL_EXTEND
@@ -973,7 +977,7 @@ static wmOperatorStatus edbm_add_edge_face_exec(bContext *C, wmOperator *op)
         (ele_desel_face = static_cast<BMFace *>(
              BMO_slot_buffer_get_first(bmop.slots_out, "faces.out"))))
     {
-      edbm_add_edge_face_exec__tricky_finalize_sel(em->bm, ele_desel, ele_desel_face);
+      edbm_add_edge_face_exec__tricky_finalize_sel(bm, ele_desel, ele_desel_face);
     }
     else
 #endif
@@ -985,17 +989,15 @@ static wmOperatorStatus edbm_add_edge_face_exec(bContext *C, wmOperator *op)
        * won't include hidden edges that already existed.
        */
       BMO_slot_buffer_hflag_disable(
-          em->bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_HIDDEN, true);
+          bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_HIDDEN, true);
       BMO_slot_buffer_hflag_disable(
-          em->bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_HIDDEN, false);
+          bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_HIDDEN, false);
 
-      BMO_slot_buffer_hflag_enable(
-          em->bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
-      BMO_slot_buffer_hflag_enable(
-          em->bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_SELECT, true);
+      BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
+      BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_SELECT, true);
     }
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
@@ -1047,8 +1049,7 @@ static wmOperatorStatus edbm_mark_seam_exec(bContext *C, wmOperator *op)
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     if (bm->totedgesel == 0) {
       continue;
@@ -1088,8 +1089,6 @@ static wmOperatorStatus edbm_mark_seam_exec(bContext *C, wmOperator *op)
 
 void MESH_OT_mark_seam(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Mark Seam";
   ot->idname = "MESH_OT_mark_seam";
@@ -1102,8 +1101,8 @@ void MESH_OT_mark_seam(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_boolean(ot->srna, "clear", false, "Clear", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("clear").label("Clear").hidden().skip_save();
 
   WM_operatortype_props_advanced_begin(ot);
 }
@@ -1127,8 +1126,7 @@ static wmOperatorStatus edbm_mark_sharp_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     if ((use_verts && bm->totvertsel == 0) || (!use_verts && bm->totedgesel == 0)) {
       continue;
@@ -1161,8 +1159,6 @@ static wmOperatorStatus edbm_mark_sharp_exec(bContext *C, wmOperator *op)
 
 void MESH_OT_mark_sharp(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Mark Sharp";
   ot->idname = "MESH_OT_mark_sharp";
@@ -1175,15 +1171,12 @@ void MESH_OT_mark_sharp(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_boolean(ot->srna, "clear", false, "Clear", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(
-      ot->srna,
-      "use_verts",
-      false,
-      "Vertices",
-      "Consider vertices instead of edges to select which edges to (un)tag as sharp");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("clear").label("Clear").hidden().skip_save();
+  srna.add_bool("use_verts")
+      .label("Vertices")
+      .description("Consider vertices instead of edges to select which edges to (un)tag as sharp")
+      .skip_save();
 }
 
 /** \} */
@@ -1192,9 +1185,9 @@ void MESH_OT_mark_sharp(wmOperatorType *ot)
 /** \name Connect Vertex Path Operator
  * \{ */
 
-static bool edbm_connect_vert_pair(BMEditMesh *em, Mesh *mesh, wmOperator *op)
+static bool edbm_connect_vert_pair(EditMesh *em, Mesh *mesh, wmOperator *op)
 {
-  BMesh *bm = em->bm;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
   BMOperator bmop;
   const int verts_len = bm->totvertsel;
   bool is_pair = (verts_len == 2);
@@ -1229,7 +1222,7 @@ static bool edbm_connect_vert_pair(BMEditMesh *em, Mesh *mesh, wmOperator *op)
   }
 
   if (is_pair) {
-    if (!EDBM_op_init(em,
+    if (!EDBM_op_init(bm,
                       &bmop,
                       op,
                       "connect_vert_pair verts=%eb verts_exclude=%hv faces_exclude=%hf",
@@ -1242,7 +1235,7 @@ static bool edbm_connect_vert_pair(BMEditMesh *em, Mesh *mesh, wmOperator *op)
     }
   }
   else {
-    if (!EDBM_op_init(em,
+    if (!EDBM_op_init(bm,
                       &bmop,
                       op,
                       "connect_verts verts=%eb faces_exclude=%hf check_degenerate=%b",
@@ -1255,7 +1248,7 @@ static bool edbm_connect_vert_pair(BMEditMesh *em, Mesh *mesh, wmOperator *op)
     }
   }
   if (checks_succeded) {
-    BMBackup em_backup = EDBM_redo_state_store(em);
+    BMBackup em_backup = EDBM_redo_state_store(bm);
 
     BM_custom_loop_normals_to_vector_layer(bm);
 
@@ -1265,22 +1258,21 @@ static bool edbm_connect_vert_pair(BMEditMesh *em, Mesh *mesh, wmOperator *op)
 
     if (len && is_pair) {
       /* new verts have been added, we have to select the edges, not just flush */
-      BMO_slot_buffer_hflag_enable(
-          em->bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_SELECT, true);
+      BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_SELECT, true);
     }
 
     bool em_backup_free = true;
-    if (!EDBM_op_finish(em, &bmop, op, false)) {
+    if (!EDBM_op_finish(bm, &bmop, op, false)) {
       len = 0;
     }
     else if (failure) {
       len = 0;
-      EDBM_redo_state_restore_and_free(&em_backup, em, true);
+      EDBM_redo_state_restore_and_free(&em_backup, em, bm, true);
       em_backup_free = false;
     }
     else {
       /* so newly created edges get the selection state from the vertex */
-      EDBM_selectmode_flush(em);
+      EDBM_selectmode_flush(bm, em->selectmode);
 
       BM_custom_loop_normals_from_vector_layer(bm, false);
 
@@ -1310,7 +1302,7 @@ static wmOperatorStatus edbm_vert_connect_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
 
     if (!edbm_connect_vert_pair(em, id_cast<Mesh *>(obedit->data), op)) {
       failed_objects_len++;
@@ -1345,8 +1337,8 @@ void MESH_OT_vert_connect(wmOperatorType *ot)
  */
 static bool bm_vert_is_select_history_open(BMesh *bm)
 {
-  BMEditSelection *ele_a = static_cast<BMEditSelection *>(bm->selected.first);
-  BMEditSelection *ele_b = static_cast<BMEditSelection *>(bm->selected.last);
+  BMEditSelection *ele_a = bm->selected.first();
+  BMEditSelection *ele_b = bm->selected.last();
   if ((ele_a->htype == BM_VERT) && (ele_b->htype == BM_VERT)) {
     if ((BM_iter_elem_count_flag(
              BM_EDGES_OF_VERT, reinterpret_cast<BMVert *>(ele_a->ele), BM_ELEM_SELECT, true) ==
@@ -1404,7 +1396,7 @@ static bool bm_vert_connect_select_history(BMesh *bm)
     // bool all_verts;
 
     /* ensure all verts have history */
-    for (ese = static_cast<BMEditSelection *>(bm->selected.first); ese; ese = ese->next, tot++) {
+    for (ese = bm->selected.first(); ese; ese = ese->next, tot++) {
       BMVert *v;
       if (ese->htype != BM_VERT) {
         break;
@@ -1427,15 +1419,13 @@ static bool bm_vert_connect_select_history(BMesh *bm)
          * later before connecting. See #154197 */
         const bool is_multi_cut = (bm->totvertsel > 2);
         if (is_multi_cut) {
-          for (ese_last = static_cast<BMEditSelection *>(bm->selected.first); ese_last;
-               ese_last = ese_last->next)
-          {
+          for (ese_last = bm->selected.first(); ese_last; ese_last = ese_last->next) {
             BMVert *v = reinterpret_cast<BMVert *>(ese_last->ele);
             BM_vert_normal_update(v);
             orig_normals.add(v, v->no);
           }
         }
-        ese_last = static_cast<BMEditSelection *>(bm->selected.first);
+        ese_last = bm->selected.first();
         ese = ese_last->next;
 
         do {
@@ -1467,12 +1457,9 @@ static bool bm_vert_connect_select_history(BMesh *bm)
       if (changed == false) {
         /* existing loops: close the selection */
         if (bm_vert_is_select_history_open(bm)) {
-          changed |= bm_vert_connect_pair(
-              bm,
-              reinterpret_cast<BMVert *>(
-                  (static_cast<BMEditSelection *>(bm->selected.first))->ele),
-              reinterpret_cast<BMVert *>(
-                  (static_cast<BMEditSelection *>(bm->selected.last))->ele));
+          changed |= bm_vert_connect_pair(bm,
+                                          reinterpret_cast<BMVert *>(bm->selected.first()->ele),
+                                          reinterpret_cast<BMVert *>(bm->selected.last()->ele));
 
           if (changed) {
             return true;
@@ -1484,7 +1471,7 @@ static bool bm_vert_connect_select_history(BMesh *bm)
     else {
       /* no faces, simply connect the verts by edges */
       BMEditSelection *ese_prev;
-      ese_prev = static_cast<BMEditSelection *>(bm->selected.first);
+      ese_prev = bm->selected.first();
       ese = ese_prev->next;
 
       do {
@@ -1509,8 +1496,8 @@ static bool bm_vert_connect_select_history(BMesh *bm)
         /* existing loops: close the selection */
         if (bm_vert_is_select_history_open(bm)) {
           BMEdge *e;
-          ese_prev = static_cast<BMEditSelection *>(bm->selected.first);
-          ese = static_cast<BMEditSelection *>(bm->selected.last);
+          ese_prev = bm->selected.first();
+          ese = bm->selected.last();
           e = BM_edge_create(bm,
                              reinterpret_cast<BMVert *>(ese_prev->ele),
                              reinterpret_cast<BMVert *>(ese->ele),
@@ -1575,16 +1562,12 @@ static bool bm_vert_connect_select_history_edge_to_vert_path(
     }
 
     v = (&e_curr->v1)[side];
-    if (!bm->selected.last ||
-        reinterpret_cast<BMVert *>((static_cast<BMEditSelection *>(bm->selected.last))->ele) != v)
-    {
+    if (!bm->selected.last() || reinterpret_cast<BMVert *>(bm->selected.last()->ele) != v) {
       BM_select_history_store_notest(bm, v);
     }
 
     v = (&e_curr->v1)[!side];
-    if (!bm->selected.first ||
-        reinterpret_cast<BMVert *>((static_cast<BMEditSelection *>(bm->selected.first))->ele) != v)
-    {
+    if (!bm->selected.first() || reinterpret_cast<BMVert *>(bm->selected.first()->ele) != v) {
       BM_select_history_store_head_notest(bm, v);
     }
 
@@ -1610,9 +1593,9 @@ static wmOperatorStatus edbm_vert_connect_path_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
-    const bool is_pair = (em->bm->totvertsel == 2);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    const bool is_pair = (bm->totvertsel == 2);
     ListBaseT<BMEditSelection> selected_orig = {nullptr, nullptr};
 
     if (bm->totvertsel == 0) {
@@ -1641,8 +1624,8 @@ static wmOperatorStatus edbm_vert_connect_path_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    if (bm->selected.first) {
-      BMEditSelection *ese = static_cast<BMEditSelection *>(bm->selected.first);
+    if (bm->selected.first()) {
+      BMEditSelection *ese = bm->selected.first();
       if (ese->htype == BM_EDGE) {
         if (bm_vert_connect_select_history_edge_to_vert_path(bm, &selected_orig)) {
           std::swap(bm->selected, selected_orig);
@@ -1653,7 +1636,7 @@ static wmOperatorStatus edbm_vert_connect_path_exec(bContext *C, wmOperator *op)
     BM_custom_loop_normals_to_vector_layer(bm);
 
     if (bm_vert_connect_select_history(bm)) {
-      EDBM_selectmode_flush(em);
+      EDBM_selectmode_flush(bm, em->selectmode);
 
       BM_custom_loop_normals_from_vector_layer(bm, false);
 
@@ -1722,14 +1705,14 @@ static wmOperatorStatus edbm_vert_connect_concave_exec(bContext *C, wmOperator *
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totfacesel == 0) {
+    if (bm->totfacesel == 0) {
       continue;
     }
 
     if (!EDBM_op_call_and_selectf(
-            em, op, "faces.out", true, "connect_verts_concave faces=%hf", BM_ELEM_SELECT))
+            bm, op, "faces.out", true, "connect_verts_concave faces=%hf", BM_ELEM_SELECT))
     {
       continue;
     }
@@ -1774,13 +1757,13 @@ static wmOperatorStatus edbm_vert_connect_nonplaner_exec(bContext *C, wmOperator
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totfacesel == 0) {
+    if (bm->totfacesel == 0) {
       continue;
     }
 
-    if (!EDBM_op_call_and_selectf(em,
+    if (!EDBM_op_call_and_selectf(bm,
                                   op,
                                   "faces.out",
                                   true,
@@ -1803,8 +1786,6 @@ static wmOperatorStatus edbm_vert_connect_nonplaner_exec(bContext *C, wmOperator
 
 void MESH_OT_vert_connect_nonplanar(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Split Non-Planar Faces";
   ot->idname = "MESH_OT_vert_connect_nonplanar";
@@ -1818,17 +1799,12 @@ void MESH_OT_vert_connect_nonplanar(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  prop = RNA_def_float_rotation(ot->srna,
-                                "angle_limit",
-                                0,
-                                nullptr,
-                                0.0f,
-                                DEG2RADF(180.0f),
-                                "Max Angle",
-                                "Angle limit",
-                                0.0f,
-                                DEG2RADF(180.0f));
-  RNA_def_property_float_default(prop, DEG2RADF(5.0f));
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("angle_limit", PROP_ANGLE)
+      .label("Max Angle")
+      .description("Angle limit")
+      .range(0.0f, DEG2RADF(180.0f))
+      .default_value(DEG2RADF(5.0f));
 }
 
 /** \} */
@@ -1851,9 +1827,9 @@ static wmOperatorStatus edbm_face_make_planar_exec(bContext *C, wmOperator *op)
   int totobjects = 0;
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totfacesel == 0) {
+    if (bm->totfacesel == 0) {
       continue;
     }
 
@@ -1864,7 +1840,7 @@ static wmOperatorStatus edbm_face_make_planar_exec(bContext *C, wmOperator *op)
     totobjects++;
 
     if (!EDBM_op_callf(
-            em, op, "planar_faces faces=%hf iterations=%i factor=%f", BM_ELEM_SELECT, repeat, fac))
+            bm, op, "planar_faces faces=%hf iterations=%i factor=%f", BM_ELEM_SELECT, repeat, fac))
     {
       continue;
     }
@@ -1894,8 +1870,14 @@ void MESH_OT_face_make_planar(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_float(ot->srna, "factor", 1.0f, -10.0f, 10.0f, "Factor", "", 0.0f, 1.0f);
-  RNA_def_int(ot->srna, "repeat", 1, 1, 10000, "Iterations", "", 1, 200);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor")
+      .label("Factor")
+      .default_value(1.0f)
+      .range(-10.0f, 10.0f)
+      .soft_range(0.0f, 1.0f)
+      .step(1);
+  srna.add_int("repeat").label("Iterations").default_value(1).range(1, 10000).soft_range(1, 200);
 }
 
 /** \} */
@@ -1904,24 +1886,24 @@ void MESH_OT_face_make_planar(wmOperatorType *ot)
 /** \name Split Edge Operator
  * \{ */
 
-static bool edbm_edge_split_selected_edges(wmOperator *op, Object *obedit, BMEditMesh *em)
+static bool edbm_edge_split_selected_edges(wmOperator *op, Object *obedit, EditMesh *em)
 {
-  BMesh *bm = em->bm;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   if (bm->totedgesel == 0) {
     return false;
   }
 
-  BM_custom_loop_normals_to_vector_layer(em->bm);
+  BM_custom_loop_normals_to_vector_layer(bm);
 
   if (!EDBM_op_call_and_selectf(
-          em, op, "edges.out", false, "split_edges edges=%he", BM_ELEM_SELECT))
+          bm, op, "edges.out", false, "split_edges edges=%he", BM_ELEM_SELECT))
   {
     return false;
   }
 
-  BM_custom_loop_normals_from_vector_layer(em->bm, false);
+  BM_custom_loop_normals_from_vector_layer(bm, false);
 
-  EDBM_select_flush_from_verts(em, true);
+  EDBM_select_flush_from_verts(bm, em->selectmode, true);
   EDBMUpdate_Params params{};
   params.calc_looptris = true;
   params.calc_normals = false;
@@ -1931,9 +1913,9 @@ static bool edbm_edge_split_selected_edges(wmOperator *op, Object *obedit, BMEdi
   return true;
 }
 
-static bool edbm_edge_split_selected_verts(wmOperator *op, Object *obedit, BMEditMesh *em)
+static bool edbm_edge_split_selected_verts(wmOperator *op, Object *obedit, EditMesh *em)
 {
-  BMesh *bm = em->bm;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
   /* Note that tracking vertices through the 'split_edges' operator is complicated.
    * Instead, tag loops for selection. */
@@ -1941,7 +1923,7 @@ static bool edbm_edge_split_selected_verts(wmOperator *op, Object *obedit, BMEdi
     return false;
   }
 
-  BM_custom_loop_normals_to_vector_layer(em->bm);
+  BM_custom_loop_normals_to_vector_layer(bm);
 
   /* Flush from vertices to edges. */
   BMIter iter;
@@ -1962,7 +1944,7 @@ static bool edbm_edge_split_selected_verts(wmOperator *op, Object *obedit, BMEdi
     }
   }
 
-  if (!EDBM_op_callf(em,
+  if (!EDBM_op_callf(bm,
                      op,
                      "split_edges edges=%he verts=%hv use_verts=%b",
                      BM_ELEM_TAG,
@@ -1972,12 +1954,12 @@ static bool edbm_edge_split_selected_verts(wmOperator *op, Object *obedit, BMEdi
     return false;
   }
 
-  BM_ITER_MESH (eed, &iter, em->bm, BM_EDGES_OF_MESH) {
+  BM_ITER_MESH (eed, &iter, bm, BM_EDGES_OF_MESH) {
     if (eed->l != nullptr) {
       BMLoop *l_iter = eed->l;
       do {
         if (BM_elem_flag_test(l_iter, BM_ELEM_TAG)) {
-          BM_vert_select_set(em->bm, l_iter->v, true);
+          BM_vert_select_set(bm, l_iter->v, true);
         }
       } while ((l_iter = l_iter->radial_next) != eed->l);
     }
@@ -1994,9 +1976,9 @@ static bool edbm_edge_split_selected_verts(wmOperator *op, Object *obedit, BMEdi
     }
   }
 
-  BM_custom_loop_normals_from_vector_layer(em->bm, false);
+  BM_custom_loop_normals_from_vector_layer(bm, false);
 
-  EDBM_select_flush_from_verts(em, true);
+  EDBM_select_flush_from_verts(bm, em->selectmode, true);
   EDBMUpdate_Params params{};
   params.calc_looptris = true;
   params.calc_normals = false;
@@ -2016,7 +1998,7 @@ static wmOperatorStatus edbm_edge_split_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
 
     switch (type) {
       case BM_VERT:
@@ -2059,11 +2041,14 @@ void MESH_OT_edge_split(wmOperatorType *ot)
        0,
        "Faces & Edges by Vertices",
        "Split faces and edges connected to selected vertices"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", split_type_items, BM_EDGE, "Type", "Method to use for splitting");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .description("Method to use for splitting")
+                 .items(split_type_items)
+                 .default_value(BM_EDGE);
 }
 
 /** \} */
@@ -2082,16 +2067,15 @@ static wmOperatorStatus edbm_duplicate_exec(bContext *C, wmOperator *op)
   bool changed = false;
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    if (em->bm->totvertsel == 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totvertsel == 0) {
       continue;
     }
 
     BMOperator bmop;
-    BMesh *bm = em->bm;
     changed = true;
 
-    EDBM_op_init(em,
+    EDBM_op_init(bm,
                  &bmop,
                  op,
                  "duplicate geom=%hvef use_select_history=%b use_edge_flip_from_face=%b",
@@ -2104,7 +2088,7 @@ static wmOperatorStatus edbm_duplicate_exec(bContext *C, wmOperator *op)
     /* de-select all would clear otherwise */
     BM_SELECT_HISTORY_BACKUP(bm);
 
-    EDBM_flag_disable_all(em, BM_ELEM_SELECT);
+    EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
 
     BMO_slot_buffer_hflag_enable(
         bm, bmop.slots_out, "geom.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, true);
@@ -2112,7 +2096,7 @@ static wmOperatorStatus edbm_duplicate_exec(bContext *C, wmOperator *op)
     /* Rebuild edit-selection. */
     BM_SELECT_HISTORY_RESTORE(bm);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
     EDBMUpdate_Params params{};
@@ -2150,9 +2134,12 @@ void MESH_OT_duplicate(wmOperatorType *ot)
   ot->poll = ED_operator_editmesh;
 
   /* to give to transform */
-  PropertyRNA *prop = RNA_def_int(
-      ot->srna, "mode", ed::transform::TFM_TRANSLATION, 0, INT_MAX, "Mode", "", 0, INT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("mode")
+      .label("Mode")
+      .default_value(ed::transform::TFM_TRANSLATION)
+      .range(0, INT_MAX)
+      .hidden();
 }
 
 static BMLoopNorEditDataArray *flip_custom_normals_init_data(BMesh *bm)
@@ -2257,14 +2244,13 @@ static bool flip_custom_normals(BMesh *bm, BMLoopNorEditDataArray *lnors_ed_arr)
 /** \name Flip Normals Operator
  * \{ */
 
-static void edbm_flip_normals_custom_loop_normals(Object *obedit, BMEditMesh *em)
+static void edbm_flip_normals_custom_loop_normals(Object *obedit, BMesh *bm)
 {
-  if (!CustomData_has_layer_named(&em->bm->ldata, CD_PROP_INT16_2D, "custom_normal")) {
+  if (!CustomData_has_layer_named(&bm->ldata, CD_PROP_INT16_2D, "custom_normal")) {
     return;
   }
 
   /* The mesh has custom normal data, flip them. */
-  BMesh *bm = em->bm;
 
   BM_lnorspace_update(bm);
   BMLoopNorEditDataArray *lnors_ed_arr = BM_loop_normal_editdata_array_init(bm, false);
@@ -2284,9 +2270,9 @@ static void edbm_flip_normals_custom_loop_normals(Object *obedit, BMEditMesh *em
   EDBM_update(id_cast<Mesh *>(obedit->data), &params);
 }
 
-static void edbm_flip_quad_tessellation(wmOperator *op, Object *obedit, BMEditMesh *em)
+static void edbm_flip_quad_tessellation(wmOperator *op, Object *obedit, BMesh *bm)
 {
-  if (EDBM_op_callf(em, op, "flip_quad_tessellation faces=%hf", BM_ELEM_SELECT)) {
+  if (EDBM_op_callf(bm, op, "flip_quad_tessellation faces=%hf", BM_ELEM_SELECT)) {
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
     params.calc_normals = false;
@@ -2295,19 +2281,18 @@ static void edbm_flip_quad_tessellation(wmOperator *op, Object *obedit, BMEditMe
   }
 }
 
-static void edbm_flip_normals_face_winding(wmOperator *op, Object *obedit, BMEditMesh *em)
+static void edbm_flip_normals_face_winding(wmOperator *op, Object *obedit, BMesh *bm)
 {
-
   bool has_flipped_faces = false;
 
   /* See if we have any custom normals to flip. */
-  BMLoopNorEditDataArray *lnors_ed_arr = flip_custom_normals_init_data(em->bm);
+  BMLoopNorEditDataArray *lnors_ed_arr = flip_custom_normals_init_data(bm);
 
-  if (EDBM_op_callf(em, op, "reverse_faces faces=%hf flip_multires=%b", BM_ELEM_SELECT, true)) {
+  if (EDBM_op_callf(bm, op, "reverse_faces faces=%hf flip_multires=%b", BM_ELEM_SELECT, true)) {
     has_flipped_faces = true;
   }
 
-  if (flip_custom_normals(em->bm, lnors_ed_arr) || has_flipped_faces) {
+  if (flip_custom_normals(bm, lnors_ed_arr) || has_flipped_faces) {
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
     params.calc_normals = false;
@@ -2329,11 +2314,11 @@ static wmOperatorStatus edbm_flip_quad_tessellation_exec(bContext *C, wmOperator
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    if (em->bm->totfacesel == 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totfacesel == 0) {
       continue;
     }
-    edbm_flip_quad_tessellation(op, obedit, em);
+    edbm_flip_quad_tessellation(op, obedit, bm);
   }
 
   return OPERATOR_FINISHED;
@@ -2350,19 +2335,19 @@ static wmOperatorStatus edbm_flip_normals_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     if (only_clnors) {
-      if ((em->bm->totvertsel == 0) && (em->bm->totedgesel == 0) && (em->bm->totfacesel == 0)) {
+      if ((bm->totvertsel == 0) && (bm->totedgesel == 0) && (bm->totfacesel == 0)) {
         continue;
       }
-      edbm_flip_normals_custom_loop_normals(obedit, em);
+      edbm_flip_normals_custom_loop_normals(obedit, bm);
     }
     else {
-      if (em->bm->totfacesel == 0) {
+      if (bm->totfacesel == 0) {
         continue;
       }
-      edbm_flip_normals_face_winding(op, obedit, em);
+      edbm_flip_normals_face_winding(op, obedit, bm);
     }
   }
 
@@ -2383,11 +2368,10 @@ void MESH_OT_flip_normals(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "only_clnors",
-                  false,
-                  "Custom Normals Only",
-                  "Only flip the custom loop normals of the selected elements");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("only_clnors")
+      .label("Custom Normals Only")
+      .description("Only flip the custom loop normals of the selected elements");
 }
 
 /** \} */
@@ -2414,16 +2398,17 @@ static wmOperatorStatus edbm_edge_rotate_selected_exec(bContext *C, wmOperator *
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     int tot = 0;
 
-    if (em->bm->totedgesel == 0) {
+    if (bm->totedgesel == 0) {
       continue;
     }
     no_selected_edges = false;
 
     /* first see if we have two adjacent faces */
-    BM_ITER_MESH (eed, &iter, em->bm, BM_EDGES_OF_MESH) {
+    BM_ITER_MESH (eed, &iter, bm, BM_EDGES_OF_MESH) {
       BM_elem_flag_disable(eed, BM_ELEM_TAG);
       if (BM_elem_flag_test(eed, BM_ELEM_SELECT)) {
         BMFace *fa, *fb;
@@ -2446,19 +2431,17 @@ static wmOperatorStatus edbm_edge_rotate_selected_exec(bContext *C, wmOperator *
     invalid_selected_edges = false;
 
     BMOperator bmop;
-    EDBM_op_init(em, &bmop, op, "rotate_edges edges=%he use_ccw=%b", BM_ELEM_TAG, use_ccw);
+    EDBM_op_init(bm, &bmop, op, "rotate_edges edges=%he use_ccw=%b", BM_ELEM_TAG, use_ccw);
 
     /* avoids leaving old verts selected which can be a problem running multiple times,
      * since this means the edges become selected around the face
      * which then attempt to rotate */
-    BMO_slot_buffer_hflag_disable(em->bm, bmop.slots_in, "edges", BM_EDGE, BM_ELEM_SELECT, true);
+    BMO_slot_buffer_hflag_disable(bm, bmop.slots_in, "edges", BM_EDGE, BM_ELEM_SELECT, true);
 
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
     /* edges may rotate into hidden vertices, if this does _not_ run we get an illogical state */
-    BMO_slot_buffer_hflag_disable(
-        em->bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_HIDDEN, true);
-    BMO_slot_buffer_hflag_enable(
-        em->bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_SELECT, true);
+    BMO_slot_buffer_hflag_disable(bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_HIDDEN, true);
+    BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_SELECT, true);
 
     const int tot_rotate = BMO_slot_buffer_len(bmop.slots_out, "edges.out");
     const int tot_failed = tot - tot_rotate;
@@ -2469,12 +2452,12 @@ static wmOperatorStatus edbm_edge_rotate_selected_exec(bContext *C, wmOperator *
       /* If some edges fail to rotate, we need to re-select them,
        * otherwise we can end up with invalid selection
        * (unselected edge between 2 selected faces). */
-      BM_mesh_elem_hflag_enable_test(em->bm, BM_EDGE, BM_ELEM_SELECT, true, false, BM_ELEM_TAG);
+      BM_mesh_elem_hflag_enable_test(bm, BM_EDGE, BM_ELEM_SELECT, true, false, BM_ELEM_TAG);
     }
 
-    EDBM_selectmode_flush(em);
+    EDBM_selectmode_flush(bm, em->selectmode);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
@@ -2520,7 +2503,8 @@ void MESH_OT_edge_rotate(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_boolean(ot->srna, "use_ccw", false, "Counter Clockwise", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_ccw").label("Counter Clockwise");
 }
 
 /** \} */
@@ -2540,8 +2524,8 @@ static wmOperatorStatus edbm_hide_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     if (unselected) {
       if (em->selectmode & SCE_SELECT_VERTEX) {
@@ -2574,7 +2558,7 @@ static wmOperatorStatus edbm_hide_exec(bContext *C, wmOperator *op)
     EDBM_select_mirrored_extend_all(obedit, em);
 #endif
 
-    if (EDBM_mesh_hide(em, unselected)) {
+    if (EDBM_mesh_hide(bm, em->selectmode, unselected)) {
       EDBMUpdate_Params params{};
       params.calc_looptris = true;
       params.calc_normals = false;
@@ -2606,8 +2590,10 @@ void MESH_OT_hide(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_boolean(
-      ot->srna, "unselected", false, "Unselected", "Hide unselected rather than selected");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("unselected")
+      .label("Unselected")
+      .description("Hide unselected rather than selected");
 }
 
 /** \} */
@@ -2626,9 +2612,9 @@ static wmOperatorStatus edbm_reveal_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (EDBM_mesh_reveal(em, select)) {
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (EDBM_mesh_reveal(bm, em->selectmode, select)) {
       EDBMUpdate_Params params{};
       params.calc_looptris = true;
       params.calc_normals = false;
@@ -2654,7 +2640,8 @@ void MESH_OT_reveal(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna, "select", true, "Select", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("select").label("Select").default_value(true);
 }
 
 /** \} */
@@ -2673,9 +2660,9 @@ static wmOperatorStatus edbm_normals_make_consistent_exec(bContext *C, wmOperato
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totfacesel == 0) {
+    if (bm->totfacesel == 0) {
       continue;
     }
 
@@ -2683,16 +2670,16 @@ static wmOperatorStatus edbm_normals_make_consistent_exec(bContext *C, wmOperato
 
     if (inside) {
       /* Save custom normal data for later so we can flip them correctly. */
-      lnors_ed_arr = flip_custom_normals_init_data(em->bm);
+      lnors_ed_arr = flip_custom_normals_init_data(bm);
     }
 
-    if (!EDBM_op_callf(em, op, "recalc_face_normals faces=%hf", BM_ELEM_SELECT)) {
+    if (!EDBM_op_callf(bm, op, "recalc_face_normals faces=%hf", BM_ELEM_SELECT)) {
       continue;
     }
 
     if (inside) {
-      EDBM_op_callf(em, op, "reverse_faces faces=%hf flip_multires=%b", BM_ELEM_SELECT, true);
-      flip_custom_normals(em->bm, lnors_ed_arr);
+      EDBM_op_callf(bm, op, "reverse_faces faces=%hf flip_multires=%b", BM_ELEM_SELECT, true);
+      flip_custom_normals(bm, lnors_ed_arr);
       if (lnors_ed_arr != nullptr) {
         BM_loop_normal_editdata_array_free(lnors_ed_arr);
       }
@@ -2722,7 +2709,8 @@ void MESH_OT_normals_make_consistent(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna, "inside", false, "Inside", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("inside").label("Inside");
 }
 
 /** \} */
@@ -2752,12 +2740,13 @@ static wmOperatorStatus edbm_do_smooth_vertex_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
     Mesh *mesh = id_cast<Mesh *>(obedit->data);
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     bool mirrx = false, mirry = false, mirrz = false;
     float clip_dist = 0.0f;
     const bool use_topology = (mesh->editflag & ME_EDIT_MIRROR_TOPO) != 0;
 
-    if (em->bm->totvertsel == 0) {
+    if (bm->totvertsel == 0) {
       continue;
     }
 
@@ -2770,7 +2759,7 @@ static wmOperatorStatus edbm_do_smooth_vertex_exec(bContext *C, wmOperator *op)
 
     /* mirror before smooth */
     if ((id_cast<Mesh *>(obedit->data))->symmetry & ME_SYMMETRY_X) {
-      EDBM_verts_mirror_cache_begin(em, 0, false, true, false, use_topology);
+      EDBM_verts_mirror_cache_begin(em, bm, 0, false, true, false, use_topology);
     }
 
     /* if there is a mirror modifier with clipping, flag the verts that
@@ -2798,7 +2787,7 @@ static wmOperatorStatus edbm_do_smooth_vertex_exec(bContext *C, wmOperator *op)
 
     for (int i = 0; i < repeat; i++) {
       if (!EDBM_op_callf(
-              em,
+              bm,
               op,
               "smooth_vert verts=%hv factor=%f mirror_clip_x=%b mirror_clip_y=%b mirror_clip_z=%b "
               "clip_dist=%f use_axis_x=%b use_axis_y=%b use_axis_z=%b",
@@ -2821,7 +2810,7 @@ static wmOperatorStatus edbm_do_smooth_vertex_exec(bContext *C, wmOperator *op)
 
     /* apply mirror */
     if ((id_cast<Mesh *>(obedit->data))->symmetry & ME_SYMMETRY_X) {
-      EDBM_verts_mirror_apply(em, BM_ELEM_SELECT, 0);
+      EDBM_verts_mirror_apply(em, bm, BM_ELEM_SELECT, 0);
       EDBM_verts_mirror_cache_end(em);
       calc_normals = true;
     }
@@ -2854,16 +2843,34 @@ void MESH_OT_vertices_smooth(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_float_factor(
-      ot->srna, "factor", 0.0f, -10.0f, 10.0f, "Smoothing", "Smoothing factor", 0.0f, 1.0f);
-  RNA_def_int(
-      ot->srna, "repeat", 1, 1, 1000, "Repeat", "Number of times to smooth the mesh", 1, 100);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_float("factor", PROP_FACTOR)
+                 .label("Smoothing")
+                 .description("Smoothing factor")
+                 .range(-10.0f, 10.0f)
+                 .soft_range(0.0f, 1.0f)
+                 .step(1);
+  srna.add_int("repeat")
+      .label("Repeat")
+      .description("Number of times to smooth the mesh")
+      .default_value(1)
+      .range(1, 1000)
+      .soft_range(1, 100);
 
   WM_operatortype_props_advanced_begin(ot);
 
-  RNA_def_boolean(ot->srna, "xaxis", true, "X-Axis", "Smooth along the X axis");
-  RNA_def_boolean(ot->srna, "yaxis", true, "Y-Axis", "Smooth along the Y axis");
-  RNA_def_boolean(ot->srna, "zaxis", true, "Z-Axis", "Smooth along the Z axis");
+  srna.add_bool("xaxis")
+      .label("X-Axis")
+      .description("Smooth along the X axis")
+      .default_value(true);
+  srna.add_bool("yaxis")
+      .label("Y-Axis")
+      .description("Smooth along the Y axis")
+      .default_value(true);
+  srna.add_bool("zaxis")
+      .label("Z-Axis")
+      .description("Smooth along the Z axis")
+      .default_value(true);
 
   /* Set generic modal callbacks. */
   WM_operator_type_modal_from_exec_for_object_edit_coords(ot);
@@ -2897,11 +2904,12 @@ static wmOperatorStatus edbm_do_smooth_laplacian_vertex_exec(bContext *C, wmOper
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
     Mesh *mesh = id_cast<Mesh *>(obedit->data);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
     bool use_topology = (mesh->editflag & ME_EDIT_MIRROR_TOPO) != 0;
 
-    if (em->bm->totvertsel == 0) {
+    if (bm->totvertsel == 0) {
       continue;
     }
 
@@ -2914,12 +2922,12 @@ static wmOperatorStatus edbm_do_smooth_laplacian_vertex_exec(bContext *C, wmOper
 
     /* Mirror before smooth. */
     if ((id_cast<Mesh *>(obedit->data))->symmetry & ME_SYMMETRY_X) {
-      EDBM_verts_mirror_cache_begin(em, 0, false, true, false, use_topology);
+      EDBM_verts_mirror_cache_begin(em, bm, 0, false, true, false, use_topology);
     }
 
     bool failed_repeat_loop = false;
     for (int i = 0; i < repeat; i++) {
-      if (!EDBM_op_callf(em,
+      if (!EDBM_op_callf(bm,
                          op,
                          "smooth_laplacian_vert verts=%hv lambda_factor=%f lambda_border=%f "
                          "use_x=%b use_y=%b use_z=%b preserve_volume=%b",
@@ -2944,7 +2952,7 @@ static wmOperatorStatus edbm_do_smooth_laplacian_vertex_exec(bContext *C, wmOper
 
     /* Apply mirror. */
     if ((id_cast<Mesh *>(obedit->data))->symmetry & ME_SYMMETRY_X) {
-      EDBM_verts_mirror_apply(em, BM_ELEM_SELECT, 0);
+      EDBM_verts_mirror_apply(em, bm, BM_ELEM_SELECT, 0);
       EDBM_verts_mirror_cache_end(em);
       calc_normals = true;
     }
@@ -2977,30 +2985,41 @@ void MESH_OT_vertices_smooth_laplacian(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_int(
-      ot->srna, "repeat", 1, 1, 1000, "Number of iterations to smooth the mesh", "", 1, 200);
-  RNA_def_float(
-      ot->srna, "lambda_factor", 1.0f, 1e-7f, 1000.0f, "Lambda factor", "", 1e-7f, 1000.0f);
-  RNA_def_float(ot->srna,
-                "lambda_border",
-                5e-5f,
-                1e-7f,
-                1000.0f,
-                "Lambda factor in border",
-                "",
-                1e-7f,
-                1000.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("repeat")
+      .label("Number of iterations to smooth the mesh")
+      .default_value(1)
+      .range(1, 1000)
+      .soft_range(1, 200);
+  srna.add_float("lambda_factor")
+      .label("Lambda factor")
+      .default_value(1.0f)
+      .range(1e-7f, 1000.0f)
+      .step(1);
+  srna.add_float("lambda_border")
+      .label("Lambda factor in border")
+      .default_value(5e-5f)
+      .range(1e-7f, 1000.0f)
+      .step(1);
 
   WM_operatortype_props_advanced_begin(ot);
 
-  RNA_def_boolean(ot->srna, "use_x", true, "Smooth X Axis", "Smooth object along X axis");
-  RNA_def_boolean(ot->srna, "use_y", true, "Smooth Y Axis", "Smooth object along Y axis");
-  RNA_def_boolean(ot->srna, "use_z", true, "Smooth Z Axis", "Smooth object along Z axis");
-  RNA_def_boolean(ot->srna,
-                  "preserve_volume",
-                  true,
-                  "Preserve Volume",
-                  "Apply volume preservation after smooth");
+  srna.add_bool("use_x")
+      .label("Smooth X Axis")
+      .description("Smooth object along X axis")
+      .default_value(true);
+  srna.add_bool("use_y")
+      .label("Smooth Y Axis")
+      .description("Smooth object along Y axis")
+      .default_value(true);
+  srna.add_bool("use_z")
+      .label("Smooth Z Axis")
+      .description("Smooth object along Z axis")
+      .default_value(true);
+  srna.add_bool("preserve_volume")
+      .label("Preserve Volume")
+      .description("Apply volume preservation after smooth")
+      .default_value(true);
 }
 
 /** \} */
@@ -3009,16 +3028,12 @@ void MESH_OT_vertices_smooth_laplacian(wmOperatorType *ot)
 /** \name Set Faces Smooth Shading Operator
  * \{ */
 
-static void mesh_set_smooth_faces(BMEditMesh *em, short smooth)
+static void mesh_set_smooth_faces(BMesh *bm, short smooth)
 {
   BMIter iter;
   BMFace *efa;
 
-  if (em == nullptr) {
-    return;
-  }
-
-  BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
       BM_elem_flag_set(efa, BM_ELEM_SMOOTH, smooth);
     }
@@ -3033,13 +3048,12 @@ static wmOperatorStatus edbm_faces_shade_smooth_exec(bContext *C, wmOperator * /
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totfacesel == 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totfacesel == 0) {
       continue;
     }
 
-    mesh_set_smooth_faces(em, 1);
+    mesh_set_smooth_faces(bm, 1);
     EDBMUpdate_Params params{};
     params.calc_looptris = false;
     params.calc_normals = false;
@@ -3079,13 +3093,12 @@ static wmOperatorStatus edbm_faces_shade_flat_exec(bContext *C, wmOperator * /*o
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totfacesel == 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totfacesel == 0) {
       continue;
     }
 
-    mesh_set_smooth_faces(em, 0);
+    mesh_set_smooth_faces(bm, 0);
     EDBMUpdate_Params params{};
     params.calc_looptris = false;
     params.calc_normals = false;
@@ -3128,19 +3141,18 @@ static wmOperatorStatus edbm_rotate_uvs_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totfacesel == 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totfacesel == 0) {
       continue;
     }
 
     BMOperator bmop;
 
-    EDBM_op_init(em, &bmop, op, "rotate_uvs faces=%hf use_ccw=%b", BM_ELEM_SELECT, use_ccw);
+    EDBM_op_init(bm, &bmop, op, "rotate_uvs faces=%hf use_ccw=%b", BM_ELEM_SELECT, use_ccw);
 
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
@@ -3162,19 +3174,19 @@ static wmOperatorStatus edbm_reverse_uvs_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totfacesel == 0) {
+    if (bm->totfacesel == 0) {
       continue;
     }
 
     BMOperator bmop;
 
-    EDBM_op_init(em, &bmop, op, "reverse_uvs faces=%hf", BM_ELEM_SELECT);
+    EDBM_op_init(bm, &bmop, op, "reverse_uvs faces=%hf", BM_ELEM_SELECT);
 
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
     EDBMUpdate_Params params{};
@@ -3200,8 +3212,8 @@ static wmOperatorStatus edbm_rotate_colors_exec(bContext *C, wmOperator *op)
 
   for (uint ob_index = 0; ob_index < objects.size(); ob_index++) {
     Object *ob = objects[ob_index];
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    if (em->bm->totfacesel == 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+    if (bm->totfacesel == 0) {
       continue;
     }
 
@@ -3215,7 +3227,7 @@ static wmOperatorStatus edbm_rotate_colors_exec(bContext *C, wmOperator *op)
     if (color_index == -1) {
       continue;
     }
-    EDBM_op_init(em,
+    EDBM_op_init(bm,
                  &bmop,
                  op,
                  "rotate_colors faces=%hf use_ccw=%b color_index=%i",
@@ -3223,9 +3235,9 @@ static wmOperatorStatus edbm_rotate_colors_exec(bContext *C, wmOperator *op)
                  use_ccw,
                  color_index);
 
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
@@ -3249,9 +3261,9 @@ static wmOperatorStatus edbm_reverse_colors_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totfacesel == 0) {
+    if (bm->totfacesel == 0) {
       continue;
     }
 
@@ -3266,11 +3278,11 @@ static wmOperatorStatus edbm_reverse_colors_exec(bContext *C, wmOperator *op)
       continue;
     }
     EDBM_op_init(
-        em, &bmop, op, "reverse_colors faces=%hf color_index=%i", BM_ELEM_SELECT, color_index);
+        bm, &bmop, op, "reverse_colors faces=%hf color_index=%i", BM_ELEM_SELECT, color_index);
 
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
@@ -3299,7 +3311,8 @@ void MESH_OT_uvs_rotate(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_boolean(ot->srna, "use_ccw", false, "Counter Clockwise", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_ccw").label("Counter Clockwise");
 }
 
 void MESH_OT_uvs_reverse(wmOperatorType *ot)
@@ -3317,7 +3330,8 @@ void MESH_OT_uvs_reverse(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  // RNA_def_enum(ot->srna, "axis", axis_items, DIRECTION_CW, "Axis", "Axis to mirror UVs around");
+  // rna::StructBuilder(ot->srna).add_enum("axis").items(axis_items).default_value(DIRECTION_CW)
+  //     .label("Axis").description("Axis to mirror UVs around");
 }
 
 void MESH_OT_colors_rotate(wmOperatorType *ot)
@@ -3335,7 +3349,8 @@ void MESH_OT_colors_rotate(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_boolean(ot->srna, "use_ccw", false, "Counter Clockwise", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_ccw").label("Counter Clockwise");
 }
 
 void MESH_OT_colors_reverse(wmOperatorType *ot)
@@ -3354,7 +3369,12 @@ void MESH_OT_colors_reverse(wmOperatorType *ot)
 
   /* props */
 #if 0
-  RNA_def_enum(ot->srna, "axis", axis_items, DIRECTION_CW, "Axis", "Axis to mirror colors around");
+  rna::StructBuilder(ot->srna)
+      .add_enum("axis")
+      .items(axis_items)
+      .default_value(DIRECTION_CW)
+      .label("Axis")
+      .description("Axis to mirror colors around");
 #endif
 }
 
@@ -3372,7 +3392,7 @@ enum {
   MESH_MERGE_FIRST = 6,
 };
 
-static bool merge_firstlast(BMEditMesh *em,
+static bool merge_firstlast(BMesh *bm,
                             const bool use_first,
                             const bool use_uvmerge,
                             wmOperator *wmop)
@@ -3387,23 +3407,19 @@ static bool merge_firstlast(BMEditMesh *em,
   /* While #merge_type_itemf does a sanity check, this operation runs on all edit-mode objects.
    * Some of them may not have the expected selection state. */
   if (use_first == false) {
-    if (!em->bm->selected.last ||
-        (static_cast<BMEditSelection *>(em->bm->selected.last))->htype != BM_VERT)
-    {
+    if (!bm->selected.last() || (bm->selected.last())->htype != BM_VERT) {
       return false;
     }
 
-    ese = static_cast<BMEditSelection *>(em->bm->selected.last);
+    ese = bm->selected.last();
     mergevert = reinterpret_cast<BMVert *>(ese->ele);
   }
   else {
-    if (!em->bm->selected.first ||
-        (static_cast<BMEditSelection *>(em->bm->selected.first))->htype != BM_VERT)
-    {
+    if (!bm->selected.first() || (bm->selected.first())->htype != BM_VERT) {
       return false;
     }
 
-    ese = static_cast<BMEditSelection *>(em->bm->selected.first);
+    ese = bm->selected.first();
     mergevert = reinterpret_cast<BMVert *>(ese->ele);
   }
 
@@ -3413,13 +3429,13 @@ static bool merge_firstlast(BMEditMesh *em,
 
   if (use_uvmerge) {
     if (!EDBM_op_callf(
-            em, wmop, "pointmerge_facedata verts=%hv vert_target=%e", BM_ELEM_SELECT, mergevert))
+            bm, wmop, "pointmerge_facedata verts=%hv vert_target=%e", BM_ELEM_SELECT, mergevert))
     {
       return false;
     }
   }
 
-  if (!EDBM_op_callf(em,
+  if (!EDBM_op_callf(bm,
                      wmop,
                      "pointmerge verts=%hv merge_co=%v vert_target=%e",
                      BM_ELEM_SELECT,
@@ -3432,7 +3448,7 @@ static bool merge_firstlast(BMEditMesh *em,
   return true;
 }
 
-static bool merge_target(BMEditMesh *em,
+static bool merge_target(BMesh *bm,
                          Scene *scene,
                          Object *ob,
                          const bool use_cursor,
@@ -3453,7 +3469,7 @@ static bool merge_target(BMEditMesh *em,
   else {
     float fac;
     int i = 0;
-    BM_ITER_MESH (v, &iter, em->bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
       if (!BM_elem_flag_test(v, BM_ELEM_SELECT)) {
         continue;
       }
@@ -3476,12 +3492,12 @@ static bool merge_target(BMEditMesh *em,
   }
 
   if (use_uvmerge) {
-    if (!EDBM_op_callf(em, wmop, "average_vert_facedata verts=%hv", BM_ELEM_SELECT)) {
+    if (!EDBM_op_callf(bm, wmop, "average_vert_facedata verts=%hv", BM_ELEM_SELECT)) {
       return false;
     }
   }
 
-  if (!EDBM_op_callf(em, wmop, "pointmerge verts=%hv merge_co=%v", BM_ELEM_SELECT, co)) {
+  if (!EDBM_op_callf(bm, wmop, "pointmerge verts=%hv merge_co=%v", BM_ELEM_SELECT, co)) {
     return false;
   }
 
@@ -3499,30 +3515,31 @@ static wmOperatorStatus edbm_merge_exec(bContext *C, wmOperator *op)
   const bool uvs = RNA_boolean_get(op->ptr, "uvs");
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totvertsel == 0) {
+    if (bm->totvertsel == 0) {
       continue;
     }
 
-    BM_custom_loop_normals_to_vector_layer(em->bm);
+    BM_custom_loop_normals_to_vector_layer(bm);
 
     bool ok = false;
     switch (type) {
       case MESH_MERGE_CENTER:
-        ok = merge_target(em, scene, obedit, false, uvs, op);
+        ok = merge_target(bm, scene, obedit, false, uvs, op);
         break;
       case MESH_MERGE_CURSOR:
-        ok = merge_target(em, scene, obedit, true, uvs, op);
+        ok = merge_target(bm, scene, obedit, true, uvs, op);
         break;
       case MESH_MERGE_LAST:
-        ok = merge_firstlast(em, false, uvs, op);
+        ok = merge_firstlast(bm, false, uvs, op);
         break;
       case MESH_MERGE_FIRST:
-        ok = merge_firstlast(em, true, uvs, op);
+        ok = merge_firstlast(bm, true, uvs, op);
         break;
       case MESH_MERGE_COLLAPSE:
-        ok = EDBM_op_callf(em, op, "collapse edges=%he uvs=%b", BM_ELEM_SELECT, uvs);
+        ok = EDBM_op_callf(bm, op, "collapse edges=%he uvs=%b", BM_ELEM_SELECT, uvs);
         break;
       default:
         BLI_assert(0);
@@ -3533,7 +3550,7 @@ static wmOperatorStatus edbm_merge_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    BM_custom_loop_normals_from_vector_layer(em->bm, false);
+    BM_custom_loop_normals_from_vector_layer(bm, false);
 
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -3543,7 +3560,7 @@ static wmOperatorStatus edbm_merge_exec(bContext *C, wmOperator *op)
 
     /* once collapsed, we can't have edge/face selection */
     if ((em->selectmode & SCE_SELECT_VERTEX) == 0) {
-      EDBM_flag_disable_all(em, BM_ELEM_SELECT);
+      EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
     }
     /* Only active object supported, see comment below. */
     if (ELEM(type, MESH_MERGE_FIRST, MESH_MERGE_LAST)) {
@@ -3560,13 +3577,12 @@ static const EnumPropertyItem merge_type_items[] = {
     {MESH_MERGE_COLLAPSE, "COLLAPSE", 0, "Collapse", ""},
     {MESH_MERGE_FIRST, "FIRST", 0, "At First", ""},
     {MESH_MERGE_LAST, "LAST", 0, "At Last", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
-static const EnumPropertyItem *merge_type_itemf(bContext *C,
-                                                PointerRNA * /*ptr*/,
-                                                PropertyRNA * /*prop*/,
-                                                bool *r_free)
+static Span<EnumPropertyItem> merge_type_itemf(bContext *C,
+                                               PointerRNA * /*ptr*/,
+                                               PropertyRNA * /*prop*/,
+                                               Vector<EnumPropertyItem> &r_items)
 {
   if (!C) { /* needed for docs */
     return merge_type_items;
@@ -3574,44 +3590,34 @@ static const EnumPropertyItem *merge_type_itemf(bContext *C,
 
   Object *obedit = CTX_data_edit_object(C);
   if (obedit && obedit->type == OB_MESH) {
-    EnumPropertyItem *item = nullptr;
-    int totitem = 0;
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     /* Keep these first so that their automatic shortcuts don't change. */
-    RNA_enum_items_add_value(&item, &totitem, merge_type_items, MESH_MERGE_CENTER);
-    RNA_enum_items_add_value(&item, &totitem, merge_type_items, MESH_MERGE_CURSOR);
-    RNA_enum_items_add_value(&item, &totitem, merge_type_items, MESH_MERGE_COLLAPSE);
+    RNA_enum_items_add_value(r_items, merge_type_items, MESH_MERGE_CENTER);
+    RNA_enum_items_add_value(r_items, merge_type_items, MESH_MERGE_CURSOR);
+    RNA_enum_items_add_value(r_items, merge_type_items, MESH_MERGE_COLLAPSE);
 
     /* Only active object supported:
      * In practice it doesn't make sense to run this operation on non-active meshes
      * since selecting will activate - we could have a separate code-path for these but it's a
      * hassle for now just apply to the active (first) object. */
     if (em->selectmode & SCE_SELECT_VERTEX) {
-      if (em->bm->selected.first && em->bm->selected.last &&
-          (static_cast<BMEditSelection *>(em->bm->selected.first))->htype == BM_VERT &&
-          (static_cast<BMEditSelection *>(em->bm->selected.last))->htype == BM_VERT)
+      if (bm->selected.first() && bm->selected.last() &&
+          (bm->selected.first())->htype == BM_VERT && (bm->selected.last())->htype == BM_VERT)
       {
-        RNA_enum_items_add_value(&item, &totitem, merge_type_items, MESH_MERGE_FIRST);
-        RNA_enum_items_add_value(&item, &totitem, merge_type_items, MESH_MERGE_LAST);
+        RNA_enum_items_add_value(r_items, merge_type_items, MESH_MERGE_FIRST);
+        RNA_enum_items_add_value(r_items, merge_type_items, MESH_MERGE_LAST);
       }
-      else if (em->bm->selected.first &&
-               (static_cast<BMEditSelection *>(em->bm->selected.first))->htype == BM_VERT)
-      {
-        RNA_enum_items_add_value(&item, &totitem, merge_type_items, MESH_MERGE_FIRST);
+      else if (bm->selected.first() && (bm->selected.first())->htype == BM_VERT) {
+        RNA_enum_items_add_value(r_items, merge_type_items, MESH_MERGE_FIRST);
       }
-      else if (em->bm->selected.last &&
-               (static_cast<BMEditSelection *>(em->bm->selected.last))->htype == BM_VERT)
-      {
-        RNA_enum_items_add_value(&item, &totitem, merge_type_items, MESH_MERGE_LAST);
+      else if (bm->selected.last() && (bm->selected.last())->htype == BM_VERT) {
+        RNA_enum_items_add_value(r_items, merge_type_items, MESH_MERGE_LAST);
       }
     }
 
-    RNA_enum_item_end(&item, &totitem);
-
-    *r_free = true;
-
-    return item;
+    return r_items;
   }
 
   /* Get all items e.g. when creating keymap item. */
@@ -3634,14 +3640,18 @@ void MESH_OT_merge(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", merge_type_items, MESH_MERGE_CENTER, "Type", "Merge method to use");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_MESH);
-  RNA_def_enum_funcs(ot->prop, merge_type_itemf);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .description("Merge method to use")
+                 .items(merge_type_items)
+                 .default_value(MESH_MERGE_CENTER)
+                 .translation_context(BLT_I18NCONTEXT_ID_MESH)
+                 .items_func(merge_type_itemf);
 
   WM_operatortype_props_advanced_begin(ot);
 
-  RNA_def_boolean(ot->srna, "uvs", false, "UVs", "Move UVs according to merge");
+  srna.add_bool("uvs").label("UVs").description("Move UVs according to merge");
 }
 
 /** \} */
@@ -3665,15 +3675,16 @@ static wmOperatorStatus edbm_remove_doubles_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     /* Selection used as target with 'use_unselected'. */
-    if (em->bm->totvertsel == 0) {
+    if (bm->totvertsel == 0) {
       continue;
     }
 
     BMOperator bmop;
-    const int totvert_orig = em->bm->totvert;
+    const int totvert_orig = bm->totvert;
 
     /* avoid losing selection state (select -> tags) */
     char htype_select;
@@ -3687,10 +3698,10 @@ static wmOperatorStatus edbm_remove_doubles_exec(bContext *C, wmOperator *op)
       htype_select = BM_FACE;
     }
 
-    BM_custom_loop_normals_to_vector_layer(em->bm);
+    BM_custom_loop_normals_to_vector_layer(bm);
 
     /* store selection as tags */
-    BM_mesh_elem_hflag_enable_test(em->bm, htype_select, BM_ELEM_TAG, true, true, BM_ELEM_SELECT);
+    BM_mesh_elem_hflag_enable_test(bm, htype_select, BM_ELEM_TAG, true, true, BM_ELEM_SELECT);
 
     const bool use_centroid = RNA_boolean_get(op->ptr, "use_centroid");
 
@@ -3698,33 +3709,33 @@ static wmOperatorStatus edbm_remove_doubles_exec(bContext *C, wmOperator *op)
       EDBM_automerge(obedit, false, BM_ELEM_SELECT, threshold, use_centroid);
     }
     else {
-      EDBM_op_init(em, &bmop, op, "find_doubles verts=%hv dist=%f", BM_ELEM_SELECT, threshold);
+      EDBM_op_init(bm, &bmop, op, "find_doubles verts=%hv dist=%f", BM_ELEM_SELECT, threshold);
 
-      BMO_op_exec(em->bm, &bmop);
+      BMO_op_exec(bm, &bmop);
 
-      if (!EDBM_op_callf(em,
+      if (!EDBM_op_callf(bm,
                          op,
                          "weld_verts targetmap=%S use_centroid=%b",
                          &bmop,
                          "targetmap.out",
                          use_centroid))
       {
-        BMO_op_finish(em->bm, &bmop);
+        BMO_op_finish(bm, &bmop);
         continue;
       }
 
-      if (!EDBM_op_finish(em, &bmop, op, true)) {
+      if (!EDBM_op_finish(bm, &bmop, op, true)) {
         continue;
       }
     }
 
-    const int count = (totvert_orig - em->bm->totvert);
+    const int count = (totvert_orig - bm->totvert);
 
     /* restore selection from tags */
-    BM_mesh_elem_hflag_enable_test(em->bm, htype_select, BM_ELEM_SELECT, true, true, BM_ELEM_TAG);
-    EDBM_selectmode_flush(em);
+    BM_mesh_elem_hflag_enable_test(bm, htype_select, BM_ELEM_SELECT, true, true, BM_ELEM_TAG);
+    EDBM_selectmode_flush(bm, em->selectmode);
 
-    BM_custom_loop_normals_from_vector_layer(em->bm, use_sharp_edge_from_normals);
+    BM_custom_loop_normals_from_vector_layer(bm, use_sharp_edge_from_normals);
 
     if (count) {
       count_multi += count;
@@ -3758,33 +3769,28 @@ void MESH_OT_remove_doubles(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_float_distance(ot->srna,
-                         "threshold",
-                         1e-4f,
-                         1e-6f,
-                         50.0f,
-                         "Merge Distance",
-                         "Maximum distance between elements to merge",
-                         1e-5f,
-                         10.0f);
-  RNA_def_boolean(ot->srna,
-                  "use_centroid",
-                  true,
-                  "Centroid Merge",
-                  "Move vertices to the centroid of the duplicate cluster, "
-                  "otherwise the vertex closest to the centroid is used.");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("threshold", PROP_DISTANCE)
+      .label("Merge Distance")
+      .description("Maximum distance between elements to merge")
+      .default_value(1e-4f)
+      .range(1e-6f, 50.0f)
+      .soft_range(1e-5f, 10.0f)
+      .step(1);
+  srna.add_bool("use_centroid")
+      .label("Centroid Merge")
+      .description(
+          "Move vertices to the centroid of the duplicate cluster, "
+          "otherwise the vertex closest to the centroid is used.")
+      .default_value(true);
 
-  RNA_def_boolean(ot->srna,
-                  "use_unselected",
-                  false,
-                  "Unselected",
-                  "Merge selected to other unselected vertices");
+  srna.add_bool("use_unselected")
+      .label("Unselected")
+      .description("Merge selected to other unselected vertices");
 
-  RNA_def_boolean(ot->srna,
-                  "use_sharp_edge_from_normals",
-                  false,
-                  "Sharp Edges",
-                  "Calculate sharp edges using custom normal data (when available)");
+  srna.add_bool("use_sharp_edge_from_normals")
+      .label("Sharp Edges")
+      .description("Calculate sharp edges using custom normal data (when available)");
 }
 
 /** \} */
@@ -3794,20 +3800,20 @@ void MESH_OT_remove_doubles(wmOperatorType *ot)
  * \{ */
 
 /* BMESH_TODO this should be properly encapsulated in a bmop.  but later. */
-static bool shape_propagate(BMEditMesh *em, bool use_symmetry)
+static bool shape_propagate(EditMesh *em, BMesh *bm, bool use_symmetry)
 {
   BMIter iter;
   BMVert *eve = nullptr;
   float *co;
-  int totshape = CustomData_number_of_layers(&em->bm->vdata, CD_SHAPEKEY);
+  int totshape = CustomData_number_of_layers(&bm->vdata, CD_SHAPEKEY);
 
-  if (!CustomData_has_layer(&em->bm->vdata, CD_SHAPEKEY)) {
+  if (!CustomData_has_layer(&bm->vdata, CD_SHAPEKEY)) {
     return false;
   }
 
-  BM_ITER_MESH (eve, &iter, em->bm, BM_VERTS_OF_MESH) {
+  BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
     if (!BM_elem_flag_test(eve, BM_ELEM_SELECT) || BM_elem_flag_test(eve, BM_ELEM_HIDDEN)) {
-      BMVert *mirr = use_symmetry ? EDBM_verts_mirror_get(em, eve) : nullptr;
+      BMVert *mirr = use_symmetry ? EDBM_verts_mirror_get(em, bm, eve) : nullptr;
 
       if (!mirr || !BM_elem_flag_test(mirr, BM_ELEM_SELECT) ||
           BM_elem_flag_test(mirr, BM_ELEM_HIDDEN))
@@ -3818,7 +3824,7 @@ static bool shape_propagate(BMEditMesh *em, bool use_symmetry)
 
     for (int i = 0; i < totshape; i++) {
       co = static_cast<float *>(
-          CustomData_bmesh_get_n(&em->bm->vdata, eve->head.data, CD_SHAPEKEY, i));
+          CustomData_bmesh_get_n(&bm->vdata, eve->head.data, CD_SHAPEKEY, i));
       copy_v3_v3(co, eve->co);
     }
   }
@@ -3838,9 +3844,10 @@ static wmOperatorStatus edbm_shape_propagate_to_all_exec(bContext *C, wmOperator
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
     Mesh *mesh = id_cast<Mesh *>(obedit->data);
-    BMEditMesh *em = mesh->runtime->edit_mesh.get();
+    EditMesh *em = mesh->runtime->edit_mesh.get();
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totvertsel == 0) {
+    if (bm->totvertsel == 0) {
       continue;
     }
 
@@ -3857,10 +3864,10 @@ static wmOperatorStatus edbm_shape_propagate_to_all_exec(bContext *C, wmOperator
     if (use_symmetry) {
       const bool use_topology = (mesh->editflag & ME_EDIT_MIRROR_TOPO) != 0;
 
-      EDBM_verts_mirror_cache_begin(em, 0, false, false, false, use_topology);
+      EDBM_verts_mirror_cache_begin(em, bm, 0, false, false, false, use_topology);
     }
 
-    if (shape_propagate(em, use_symmetry)) {
+    if (shape_propagate(em, bm, use_symmetry)) {
       tot_shapekeys++;
     }
 
@@ -3917,7 +3924,6 @@ static wmOperatorStatus edbm_blend_from_shape_exec(bContext *C, wmOperator *op)
   Mesh *me_ref = id_cast<Mesh *>(obedit_ref->data);
   Key *key_ref = me_ref->key;
   KeyBlock *kb_ref = nullptr;
-  BMEditMesh *em_ref = me_ref->runtime->edit_mesh.get();
   BMVert *eve;
   BMIter iter;
   const Main *bmain = CTX_data_main(C);
@@ -3931,7 +3937,8 @@ static wmOperatorStatus edbm_blend_from_shape_exec(bContext *C, wmOperator *op)
   const bool use_add = RNA_boolean_get(op->ptr, "add");
 
   /* Sanity check. */
-  totshape_ref = CustomData_number_of_layers(&em_ref->bm->vdata, CD_SHAPEKEY);
+  totshape_ref = CustomData_number_of_layers(&BKE_editmesh_bmesh_ensure(obedit_ref)->vdata,
+                                             CD_SHAPEKEY);
 
   if (totshape_ref == 0 || shape_ref < 0) {
     BKE_report(op->reports, RPT_ERROR, "Active mesh does not have shape keys");
@@ -3954,10 +3961,11 @@ static wmOperatorStatus edbm_blend_from_shape_exec(bContext *C, wmOperator *op)
     Mesh *mesh = id_cast<Mesh *>(obedit->data);
     Key *key = mesh->key;
     KeyBlock *kb = nullptr;
-    BMEditMesh *em = mesh->runtime->edit_mesh.get();
+    EditMesh *em = mesh->runtime->edit_mesh.get();
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     int shape;
 
-    if (em->bm->totvertsel == 0) {
+    if (bm->totvertsel == 0) {
       continue;
     }
 
@@ -3980,24 +3988,24 @@ static wmOperatorStatus edbm_blend_from_shape_exec(bContext *C, wmOperator *op)
       if (use_symmetry) {
         const bool use_topology = (mesh->editflag & ME_EDIT_MIRROR_TOPO) != 0;
 
-        EDBM_verts_mirror_cache_begin(em, 0, false, true, false, use_topology);
+        EDBM_verts_mirror_cache_begin(em, bm, 0, false, true, false, use_topology);
       }
 
       /* Perform blending on selected vertices. */
-      BM_ITER_MESH (eve, &iter, em->bm, BM_VERTS_OF_MESH) {
+      BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
         if (!BM_elem_flag_test(eve, BM_ELEM_SELECT) || BM_elem_flag_test(eve, BM_ELEM_HIDDEN)) {
           continue;
         }
 
         /* Get coordinates of shapekey we're blending from. */
         sco = static_cast<float *>(
-            CustomData_bmesh_get_n(&em->bm->vdata, eve->head.data, CD_SHAPEKEY, shape));
+            CustomData_bmesh_get_n(&bm->vdata, eve->head.data, CD_SHAPEKEY, shape));
         copy_v3_v3(co, sco);
 
         if (use_add) {
           /* In add mode, we add relative shape key offset. */
           const float *rco = static_cast<const float *>(
-              CustomData_bmesh_get_n(&em->bm->vdata, eve->head.data, CD_SHAPEKEY, kb->relative));
+              CustomData_bmesh_get_n(&bm->vdata, eve->head.data, CD_SHAPEKEY, kb->relative));
           sub_v3_v3v3(co, co, rco);
 
           madd_v3_v3fl(eve->co, co, blend);
@@ -4009,7 +4017,7 @@ static wmOperatorStatus edbm_blend_from_shape_exec(bContext *C, wmOperator *op)
       }
 
       if (use_symmetry) {
-        EDBM_verts_mirror_apply(em, BM_ELEM_SELECT, 0);
+        EDBM_verts_mirror_apply(em, bm, BM_ELEM_SELECT, 0);
         EDBM_verts_mirror_cache_end(em);
       }
 
@@ -4028,39 +4036,33 @@ static wmOperatorStatus edbm_blend_from_shape_exec(bContext *C, wmOperator *op)
   return tot_selected_verts_objects ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
 
-static const EnumPropertyItem *shape_itemf(bContext *C,
-                                           PointerRNA * /*ptr*/,
-                                           PropertyRNA * /*prop*/,
-                                           bool *r_free)
+static Span<EnumPropertyItem> shape_itemf(bContext *C,
+                                          PointerRNA * /*ptr*/,
+                                          PropertyRNA * /*prop*/,
+                                          Vector<EnumPropertyItem> &r_items)
 {
   Object *obedit = (C) ? CTX_data_edit_object(C) : nullptr;
-  BMEditMesh *em;
-  EnumPropertyItem *item = nullptr;
-  int totitem = 0;
+  const BMesh *bm;
 
-  if ((obedit && obedit->type == OB_MESH) && (em = BKE_editmesh_from_object(obedit)) &&
-      CustomData_has_layer(&em->bm->vdata, CD_SHAPEKEY))
+  if ((obedit && obedit->type == OB_MESH) && (bm = BKE_editmesh_bmesh_ensure(obedit)) &&
+      CustomData_has_layer(&bm->vdata, CD_SHAPEKEY))
   {
     EnumPropertyItem tmp = {0, "", 0, "", ""};
     int a;
 
-    for (a = 0; a < em->bm->vdata.totlayer; a++) {
-      if (em->bm->vdata.layers[a].type != CD_SHAPEKEY) {
+    for (a = 0; a < bm->vdata.totlayer; a++) {
+      if (bm->vdata.layers[a].type != CD_SHAPEKEY) {
         continue;
       }
 
-      tmp.value = totitem;
-      tmp.identifier = em->bm->vdata.layers[a].name;
-      tmp.name = em->bm->vdata.layers[a].name;
-      /* RNA_enum_item_add sets totitem itself! */
-      RNA_enum_item_add(&item, &totitem, &tmp);
+      tmp.value = int(r_items.size());
+      tmp.identifier = bm->vdata.layers[a].name;
+      tmp.name = bm->vdata.layers[a].name;
+      r_items.append(tmp);
     }
   }
 
-  RNA_enum_item_end(&item, &totitem);
-  *r_free = true;
-
-  return item;
+  return r_items;
 }
 
 static void edbm_blend_from_shape_ui(bContext *C, wmOperator *op)
@@ -4081,8 +4083,6 @@ static void edbm_blend_from_shape_ui(bContext *C, wmOperator *op)
 
 void MESH_OT_blend_from_shape(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Blend from Shape";
   ot->description = "Blend in shape from a shape key";
@@ -4099,12 +4099,24 @@ void MESH_OT_blend_from_shape(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(
-      ot->srna, "shape", rna_enum_dummy_NULL_items, 0, "Shape", "Shape key to use for blending");
-  RNA_def_enum_funcs(prop, shape_itemf);
-  RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE | PROP_NEVER_UNLINK);
-  RNA_def_float(ot->srna, "blend", 1.0f, -1e3f, 1e3f, "Blend", "Blending factor", -2.0f, 2.0f);
-  RNA_def_boolean(ot->srna, "add", true, "Add", "Add rather than blend between shapes");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("shape")
+      .label("Shape")
+      .description("Shape key to use for blending")
+      .items(rna_enum_dummy_NULL_items)
+      .items_func(shape_itemf)
+      .enum_no_translate();
+  srna.add_float("blend")
+      .label("Blend")
+      .description("Blending factor")
+      .default_value(1.0f)
+      .range(-1e3f, 1e3f)
+      .soft_range(-2.0f, 2.0f)
+      .step(1);
+  srna.add_bool("add")
+      .label("Add")
+      .description("Add rather than blend between shapes")
+      .default_value(true);
 }
 
 /** \} */
@@ -4123,16 +4135,15 @@ static wmOperatorStatus edbm_solidify_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totfacesel == 0) {
+    if (bm->totfacesel == 0) {
       continue;
     }
 
     BMOperator bmop;
 
-    if (!EDBM_op_init(em, &bmop, op, "solidify geom=%hf thickness=%f", BM_ELEM_SELECT, thickness))
+    if (!EDBM_op_init(bm, &bmop, op, "solidify geom=%hf thickness=%f", BM_ELEM_SELECT, thickness))
     {
       continue;
     }
@@ -4151,7 +4162,7 @@ static wmOperatorStatus edbm_solidify_exec(bContext *C, wmOperator *op)
     /* No need to flush the selection, any selection history is no longer valid. */
     BM_select_history_clear(bm);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
@@ -4167,7 +4178,6 @@ static wmOperatorStatus edbm_solidify_exec(bContext *C, wmOperator *op)
 
 void MESH_OT_solidify(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
   /* identifiers */
   ot->name = "Solidify";
   ot->description = "Create a solid skin by extruding, compensating for sharp angles";
@@ -4180,9 +4190,14 @@ void MESH_OT_solidify(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_float_distance(
-      ot->srna, "thickness", 0.01f, -1e4f, 1e4f, "Thickness", "", -10.0f, 10.0f);
-  RNA_def_property_ui_range(prop, -10.0, 10.0, 0.1, 4);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("thickness", PROP_DISTANCE)
+      .label("Thickness")
+      .default_value(0.01f)
+      .range(-1e4f, 1e4f)
+      .soft_range(-10.0f, 10.0f)
+      .step(0.1)
+      .precision(4);
 }
 
 /** \} */
@@ -4475,11 +4490,9 @@ static bool mesh_separate_loose(
   Array<BMEdge *> edge_groups(bm_old->totedge);
   Array<BMFace *> face_groups(bm_old->totface);
 
-  int (*groups)[3] = nullptr;
-  int groups_len = BM_mesh_calc_edge_groups_as_arrays(
-      bm_old, vert_groups.data(), edge_groups.data(), face_groups.data(), &groups);
-  if (groups_len <= 1) {
-    MEM_SAFE_DELETE(groups);
+  const Vector<int3> groups = BM_mesh_calc_edge_groups_as_arrays(
+      bm_old, vert_groups.data(), edge_groups.data(), face_groups.data());
+  if (groups.size() <= 1) {
     return false;
   }
 
@@ -4491,7 +4504,7 @@ static bool mesh_separate_loose(
 
   /* Separate out all groups except the first. */
   uint group_ofs[3] = {uint(groups[0][0]), uint(groups[0][1]), uint(groups[0][2])};
-  for (int i = 1; i < groups_len; i++) {
+  for (const int i : groups.index_range().drop_front(1)) {
     Base *base_new = mesh_separate_arrays(bmain,
                                           scene,
                                           view_layer,
@@ -4519,7 +4532,6 @@ static bool mesh_separate_loose(
     BM_mesh_bm_to_me(nullptr, bm_old, me_old, &to_mesh_params);
   }
 
-  MEM_delete(groups);
   return result;
 }
 
@@ -4537,10 +4549,10 @@ static wmOperatorStatus edbm_separate_exec(bContext *C, wmOperator *op)
         *bmain, scene, view_layer, CTX_wm_view3d(C));
     for (const int base_index : bases.index_range()) {
       Base *base = bases[base_index];
-      BMEditMesh *em = BKE_editmesh_from_object(base->object);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(base->object);
 
       if (type == 0) {
-        if ((em->bm->totvertsel == 0) && (em->bm->totedgesel == 0) && (em->bm->totfacesel == 0)) {
+        if ((bm->totvertsel == 0) && (bm->totedgesel == 0) && (bm->totfacesel == 0)) {
           /* when all objects has no selection */
           if (++empty_selection_len == bases.size()) {
             BKE_report(op->reports, RPT_ERROR, "Nothing selected");
@@ -4553,13 +4565,13 @@ static wmOperatorStatus edbm_separate_exec(bContext *C, wmOperator *op)
       bool changed = false;
       switch (type) {
         case MESH_SEPARATE_SELECTED:
-          changed = mesh_separate_selected(bmain, scene, view_layer, base, em->bm);
+          changed = mesh_separate_selected(bmain, scene, view_layer, base, bm);
           break;
         case MESH_SEPARATE_MATERIAL:
-          changed = mesh_separate_material(bmain, scene, view_layer, base, em->bm);
+          changed = mesh_separate_material(bmain, scene, view_layer, base, bm);
           break;
         case MESH_SEPARATE_LOOSE:
-          changed = mesh_separate_loose(bmain, scene, view_layer, base, em->bm);
+          changed = mesh_separate_loose(bmain, scene, view_layer, base, bm);
           break;
         default:
           BLI_assert(0);
@@ -4649,7 +4661,6 @@ void MESH_OT_separate(wmOperatorType *ot)
       {MESH_SEPARATE_SELECTED, "SELECTED", 0, "Selection", ""},
       {MESH_SEPARATE_MATERIAL, "MATERIAL", 0, "By Material", ""},
       {MESH_SEPARATE_LOOSE, "LOOSE", 0, "By Loose Parts", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -4665,8 +4676,11 @@ void MESH_OT_separate(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", prop_separate_types, MESH_SEPARATE_SELECTED, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(prop_separate_types)
+                 .default_value(MESH_SEPARATE_SELECTED);
 }
 
 /** \} */
@@ -4687,36 +4701,36 @@ static wmOperatorStatus edbm_fill_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    const int totface_orig = em->bm->totface;
+    const int totface_orig = bm->totface;
 
-    if (em->bm->totedgesel == 0) {
+    if (bm->totedgesel == 0) {
       continue;
     }
     has_selected_edges = true;
 
     BMOperator bmop;
     if (!EDBM_op_init(
-            em, &bmop, op, "triangle_fill edges=%he use_beauty=%b", BM_ELEM_SELECT, use_beauty))
+            bm, &bmop, op, "triangle_fill edges=%he use_beauty=%b", BM_ELEM_SELECT, use_beauty))
     {
       continue;
     }
 
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
     /* cancel if nothing was done */
-    if (totface_orig == em->bm->totface) {
-      EDBM_op_finish(em, &bmop, op, true);
+    if (totface_orig == bm->totface) {
+      EDBM_op_finish(bm, &bmop, op, true);
       continue;
     }
     has_faces_filled = true;
 
     /* select new geometry */
     BMO_slot_buffer_hflag_enable(
-        em->bm, bmop.slots_out, "geom.out", BM_FACE | BM_EDGE, BM_ELEM_SELECT, true);
+        bm, bmop.slots_out, "geom.out", BM_FACE | BM_EDGE, BM_ELEM_SELECT, true);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
@@ -4755,7 +4769,11 @@ void MESH_OT_fill(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna, "use_beauty", true, "Beauty", "Use best triangulation division");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_beauty")
+      .label("Beauty")
+      .description("Use best triangulation division")
+      .default_value(true);
 }
 
 /** \} */
@@ -4763,11 +4781,6 @@ void MESH_OT_fill(wmOperatorType *ot)
 /* -------------------------------------------------------------------- */
 /** \name Grid Fill Operator
  * \{ */
-
-static bool bm_edge_test_fill_grid_cb(BMEdge *e, void * /*bm_v*/)
-{
-  return BM_elem_flag_test_bool(e, BM_ELEM_SELECT);
-}
 
 static float edbm_fill_grid_vert_tag_angle(BMVert *v)
 {
@@ -4802,8 +4815,9 @@ static bool edbm_fill_grid_prepare(BMesh *bm, int offset, int *span_p, const boo
   BMEdgeLoopStore *el_store;
   // LinkData *el_store;
 
-  count = BM_mesh_edgeloops_find(bm, &eloops, bm_edge_test_fill_grid_cb, bm);
-  el_store = static_cast<BMEdgeLoopStore *>(eloops.first);
+  count = BM_mesh_edgeloops_find(
+      bm, &eloops, [](BMEdge *e) { return BM_elem_flag_test_bool(e, BM_ELEM_SELECT); });
+  el_store = eloops.first();
 
   if (count != 1) {
     /* Let the operator use the selection flags,
@@ -4883,9 +4897,7 @@ static bool edbm_fill_grid_prepare(BMesh *bm, int offset, int *span_p, const boo
        * vert, but advantage of de-duplicating is minimal. */
       SortPtrByFloat *ele_sort = MEM_new_array_uninitialized<SortPtrByFloat>(verts_len, __func__);
       LinkData *v_link;
-      for (v_link = static_cast<LinkData *>(verts->first), i = 0; v_link;
-           v_link = v_link->next, i++)
-      {
+      for (v_link = verts->first(), i = 0; v_link; v_link = v_link->next, i++) {
         BMVert *v = static_cast<BMVert *>(v_link->data);
         const float angle = edbm_fill_grid_vert_tag_angle(v);
         ele_sort[i].sort_value = angle;
@@ -4943,6 +4955,68 @@ struct FillGridSplitJoin {
 };
 
 /**
+ * This function has two responsibilities:
+ *
+ * - Flush #BM_ELEM_SELECT to #BM_ELEM_TAG (on selected faces edges & vertices too).
+ * - Return false if there are no boundary edges, or any of the "boundary" vertices has
+ *   more than 2 face users (unsupported).
+ *
+ * \note Selection pre-processing here avoids having to handle much more
+ * complicated errors that can lead to mesh corruption, see #160546.
+ */
+static bool bm_faces_select_to_tag_with_manifold_bounds_check(BMesh *bm)
+{
+  BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE, BM_ELEM_TAG, false);
+  BMIter iter;
+  BMFace *f;
+  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+    if (BM_elem_flag_test(f, BM_ELEM_SELECT)) {
+      BM_elem_flag_enable(f, BM_ELEM_TAG);
+      BMIter liter;
+      BMLoop *l;
+      BM_ITER_ELEM (l, &liter, f, BM_LOOPS_OF_FACE) {
+        BM_elem_flag_enable(l->v, BM_ELEM_TAG);
+        BM_elem_flag_enable(l->e, BM_ELEM_TAG);
+      }
+    }
+    else {
+      BM_elem_flag_disable(f, BM_ELEM_TAG);
+    }
+  }
+
+  BM_mesh_elem_index_ensure(bm, BM_VERT);
+  blender::Array<uint8_t> vert_boundary_edge_counts(bm->totvert, 0);
+  int boundary_edges_count = 0;
+  BMEdge *e;
+  BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
+    int faces_tagged = 0;
+    BMIter fiter;
+    BMFace *f;
+    BM_ITER_ELEM (f, &fiter, e, BM_FACES_OF_EDGE) {
+      if (BM_elem_flag_test(f, BM_ELEM_TAG)) {
+        if (++faces_tagged == 2) {
+          break;
+        }
+      }
+    }
+    if (faces_tagged == 1) {
+      boundary_edges_count++;
+      for (int i = 0; i < 2; i++) {
+        const BMVert *v = *((&e->v1) + i);
+        /* There is no need to check for a count of 1 since we only evaluate
+         * edges from face-boundaries the final count will never be one. */
+        if (++vert_boundary_edge_counts[BM_elem_index_get(v)] == 3) {
+          return false;
+        }
+      }
+    }
+  }
+
+  /* No boundary means the faces form a closed region with nothing to grid fill. */
+  return boundary_edges_count != 0;
+}
+
+/**
  * Split the current selection into a separate island and prepare to rejoin it.
  *
  * This is done only when there are faces selected. Once split this way, fill_grid will
@@ -4951,25 +5025,31 @@ struct FillGridSplitJoin {
  * replaced is the right data to use for the interpolation. This relies on the fact that the
  * "exterior" edge of an island is topologically the same as the "interior" edge around a hole.
  *
- * \param em: The edit-mesh to operate on.
+ * \param bm: The mesh to operate on.
  * \return the split join state.
  */
-static FillGridSplitJoin *edbm_fill_grid_split_join_init(BMEditMesh *em)
+static FillGridSplitJoin *edbm_fill_grid_split_join_init(BMesh *bm)
 {
+  /* Convert selection to tags, so `split` doesn't run on disconnected geometry.
+   * The only user of the tag is the call to #BMO_slot_buffer_from_enabled_hflag below. */
+  if (!bm_faces_select_to_tag_with_manifold_bounds_check(bm)) {
+    return nullptr;
+  }
+
   FillGridSplitJoin *split_join = MEM_new_zeroed<FillGridSplitJoin>(__func__);
 
-  /* Split the selection into an island. */
+  /* Split the tagged faces into an island. */
   BMOperator split_op;
-  BMO_op_init(em->bm, &split_op, 0, "split");
+  BMO_op_init(bm, &split_op, 0, "split");
   BMO_slot_buffer_from_enabled_hflag(
-      em->bm, &split_op, split_op.slots_in, "geom", BM_FACE | BM_EDGE | BM_VERT, BM_ELEM_SELECT);
-  BMO_op_exec(em->bm, &split_op);
+      bm, &split_op, split_op.slots_in, "geom", BM_FACE | BM_EDGE | BM_VERT, BM_ELEM_TAG);
+  BMO_op_exec(bm, &split_op);
 
   /* Setup the weld op that will undo the split.
    * Switch the selection to the corresponding edges on the island instead of the edges around the
    * hole, so fill_grid will interpolate using the face and loop data from the island.
    * Also create a new map for the weld, which maps pairs of verts instead of pairs of edges. */
-  BMO_op_init(em->bm, &split_join->weld_op, 0, "weld_verts");
+  BMO_op_init(bm, &split_join->weld_op, 0, "weld_verts");
   BMOpSlot *weld_target_map = BMO_slot_get(split_join->weld_op.slots_in, "targetmap");
   BMOIter siter;
   BMEdge *e;
@@ -5003,19 +5083,14 @@ static FillGridSplitJoin *edbm_fill_grid_split_join_init(BMEditMesh *em)
   }
 
   /* Store the island for removal once it has been replaced by new fill_grid geometry. */
-  BMO_op_init(em->bm, &split_join->delete_op, 0, "delete");
+  BMO_op_init(bm, &split_join->delete_op, 0, "delete");
   BMO_slot_int_set(split_join->delete_op.slots_in, "context", DEL_FACES);
-  BMO_slot_buffer_hflag_enable(
-      em->bm, split_op.slots_out, "geom.out", BM_FACE, BM_ELEM_SELECT, false);
-  BMO_slot_buffer_from_enabled_hflag(em->bm,
-                                     &split_join->delete_op,
-                                     split_join->delete_op.slots_in,
-                                     "geom",
-                                     BM_FACE,
-                                     BM_ELEM_SELECT);
+  BMO_slot_buffer_hflag_enable(bm, split_op.slots_out, "geom.out", BM_FACE, BM_ELEM_SELECT, false);
+  BMO_slot_buffer_from_enabled_hflag(
+      bm, &split_join->delete_op, split_join->delete_op.slots_in, "geom", BM_FACE, BM_ELEM_SELECT);
 
   /* Clean up the split operator. */
-  BMO_op_finish(em->bm, &split_op);
+  BMO_op_finish(bm, &split_op);
 
   return split_join;
 }
@@ -5023,12 +5098,12 @@ static FillGridSplitJoin *edbm_fill_grid_split_join_init(BMEditMesh *em)
 /**
  * Restore the mesh after split and fill_grid.
  *
- * \param em: The editmesh to work on
+ * \param bm: The editmesh to work on
  * \param op: the wmOperator being run
  * \param split_join: the saved split join state.
  * \param changed: true, if the fill_grid that was run worked.
  */
-static void edbm_fill_grid_split_join_finish(BMEditMesh *em,
+static void edbm_fill_grid_split_join_finish(BMesh *bm,
                                              wmOperator *op,
                                              FillGridSplitJoin *split_join,
                                              bool changed)
@@ -5036,13 +5111,13 @@ static void edbm_fill_grid_split_join_finish(BMEditMesh *em,
 
   /* If fill_grid worked, delete the replaced faces. Otherwise, restore original selection. */
   if (changed) {
-    BMO_op_exec(em->bm, &split_join->delete_op);
+    BMO_op_exec(bm, &split_join->delete_op);
   }
   else {
     BMO_slot_buffer_hflag_enable(
-        em->bm, split_join->delete_op.slots_in, "geom", BM_ALL_NOLOOP, BM_ELEM_SELECT, true);
+        bm, split_join->delete_op.slots_in, "geom", BM_ALL_NOLOOP, BM_ELEM_SELECT, true);
   }
-  BMO_op_finish(em->bm, &split_join->delete_op);
+  BMO_op_finish(bm, &split_join->delete_op);
 
   /* If fill_grid created geometry from faces after those faces had been split
    * from the rest of the mesh, the geometry it generated will be inward-facing.
@@ -5050,17 +5125,17 @@ static void edbm_fill_grid_split_join_finish(BMEditMesh *em,
    * This is the same as #edbm_flip_normals_face_winding without the #EDBM_update
    * since that will happen later. */
   if (changed) {
-    BMLoopNorEditDataArray *lnors_ed_arr = flip_custom_normals_init_data(em->bm);
-    EDBM_op_callf(em, op, "reverse_faces faces=%hf flip_multires=%b", BM_ELEM_SELECT, true);
+    BMLoopNorEditDataArray *lnors_ed_arr = flip_custom_normals_init_data(bm);
+    EDBM_op_callf(bm, op, "reverse_faces faces=%hf flip_multires=%b", BM_ELEM_SELECT, true);
     if (lnors_ed_arr) {
-      flip_custom_normals(em->bm, lnors_ed_arr);
+      flip_custom_normals(bm, lnors_ed_arr);
       BM_loop_normal_editdata_array_free(lnors_ed_arr);
     }
   }
 
   /* Put the mesh back together. */
-  BMO_op_exec(em->bm, &split_join->weld_op);
-  BMO_op_finish(em->bm, &split_join->weld_op);
+  BMO_op_exec(bm, &split_join->weld_op);
+  BMO_op_finish(bm, &split_join->weld_op);
 
   MEM_delete(split_join);
 }
@@ -5077,21 +5152,27 @@ static wmOperatorStatus edbm_fill_grid_exec(bContext *C, wmOperator *op)
   for (uint ob_index = 0; ob_index < objects.size(); ob_index++) {
 
     Object *obedit = objects[ob_index];
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    if (em->bm->totedgesel == 0) {
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totedgesel == 0) {
       continue;
     }
 
     bool use_prepare = true;
-    const bool use_smooth = edbm_add_edge_face__smooth_get(em->bm);
+    const bool use_smooth = edbm_add_edge_face__smooth_get(bm);
 
     FillGridSplitJoin *split_join = nullptr;
-    if (em->bm->totfacesel != 0) {
-      split_join = edbm_fill_grid_split_join_init(em);
+    if (bm->totfacesel != 0) {
+      split_join = edbm_fill_grid_split_join_init(bm);
+      if (split_join == nullptr) {
+        /* The selected faces don't have a clean boundary to grid fill from, skip this object
+         * rather than falling through to a grid fill that would run over the existing faces. */
+        continue;
+      }
     }
 
-    const int totedge_orig = em->bm->totedge;
-    const int totface_orig = em->bm->totface;
+    const int totedge_orig = bm->totedge;
+    const int totface_orig = bm->totface;
 
     if (use_prepare) {
       /* use when we have a single loop selected */
@@ -5104,9 +5185,7 @@ static wmOperatorStatus edbm_fill_grid_exec(bContext *C, wmOperator *op)
 
       /* Only reuse on redo because these settings need to match the current selection.
        * We never want to use them on other geometry, repeat last for eg, see: #60777. */
-      if (((op->flag & OP_IS_INVOKE) || (op->flag & OP_IS_REPEAT_LAST) == 0) &&
-          RNA_property_is_set(op->ptr, prop_span))
-      {
+      if (((op->flag & OP_IS_REPEAT_LAST) == 0) && RNA_property_is_set(op->ptr, prop_span)) {
         span = RNA_property_int_get(op->ptr, prop_span);
         calc_span = false;
       }
@@ -5119,14 +5198,14 @@ static wmOperatorStatus edbm_fill_grid_exec(bContext *C, wmOperator *op)
       offset = RNA_property_int_get(op->ptr, prop_offset);
 
       /* in simple cases, move selection for tags, but also support more advanced cases */
-      use_prepare = edbm_fill_grid_prepare(em->bm, offset, &span, calc_span);
+      use_prepare = edbm_fill_grid_prepare(bm, offset, &span, calc_span);
 
       RNA_property_int_set(op->ptr, prop_span, span);
     }
     /* end tricky prepare code */
 
     bool changed = EDBM_op_call_and_selectf(
-        em,
+        bm,
         op,
         "faces.out",
         true,
@@ -5137,14 +5216,13 @@ static wmOperatorStatus edbm_fill_grid_exec(bContext *C, wmOperator *op)
         use_interp_simple);
 
     /* Check that the results match the return value. */
-    const bool has_geometry_changed = totedge_orig != em->bm->totedge ||
-                                      totface_orig != em->bm->totface;
+    const bool has_geometry_changed = totedge_orig != bm->totedge || totface_orig != bm->totface;
     BLI_assert(changed == has_geometry_changed);
     UNUSED_VARS_NDEBUG(has_geometry_changed);
 
     /* If a split/join in progress, finish it. */
     if (split_join) {
-      edbm_fill_grid_split_join_finish(em, op, split_join, changed);
+      edbm_fill_grid_split_join_finish(bm, op, split_join, changed);
     }
 
     /* Update the object. */
@@ -5162,8 +5240,6 @@ static wmOperatorStatus edbm_fill_grid_exec(bContext *C, wmOperator *op)
 
 void MESH_OT_fill_grid(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Grid Fill";
   ot->description = "Fill grid from two loops";
@@ -5177,23 +5253,23 @@ void MESH_OT_fill_grid(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_int(ot->srna, "span", 1, 1, 1000, "Span", "Number of grid columns", 1, 100);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_int(ot->srna,
-                     "offset",
-                     0,
-                     -1000,
-                     1000,
-                     "Offset",
-                     "Vertex that is the corner of the grid",
-                     -100,
-                     100);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  RNA_def_boolean(ot->srna,
-                  "use_interp_simple",
-                  false,
-                  "Simple Blending",
-                  "Use simple interpolation of grid vertices");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("span")
+      .label("Span")
+      .description("Number of grid columns")
+      .default_value(1)
+      .range(1, 1000)
+      .soft_range(1, 100)
+      .skip_save();
+  srna.add_int("offset")
+      .label("Offset")
+      .description("Vertex that is the corner of the grid")
+      .range(-1000, 1000)
+      .soft_range(-100, 100)
+      .skip_save();
+  srna.add_bool("use_interp_simple")
+      .label("Simple Blending")
+      .description("Use simple interpolation of grid vertices");
 }
 
 /** \} */
@@ -5213,14 +5289,14 @@ static wmOperatorStatus edbm_fill_holes_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totedgesel == 0) {
+    if (bm->totedgesel == 0) {
       continue;
     }
 
     if (!EDBM_op_call_and_selectf(
-            em, op, "faces.out", true, "holes_fill edges=%he sides=%i", BM_ELEM_SELECT, sides))
+            bm, op, "faces.out", true, "holes_fill edges=%he sides=%i", BM_ELEM_SELECT, sides))
     {
       continue;
     }
@@ -5249,15 +5325,13 @@ void MESH_OT_fill_holes(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_int(ot->srna,
-              "sides",
-              4,
-              0,
-              1000,
-              "Sides",
-              "Number of sides in hole required to fill (zero fills all holes)",
-              0,
-              100);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("sides")
+      .label("Sides")
+      .description("Number of sides in hole required to fill (zero fills all holes)")
+      .default_value(4)
+      .range(0, 1000)
+      .soft_range(0, 100);
 }
 
 /** \} */
@@ -5279,9 +5353,9 @@ static wmOperatorStatus edbm_beautify_fill_exec(bContext *C, wmOperator *op)
   char hflag;
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totfacesel == 0) {
+    if (bm->totfacesel == 0) {
       continue;
     }
 
@@ -5292,7 +5366,7 @@ static wmOperatorStatus edbm_beautify_fill_exec(bContext *C, wmOperator *op)
       BMIter iter;
       BMEdge *e;
 
-      BM_ITER_MESH (e, &iter, em->bm, BM_EDGES_OF_MESH) {
+      BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
         BM_elem_flag_set(e,
                          BM_ELEM_TAG,
                          (BM_elem_flag_test(e, BM_ELEM_SELECT) &&
@@ -5302,7 +5376,7 @@ static wmOperatorStatus edbm_beautify_fill_exec(bContext *C, wmOperator *op)
     }
 
     if (!EDBM_op_call_and_selectf(
-            em, op, "geom.out", true, "beautify_fill faces=%hf edges=%he", BM_ELEM_SELECT, hflag))
+            bm, op, "geom.out", true, "beautify_fill faces=%hf edges=%he", BM_ELEM_SELECT, hflag))
     {
       continue;
     }
@@ -5319,8 +5393,6 @@ static wmOperatorStatus edbm_beautify_fill_exec(bContext *C, wmOperator *op)
 
 void MESH_OT_beautify_fill(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Beautify Faces";
   ot->idname = "MESH_OT_beautify_fill";
@@ -5334,17 +5406,12 @@ void MESH_OT_beautify_fill(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  prop = RNA_def_float_rotation(ot->srna,
-                                "angle_limit",
-                                0,
-                                nullptr,
-                                0.0f,
-                                DEG2RADF(180.0f),
-                                "Max Angle",
-                                "Angle limit",
-                                0.0f,
-                                DEG2RADF(180.0f));
-  RNA_def_property_float_default(prop, DEG2RADF(180.0f));
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("angle_limit", PROP_ANGLE)
+      .label("Max Angle")
+      .description("Angle limit")
+      .range(0.0f, DEG2RADF(180.0f))
+      .default_value(DEG2RADF(180.0f));
 }
 
 /** \} */
@@ -5365,14 +5432,14 @@ static wmOperatorStatus edbm_poke_face_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totfacesel == 0) {
+    if (bm->totfacesel == 0) {
       continue;
     }
 
     BMOperator bmop;
-    EDBM_op_init(em,
+    EDBM_op_init(bm,
                  &bmop,
                  op,
                  "poke faces=%hf offset=%f use_relative_offset=%b center_mode=%i",
@@ -5380,16 +5447,14 @@ static wmOperatorStatus edbm_poke_face_exec(bContext *C, wmOperator *op)
                  offset,
                  use_relative_offset,
                  center_mode);
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
-    EDBM_flag_disable_all(em, BM_ELEM_SELECT);
+    EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
 
-    BMO_slot_buffer_hflag_enable(
-        em->bm, bmop.slots_out, "verts.out", BM_VERT, BM_ELEM_SELECT, true);
-    BMO_slot_buffer_hflag_enable(
-        em->bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
+    BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "verts.out", BM_VERT, BM_ELEM_SELECT, true);
+    BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
@@ -5413,7 +5478,6 @@ void MESH_OT_poke(wmOperatorType *ot)
        "Weighted median face center"},
       {BMOP_POKE_MEDIAN, "MEDIAN", 0, "Median", "Median face center"},
       {BMOP_POKE_BOUNDS, "BOUNDS", 0, "Bounds", "Face bounds center"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -5428,19 +5492,21 @@ void MESH_OT_poke(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_float_distance(
-      ot->srna, "offset", 0.0f, -1e3f, 1e3f, "Poke Offset", "Poke Offset", -10.0f, 10.0f);
-  RNA_def_boolean(ot->srna,
-                  "use_relative_offset",
-                  false,
-                  "Offset Relative",
-                  "Scale the offset by surrounding geometry");
-  RNA_def_enum(ot->srna,
-               "center_mode",
-               poke_center_modes,
-               BMOP_POKE_MEDIAN_WEIGHTED,
-               "Poke Center",
-               "Poke face center calculation");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("offset", PROP_DISTANCE)
+      .label("Poke Offset")
+      .description("Poke Offset")
+      .range(-1e3f, 1e3f)
+      .soft_range(-10.0f, 10.0f)
+      .step(1);
+  srna.add_bool("use_relative_offset")
+      .label("Offset Relative")
+      .description("Scale the offset by surrounding geometry");
+  srna.add_enum("center_mode")
+      .label("Poke Center")
+      .description("Poke face center calculation")
+      .items(poke_center_modes)
+      .default_value(BMOP_POKE_MEDIAN_WEIGHTED);
 }
 
 /** \} */
@@ -5460,9 +5526,10 @@ static wmOperatorStatus edbm_quads_convert_to_tris_exec(bContext *C, wmOperator 
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totfacesel == 0) {
+    if (bm->totfacesel == 0) {
       continue;
     }
 
@@ -5470,33 +5537,32 @@ static wmOperatorStatus edbm_quads_convert_to_tris_exec(bContext *C, wmOperator 
     BMOIter oiter;
     BMFace *f;
 
-    BM_custom_loop_normals_to_vector_layer(em->bm);
+    BM_custom_loop_normals_to_vector_layer(bm);
 
-    EDBM_op_init(em,
+    EDBM_op_init(bm,
                  &bmop,
                  op,
                  "triangulate faces=%hf quad_method=%i ngon_method=%i",
                  BM_ELEM_SELECT,
                  quad_method,
                  ngon_method);
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
     /* select the output */
-    BMO_slot_buffer_hflag_enable(
-        em->bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
+    BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
 
     /* remove the doubles */
     BMO_ITER (f, &oiter, bmop.slots_out, "face_map_double.out", BM_FACE) {
-      BM_face_kill(em->bm, f);
+      BM_face_kill(bm, f);
     }
 
-    EDBM_selectmode_flush(em);
+    EDBM_selectmode_flush(bm, em->selectmode);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
-    BM_custom_loop_normals_from_vector_layer(em->bm, false);
+    BM_custom_loop_normals_from_vector_layer(bm, false);
 
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -5522,18 +5588,17 @@ void MESH_OT_quads_convert_to_tris(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_enum(ot->srna,
-               "quad_method",
-               rna_enum_modifier_triangulate_quad_method_items,
-               MOD_TRIANGULATE_QUAD_BEAUTY,
-               "Quad Method",
-               "Method for splitting the quads into triangles");
-  RNA_def_enum(ot->srna,
-               "ngon_method",
-               rna_enum_modifier_triangulate_ngon_method_items,
-               MOD_TRIANGULATE_NGON_BEAUTY,
-               "N-gon Method",
-               "Method for splitting the n-gons into triangles");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("quad_method")
+      .label("Quad Method")
+      .description("Method for splitting the quads into triangles")
+      .items(rna_enum_modifier_triangulate_quad_method_items)
+      .default_value(MOD_TRIANGULATE_QUAD_BEAUTY);
+  srna.add_enum("ngon_method")
+      .label("N-gon Method")
+      .description("Method for splitting the n-gons into triangles")
+      .items(rna_enum_modifier_triangulate_ngon_method_items)
+      .default_value(MOD_TRIANGULATE_NGON_BEAUTY);
 }
 
 /** \} */
@@ -5599,13 +5664,13 @@ static wmOperatorStatus edbm_tris_convert_to_quads_exec(bContext *C, wmOperator 
   }
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totfacesel == 0) {
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totfacesel == 0) {
       continue;
     }
 
-    BM_custom_loop_normals_to_vector_layer(em->bm);
+    BM_custom_loop_normals_to_vector_layer(bm);
 
     bool extend_selection = (deselect_joined == false);
 
@@ -5616,7 +5681,7 @@ static wmOperatorStatus edbm_tris_convert_to_quads_exec(bContext *C, wmOperator 
 #endif
 
     if (!EDBM_op_call_and_selectf(
-            em,
+            bm,
             op,
             "faces.out",
             extend_selection,
@@ -5648,12 +5713,12 @@ static wmOperatorStatus edbm_tris_convert_to_quads_exec(bContext *C, wmOperator 
       /* When de-selecting faces outside of face mode:
        * failing to flush would leave an invalid selection. */
       if (em->selectmode & (SCE_SELECT_VERTEX | SCE_SELECT_EDGE)) {
-        EDBM_selectmode_flush_ex(em, em->selectmode);
+        EDBM_selectmode_flush_ex(bm, em->selectmode);
       }
     }
-    EDBM_uvselect_clear(em);
+    EDBM_uvselect_clear(bm);
 
-    BM_custom_loop_normals_from_vector_layer(em->bm, false);
+    BM_custom_loop_normals_from_vector_layer(bm, false);
 
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -5667,78 +5732,50 @@ static wmOperatorStatus edbm_tris_convert_to_quads_exec(bContext *C, wmOperator 
 
 static void join_triangle_props(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
+  rna::StructBuilder srna = ot->srna;
 #ifdef USE_JOIN_TRIANGLE_TESTING_API
-  prop = RNA_def_int(ot->srna,
-                     "merge_limit",
-                     0,
-                     -1,
-                     INT_MAX,
-                     "Merge Limit",
-                     "Maximum number of merges",
-                     -1,
-                     INT_MAX);
-  RNA_def_property_int_default(prop, -1);
+  srna.add_int("merge_limit")
+      .label("Merge Limit")
+      .description("Maximum number of merges")
+      .range(-1, INT_MAX)
+      .default_value(-1);
 
-  prop = RNA_def_int(ot->srna,
-                     "neighbor_debug",
-                     0,
-                     0,
-                     INT_MAX,
-                     "Neighbor Debug",
-                     "Neighbor to highlight",
-                     0,
-                     INT_MAX);
-  RNA_def_property_int_default(prop, 0);
+  srna.add_int("neighbor_debug")
+      .label("Neighbor Debug")
+      .description("Neighbor to highlight")
+      .range(0, INT_MAX)
+      .default_value(0);
 #endif
 
-  prop = RNA_def_float_rotation(ot->srna,
-                                "face_threshold",
-                                0,
-                                nullptr,
-                                0.0f,
-                                DEG2RADF(180.0f),
-                                "Max Face Angle",
-                                "Face angle limit",
-                                0.0f,
-                                DEG2RADF(180.0f));
-  RNA_def_property_float_default(prop, DEG2RADF(40.0f));
+  srna.add_float("face_threshold", PROP_ANGLE)
+      .label("Max Face Angle")
+      .description("Face angle limit")
+      .range(0.0f, DEG2RADF(180.0f))
+      .default_value(DEG2RADF(40.0f));
 
-  prop = RNA_def_float_rotation(ot->srna,
-                                "shape_threshold",
-                                0,
-                                nullptr,
-                                0.0f,
-                                DEG2RADF(180.0f),
-                                "Max Shape Angle",
-                                "Shape angle limit",
-                                0.0f,
-                                DEG2RADF(180.0f));
-  RNA_def_property_float_default(prop, DEG2RADF(40.0f));
+  srna.add_float("shape_threshold", PROP_ANGLE)
+      .label("Max Shape Angle")
+      .description("Shape angle limit")
+      .range(0.0f, DEG2RADF(180.0f))
+      .default_value(DEG2RADF(40.0f));
 
-  prop = RNA_def_float_factor(ot->srna,
-                              "topology_influence",
-                              0.0f,
-                              0.0f,
-                              2.0f,
-                              "Topology Influence",
-                              "How much to prioritize regular grids of quads as well as "
-                              "quads that touch existing quads",
-                              0.0f,
-                              2.0f);
+  srna.add_float("topology_influence", PROP_FACTOR)
+      .label("Topology Influence")
+      .description(
+          "How much to prioritize regular grids of quads as well as "
+          "quads that touch existing quads")
+      .range(0.0f, 2.0f)
+      .step(1);
 
-  RNA_def_boolean(ot->srna, "uvs", false, "Compare UVs", "");
-  RNA_def_boolean(ot->srna, "vcols", false, "Compare Color Attributes", "");
-  RNA_def_boolean(ot->srna, "seam", false, "Compare Seam", "");
-  RNA_def_boolean(ot->srna, "sharp", false, "Compare Sharp", "");
-  RNA_def_boolean(ot->srna, "materials", false, "Compare Materials", "");
+  srna.add_bool("uvs").label("Compare UVs");
+  srna.add_bool("vcols").label("Compare Color Attributes");
+  srna.add_bool("seam").label("Compare Seam");
+  srna.add_bool("sharp").label("Compare Sharp");
+  srna.add_bool("materials").label("Compare Materials");
 
-  RNA_def_boolean(ot->srna,
-                  "deselect_joined",
-                  false,
-                  "Deselect Joined",
-                  "Only select remaining triangles that were not merged");
+  srna.add_bool("deselect_joined")
+      .label("Deselect Joined")
+      .description("Only select remaining triangles that were not merged");
 }
 
 void MESH_OT_tris_convert_to_quads(wmOperatorType *ot)
@@ -5791,8 +5828,8 @@ static wmOperatorStatus edbm_decimate_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     if (bm->totedgesel == 0) {
       continue;
     }
@@ -5872,7 +5909,7 @@ static wmOperatorStatus edbm_decimate_exec(bContext *C, wmOperator *op)
     }
 
     BM_mesh_decimate_collapse(
-        em->bm, ratio_adjust, vweights, vertex_group_factor, false, symmetry_axis, symmetry_eps);
+        bm, ratio_adjust, vweights, vertex_group_factor, false, symmetry_axis, symmetry_eps);
 
     MEM_delete(vweights);
 
@@ -5882,8 +5919,8 @@ static wmOperatorStatus edbm_decimate_exec(bContext *C, wmOperator *op)
         /* ensure we flush edges -> faces */
         selectmode |= SCE_SELECT_EDGE;
       }
-      EDBM_selectmode_flush_ex(em, selectmode);
-      EDBM_uvselect_clear(em);
+      EDBM_selectmode_flush_ex(bm, selectmode);
+      EDBM_uvselect_clear(bm);
     }
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -5938,28 +5975,30 @@ void MESH_OT_decimate(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* NOTE: keep in sync with 'rna_def_modifier_decimate'. */
-  RNA_def_float(ot->srna, "ratio", 1.0f, 0.0f, 1.0f, "Ratio", "", 0.0f, 1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("ratio").label("Ratio").default_value(1.0f).range(0.0f, 1.0f).step(1);
 
-  RNA_def_boolean(ot->srna,
-                  "use_vertex_group",
-                  false,
-                  "Vertex Group",
-                  "Use active vertex group as an influence");
-  RNA_def_float(ot->srna,
-                "vertex_group_factor",
-                1.0f,
-                0.0f,
-                1000.0f,
-                "Weight",
-                "Vertex group strength",
-                0.0f,
-                10.0f);
-  RNA_def_boolean(
-      ot->srna, "invert_vertex_group", false, "Invert", "Invert vertex group influence");
+  srna.add_bool("use_vertex_group")
+      .label("Vertex Group")
+      .description("Use active vertex group as an influence");
+  srna.add_float("vertex_group_factor")
+      .label("Weight")
+      .description("Vertex group strength")
+      .default_value(1.0f)
+      .range(0.0f, 1000.0f)
+      .soft_range(0.0f, 10.0f)
+      .step(1);
+  srna.add_bool("invert_vertex_group")
+      .label("Invert")
+      .description("Invert vertex group influence");
 
-  RNA_def_boolean(ot->srna, "use_symmetry", false, "Symmetry", "Maintain symmetry on an axis");
+  srna.add_bool("use_symmetry").label("Symmetry").description("Maintain symmetry on an axis");
 
-  RNA_def_enum(ot->srna, "symmetry_axis", rna_enum_axis_xyz_items, 1, "Axis", "Axis of symmetry");
+  srna.add_enum("symmetry_axis")
+      .label("Axis")
+      .description("Axis of symmetry")
+      .items(rna_enum_axis_xyz_items)
+      .default_value(1);
 }
 
 /** \} */
@@ -5968,66 +6007,50 @@ void MESH_OT_decimate(wmOperatorType *ot)
 /** \name Dissolve Vertices Operator
  * \{ */
 
-static void edbm_dissolve_prop__use_verts(wmOperatorType *ot, bool value, int flag)
+static void edbm_dissolve_prop__use_verts(wmOperatorType *ot, bool value, bool skip_save)
 {
-  PropertyRNA *prop;
-
-  prop = RNA_def_boolean(ot->srna,
-                         "use_verts",
-                         value,
-                         "Dissolve Vertices",
-                         "Dissolve remaining vertices which connect to only two edges");
-
-  if (flag) {
-    RNA_def_property_flag(prop, PropertyFlag(flag));
-  }
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_verts")
+      .label("Dissolve Vertices")
+      .description("Dissolve remaining vertices which connect to only two edges")
+      .default_value(value)
+      .skip_save(skip_save);
 }
 static void edbm_dissolve_prop__use_face_split(wmOperatorType *ot)
 {
-  RNA_def_boolean(ot->srna,
-                  "use_face_split",
-                  false,
-                  "Face Split",
-                  "Split off face corners to maintain surrounding geometry");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_face_split")
+      .label("Face Split")
+      .description("Split off face corners to maintain surrounding geometry");
 }
 static void edbm_dissolve_prop__use_boundary_tear(wmOperatorType *ot)
 {
-  RNA_def_boolean(ot->srna,
-                  "use_boundary_tear",
-                  false,
-                  "Tear Boundary",
-                  "Split off face corners instead of merging faces");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_boundary_tear")
+      .label("Tear Boundary")
+      .description("Split off face corners instead of merging faces");
 }
-static void edbm_dissolve_prop__use_angle_threshold(wmOperatorType *ot, int flag)
+static void edbm_dissolve_prop__use_angle_threshold(wmOperatorType *ot, bool skip_save)
 {
-  PropertyRNA *prop = RNA_def_float_rotation(
-      ot->srna,
-      "angle_threshold",
-      0,
-      nullptr,
-      0.0f,
-      DEG2RADF(180.0f),
-      "Angle Threshold",
-      "Remaining vertices which separate edge pairs are preserved if their edge angle exceeds "
-      "this threshold.",
-      0.0f,
-      DEG2RADF(180.0f));
-  RNA_def_property_float_default(prop, DEG2RADF(180.0f));
-  if (flag) {
-    RNA_def_property_flag(prop, PropertyFlag(flag));
-  }
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("angle_threshold", PROP_ANGLE)
+      .label("Angle Threshold")
+      .description(
+          "Remaining vertices which separate edge pairs are preserved if "
+          "their edge angle exceeds "
+          "this threshold.")
+      .range(0.0f, DEG2RADF(180.0f))
+      .default_value(DEG2RADF(180.0f))
+      .skip_save(skip_save);
 }
-static void edbm_dissolve_prop__use_preserve_quads(wmOperatorType *ot, bool value, int flag)
+static void edbm_dissolve_prop__use_preserve_quads(wmOperatorType *ot, bool value, bool skip_save)
 {
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna,
-      "use_preserve_quads",
-      value,
-      "Preserve Quads",
-      "When dissolving the edge between two triangles, don't dissolve vertices");
-  if (flag) {
-    RNA_def_property_flag(prop, PropertyFlag(flag));
-  }
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_preserve_quads")
+      .label("Preserve Quads")
+      .description("When dissolving the edge between two triangles, don't dissolve vertices")
+      .default_value(value)
+      .skip_save(skip_save);
 }
 
 static wmOperatorStatus edbm_dissolve_verts_exec(bContext *C, wmOperator *op)
@@ -6042,15 +6065,14 @@ static wmOperatorStatus edbm_dissolve_verts_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totvertsel == 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totvertsel == 0) {
       continue;
     }
 
-    BM_custom_loop_normals_to_vector_layer(em->bm);
+    BM_custom_loop_normals_to_vector_layer(bm);
 
-    if (!EDBM_op_callf(em,
+    if (!EDBM_op_callf(bm,
                        op,
                        "dissolve_verts verts=%hv use_face_split=%b use_boundary_tear=%b",
                        BM_ELEM_SELECT,
@@ -6060,7 +6082,7 @@ static wmOperatorStatus edbm_dissolve_verts_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    BM_custom_loop_normals_from_vector_layer(em->bm, false);
+    BM_custom_loop_normals_from_vector_layer(bm, false);
 
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -6111,19 +6133,18 @@ static wmOperatorStatus edbm_dissolve_edges_exec(bContext *C, wmOperator *op)
   bool changed_multi = false;
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     const int totvert_orig = bm->totvert;
     const int totedge_orig = bm->totedge;
     const int totface_orig = bm->totface;
 
-    if (em->bm->totedgesel == 0) {
+    if (bm->totedgesel == 0) {
       continue;
     }
 
-    BM_custom_loop_normals_to_vector_layer(em->bm);
+    BM_custom_loop_normals_to_vector_layer(bm);
 
-    if (!EDBM_op_callf(em,
+    if (!EDBM_op_callf(bm,
                        op,
                        "dissolve_edges edges=%he use_verts=%b use_face_split=%b "
                        "angle_threshold=%f use_preserve_quads=%b",
@@ -6143,7 +6164,7 @@ static wmOperatorStatus edbm_dissolve_edges_exec(bContext *C, wmOperator *op)
 
     changed_multi = true;
 
-    BM_custom_loop_normals_from_vector_layer(em->bm, false);
+    BM_custom_loop_normals_from_vector_layer(bm, false);
 
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -6173,10 +6194,10 @@ void MESH_OT_dissolve_edges(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  edbm_dissolve_prop__use_verts(ot, true, 0);
-  edbm_dissolve_prop__use_angle_threshold(ot, 0);
+  edbm_dissolve_prop__use_verts(ot, true, false);
+  edbm_dissolve_prop__use_angle_threshold(ot, false);
   edbm_dissolve_prop__use_face_split(ot);
-  edbm_dissolve_prop__use_preserve_quads(ot, true, 0);
+  edbm_dissolve_prop__use_preserve_quads(ot, true, false);
 }
 
 /** \} */
@@ -6194,15 +6215,14 @@ static wmOperatorStatus edbm_dissolve_faces_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totfacesel == 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totfacesel == 0) {
       continue;
     }
 
-    BM_custom_loop_normals_to_vector_layer(em->bm);
+    BM_custom_loop_normals_to_vector_layer(bm);
 
-    if (!EDBM_op_call_and_selectf(em,
+    if (!EDBM_op_call_and_selectf(bm,
                                   op,
                                   "region.out",
                                   true,
@@ -6213,7 +6233,7 @@ static wmOperatorStatus edbm_dissolve_faces_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    BM_custom_loop_normals_from_vector_layer(em->bm, false);
+    BM_custom_loop_normals_from_vector_layer(bm, false);
 
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -6239,7 +6259,7 @@ void MESH_OT_dissolve_faces(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  edbm_dissolve_prop__use_verts(ot, false, 0);
+  edbm_dissolve_prop__use_verts(ot, false, false);
 }
 
 /** \} */
@@ -6251,7 +6271,7 @@ void MESH_OT_dissolve_faces(wmOperatorType *ot)
 static wmOperatorStatus edbm_dissolve_mode_exec(bContext *C, wmOperator *op)
 {
   Object *obedit = CTX_data_edit_object(C);
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
+  EditMesh *em = BKE_editmesh_from_object(obedit);
   PropertyRNA *prop;
 
   prop = RNA_struct_find_property(op->ptr, "use_verts");
@@ -6278,7 +6298,7 @@ static bool dissolve_mode_poll_property(const bContext *C, wmOperator *op, const
   const char *prop_id = RNA_property_identifier(prop);
 
   Object *obedit = CTX_data_edit_object(C);
-  const BMEditMesh *em = BKE_editmesh_from_object(obedit);
+  const EditMesh *em = BKE_editmesh_from_object(obedit);
   bool is_edge_select_mode = false;
 
   if (em->selectmode & SCE_SELECT_VERTEX) {
@@ -6316,9 +6336,9 @@ void MESH_OT_dissolve_mode(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  edbm_dissolve_prop__use_verts(ot, false, PROP_SKIP_SAVE);
-  edbm_dissolve_prop__use_angle_threshold(ot, PROP_SKIP_SAVE);
-  edbm_dissolve_prop__use_preserve_quads(ot, true, PROP_SKIP_SAVE);
+  edbm_dissolve_prop__use_verts(ot, false, true);
+  edbm_dissolve_prop__use_angle_threshold(ot, true);
+  edbm_dissolve_prop__use_preserve_quads(ot, true, true);
   edbm_dissolve_prop__use_face_split(ot);
   edbm_dissolve_prop__use_boundary_tear(ot);
 }
@@ -6342,14 +6362,14 @@ static wmOperatorStatus edbm_dissolve_limited_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     if ((bm->totvertsel == 0) && (bm->totedgesel == 0) && (bm->totfacesel == 0)) {
       continue;
     }
 
-    BM_custom_loop_normals_to_vector_layer(em->bm);
+    BM_custom_loop_normals_to_vector_layer(bm);
 
     if (em->selectmode == SCE_SELECT_FACE) {
       /* flush selection to tags and untag edges/verts with partially selected faces */
@@ -6383,7 +6403,7 @@ static wmOperatorStatus edbm_dissolve_limited_exec(bContext *C, wmOperator *op)
     }
 
     EDBM_op_call_and_selectf(
-        em,
+        bm,
         op,
         "region.out",
         true,
@@ -6394,7 +6414,7 @@ static wmOperatorStatus edbm_dissolve_limited_exec(bContext *C, wmOperator *op)
         use_dissolve_boundaries,
         delimit);
 
-    BM_custom_loop_normals_from_vector_layer(em->bm, false);
+    BM_custom_loop_normals_from_vector_layer(bm, false);
 
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -6408,8 +6428,6 @@ static wmOperatorStatus edbm_dissolve_limited_exec(bContext *C, wmOperator *op)
 
 void MESH_OT_dissolve_limited(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Limited Dissolve";
   ot->idname = "MESH_OT_dissolve_limited";
@@ -6423,28 +6441,20 @@ void MESH_OT_dissolve_limited(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_float_rotation(ot->srna,
-                                "angle_limit",
-                                0,
-                                nullptr,
-                                0.0f,
-                                DEG2RADF(180.0f),
-                                "Max Angle",
-                                "Angle limit",
-                                0.0f,
-                                DEG2RADF(180.0f));
-  RNA_def_property_float_default(prop, DEG2RADF(5.0f));
-  RNA_def_boolean(ot->srna,
-                  "use_dissolve_boundaries",
-                  false,
-                  "All Boundaries",
-                  "Dissolve all vertices in between face boundaries");
-  RNA_def_enum_flag(ot->srna,
-                    "delimit",
-                    rna_enum_mesh_delimit_mode_items,
-                    BMO_DELIM_NORMAL,
-                    "Delimit",
-                    "Delimit dissolve operation");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("angle_limit", PROP_ANGLE)
+      .label("Max Angle")
+      .description("Angle limit")
+      .range(0.0f, DEG2RADF(180.0f))
+      .default_value(DEG2RADF(5.0f));
+  srna.add_bool("use_dissolve_boundaries")
+      .label("All Boundaries")
+      .description("Dissolve all vertices in between face boundaries");
+  srna.add_enum_flag("delimit")
+      .label("Delimit")
+      .description("Delimit dissolve operation")
+      .items(rna_enum_mesh_delimit_mode_items)
+      .default_value(BMO_DELIM_NORMAL);
 }
 
 /** \} */
@@ -6468,13 +6478,13 @@ static wmOperatorStatus edbm_dissolve_degenerate_exec(bContext *C, wmOperator *o
   const float thresh = RNA_float_get(op->ptr, "threshold");
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     const int totvert_orig = bm->totvert;
     const int totedge_orig = bm->totedge;
     const int totface_orig = bm->totface;
 
-    if (!EDBM_op_callf(em, op, "dissolve_degenerate edges=%he dist=%f", BM_ELEM_SELECT, thresh)) {
+    if (!EDBM_op_callf(bm, op, "dissolve_degenerate edges=%he dist=%f", BM_ELEM_SELECT, thresh)) {
       continue;
     }
     if (totvert_orig == bm->totvert && totedge_orig == bm->totedge && totface_orig == bm->totface)
@@ -6483,7 +6493,7 @@ static wmOperatorStatus edbm_dissolve_degenerate_exec(bContext *C, wmOperator *o
     }
 
     /* tricky to maintain correct selection here, so just flush up from verts */
-    EDBM_select_flush_from_verts(em, true);
+    EDBM_select_flush_from_verts(bm, em->selectmode, true);
 
     changed_multi = true;
     EDBMUpdate_Params params{};
@@ -6524,15 +6534,14 @@ void MESH_OT_dissolve_degenerate(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_float_distance(ot->srna,
-                         "threshold",
-                         1e-4f,
-                         1e-6f,
-                         50.0f,
-                         "Merge Distance",
-                         "Maximum distance between elements to merge",
-                         1e-5f,
-                         10.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("threshold", PROP_DISTANCE)
+      .label("Merge Distance")
+      .description("Maximum distance between elements to merge")
+      .default_value(1e-4f)
+      .range(1e-6f, 50.0f)
+      .soft_range(1e-5f, 10.0f)
+      .step(1);
 }
 
 /** \} */
@@ -6552,9 +6561,8 @@ static wmOperatorStatus edbm_delete_edgeloop_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totedgesel == 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totedgesel == 0) {
       continue;
     }
 
@@ -6563,9 +6571,9 @@ static wmOperatorStatus edbm_delete_edgeloop_exec(bContext *C, wmOperator *op)
       BMEdge *e;
       BMIter iter;
 
-      BM_mesh_elem_hflag_disable_all(em->bm, BM_FACE, BM_ELEM_TAG, false);
+      BM_mesh_elem_hflag_disable_all(bm, BM_FACE, BM_ELEM_TAG, false);
 
-      BM_ITER_MESH (e, &iter, em->bm, BM_EDGES_OF_MESH) {
+      BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
         if (BM_elem_flag_test(e, BM_ELEM_SELECT) && e->l) {
           BMLoop *l_iter = e->l;
           do {
@@ -6576,7 +6584,7 @@ static wmOperatorStatus edbm_delete_edgeloop_exec(bContext *C, wmOperator *op)
     }
 
     if (!EDBM_op_callf(
-            em,
+            bm,
             op,
             "dissolve_edges edges=%he use_verts=%b use_face_split=%b angle_threshold=%f",
             BM_ELEM_SELECT,
@@ -6587,10 +6595,10 @@ static wmOperatorStatus edbm_delete_edgeloop_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    BM_mesh_elem_hflag_enable_test(em->bm, BM_FACE, BM_ELEM_SELECT, true, false, BM_ELEM_TAG);
+    BM_mesh_elem_hflag_enable_test(bm, BM_FACE, BM_ELEM_SELECT, true, false, BM_ELEM_TAG);
 
-    EDBM_selectmode_flush_ex(em, SCE_SELECT_VERTEX);
-    EDBM_uvselect_clear(em);
+    EDBM_selectmode_flush_ex(bm, SCE_SELECT_VERTEX);
+    EDBM_uvselect_clear(bm);
 
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -6616,11 +6624,11 @@ void MESH_OT_delete_edgeloop(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "use_face_split",
-                  true,
-                  "Face Split",
-                  "Split off face corners to maintain surrounding geometry");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_face_split")
+      .label("Face Split")
+      .description("Split off face corners to maintain surrounding geometry")
+      .default_value(true);
 }
 
 /** \} */
@@ -6637,22 +6645,22 @@ static wmOperatorStatus edbm_split_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    if ((em->bm->totvertsel == 0) && (em->bm->totedgesel == 0) && (em->bm->totfacesel == 0)) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if ((bm->totvertsel == 0) && (bm->totedgesel == 0) && (bm->totfacesel == 0)) {
       continue;
     }
-    BM_custom_loop_normals_to_vector_layer(em->bm);
+    BM_custom_loop_normals_to_vector_layer(bm);
 
     BMOperator bmop;
-    EDBM_op_init(em, &bmop, op, "split geom=%hvef use_only_faces=%b", BM_ELEM_SELECT, false);
-    BMO_op_exec(em->bm, &bmop);
-    BM_mesh_elem_hflag_disable_all(em->bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
+    EDBM_op_init(bm, &bmop, op, "split geom=%hvef use_only_faces=%b", BM_ELEM_SELECT, false);
+    BMO_op_exec(bm, &bmop);
+    BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
     BMO_slot_buffer_hflag_enable(
-        em->bm, bmop.slots_out, "geom.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, true);
+        bm, bmop.slots_out, "geom.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, true);
 
-    BM_custom_loop_normals_from_vector_layer(em->bm, false);
+    BM_custom_loop_normals_from_vector_layer(bm, false);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
@@ -6735,7 +6743,7 @@ static void sort_bmelem_flag(bContext *C,
                              const int reverse,
                              const uint seed)
 {
-  BMEditMesh *em = BKE_editmesh_from_object(ob);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
 
   BMVert *ve;
   BMEdge *ed;
@@ -6756,13 +6764,13 @@ static void sort_bmelem_flag(bContext *C,
   }
 
   if (types & BM_VERT) {
-    totelem[0] = em->bm->totvert;
+    totelem[0] = bm->totvert;
   }
   if (types & BM_EDGE) {
-    totelem[1] = em->bm->totedge;
+    totelem[1] = bm->totedge;
   }
   if (types & BM_FACE) {
-    totelem[2] = em->bm->totface;
+    totelem[2] = bm->totface;
   }
 
   if (ELEM(action, SRT_VIEW_ZAXIS, SRT_VIEW_XAXIS)) {
@@ -6777,7 +6785,7 @@ static void sort_bmelem_flag(bContext *C,
       pb = pblock[0] = MEM_new_array_zeroed<char>(totelem[0], __func__);
       sb = sblock[0] = MEM_new_array_zeroed<BMElemSort>(totelem[0], __func__);
 
-      BM_ITER_MESH_INDEX (ve, &iter, em->bm, BM_VERTS_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (ve, &iter, bm, BM_VERTS_OF_MESH, i) {
         if (BM_elem_flag_test(ve, flag)) {
           float co[3];
           mul_v3_m4v3(co, mat, ve->co);
@@ -6796,7 +6804,7 @@ static void sort_bmelem_flag(bContext *C,
       pb = pblock[1] = MEM_new_array_zeroed<char>(totelem[1], __func__);
       sb = sblock[1] = MEM_new_array_zeroed<BMElemSort>(totelem[1], __func__);
 
-      BM_ITER_MESH_INDEX (ed, &iter, em->bm, BM_EDGES_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (ed, &iter, bm, BM_EDGES_OF_MESH, i) {
         if (BM_elem_flag_test(ed, flag)) {
           float co[3];
           mid_v3_v3v3(co, ed->v1->co, ed->v2->co);
@@ -6816,7 +6824,7 @@ static void sort_bmelem_flag(bContext *C,
       pb = pblock[2] = MEM_new_array_zeroed<char>(totelem[2], __func__);
       sb = sblock[2] = MEM_new_array_zeroed<BMElemSort>(totelem[2], __func__);
 
-      BM_ITER_MESH_INDEX (fa, &iter, em->bm, BM_FACES_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (fa, &iter, bm, BM_FACES_OF_MESH, i) {
         if (BM_elem_flag_test(fa, flag)) {
           float co[3];
           BM_face_calc_center_median(fa, co);
@@ -6847,7 +6855,7 @@ static void sort_bmelem_flag(bContext *C,
       pb = pblock[0] = MEM_new_array_zeroed<char>(totelem[0], __func__);
       sb = sblock[0] = MEM_new_array_zeroed<BMElemSort>(totelem[0], __func__);
 
-      BM_ITER_MESH_INDEX (ve, &iter, em->bm, BM_VERTS_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (ve, &iter, bm, BM_VERTS_OF_MESH, i) {
         if (BM_elem_flag_test(ve, flag)) {
           pb[i] = false;
           sb[affected[0]].org_idx = i;
@@ -6863,7 +6871,7 @@ static void sort_bmelem_flag(bContext *C,
       pb = pblock[1] = MEM_new_array_zeroed<char>(totelem[1], __func__);
       sb = sblock[1] = MEM_new_array_zeroed<BMElemSort>(totelem[1], __func__);
 
-      BM_ITER_MESH_INDEX (ed, &iter, em->bm, BM_EDGES_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (ed, &iter, bm, BM_EDGES_OF_MESH, i) {
         if (BM_elem_flag_test(ed, flag)) {
           float co[3];
           mid_v3_v3v3(co, ed->v1->co, ed->v2->co);
@@ -6882,7 +6890,7 @@ static void sort_bmelem_flag(bContext *C,
       pb = pblock[2] = MEM_new_array_zeroed<char>(totelem[2], __func__);
       sb = sblock[2] = MEM_new_array_zeroed<BMElemSort>(totelem[2], __func__);
 
-      BM_ITER_MESH_INDEX (fa, &iter, em->bm, BM_FACES_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (fa, &iter, bm, BM_FACES_OF_MESH, i) {
         if (BM_elem_flag_test(fa, flag)) {
           float co[3];
           BM_face_calc_center_median(fa, co);
@@ -6903,7 +6911,7 @@ static void sort_bmelem_flag(bContext *C,
     pb = pblock[2] = MEM_new_array_zeroed<char>(totelem[2], __func__);
     sb = sblock[2] = MEM_new_array_zeroed<BMElemSort>(totelem[2], __func__);
 
-    BM_ITER_MESH_INDEX (fa, &iter, em->bm, BM_FACES_OF_MESH, i) {
+    BM_ITER_MESH_INDEX (fa, &iter, bm, BM_FACES_OF_MESH, i) {
       if (BM_elem_flag_test(fa, flag)) {
         /* Reverse materials' order, not order of faces inside each mat! */
         /* NOTE: cannot use totcol, as mat_nr may sometimes be greater... */
@@ -6928,7 +6936,7 @@ static void sort_bmelem_flag(bContext *C,
       tb = tbuf[0] = MEM_new_array_zeroed<uint>(totelem[0], __func__);
       mp = map[0] = MEM_new_array_zeroed<uint>(totelem[0], __func__);
 
-      BM_ITER_MESH_INDEX (ve, &iter, em->bm, BM_VERTS_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (ve, &iter, bm, BM_VERTS_OF_MESH, i) {
         if (BM_elem_flag_test(ve, flag)) {
           mp[affected[0]++] = i;
         }
@@ -6943,7 +6951,7 @@ static void sort_bmelem_flag(bContext *C,
       tb = tbuf[1] = MEM_new_array_zeroed<uint>(totelem[1], __func__);
       mp = map[1] = MEM_new_array_zeroed<uint>(totelem[1], __func__);
 
-      BM_ITER_MESH_INDEX (ed, &iter, em->bm, BM_EDGES_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (ed, &iter, bm, BM_EDGES_OF_MESH, i) {
         if (BM_elem_flag_test(ed, flag)) {
           mp[affected[1]++] = i;
         }
@@ -6958,7 +6966,7 @@ static void sort_bmelem_flag(bContext *C,
       tb = tbuf[2] = MEM_new_array_zeroed<uint>(totelem[2], __func__);
       mp = map[2] = MEM_new_array_zeroed<uint>(totelem[2], __func__);
 
-      BM_ITER_MESH_INDEX (fa, &iter, em->bm, BM_FACES_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (fa, &iter, bm, BM_FACES_OF_MESH, i) {
         if (BM_elem_flag_test(fa, flag)) {
           mp[affected[2]++] = i;
         }
@@ -7009,7 +7017,7 @@ static void sort_bmelem_flag(bContext *C,
       pb = pblock[0] = MEM_new_array_zeroed<char>(totelem[0], __func__);
       sb = sblock[0] = MEM_new_array_zeroed<BMElemSort>(totelem[0], __func__);
 
-      BM_ITER_MESH_INDEX (ve, &iter, em->bm, BM_VERTS_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (ve, &iter, bm, BM_VERTS_OF_MESH, i) {
         if (BM_elem_flag_test(ve, flag)) {
           pb[i] = false;
           sb[affected[0]].org_idx = i;
@@ -7028,7 +7036,7 @@ static void sort_bmelem_flag(bContext *C,
       pb = pblock[1] = MEM_new_array_zeroed<char>(totelem[1], __func__);
       sb = sblock[1] = MEM_new_array_zeroed<BMElemSort>(totelem[1], __func__);
 
-      BM_ITER_MESH_INDEX (ed, &iter, em->bm, BM_EDGES_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (ed, &iter, bm, BM_EDGES_OF_MESH, i) {
         if (BM_elem_flag_test(ed, flag)) {
           pb[i] = false;
           sb[affected[1]].org_idx = i;
@@ -7047,7 +7055,7 @@ static void sort_bmelem_flag(bContext *C,
       pb = pblock[2] = MEM_new_array_zeroed<char>(totelem[2], __func__);
       sb = sblock[2] = MEM_new_array_zeroed<BMElemSort>(totelem[2], __func__);
 
-      BM_ITER_MESH_INDEX (fa, &iter, em->bm, BM_FACES_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (fa, &iter, bm, BM_FACES_OF_MESH, i) {
         if (BM_elem_flag_test(fa, flag)) {
           pb[i] = false;
           sb[affected[2]].org_idx = i;
@@ -7067,7 +7075,7 @@ static void sort_bmelem_flag(bContext *C,
       pb = pblock[0] = MEM_new_array_zeroed<char>(totelem[0], __func__);
       sb = sblock[0] = MEM_new_array_zeroed<BMElemSort>(totelem[0], __func__);
 
-      BM_ITER_MESH_INDEX (ve, &iter, em->bm, BM_VERTS_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (ve, &iter, bm, BM_VERTS_OF_MESH, i) {
         if (BM_elem_flag_test(ve, flag)) {
           pb[i] = false;
           sb[affected[0]].org_idx = i;
@@ -7083,7 +7091,7 @@ static void sort_bmelem_flag(bContext *C,
       pb = pblock[1] = MEM_new_array_zeroed<char>(totelem[1], __func__);
       sb = sblock[1] = MEM_new_array_zeroed<BMElemSort>(totelem[1], __func__);
 
-      BM_ITER_MESH_INDEX (ed, &iter, em->bm, BM_EDGES_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (ed, &iter, bm, BM_EDGES_OF_MESH, i) {
         if (BM_elem_flag_test(ed, flag)) {
           pb[i] = false;
           sb[affected[1]].org_idx = i;
@@ -7099,7 +7107,7 @@ static void sort_bmelem_flag(bContext *C,
       pb = pblock[2] = MEM_new_array_zeroed<char>(totelem[2], __func__);
       sb = sblock[2] = MEM_new_array_zeroed<BMElemSort>(totelem[2], __func__);
 
-      BM_ITER_MESH_INDEX (fa, &iter, em->bm, BM_FACES_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (fa, &iter, bm, BM_FACES_OF_MESH, i) {
         if (BM_elem_flag_test(fa, flag)) {
           pb[i] = false;
           sb[affected[2]].org_idx = i;
@@ -7163,7 +7171,7 @@ static void sort_bmelem_flag(bContext *C,
     }
   }
 
-  BM_mesh_remap(em->bm, map[0], map[1], map[2]);
+  BM_mesh_remap(bm, map[0], map[1], map[2]);
 
   EDBMUpdate_Params params{};
   params.calc_looptris = (totelem[2] != 0);
@@ -7209,7 +7217,7 @@ static wmOperatorStatus edbm_sort_elements_exec(bContext *C, wmOperator *op)
     elem_types = RNA_property_enum_get(op->ptr, prop_elem_types);
   }
   else {
-    BMEditMesh *em = BKE_editmesh_from_object(ob_active);
+    EditMesh *em = BKE_editmesh_from_object(ob_active);
     if (em->selectmode & SCE_SELECT_VERTEX) {
       elem_types |= BM_VERT;
     }
@@ -7227,8 +7235,7 @@ static wmOperatorStatus edbm_sort_elements_exec(bContext *C, wmOperator *op)
 
   for (uint ob_index = 0; ob_index < objects.size(); ob_index++) {
     Object *ob = objects[ob_index];
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
 
     if (!((elem_types & BM_VERT && bm->totvertsel > 0) ||
           (elem_types & BM_EDGE && bm->totedgesel > 0) ||
@@ -7307,14 +7314,12 @@ void MESH_OT_sort_elements(wmOperatorType *ot)
        "Warning: This will affect unselected elements' indices as well"},
       {SRT_RANDOMIZE, "RANDOMIZE", 0, "Randomize", "Randomize order of selected elements"},
       {SRT_REVERSE, "REVERSE", 0, "Reverse", "Reverse current order of selected elements"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem elem_items[] = {
       {BM_VERT, "VERT", 0, "Vertices", ""},
       {BM_EDGE, "EDGE", 0, "Edges", ""},
       {BM_FACE, "FACE", 0, "Faces", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -7333,20 +7338,23 @@ void MESH_OT_sort_elements(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          type_items,
-                          SRT_VIEW_ZAXIS,
-                          "Type",
-                          "Type of reordering operation to apply");
-  RNA_def_enum_flag(ot->srna,
-                    "elements",
-                    elem_items,
-                    BM_VERT,
-                    "Elements",
-                    "Which elements to affect (vertices, edges and/or faces)");
-  RNA_def_boolean(ot->srna, "reverse", false, "Reverse", "Reverse the sorting effect");
-  RNA_def_int(ot->srna, "seed", 0, 0, INT_MAX, "Seed", "Seed for random-based operations", 0, 255);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .description("Type of reordering operation to apply")
+                 .items(type_items)
+                 .default_value(SRT_VIEW_ZAXIS);
+  srna.add_enum_flag("elements")
+      .label("Elements")
+      .description("Which elements to affect (vertices, edges and/or faces)")
+      .items(elem_items)
+      .default_value(BM_VERT);
+  srna.add_bool("reverse").label("Reverse").description("Reverse the sorting effect");
+  srna.add_int("seed")
+      .label("Seed")
+      .description("Seed for random-based operations")
+      .range(0, INT_MAX)
+      .soft_range(0, 255);
 }
 
 /** \} */
@@ -7404,7 +7412,6 @@ static int edbm_bridge_tag_boundary_edges(BMesh *bm)
 }
 
 static int edbm_bridge_edge_loops_for_single_editmesh(wmOperator *op,
-                                                      BMEditMesh *em,
                                                       Mesh *mesh,
                                                       const bool use_pairs,
                                                       const bool use_cyclic,
@@ -7412,11 +7419,12 @@ static int edbm_bridge_edge_loops_for_single_editmesh(wmOperator *op,
                                                       const float merge_factor,
                                                       const int twist_offset)
 {
+  BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
   BMOperator bmop;
   char edge_hflag;
   int totface_del = 0;
   BMFace **totface_del_arr = nullptr;
-  const bool use_faces = (em->bm->totfacesel != 0);
+  const bool use_faces = (bm->totfacesel != 0);
   bool changed = false;
 
   if (use_faces) {
@@ -7433,11 +7441,11 @@ static int edbm_bridge_edge_loops_for_single_editmesh(wmOperator *op,
     BMFace *f;
     int i;
 
-    totface_del = edbm_bridge_tag_boundary_edges(em->bm);
+    totface_del = edbm_bridge_tag_boundary_edges(bm);
     totface_del_arr = MEM_new_array_uninitialized<BMFace *>(totface_del, __func__);
 
     i = 0;
-    BM_ITER_MESH (f, &iter, em->bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
       if (BM_elem_flag_test(f, BM_ELEM_TAG)) {
         totface_del_arr[i++] = f;
       }
@@ -7448,7 +7456,7 @@ static int edbm_bridge_edge_loops_for_single_editmesh(wmOperator *op,
     edge_hflag = BM_ELEM_SELECT;
   }
 
-  EDBM_op_init(em,
+  EDBM_op_init(bm,
                &bmop,
                op,
                "bridge_loops edges=%he use_pairs=%b use_cyclic=%b use_merge=%b merge_factor=%f "
@@ -7462,26 +7470,22 @@ static int edbm_bridge_edge_loops_for_single_editmesh(wmOperator *op,
 
   if (use_faces && totface_del) {
     int i;
-    BM_mesh_elem_hflag_disable_all(em->bm, BM_FACE, BM_ELEM_TAG, false);
+    BM_mesh_elem_hflag_disable_all(bm, BM_FACE, BM_ELEM_TAG, false);
     for (i = 0; i < totface_del; i++) {
       BM_elem_flag_enable(totface_del_arr[i], BM_ELEM_TAG);
     }
-    BMO_op_callf(em->bm,
-                 BMO_FLAG_DEFAULTS,
-                 "delete geom=%hf context=%i",
-                 BM_ELEM_TAG,
-                 DEL_FACES_KEEP_BOUNDARY);
+    BMO_op_callf(
+        bm, BMO_FLAG_DEFAULTS, "delete geom=%hf context=%i", BM_ELEM_TAG, DEL_FACES_KEEP_BOUNDARY);
     changed = true;
   }
 
-  BMO_op_exec(em->bm, &bmop);
+  BMO_op_exec(bm, &bmop);
 
-  if (!BMO_error_occurred_at_level(em->bm, BMO_ERROR_CANCEL)) {
+  if (!BMO_error_occurred_at_level(bm, BMO_ERROR_CANCEL)) {
     /* when merge is used the edges are joined and remain selected */
     if (use_merge == false) {
-      EDBM_flag_disable_all(em, BM_ELEM_SELECT);
-      BMO_slot_buffer_hflag_enable(
-          em->bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
+      EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
+      BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
 
       changed = true;
     }
@@ -7493,9 +7497,9 @@ static int edbm_bridge_edge_loops_for_single_editmesh(wmOperator *op,
       if (op_props.cuts) {
         BMOperator bmop_subd;
         /* we only need face normals updated */
-        EDBM_mesh_normals_update(em);
+        EDBM_mesh_normals_update(bm);
 
-        BMO_op_initf(em->bm,
+        BMO_op_initf(bm,
                      &bmop_subd,
                      0,
                      "subdivide_edgering edges=%S interp_mode=%i cuts=%i smooth=%f "
@@ -7507,10 +7511,10 @@ static int edbm_bridge_edge_loops_for_single_editmesh(wmOperator *op,
                      op_props.smooth,
                      op_props.profile_shape,
                      op_props.profile_shape_factor);
-        BMO_op_exec(em->bm, &bmop_subd);
+        BMO_op_exec(bm, &bmop_subd);
         BMO_slot_buffer_hflag_enable(
-            em->bm, bmop_subd.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
-        BMO_op_finish(em->bm, &bmop_subd);
+            bm, bmop_subd.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
+        BMO_op_finish(bm, &bmop_subd);
 
         changed = true;
       }
@@ -7521,7 +7525,7 @@ static int edbm_bridge_edge_loops_for_single_editmesh(wmOperator *op,
     MEM_delete(totface_del_arr);
   }
 
-  if (EDBM_op_finish(em, &bmop, op, true)) {
+  if (EDBM_op_finish(bm, &bmop, op, true)) {
     changed = true;
   }
 
@@ -7552,14 +7556,12 @@ static wmOperatorStatus edbm_bridge_edge_loops_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totvertsel == 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totvertsel == 0) {
       continue;
     }
 
     edbm_bridge_edge_loops_for_single_editmesh(op,
-                                               em,
                                                id_cast<Mesh *>(obedit->data),
                                                use_pairs,
                                                use_cyclic,
@@ -7576,7 +7578,6 @@ void MESH_OT_bridge_edge_loops(wmOperatorType *ot)
       {MESH_BRIDGELOOP_SINGLE, "SINGLE", 0, "Open Loop", ""},
       {MESH_BRIDGELOOP_CLOSED, "CLOSED", 0, "Closed Loop", ""},
       {MESH_BRIDGELOOP_PAIRS, "PAIRS", 0, "Loop Pairs", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -7591,24 +7592,23 @@ void MESH_OT_bridge_edge_loops(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          type_items,
-                          MESH_BRIDGELOOP_SINGLE,
-                          "Connect Loops",
-                          "Method of bridging multiple loops");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Connect Loops")
+                 .description("Method of bridging multiple loops")
+                 .items(type_items)
+                 .default_value(MESH_BRIDGELOOP_SINGLE);
 
-  RNA_def_boolean(ot->srna, "use_merge", false, "Merge", "Merge rather than creating faces");
-  RNA_def_float(ot->srna, "merge_factor", 0.5f, 0.0f, 1.0f, "Merge Factor", "", 0.0f, 1.0f);
-  RNA_def_int(ot->srna,
-              "twist_offset",
-              0,
-              -1000,
-              1000,
-              "Twist",
-              "Twist offset for closed loops",
-              -1000,
-              1000);
+  srna.add_bool("use_merge").label("Merge").description("Merge rather than creating faces");
+  srna.add_float("merge_factor")
+      .label("Merge Factor")
+      .default_value(0.5f)
+      .range(0.0f, 1.0f)
+      .step(1);
+  srna.add_int("twist_offset")
+      .label("Twist")
+      .description("Twist offset for closed loops")
+      .range(-1000, 1000);
 
   mesh_operator_edgering_props(ot, 0, 0);
 }
@@ -7636,15 +7636,15 @@ static wmOperatorStatus edbm_wireframe_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totfacesel == 0) {
+    if (bm->totfacesel == 0) {
       continue;
     }
 
     BMOperator bmop;
 
-    EDBM_op_init(em,
+    EDBM_op_init(bm,
                  &bmop,
                  op,
                  "wireframe faces=%hf use_replace=%b use_boundary=%b use_even_offset=%b "
@@ -7660,13 +7660,12 @@ static wmOperatorStatus edbm_wireframe_exec(bContext *C, wmOperator *op)
                  thickness,
                  offset);
 
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
-    BM_mesh_elem_hflag_disable_all(em->bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
-    BMO_slot_buffer_hflag_enable(
-        em->bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
+    BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
+    BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
@@ -7682,8 +7681,6 @@ static wmOperatorStatus edbm_wireframe_exec(bContext *C, wmOperator *op)
 
 void MESH_OT_wireframe(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Wireframe";
   ot->idname = "MESH_OT_wireframe";
@@ -7697,31 +7694,47 @@ void MESH_OT_wireframe(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "use_boundary", true, "Boundary", "Inset face boundaries");
-  RNA_def_boolean(ot->srna,
-                  "use_even_offset",
-                  true,
-                  "Offset Even",
-                  "Scale the offset to give more even thickness");
-  RNA_def_boolean(ot->srna,
-                  "use_relative_offset",
-                  false,
-                  "Offset Relative",
-                  "Scale the offset by surrounding geometry");
-  RNA_def_boolean(ot->srna, "use_replace", true, "Replace", "Remove original faces");
-  prop = RNA_def_float_distance(
-      ot->srna, "thickness", 0.01f, 0.0f, 1e4f, "Thickness", "", 0.0f, 10.0f);
-  /* use 1 rather than 10 for max else dragging the button moves too far */
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 0.01, 4);
-  RNA_def_float_distance(ot->srna, "offset", 0.01f, 0.0f, 1e4f, "Offset", "", 0.0f, 10.0f);
-  RNA_def_boolean(ot->srna,
-                  "use_crease",
-                  false,
-                  "Crease",
-                  "Crease hub edges for an improved subdivision surface");
-  prop = RNA_def_float(
-      ot->srna, "crease_weight", 0.01f, 0.0f, 1e3f, "Crease Weight", "", 0.0f, 1.0f);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 0.1, 2);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_boundary")
+      .label("Boundary")
+      .description("Inset face boundaries")
+      .default_value(true);
+  srna.add_bool("use_even_offset")
+      .label("Offset Even")
+      .description("Scale the offset to give more even thickness")
+      .default_value(true);
+  srna.add_bool("use_relative_offset")
+      .label("Offset Relative")
+      .description("Scale the offset by surrounding geometry");
+  srna.add_bool("use_replace")
+      .label("Replace")
+      .description("Remove original faces")
+      .default_value(true);
+  srna.add_float("thickness", PROP_DISTANCE)
+      .label("Thickness")
+      .default_value(0.01f)
+      .range(0.0f, 1e4f)
+      .soft_range(0.0f, 10.0f)
+      /* use 1 rather than 10 for max else dragging the button moves too far */
+      .soft_range(0.0, 1.0)
+      .step(0.01)
+      .precision(4);
+  srna.add_float("offset", PROP_DISTANCE)
+      .label("Offset")
+      .default_value(0.01f)
+      .range(0.0f, 1e4f)
+      .soft_range(0.0f, 10.0f)
+      .step(1);
+  srna.add_bool("use_crease")
+      .label("Crease")
+      .description("Crease hub edges for an improved subdivision surface");
+  srna.add_float("crease_weight")
+      .label("Crease Weight")
+      .default_value(0.01f)
+      .range(0.0f, 1e3f)
+      .soft_range(0.0f, 1.0f)
+      .step(0.1)
+      .precision(2);
 }
 
 /** \} */
@@ -7741,28 +7754,26 @@ static wmOperatorStatus edbm_offset_edgeloop_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Base *base : bases) {
     Object *obedit = base->object;
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em->bm->totedgesel == 0) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totedgesel == 0) {
       continue;
     }
 
     BMOperator bmop;
-    EDBM_op_init(em,
+    EDBM_op_init(bm,
                  &bmop,
                  op,
                  "offset_edgeloops edges=%he use_cap_endpoint=%b",
                  BM_ELEM_SELECT,
                  use_cap_endpoint);
 
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
-    BM_mesh_elem_hflag_disable_all(em->bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
+    BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
 
-    BMO_slot_buffer_hflag_enable(
-        em->bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_SELECT, true);
+    BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_SELECT, true);
 
-    if (EDBM_op_finish(em, &bmop, op, true)) {
+    if (EDBM_op_finish(bm, &bmop, op, true)) {
       EDBMUpdate_Params params{};
       params.calc_looptris = true;
       params.calc_normals = false;
@@ -7803,8 +7814,10 @@ void MESH_OT_offset_edge_loops(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  RNA_def_boolean(
-      ot->srna, "use_cap_endpoint", false, "Cap Endpoint", "Extend loop around end-points");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_cap_endpoint")
+      .label("Cap Endpoint")
+      .description("Extend loop around end-points");
 }
 
 /** \} */
@@ -7830,38 +7843,38 @@ static wmOperatorStatus edbm_convex_hull_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totvertsel == 0) {
+    if (bm->totvertsel == 0) {
       continue;
     }
 
     BMOperator bmop;
 
-    EDBM_op_init(em,
+    EDBM_op_init(bm,
                  &bmop,
                  op,
                  "convex_hull input=%hvef "
                  "use_existing_faces=%b",
                  BM_ELEM_SELECT,
                  use_existing_faces);
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
     /* Hull fails if input is coplanar */
-    if (BMO_error_occurred_at_level(em->bm, BMO_ERROR_CANCEL)) {
-      EDBM_op_finish(em, &bmop, op, true);
+    if (BMO_error_occurred_at_level(bm, BMO_ERROR_CANCEL)) {
+      EDBM_op_finish(bm, &bmop, op, true);
       continue;
     }
 
-    BMO_slot_buffer_hflag_enable(
-        em->bm, bmop.slots_out, "geom.out", BM_FACE, BM_ELEM_SELECT, true);
+    BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "geom.out", BM_FACE, BM_ELEM_SELECT, true);
 
     /* Delete unused vertices, edges, and faces */
     if (delete_unused) {
       if (!EDBM_op_callf(
-              em, op, "delete geom=%S context=%i", &bmop, "geom_unused.out", DEL_ONLYTAGGED))
+              bm, op, "delete geom=%S context=%i", &bmop, "geom_unused.out", DEL_ONLYTAGGED))
       {
-        EDBM_op_finish(em, &bmop, op, true);
+        EDBM_op_finish(bm, &bmop, op, true);
         continue;
       }
     }
@@ -7869,16 +7882,16 @@ static wmOperatorStatus edbm_convex_hull_exec(bContext *C, wmOperator *op)
     /* Delete hole edges/faces */
     if (make_holes) {
       if (!EDBM_op_callf(
-              em, op, "delete geom=%S context=%i", &bmop, "geom_holes.out", DEL_ONLYTAGGED))
+              bm, op, "delete geom=%S context=%i", &bmop, "geom_holes.out", DEL_ONLYTAGGED))
       {
-        EDBM_op_finish(em, &bmop, op, true);
+        EDBM_op_finish(bm, &bmop, op, true);
         continue;
       }
     }
 
     /* Merge adjacent triangles */
     if (join_triangles) {
-      if (!EDBM_op_call_and_selectf(em,
+      if (!EDBM_op_call_and_selectf(bm,
                                     op,
                                     "faces.out",
                                     true,
@@ -7889,12 +7902,12 @@ static wmOperatorStatus edbm_convex_hull_exec(bContext *C, wmOperator *op)
                                     angle_face_threshold,
                                     angle_shape_threshold))
       {
-        EDBM_op_finish(em, &bmop, op, true);
+        EDBM_op_finish(bm, &bmop, op, true);
         continue;
       }
     }
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
@@ -7904,8 +7917,8 @@ static wmOperatorStatus edbm_convex_hull_exec(bContext *C, wmOperator *op)
     params.is_destructive = true;
     EDBM_update(id_cast<Mesh *>(obedit->data), &params);
 
-    EDBM_selectmode_flush(em);
-    EDBM_uvselect_clear(em);
+    EDBM_selectmode_flush(bm, em->selectmode);
+    EDBM_uvselect_clear(bm);
   }
 
   return OPERATOR_FINISHED;
@@ -7926,26 +7939,25 @@ void MESH_OT_convex_hull(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_boolean(ot->srna,
-                  "delete_unused",
-                  true,
-                  "Delete Unused",
-                  "Delete selected elements that are not used by the hull");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("delete_unused")
+      .label("Delete Unused")
+      .description("Delete selected elements that are not used by the hull")
+      .default_value(true);
 
-  RNA_def_boolean(ot->srna,
-                  "use_existing_faces",
-                  true,
-                  "Use Existing Faces",
-                  "Skip hull triangles that are covered by a pre-existing face");
+  srna.add_bool("use_existing_faces")
+      .label("Use Existing Faces")
+      .description("Skip hull triangles that are covered by a pre-existing face")
+      .default_value(true);
 
-  RNA_def_boolean(ot->srna,
-                  "make_holes",
-                  false,
-                  "Make Holes",
-                  "Delete selected faces that are used by the hull");
+  srna.add_bool("make_holes")
+      .label("Make Holes")
+      .description("Delete selected faces that are used by the hull");
 
-  RNA_def_boolean(
-      ot->srna, "join_triangles", true, "Join Triangles", "Merge adjacent triangles into quads");
+  srna.add_bool("join_triangles")
+      .label("Join Triangles")
+      .description("Merge adjacent triangles into quads")
+      .default_value(true);
 
   join_triangle_props(ot);
 }
@@ -7967,28 +7979,29 @@ static wmOperatorStatus mesh_symmetrize_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totvertsel == 0) {
+    if (bm->totvertsel == 0) {
       continue;
     }
 
     BMOperator bmop;
-    EDBM_op_init(em,
+    EDBM_op_init(bm,
                  &bmop,
                  op,
                  "symmetrize input=%hvef direction=%i dist=%f",
                  BM_ELEM_SELECT,
                  RNA_enum_get(op->ptr, "direction"),
                  thresh);
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
-    EDBM_flag_disable_all(em, BM_ELEM_SELECT);
+    EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
 
     BMO_slot_buffer_hflag_enable(
-        em->bm, bmop.slots_out, "geom.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, true);
+        bm, bmop.slots_out, "geom.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, true);
 
-    if (!EDBM_op_finish(em, &bmop, op, true)) {
+    if (!EDBM_op_finish(bm, &bmop, op, true)) {
       continue;
     }
 
@@ -8004,8 +8017,8 @@ static wmOperatorStatus mesh_symmetrize_exec(bContext *C, wmOperator *op)
     params.is_destructive = true;
     EDBM_update(id_cast<Mesh *>(obedit->data), &params);
 
-    EDBM_selectmode_flush(em);
-    EDBM_uvselect_clear(em);
+    EDBM_selectmode_flush(bm, em->selectmode);
+    EDBM_uvselect_clear(bm);
   }
 
   return OPERATOR_FINISHED;
@@ -8025,21 +8038,19 @@ void MESH_OT_symmetrize(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "direction",
-                          rna_enum_symmetrize_direction_items,
-                          BMO_SYMMETRIZE_NEGATIVE_X,
-                          "Direction",
-                          "Which sides to copy from and to");
-  RNA_def_float_distance(ot->srna,
-                         "threshold",
-                         1e-4f,
-                         0.0f,
-                         10.0f,
-                         "Threshold",
-                         "Limit for snap middle vertices to the axis center",
-                         1e-5f,
-                         0.1f);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("direction")
+                 .label("Direction")
+                 .description("Which sides to copy from and to")
+                 .items(rna_enum_symmetrize_direction_items)
+                 .default_value(BMO_SYMMETRIZE_NEGATIVE_X);
+  srna.add_float("threshold", PROP_DISTANCE)
+      .label("Threshold")
+      .description("Limit for snap middle vertices to the axis center")
+      .default_value(1e-4f)
+      .range(0.0f, 10.0f)
+      .soft_range(1e-5f, 0.1f)
+      .step(1);
 }
 
 /** \} */
@@ -8072,10 +8083,10 @@ static wmOperatorStatus mesh_symmetry_snap_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    EditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-    if (em->bm->totvertsel == 0) {
+    if (bm->totvertsel == 0) {
       continue;
     }
 
@@ -8093,7 +8104,7 @@ static wmOperatorStatus mesh_symmetry_snap_exec(bContext *C, wmOperator *op)
     BMVert *v;
     int i;
 
-    EDBM_verts_mirror_cache_begin_ex(em, axis, true, true, false, use_topology, thresh, index);
+    EDBM_verts_mirror_cache_begin_ex(em, bm, axis, true, true, false, use_topology, thresh, index);
 
     BM_mesh_elem_table_ensure(bm, BM_VERT);
 
@@ -8194,37 +8205,32 @@ void MESH_OT_symmetry_snap(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "direction",
-                          rna_enum_symmetrize_direction_items,
-                          BMO_SYMMETRIZE_NEGATIVE_X,
-                          "Direction",
-                          "Which sides to copy from and to");
-  RNA_def_float_distance(ot->srna,
-                         "threshold",
-                         0.05f,
-                         0.0f,
-                         10.0f,
-                         "Threshold",
-                         "Distance within which matching vertices are searched",
-                         1e-4f,
-                         1.0f);
-  RNA_def_float(ot->srna,
-                "factor",
-                0.5f,
-                0.0f,
-                1.0f,
-                "Factor",
-                "Mix factor of the locations of the vertices",
-                0.0f,
-                1.0f);
-  RNA_def_boolean(
-      ot->srna, "use_center", true, "Center", "Snap middle vertices to the axis center");
-  RNA_def_boolean(ot->srna,
-                  "use_topology",
-                  false,
-                  "Topology Mirror",
-                  "Use topology to find mirrored vertices instead of spatial proximity");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("direction")
+                 .label("Direction")
+                 .description("Which sides to copy from and to")
+                 .items(rna_enum_symmetrize_direction_items)
+                 .default_value(BMO_SYMMETRIZE_NEGATIVE_X);
+  srna.add_float("threshold", PROP_DISTANCE)
+      .label("Threshold")
+      .description("Distance within which matching vertices are searched")
+      .default_value(0.05f)
+      .range(0.0f, 10.0f)
+      .soft_range(1e-4f, 1.0f)
+      .step(1);
+  srna.add_float("factor")
+      .label("Factor")
+      .description("Mix factor of the locations of the vertices")
+      .default_value(0.5f)
+      .range(0.0f, 1.0f)
+      .step(1);
+  srna.add_bool("use_center")
+      .label("Center")
+      .description("Snap middle vertices to the axis center")
+      .default_value(true);
+  srna.add_bool("use_topology")
+      .label("Topology Mirror")
+      .description("Use topology to find mirrored vertices instead of spatial proximity");
 }
 
 /** \} */
@@ -8247,33 +8253,27 @@ static wmOperatorStatus edbm_mark_freestyle_edge_exec(bContext *C, wmOperator *o
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em == nullptr) {
-      continue;
-    }
-
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     if (bm->totedgesel == 0) {
       continue;
     }
 
-    BM_data_layer_ensure_named(bm, &em->bm->edata, CD_PROP_BOOL, "freestyle_edge");
-    const int offset = CustomData_get_offset_named(&em->bm->edata, CD_PROP_BOOL, "freestyle_edge");
+    BM_data_layer_ensure_named(bm, &bm->edata, CD_PROP_BOOL, "freestyle_edge");
+    const int offset = CustomData_get_offset_named(&bm->edata, CD_PROP_BOOL, "freestyle_edge");
     if (offset == -1) {
       continue;
     }
 
     if (clear) {
-      BM_ITER_MESH (eed, &iter, em->bm, BM_EDGES_OF_MESH) {
+      BM_ITER_MESH (eed, &iter, bm, BM_EDGES_OF_MESH) {
         if (BM_elem_flag_test(eed, BM_ELEM_SELECT) && !BM_elem_flag_test(eed, BM_ELEM_HIDDEN)) {
           BM_ELEM_CD_SET_BOOL(eed, offset, false);
         }
       }
     }
     else {
-      BM_ITER_MESH (eed, &iter, em->bm, BM_EDGES_OF_MESH) {
+      BM_ITER_MESH (eed, &iter, bm, BM_EDGES_OF_MESH) {
         if (BM_elem_flag_test(eed, BM_ELEM_SELECT) && !BM_elem_flag_test(eed, BM_ELEM_HIDDEN)) {
           BM_ELEM_CD_SET_BOOL(eed, offset, true);
         }
@@ -8289,8 +8289,6 @@ static wmOperatorStatus edbm_mark_freestyle_edge_exec(bContext *C, wmOperator *o
 
 void MESH_OT_mark_freestyle_edge(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Mark Freestyle Edge";
   ot->description = "(Un)mark selected edges as Freestyle feature edges";
@@ -8303,8 +8301,8 @@ void MESH_OT_mark_freestyle_edge(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_boolean(ot->srna, "clear", false, "Clear", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("clear").label("Clear").hidden().skip_save();
 }
 
 /** \} */
@@ -8325,31 +8323,26 @@ static wmOperatorStatus edbm_mark_freestyle_face_exec(bContext *C, wmOperator *o
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-
-    if (em == nullptr) {
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    if (bm->totfacesel == 0) {
       continue;
     }
 
-    if (em->bm->totfacesel == 0) {
-      continue;
-    }
-
-    BM_data_layer_ensure_named(em->bm, &em->bm->pdata, CD_PROP_BOOL, "freestyle_face");
-    const int offset = CustomData_get_offset_named(&em->bm->pdata, CD_PROP_BOOL, "freestyle_face");
+    BM_data_layer_ensure_named(bm, &bm->pdata, CD_PROP_BOOL, "freestyle_face");
+    const int offset = CustomData_get_offset_named(&bm->pdata, CD_PROP_BOOL, "freestyle_face");
     if (offset == -1) {
       continue;
     }
 
     if (clear) {
-      BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+      BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
         if (BM_elem_flag_test(efa, BM_ELEM_SELECT) && !BM_elem_flag_test(efa, BM_ELEM_HIDDEN)) {
           BM_ELEM_CD_SET_BOOL(efa, offset, false);
         }
       }
     }
     else {
-      BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+      BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
         if (BM_elem_flag_test(efa, BM_ELEM_SELECT) && !BM_elem_flag_test(efa, BM_ELEM_HIDDEN)) {
           BM_ELEM_CD_SET_BOOL(efa, offset, true);
         }
@@ -8365,8 +8358,6 @@ static wmOperatorStatus edbm_mark_freestyle_face_exec(bContext *C, wmOperator *o
 
 void MESH_OT_mark_freestyle_face(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Mark Freestyle Face";
   ot->description = "(Un)mark selected faces for exclusion from Freestyle feature edge detection";
@@ -8379,8 +8370,8 @@ void MESH_OT_mark_freestyle_face(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_boolean(ot->srna, "clear", false, "Clear", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("clear").label("Clear").hidden().skip_save();
 }
 
 /** \} */
@@ -8457,7 +8448,6 @@ wmKeyMap *point_normals_modal_keymap(wmKeyConfig *keyconf)
        0,
        "Select and Use Mesh Item",
        "Select new active mesh element and use its location"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
   static const char *keymap_name = "Custom Normals Modal Map";
 
@@ -8488,24 +8478,21 @@ enum {
   EDBM_CLNOR_POINTTO_MODE_MOUSE = 2,
 };
 
-static EnumPropertyItem clnors_pointto_mode_items[] = {
+static const EnumPropertyItem clnors_pointto_mode_items[] = {
     {EDBM_CLNOR_POINTTO_MODE_COORDINATES,
      "COORDINATES",
      0,
      "Coordinates",
      "Use static coordinates (defined by various means)"},
     {EDBM_CLNOR_POINTTO_MODE_MOUSE, "MOUSE", 0, "Mouse", "Follow mouse cursor"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* Initialize loop normal data */
 static bool point_normals_init(bContext *C, wmOperator *op)
 {
   Object *obedit = CTX_data_edit_object(C);
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
-  BMesh *bm = em->bm;
-
-  BKE_editmesh_lnorspace_update(em);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  BKE_editmesh_lnorspace_update(bm);
   BMLoopNorEditDataArray *lnors_ed_arr = BM_loop_normal_editdata_array_init(bm, false);
 
   op->customdata = lnors_ed_arr;
@@ -8590,7 +8577,7 @@ static void bmesh_selected_verts_center_calc(BMesh *bm, float *r_center)
 static void point_normals_apply(bContext *C, wmOperator *op, float target[3], const bool do_reset)
 {
   Object *obedit = CTX_data_edit_object(C);
-  BMesh *bm = BKE_editmesh_from_object(obedit)->bm;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   BMLoopNorEditDataArray *lnors_ed_arr = static_cast<BMLoopNorEditDataArray *>(op->customdata);
 
   const bool do_invert = RNA_boolean_get(op->ptr, "invert");
@@ -8653,8 +8640,7 @@ static wmOperatorStatus edbm_point_normals_modal(bContext *C, wmOperator *op, co
   View3D *v3d = CTX_wm_view3d(C);
   Scene *scene = CTX_data_scene(C);
   Object *obedit = CTX_data_edit_object(C);
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
-  BMesh *bm = em->bm;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
   float target[3];
 
@@ -8947,41 +8933,35 @@ void MESH_OT_point_normals(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_BLOCKING | OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "mode",
-                          clnors_pointto_mode_items,
-                          EDBM_CLNOR_POINTTO_MODE_COORDINATES,
-                          "Mode",
-                          "How to define coordinates to point custom normals to");
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Mode")
+                 .description("How to define coordinates to point custom normals to")
+                 .items(clnors_pointto_mode_items)
+                 .default_value(EDBM_CLNOR_POINTTO_MODE_COORDINATES)
+                 .hidden();
 
-  RNA_def_boolean(ot->srna, "invert", false, "Invert", "Invert affected normals");
+  srna.add_bool("invert").label("Invert").description("Invert affected normals");
 
-  RNA_def_boolean(ot->srna, "align", false, "Align", "Make all affected normals parallel");
+  srna.add_bool("align").label("Align").description("Make all affected normals parallel");
 
-  RNA_def_float_vector_xyz(ot->srna,
-                           "target_location",
-                           3,
-                           nullptr,
-                           -FLT_MAX,
-                           FLT_MAX,
-                           "Target",
-                           "Target location to which normals will point",
-                           -1000.0f,
-                           1000.0f);
+  srna.add_float_array("target_location", 3, PROP_XYZ_LENGTH)
+      .label("Target")
+      .description("Target location to which normals will point")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1000.0f, 1000.0f)
+      .step(1);
 
-  RNA_def_boolean(
-      ot->srna, "spherize", false, "Spherize", "Interpolate between original and new normals");
+  srna.add_bool("spherize")
+      .label("Spherize")
+      .description("Interpolate between original and new normals");
 
-  RNA_def_float(ot->srna,
-                "spherize_strength",
-                0.1,
-                0.0f,
-                1.0f,
-                "Spherize Strength",
-                "Ratio of spherized normal to original normal",
-                0.0f,
-                1.0f);
+  srna.add_float("spherize_strength")
+      .label("Spherize Strength")
+      .description("Ratio of spherized normal to original normal")
+      .default_value(0.1)
+      .range(0.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */
@@ -9120,12 +9100,11 @@ static wmOperatorStatus normals_split_merge(bContext *C, const bool do_merge)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     BMEdge *e;
     BMIter eiter;
 
-    BKE_editmesh_lnorspace_update(em);
+    BKE_editmesh_lnorspace_update(bm);
 
     /* Note that we need temp lnor editing data for all loops of all affected vertices, since by
      * setting some faces/edges as smooth we are going to change clnors spaces... See also #65809.
@@ -9134,7 +9113,7 @@ static wmOperatorStatus normals_split_merge(bContext *C, const bool do_merge)
                                                BM_loop_normal_editdata_array_init(bm, true) :
                                                nullptr;
 
-    mesh_set_smooth_faces(em, do_merge);
+    mesh_set_smooth_faces(bm, do_merge);
 
     BM_ITER_MESH (e, &eiter, bm, BM_EDGES_OF_MESH) {
       if (BM_elem_flag_test(e, BM_ELEM_SELECT)) {
@@ -9143,7 +9122,7 @@ static wmOperatorStatus normals_split_merge(bContext *C, const bool do_merge)
     }
 
     bm->spacearr_dirty |= BM_SPACEARR_DIRTY_ALL;
-    BKE_editmesh_lnorspace_update(em);
+    BKE_editmesh_lnorspace_update(bm);
 
     if (do_merge) {
       normals_merge(bm, lnors_ed_arr);
@@ -9218,7 +9197,7 @@ enum {
   EDBM_CLNOR_AVERAGE_ANGLE = 3,
 };
 
-static EnumPropertyItem average_method_items[] = {
+static const EnumPropertyItem average_method_items[] = {
     {EDBM_CLNOR_AVERAGE_LOOP,
      "CUSTOM_NORMAL",
      0,
@@ -9234,7 +9213,6 @@ static EnumPropertyItem average_method_items[] = {
      0,
      "Corner Angle",
      "Set all vertex normals by corner angle"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus edbm_average_normals_exec(bContext *C, wmOperator *op)
@@ -9256,14 +9234,13 @@ static wmOperatorStatus edbm_average_normals_exec(bContext *C, wmOperator *op)
     BLI_assert(BLI_heapsimple_is_empty(loop_weight));
 
     Object *obedit = objects[ob_index];
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     BMFace *f;
     BMLoop *l, *l_curr, *l_first;
     BMIter fiter;
 
     bm->spacearr_dirty |= BM_SPACEARR_DIRTY_ALL;
-    BKE_editmesh_lnorspace_update(em);
+    BKE_editmesh_lnorspace_update(bm);
 
     BM_data_layer_ensure_named(bm, &bm->ldata, CD_PROP_INT16_2D, "custom_normal");
     const int cd_clnors_offset = CustomData_get_offset_named(
@@ -9440,24 +9417,26 @@ void MESH_OT_average_normals(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "average_type",
-                          average_method_items,
-                          EDBM_CLNOR_AVERAGE_LOOP,
-                          "Type",
-                          "Averaging method");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("average_type")
+                 .label("Type")
+                 .description("Averaging method")
+                 .items(average_method_items)
+                 .default_value(EDBM_CLNOR_AVERAGE_LOOP);
 
-  RNA_def_int(ot->srna, "weight", 50, 1, 100, "Weight", "Weight applied per face", 1, 100);
+  srna.add_int("weight")
+      .label("Weight")
+      .description("Weight applied per face")
+      .default_value(50)
+      .range(1, 100);
 
-  RNA_def_float(ot->srna,
-                "threshold",
-                0.01f,
-                0,
-                10,
-                "Threshold",
-                "Threshold value for different weights to be considered equal",
-                0,
-                5);
+  srna.add_float("threshold")
+      .label("Threshold")
+      .description("Threshold value for different weights to be considered equal")
+      .default_value(0.01f)
+      .range(0, 10)
+      .soft_range(0, 5)
+      .step(1);
 }
 
 /** \} */
@@ -9474,7 +9453,7 @@ enum {
   EDBM_CLNOR_TOOLS_RESET = 5,
 };
 
-static EnumPropertyItem normal_vector_tool_items[] = {
+static const EnumPropertyItem normal_vector_tool_items[] = {
     {EDBM_CLNOR_TOOLS_COPY, "COPY", 0, "Copy Normal", "Copy normal to the internal clipboard"},
     {EDBM_CLNOR_TOOLS_PASTE,
      "PASTE",
@@ -9492,7 +9471,6 @@ static EnumPropertyItem normal_vector_tool_items[] = {
      0,
      "Reset Normal",
      "Reset the internal clipboard and/or normal of selected element"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus edbm_normals_tools_exec(bContext *C, wmOperator *op)
@@ -9508,14 +9486,12 @@ static wmOperatorStatus edbm_normals_tools_exec(bContext *C, wmOperator *op)
   bool done_copy = false;
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
-
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     if (bm->totloop == 0) {
       continue;
     }
 
-    BKE_editmesh_lnorspace_update(em);
+    BKE_editmesh_lnorspace_update(bm);
     BMLoopNorEditDataArray *lnors_ed_arr = BM_loop_normal_editdata_array_init(bm, false);
     BMLoopNorEditData *lnor_ed = lnors_ed_arr->lnor_editdata;
 
@@ -9560,8 +9536,8 @@ static wmOperatorStatus edbm_normals_tools_exec(bContext *C, wmOperator *op)
           }
           if (are_same_lnors) {
             copy_v3_v3(scene->toolsettings->normal_vector, lnors_ed_arr->lnor_editdata->nloc);
+            done_copy = true;
           }
-          done_copy = true;
         }
         break;
 
@@ -9702,19 +9678,17 @@ void MESH_OT_normals_tools(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "mode",
-                          normal_vector_tool_items,
-                          EDBM_CLNOR_TOOLS_COPY,
-                          "Mode",
-                          "Mode of tools taking input from interface");
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Mode")
+                 .description("Mode of tools taking input from interface")
+                 .items(normal_vector_tool_items)
+                 .default_value(EDBM_CLNOR_TOOLS_COPY)
+                 .hidden();
 
-  RNA_def_boolean(ot->srna,
-                  "absolute",
-                  false,
-                  "Absolute Coordinates",
-                  "Copy Absolute coordinates of Normal vector");
+  srna.add_bool("absolute")
+      .label("Absolute Coordinates")
+      .description("Copy Absolute coordinates of Normal vector");
 }
 
 /** \} */
@@ -9732,8 +9706,7 @@ static wmOperatorStatus edbm_set_normals_from_faces_exec(bContext *C, wmOperator
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     if (bm->totfacesel == 0) {
       continue;
     }
@@ -9746,7 +9719,7 @@ static wmOperatorStatus edbm_set_normals_from_faces_exec(bContext *C, wmOperator
 
     const bool keep_sharp = RNA_boolean_get(op->ptr, "keep_sharp");
 
-    BKE_editmesh_lnorspace_update(em);
+    BKE_editmesh_lnorspace_update(bm);
 
     float (*vert_normals)[3] = MEM_new_array_uninitialized<float[3]>(bm->totvert, __func__);
     {
@@ -9760,7 +9733,7 @@ static wmOperatorStatus edbm_set_normals_from_faces_exec(bContext *C, wmOperator
 
     BM_data_layer_ensure_named(bm, &bm->ldata, CD_PROP_INT16_2D, "custom_normal");
     BM_mesh_elem_index_ensure(bm, BM_LOOP);
-    BLI_bitmap *loop_set = BLI_BITMAP_NEW(bm->totloop, __func__);
+    BitVector<> loop_set(bm->totloop);
     const int cd_clnors_offset = CustomData_get_offset_named(
         &bm->ldata, CD_PROP_INT16_2D, "custom_normal");
 
@@ -9780,12 +9753,12 @@ static wmOperatorStatus edbm_set_normals_from_faces_exec(bContext *C, wmOperator
                   bm->lnor_spacearr->lspacearr[l_index], vert_normals[v_index], clnors);
 
               if (bm->lnor_spacearr->lspacearr[l_index]->flags & MLNOR_SPACE_IS_SINGLE) {
-                BLI_BITMAP_ENABLE(loop_set, l_index);
+                loop_set[l_index].set();
               }
               else {
                 LinkNode *loops = bm->lnor_spacearr->lspacearr[l_index]->loops;
                 for (; loops; loops = loops->next) {
-                  BLI_BITMAP_ENABLE(loop_set, BM_elem_index_get((BMLoop *)loops->link));
+                  loop_set[BM_elem_index_get((BMLoop *)loops->link)].set();
                 }
               }
             }
@@ -9797,7 +9770,7 @@ static wmOperatorStatus edbm_set_normals_from_faces_exec(bContext *C, wmOperator
     int v_index;
     BM_ITER_MESH_INDEX (v, &viter, bm, BM_VERTS_OF_MESH, v_index) {
       BM_ITER_ELEM (l, &liter, v, BM_LOOPS_OF_VERT) {
-        if (BLI_BITMAP_TEST(loop_set, BM_elem_index_get(l))) {
+        if (loop_set[BM_elem_index_get(l)]) {
           const int loop_index = BM_elem_index_get(l);
           short *clnors = static_cast<short *>(BM_ELEM_CD_GET_VOID_P(l, cd_clnors_offset));
           BKE_lnor_space_custom_normal_to_data(
@@ -9806,7 +9779,6 @@ static wmOperatorStatus edbm_set_normals_from_faces_exec(bContext *C, wmOperator
       }
     }
 
-    MEM_delete(loop_set);
     MEM_delete(vert_normals);
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -9832,8 +9804,10 @@ void MESH_OT_set_normals_from_faces(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(
-      ot->srna, "keep_sharp", false, "Keep Sharp Edges", "Do not set sharp edges to face");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("keep_sharp")
+      .label("Keep Sharp Edges")
+      .description("Do not set sharp edges to face");
 }
 
 /** \} */
@@ -9851,13 +9825,12 @@ static wmOperatorStatus edbm_smooth_normals_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     BMFace *f;
     BMLoop *l;
     BMIter fiter, liter;
 
-    BKE_editmesh_lnorspace_update(em);
+    BKE_editmesh_lnorspace_update(bm);
     BMLoopNorEditDataArray *lnors_ed_arr = BM_loop_normal_editdata_array_init(bm, false);
 
     float (*smooth_normal)[3] = MEM_new_array_zeroed<float[3]>(lnors_ed_arr->totloop, __func__);
@@ -9943,15 +9916,13 @@ void MESH_OT_smooth_normals(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_float(ot->srna,
-                "factor",
-                0.5f,
-                0.0f,
-                1.0f,
-                "Factor",
-                "Specifies weight of smooth vs original normal",
-                0.0f,
-                1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor")
+      .label("Factor")
+      .description("Specifies weight of smooth vs original normal")
+      .default_value(0.5f)
+      .range(0.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */
@@ -9969,8 +9940,7 @@ static wmOperatorStatus edbm_mod_weighted_strength_exec(bContext *C, wmOperator 
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     BMFace *f;
     BMIter fiter;
     const int face_strength = RNA_enum_get(op->ptr, "face_strength");
@@ -10022,7 +9992,6 @@ static const EnumPropertyItem prop_mesh_face_strength_types[] = {
     {FACE_STRENGTH_WEAK, "WEAK", 0, "Weak", ""},
     {FACE_STRENGTH_MEDIUM, "MEDIUM", 0, "Medium", ""},
     {FACE_STRENGTH_STRONG, "STRONG", 0, "Strong", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 void MESH_OT_mod_weighted_strength(wmOperatorType *ot)
@@ -10039,15 +10008,16 @@ void MESH_OT_mod_weighted_strength(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_boolean(ot->srna, "set", false, "Set Value", "Set value of faces");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_bool("set").label("Set Value").description("Set value of faces");
 
-  ot->prop = RNA_def_enum(
-      ot->srna,
-      "face_strength",
-      prop_mesh_face_strength_types,
-      FACE_STRENGTH_MEDIUM,
-      "Face Strength",
-      "Strength to use for assigning or selecting face influence for weighted normal modifier");
+  ot->prop = srna.add_enum("face_strength")
+                 .label("Face Strength")
+                 .description(
+                     "Strength to use for assigning or selecting face influence for weighted "
+                     "normal modifier")
+                 .items(prop_mesh_face_strength_types)
+                 .default_value(FACE_STRENGTH_MEDIUM);
 }
 
 void MESH_OT_flip_quad_tessellation(wmOperatorType *ot)

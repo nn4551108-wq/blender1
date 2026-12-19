@@ -66,12 +66,19 @@ ccl_device Spectrum integrator_eval_background_shader(KernelGlobals kg,
   ShaderDataTinyStorage emission_sd_storage;
   ccl_private ShaderData *emission_sd = AS_SHADER_DATA(&emission_sd_storage);
 
+  /* Clamp indirect evaluations to the importance map. Camera rays are not affected
+   * by the importance map and don't involve NEE, so don't need this. */
+  float ray_dD = INTEGRATOR_STATE(state, ray, dD);
+  if (!(path_visibility & PATH_RAY_VISIBILITY_CAMERA)) {
+    ray_dD = background_light_clamp_dD(kg, ray_dD);
+  }
+
   PROFILING_INIT_FOR_SHADER(kg, PROFILING_SHADE_LIGHT_SETUP);
   shader_setup_from_background(kg,
                                emission_sd,
                                INTEGRATOR_STATE(state, ray, P),
                                INTEGRATOR_STATE(state, ray, D),
-                               INTEGRATOR_STATE(state, ray, dD),
+                               ray_dD,
                                INTEGRATOR_STATE(state, ray, time));
 
   PROFILING_SHADER(emission_sd->object, emission_sd->shader);
@@ -79,7 +86,7 @@ ccl_device Spectrum integrator_eval_background_shader(KernelGlobals kg,
   surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_BACKGROUND>(
       kg, state, emission_sd, render_buffer, path_visibility, path_flag | PATH_RAY_EMISSION);
 
-  result = (emission_sd->flag & SD_CACHE_MISS) ? SHADER_EVAL_CACHE_MISS : SHADER_EVAL_OK;
+  result = (emission_sd->runtime_flag & SR_CACHE_MISS) ? SHADER_EVAL_CACHE_MISS : SHADER_EVAL_OK;
   return surface_shader_background(emission_sd);
 }
 
@@ -150,10 +157,10 @@ ccl_device_inline ShaderEvalResult integrate_background(
 
   /* Write to render buffer. */
   film_write_background(kg, state, L, transparent, is_transparent_background_ray, render_buffer);
-  film_write_data_passes_background(kg, state, render_buffer);
+  film_write_data_passes_background(kg, state, path_flag, render_buffer);
 
 #ifdef __DENOISING_FEATURES__
-  film_write_denoising_features_background(kg, state, render_buffer);
+  film_write_denoising_features_background(kg, state, path_flag, render_buffer);
 #endif
 
   return SHADER_EVAL_OK;
@@ -162,19 +169,25 @@ ccl_device_inline ShaderEvalResult integrate_background(
 ccl_device_inline ShaderEvalResult integrate_sun_lights(
     KernelGlobals kg, IntegratorState state, ccl_global float *ccl_restrict render_buffer)
 {
-  const float3 ray_D = INTEGRATOR_STATE(state, ray, D);
-  const float ray_time = INTEGRATOR_STATE(state, ray, time);
-  const int lamp_offset = integrator_shade_background_cache_miss_get_resume_offset(state);
+  int lamp_offset = -1;
 
-  for (int lamp = lamp_offset; lamp < kernel_data.integrator.num_lights; lamp++) {
+  for (int lamp = 0; lamp < kernel_data.integrator.num_lights; lamp++) {
     const ccl_global KernelLight *klight = &kernel_data_fetch(lights, lamp);
 
     if (klight->type != LIGHT_SUN || !(klight->shader_id & SHADER_USE_MIS)) {
       continue;
     }
 
+    const float3 ray_D = INTEGRATOR_STATE(state, ray, D);
     LightEval light_eval = sun_light_eval_from_intersection(klight, ray_D);
     if (light_eval.eval_fac == 0.0f) {
+      continue;
+    }
+
+    if (lamp_offset < 0) {
+      lamp_offset = integrator_shade_background_cache_miss_get_resume_offset(state);
+    }
+    if (lamp < lamp_offset) {
       continue;
     }
 
@@ -213,8 +226,9 @@ ccl_device_inline ShaderEvalResult integrate_sun_lights(
 
     /* Evaluate light shader. */
     Spectrum shader_eval;
-    const ShaderEvalResult eval_result = light_sample_shader_eval_forward(
-        kg, state, lamp, zero_float3(), ray_D, FLT_MAX, ray_time, shader_eval);
+    const ShaderEvalResult eval_result =
+        light_sample_shader_eval_forward<KERNEL_FEATURE_NODE_MASK_SURFACE_BACKGROUND>(
+            kg, state, lamp, zero_float3(), ray_D, FLT_MAX, shader_eval);
 
     if (eval_result == SHADER_EVAL_CACHE_MISS) {
       integrator_shade_background_cache_miss_set_resume_offset(state, lamp);

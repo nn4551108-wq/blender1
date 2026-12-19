@@ -14,10 +14,8 @@
 #include "BKE_mesh.hh"
 #include "BKE_mesh_iterators.hh"
 
-#include "BLI_bitmap.hh"
+#include "BLI_bit_vector.hh"
 #include "BLI_math_vector_c.hh"
-
-#include "MEM_guardedalloc.h"
 
 namespace blender {
 
@@ -37,25 +35,25 @@ void BKE_mesh_foreach_mapped_vert(
     void *user_data,
     MeshForeachFlag flag)
 {
-  if (mesh->runtime->edit_mesh != nullptr && mesh->runtime->edit_data != nullptr) {
-    BMEditMesh *em = mesh->runtime->edit_mesh.get();
-    BMesh *bm = em->bm;
+  if (mesh->runtime->edit_mesh != nullptr && mesh->runtime->bmesh_wrapper_data != nullptr) {
+    const BMesh *bm = BKE_editmesh_bmesh_get(mesh);
     BMIter iter;
     BMVert *eve;
     int i;
-    if (!mesh->runtime->edit_data->vert_positions.is_empty()) {
-      const Span<float3> positions = mesh->runtime->edit_data->vert_positions;
+    if (!mesh->runtime->bmesh_wrapper_data->vert_positions.is_empty()) {
+      const Span<float3> positions = mesh->runtime->bmesh_wrapper_data->vert_positions;
       Span<float3> vert_normals;
       if (flag & MESH_FOREACH_USE_NORMAL) {
-        vert_normals = BKE_editmesh_cache_ensure_vert_normals(*em, *mesh->runtime->edit_data);
+        vert_normals = BKE_editmesh_cache_ensure_vert_normals(*const_cast<BMesh *>(bm),
+                                                              *mesh->runtime->bmesh_wrapper_data);
       }
-      BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (eve, &iter, const_cast<BMesh *>(bm), BM_VERTS_OF_MESH, i) {
         const float *no = (flag & MESH_FOREACH_USE_NORMAL) ? &vert_normals[i].x : nullptr;
         func(user_data, i, positions[i], no);
       }
     }
     else {
-      BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (eve, &iter, const_cast<BMesh *>(bm), BM_VERTS_OF_MESH, i) {
         const float *no = (flag & MESH_FOREACH_USE_NORMAL) ? eve->no : nullptr;
         func(user_data, i, eve->co, no);
       }
@@ -95,14 +93,13 @@ void BKE_mesh_foreach_mapped_edge(
     void (*func)(void *user_data, int index, const float v0co[3], const float v1co[3]),
     void *user_data)
 {
-  if (mesh->runtime->edit_mesh != nullptr && mesh->runtime->edit_data) {
-    BMEditMesh *em = mesh->runtime->edit_mesh.get();
-    BMesh *bm = em->bm;
+  if (mesh->runtime->edit_mesh != nullptr && mesh->runtime->bmesh_wrapper_data) {
+    BMesh *bm = const_cast<BMesh *>(BKE_editmesh_bmesh_get(mesh));
     BMIter iter;
     BMEdge *eed;
     int i;
-    if (!mesh->runtime->edit_data->vert_positions.is_empty()) {
-      const Span<float3> positions = mesh->runtime->edit_data->vert_positions;
+    if (!mesh->runtime->bmesh_wrapper_data->vert_positions.is_empty()) {
+      const Span<float3> positions = mesh->runtime->bmesh_wrapper_data->vert_positions;
       BM_mesh_elem_index_ensure(bm, BM_VERT);
       BM_ITER_MESH_INDEX (eed, &iter, bm, BM_EDGES_OF_MESH, i) {
         func(user_data,
@@ -154,13 +151,12 @@ void BKE_mesh_foreach_mapped_loop(const Mesh *mesh,
   /* We can't use `dm->getLoopDataLayout(dm)` here,
    * we want to always access `dm->loopData`, `EditDerivedBMesh` would
    * return loop data from BMesh itself. */
-  if (mesh->runtime->edit_mesh != nullptr && mesh->runtime->edit_data) {
-    BMEditMesh *em = mesh->runtime->edit_mesh.get();
-    BMesh *bm = em->bm;
+  if (mesh->runtime->edit_mesh != nullptr && mesh->runtime->bmesh_wrapper_data) {
+    BMesh *bm = const_cast<BMesh *>(BKE_editmesh_bmesh_get(mesh));
     BMIter iter;
     BMFace *efa;
 
-    const Span<float3> positions = mesh->runtime->edit_data->vert_positions;
+    const Span<float3> positions = mesh->runtime->bmesh_wrapper_data->vert_positions;
 
     /* XXX: investigate using EditMesh data. */
     Span<float3> corner_normals;
@@ -182,7 +178,7 @@ void BKE_mesh_foreach_mapped_loop(const Mesh *mesh,
         func(user_data,
              v_idx,
              f_idx,
-             positions.is_empty() ? positions[v_idx] : float3(eve->co),
+             positions.is_empty() ? float3(eve->co) : positions[v_idx],
              corner_normals.is_empty() ? nullptr : &corner_normals[BM_elem_index_get(l_iter)].x);
       } while ((l_iter = l_iter->next) != l_first);
     }
@@ -233,19 +229,19 @@ void BKE_mesh_foreach_mapped_face_center(
     void *user_data,
     MeshForeachFlag flag)
 {
-  if (mesh->runtime->edit_mesh != nullptr && mesh->runtime->edit_data != nullptr) {
-    BMEditMesh *em = mesh->runtime->edit_mesh.get();
-    BMesh *bm = em->bm;
+  if (mesh->runtime->edit_mesh != nullptr && mesh->runtime->bmesh_wrapper_data != nullptr) {
+    BMesh *bm = const_cast<BMesh *>(BKE_editmesh_bmesh_get(mesh));
     BMFace *efa;
     BMIter iter;
     int i;
 
     const Span<float3> face_centers = BKE_editmesh_cache_ensure_face_centers(
-        *em, *mesh->runtime->edit_data);
+        *bm, *mesh->runtime->bmesh_wrapper_data);
 
     Span<float3> face_normals;
     if (flag & MESH_FOREACH_USE_NORMAL) {
-      face_normals = BKE_editmesh_cache_ensure_face_normals(*em, *mesh->runtime->edit_data);
+      face_normals = BKE_editmesh_cache_ensure_face_normals(*bm,
+                                                            *mesh->runtime->bmesh_wrapper_data);
     }
 
     if (!face_normals.is_empty()) {
@@ -352,7 +348,7 @@ void BKE_mesh_foreach_mapped_subdiv_face_center(
 
 struct MappedVCosData {
   float (*vertexcos)[3];
-  BLI_bitmap *vertex_visit;
+  BitVector<> vertex_visit;
 };
 
 static void get_vertexcos__mapFunc(void *user_data,
@@ -362,12 +358,12 @@ static void get_vertexcos__mapFunc(void *user_data,
 {
   MappedVCosData *mapped_vcos_data = static_cast<MappedVCosData *>(user_data);
 
-  if (BLI_BITMAP_TEST(mapped_vcos_data->vertex_visit, index) == 0) {
+  if (!mapped_vcos_data->vertex_visit[index]) {
     /* We need coord from prototype vertex, not from copies,
      * we assume they stored in the beginning of vertex array stored in evaluated mesh
      * (mirror modifier for eg does this). */
     copy_v3_v3(mapped_vcos_data->vertexcos[index], co);
-    BLI_BITMAP_ENABLE(mapped_vcos_data->vertex_visit, index);
+    mapped_vcos_data->vertex_visit[index].set();
   }
 }
 
@@ -378,9 +374,8 @@ void BKE_mesh_foreach_mapped_vert_coords_get(const Mesh *mesh_eval,
   MappedVCosData user_data;
   memset(r_cos, 0, sizeof(*r_cos) * totcos);
   user_data.vertexcos = r_cos;
-  user_data.vertex_visit = BLI_BITMAP_NEW(totcos, __func__);
+  user_data.vertex_visit.resize(totcos);
   BKE_mesh_foreach_mapped_vert(mesh_eval, get_vertexcos__mapFunc, &user_data, MESH_FOREACH_NOP);
-  MEM_delete(user_data.vertex_visit);
 }
 
 }  // namespace blender

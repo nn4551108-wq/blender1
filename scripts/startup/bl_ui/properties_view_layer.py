@@ -133,6 +133,21 @@ class VIEWLAYER_PT_eevee_layer_passes_data(ViewLayerButtonsPanel, Panel):
         sub.prop(view_layer, "use_pass_vector")
         col.prop(view_layer, "use_pass_grease_pencil", text="Grease Pencil")
 
+        view_layer_eevee = view_layer.eevee
+        prefs = context.preferences
+        use_debug = prefs.view.show_developer_ui
+        if use_debug:
+            col = layout.column(heading="Denoising", align=True)
+            col.prop(view_layer_eevee, "denoising_store_passes", text="Denoising Data")
+            sub = col.column()
+            sub.active = view_layer_eevee.denoising_store_passes
+            sub.prop(
+                view_layer_eevee,
+                "denoising_pass_use_albedo_roughness_weighting",
+                text="Albedo Roughness Weighting")
+        else:
+            col.prop(view_layer_eevee, "denoising_store_passes", text="Denoising Data")
+
 
 class VIEWLAYER_PT_workbench_layer_passes_data(ViewLayerButtonsPanel, Panel):
     bl_label = "Data"
@@ -176,6 +191,10 @@ class VIEWLAYER_PT_eevee_layer_passes_light(ViewLayerButtonsPanel, Panel):
         col.prop(view_layer, "use_pass_glossy_direct", text="Light", text_ctxt=i18n_contexts.render_layer)
         col.prop(view_layer, "use_pass_glossy_color", text="Color")
 
+        col = layout.column(heading="Transmission", align=True)
+        col.prop(view_layer, "use_pass_transmission_direct", text="Light", text_ctxt=i18n_contexts.render_layer)
+        col.prop(view_layer, "use_pass_transmission_color", text="Color")
+
         col = layout.column(heading="Volume", heading_ctxt=i18n_contexts.id_id, align=True)
         col.prop(view_layer_eevee, "use_pass_volume_direct", text="Light", text_ctxt=i18n_contexts.render_layer)
 
@@ -213,7 +232,7 @@ class ViewLayerAOVPanelHelper(ViewLayerButtonsPanel):
 
         aov = view_layer.active_aov
         if aov and not aov.is_valid:
-            layout.label(text="Conflicts with another render pass with the same name", icon='ERROR')
+            layout.label_multiline(text="Conflicts with another render pass with the same name", icon='STATUS_ERROR')
 
 
 class VIEWLAYER_PT_layer_passes_aov(ViewLayerAOVPanelHelper, Panel):

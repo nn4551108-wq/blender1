@@ -14,9 +14,8 @@
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
-#include "BLI_array_utils_c.hh"
-#include "BLI_ghash.hh"
 #include "BLI_listbase.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_anim_data.hh"
 #include "BKE_context.hh"
@@ -115,7 +114,7 @@ static void undocurve_to_editcurve(Main *bmain, UndoCurve *ucu, Curve *cu, short
 
 static void undocurve_from_editcurve(UndoCurve *ucu, Curve *cu, const short shapenr)
 {
-  BLI_assert(BLI_array_is_zeroed(ucu, 1));
+  BLI_assert(memory_is_zero(ucu, sizeof(*ucu)));
   ListBaseT<Nurb> *nubase = BKE_curve_editNurbs_get(cu);
   EditNurb *editnurb = cu->editnurb, tmpEditnurb;
   AnimData *ad = BKE_animdata_from_id(&cu->id);
@@ -306,7 +305,7 @@ static void curve_undosys_foreach_ID_ref(UndoStep *us_p,
 
 void ED_curve_undosys_type(UndoType *ut)
 {
-  ut->name = "Edit Curve";
+  ut->identifier = "EDIT_CURVE";
   ut->poll = curve_undosys_poll;
   ut->step_encode = curve_undosys_step_encode;
   ut->step_decode = curve_undosys_step_decode;
@@ -314,9 +313,9 @@ void ED_curve_undosys_type(UndoType *ut)
 
   ut->step_foreach_ID_ref = curve_undosys_foreach_ID_ref;
 
-  ut->flags = UNDOTYPE_FLAG_NEED_CONTEXT_FOR_ENCODE;
+  ut->flags = UNDOTYPE_FLAG_NEED_CONTEXT_FOR_ENCODE | UNDOTYPE_FLAG_ENCODE_PRE_MEMFILE_SUPPORTED;
 
-  ut->step_size = sizeof(CurveUndoStep);
+  ut->set_step_type<CurveUndoStep>();
 }
 
 /** \} */

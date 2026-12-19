@@ -28,7 +28,8 @@ struct bNodeType;
 struct bNodeSocketType;
 }  // namespace bke
 
-#define NODE_GRID_STEP_SIZE (20.0f * UI_SCALE_FAC) /* Based on the grid nodes snap to. */
+#define NODE_GRID_UNIT 20.0f
+#define NODE_GRID_STEP_SIZE (NODE_GRID_UNIT * UI_SCALE_FAC) /* Size of node snap grid. */
 #define NODE_EDGE_PAN_INSIDE_PAD 2
 #define NODE_EDGE_PAN_OUTSIDE_PAD 0 /* Disable clamping for node panning, use whole screen. */
 #define NODE_EDGE_PAN_SPEED_RAMP 1
@@ -86,9 +87,13 @@ void ED_node_set_active(
 /* `node_compositor_job.cc` */
 
 /**
- * Launch a compositor job for the given scene and view layer.
- */
-void ED_node_compositor_job(Main *bmain, Scene *scene, ViewLayer *view_layer);
+ * Launch a compositor job for the given scene and view layer. Triggered by user indicates whether
+ * the compositor is executing due to the user making a modification or if it is executing due to
+ * playback or rendering. */
+void ED_node_compositor_job(Main *bmain,
+                            Scene *scene,
+                            ViewLayer *view_layer,
+                            bool triggered_by_user);
 
 /* `node_ops.cc` */
 
@@ -100,12 +105,12 @@ void ED_operatormacros_node();
  * Returns mouse position in image space.
  */
 bool ED_space_node_get_position(
-    Main *bmain, SpaceNode *snode, ARegion *region, const int mval[2], float fpos[2]);
+    Scene *scene, SpaceNode *snode, ARegion *region, const int mval[2], float fpos[2]);
 /**
  * Returns color in linear space, matching #ED_space_image_color_sample().
  * And here we've got recursion in the comments tips...
  */
 bool ED_space_node_color_sample(
-    Main *bmain, SpaceNode *snode, ARegion *region, const int mval[2], float r_col[3]);
+    Scene *scene, SpaceNode *snode, ARegion *region, const int mval[2], float r_col[3]);
 
 }  // namespace blender

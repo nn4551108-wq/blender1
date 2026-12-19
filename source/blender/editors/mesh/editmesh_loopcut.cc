@@ -33,6 +33,7 @@
 #include "ED_view3d.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -75,7 +76,7 @@ struct RingSelOpData {
   /* These values switch objects based on the object under the cursor. */
   uint base_index;
   Object *ob;
-  BMEditMesh *em;
+  EditMesh *em;
   BMEdge *eed;
 
   NumInput num;
@@ -105,19 +106,19 @@ static void edgering_select(RingSelOpData *lcd)
   if (!lcd->extend) {
     for (Base *base : lcd->bases) {
       Object *ob_iter = base->object;
-      BMEditMesh *em = BKE_editmesh_from_object(ob_iter);
-      EDBM_flag_disable_all(em, BM_ELEM_SELECT);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(ob_iter);
+      EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
       DEG_id_tag_update(ob_iter->data, ID_RECALC_SELECT);
       WM_main_add_notifier(NC_GEOM | ND_SELECT, ob_iter->data);
     }
   }
 
-  BMEditMesh *em = lcd->em;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(lcd->ob);
   BMEdge *eed_start = lcd->eed;
   BMWalker walker;
   BMEdge *eed;
   BMW_init(&walker,
-           em->bm,
+           bm,
            BMW_EDGERING,
            BMW_MASK_NOP,
            BMW_MASK_NOP,
@@ -129,7 +130,7 @@ static void edgering_select(RingSelOpData *lcd)
   for (eed = static_cast<BMEdge *>(BMW_begin(&walker, eed_start)); eed;
        eed = static_cast<BMEdge *>(BMW_step(&walker)))
   {
-    BM_edge_select_set(em->bm, eed, true);
+    BM_edge_select_set(bm, eed, true);
   }
   BMW_end(&walker);
 }
@@ -141,14 +142,13 @@ static void ringsel_find_edge(RingSelOpData *lcd, const int previewlines)
     if (gcache->is_init == false) {
       Scene *scene_eval = DEG_get_evaluated(lcd->vc.depsgraph, lcd->vc.scene);
       Object *ob_eval = DEG_get_evaluated(lcd->vc.depsgraph, lcd->ob);
-      BMEditMesh *em = BKE_editmesh_from_object(lcd->ob);
       gcache->vert_positions = BKE_editmesh_vert_coords_when_deformed(
-          lcd->vc.depsgraph, em, scene_eval, ob_eval, gcache->allocated_vert_positions);
+          lcd->vc.depsgraph, scene_eval, ob_eval, gcache->allocated_vert_positions);
       gcache->is_init = true;
     }
-
+    BMesh *bm = BKE_editmesh_bmesh_ensure(lcd->ob);
     EDBM_preselect_edgering_update_from_edge(
-        lcd->presel_edgering, lcd->em->bm, lcd->eed, previewlines, gcache->vert_positions);
+        lcd->presel_edgering, bm, lcd->eed, previewlines, gcache->vert_positions);
   }
   else {
     EDBM_preselect_edgering_clear(lcd->presel_edgering);
@@ -168,7 +168,8 @@ static void ringsel_finish(bContext *C, wmOperator *op)
 #endif
 
   if (lcd->eed) {
-    BMEditMesh *em = lcd->em;
+    EditMesh *em = lcd->em;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(lcd->ob);
     BMVert *v_eed_orig[2] = {lcd->eed->v1, lcd->eed->v2};
 
     edgering_select(lcd);
@@ -185,7 +186,7 @@ static void ringsel_finish(bContext *C, wmOperator *op)
       /* Enable grid-fill, so that intersecting loop-cut works as one would expect.
        * Note though that it will break edge-slide in this specific case.
        * See #31939. */
-      BM_mesh_esubdivide(em->bm,
+      BM_mesh_esubdivide(bm,
                          BM_ELEM_SELECT,
                          smoothness,
                          smooth_falloff,
@@ -210,10 +211,10 @@ static void ringsel_finish(bContext *C, wmOperator *op)
 
       if (is_single) {
         /* de-select endpoints */
-        BM_vert_select_set(em->bm, v_eed_orig[0], false);
-        BM_vert_select_set(em->bm, v_eed_orig[1], false);
+        BM_vert_select_set(bm, v_eed_orig[0], false);
+        BM_vert_select_set(bm, v_eed_orig[1], false);
 
-        EDBM_selectmode_flush_ex(lcd->em, SCE_SELECT_VERTEX);
+        EDBM_selectmode_flush_ex(bm, SCE_SELECT_VERTEX);
       }
       /* We can't slide multiple edges in vertex select mode, force edge select mode. Do this for
        * all meshes in multi-object editmode so their selectmode is in sync for following
@@ -228,7 +229,7 @@ static void ringsel_finish(bContext *C, wmOperator *op)
       }
       else {
         /* else flush explicitly */
-        EDBM_selectmode_flush(lcd->em);
+        EDBM_selectmode_flush(bm, em->selectmode);
       }
     }
     else {
@@ -237,19 +238,19 @@ static void ringsel_finish(bContext *C, wmOperator *op)
       /* sets as active, useful for other tools */
       if (em->selectmode & SCE_SELECT_VERTEX) {
         /* low priority TODO: get vertex close to mouse. */
-        BM_select_history_store(em->bm, lcd->eed->v1);
+        BM_select_history_store(bm, lcd->eed->v1);
       }
       if (em->selectmode & SCE_SELECT_EDGE) {
-        BM_select_history_store(em->bm, lcd->eed);
+        BM_select_history_store(bm, lcd->eed);
       }
 
-      EDBM_selectmode_flush(lcd->em);
+      EDBM_selectmode_flush(bm, em->selectmode);
 
       DEG_id_tag_update(lcd->ob->data, ID_RECALC_SELECT);
       WM_event_add_notifier(C, NC_GEOM | ND_SELECT, lcd->ob->data);
     }
 
-    EDBM_uvselect_clear(em);
+    EDBM_uvselect_clear(bm);
   }
 }
 
@@ -414,8 +415,8 @@ static wmOperatorStatus loopcut_init(bContext *C, wmOperator *op, const wmEvent 
     }
     else {
       Object *ob_iter = bases[exec_data.base_index]->object;
-      BMEditMesh *em = BKE_editmesh_from_object(ob_iter);
-      if (exec_data.e_index >= em->bm->totedge) {
+      BMesh *bm = BKE_editmesh_bmesh_ensure(ob_iter);
+      if (exec_data.e_index >= bm->totedge) {
         ok = false;
       }
     }
@@ -445,9 +446,11 @@ static wmOperatorStatus loopcut_init(bContext *C, wmOperator *op, const wmEvent 
     Object *ob_iter = lcd->bases[exec_data.base_index]->object;
     ED_view3d_viewcontext_init_object(&lcd->vc, ob_iter);
 
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob_iter);
+
     BMEdge *e;
-    BM_mesh_elem_table_ensure(lcd->vc.em->bm, BM_EDGE);
-    e = BM_edge_at_index(lcd->vc.em->bm, exec_data.e_index);
+    BM_mesh_elem_table_ensure(bm, BM_EDGE);
+    e = BM_edge_at_index(bm, exec_data.e_index);
     loopcut_update_edge(lcd, exec_data.base_index, e, 0);
   }
 
@@ -502,8 +505,8 @@ static wmOperatorStatus ringcut_invoke(bContext *C, wmOperator *op, const wmEven
     wmGizmoGroup *gzgroup = gzmap ? WM_gizmomap_group_find(gzmap,
                                                            "VIEW3D_GGT_mesh_preselect_edgering") :
                                     nullptr;
-    if ((gzgroup != nullptr) && gzgroup->gizmos.first) {
-      wmGizmo *gz = static_cast<wmGizmo *>(gzgroup->gizmos.first);
+    if ((gzgroup != nullptr) && gzgroup->gizmos.first_) {
+      wmGizmo *gz = gzgroup->gizmos.first();
       const int object_index = RNA_int_get(gz->ptr, "object_index");
       const int edge_index = RNA_int_get(gz->ptr, "edge_index");
 
@@ -533,7 +536,8 @@ static wmOperatorStatus loopcut_finish(RingSelOpData *lcd, bContext *C, wmOperat
 
   if (lcd->eed) {
     /* set for redo */
-    BM_mesh_elem_index_ensure(lcd->em->bm, BM_EDGE);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(lcd->ob);
+    BM_mesh_elem_index_ensure(bm, BM_EDGE);
     RNA_int_set(op->ptr, "object_index", lcd->base_index);
     RNA_int_set(op->ptr, "edge_index", BM_elem_index_get(lcd->eed));
 
@@ -720,8 +724,6 @@ static wmOperatorStatus loopcut_modal(bContext *C, wmOperator *op, const wmEvent
 
 void MESH_OT_loopcut(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* description */
   ot->name = "Loop Cut";
   ot->idname = "MESH_OT_loopcut";
@@ -739,41 +741,50 @@ void MESH_OT_loopcut(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* properties */
-  prop = RNA_def_int(ot->srna, "number_cuts", 1, 1, 1000000, "Number of Cuts", "", 1, 100);
-  /* avoid re-using last var because it can cause
-   * _very_ high poly meshes and annoy users (or worse crash) */
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("number_cuts")
+      .label("Number of Cuts")
+      .default_value(1)
+      .range(1, 1000000)
+      .soft_range(1, 100)
+      /* avoid re-using last var because it can cause
+       * _very_ high poly meshes and annoy users (or worse crash) */
+      .skip_save();
 
-  prop = RNA_def_float(ot->srna,
-                       "smoothness",
-                       0.0f,
-                       -1e3f,
-                       1e3f,
-                       "Smoothness",
-                       "Smoothness factor",
-                       -SUBD_SMOOTH_MAX,
-                       SUBD_SMOOTH_MAX);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_float("smoothness")
+      .label("Smoothness")
+      .description("Smoothness factor")
+      .range(-1e3f, 1e3f)
+      .soft_range(-SUBD_SMOOTH_MAX, SUBD_SMOOTH_MAX)
+      .step(1)
+      .skip_save();
 
   WM_operatortype_props_advanced_begin(ot);
 
-  prop = RNA_def_property(ot->srna, "falloff", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_proportional_falloff_curve_only_items);
-  RNA_def_property_enum_default(prop, PROP_INVSQUARE);
-  RNA_def_property_ui_text(prop, "Falloff", "Falloff type of the feather");
-  RNA_def_property_translation_context(prop,
-                                       BLT_I18NCONTEXT_ID_CURVE_LEGACY); /* Abusing id_curve :/ */
+  srna.add_enum("falloff")
+      .items(rna_enum_proportional_falloff_curve_only_items)
+      .default_value(PROP_INVSQUARE)
+      .label("Falloff")
+      .description("Falloff type of the feather")
+      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY); /* Abusing id_curve :/ */
 
   /* For redo only. */
-  prop = RNA_def_int(ot->srna, "object_index", -1, -1, INT_MAX, "Object Index", "", 0, INT_MAX);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MESH);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_int(ot->srna, "edge_index", -1, -1, INT_MAX, "Edge Index", "", 0, INT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_int("object_index")
+      .label("Object Index")
+      .default_value(-1)
+      .range(-1, INT_MAX)
+      .soft_range(0, INT_MAX)
+      .translation_context(BLT_I18NCONTEXT_ID_MESH)
+      .hidden();
+  srna.add_int("edge_index")
+      .label("Edge Index")
+      .default_value(-1)
+      .range(-1, INT_MAX)
+      .soft_range(0, INT_MAX)
+      .hidden();
 
 #ifdef USE_LOOPSLIDE_HACK
-  prop = RNA_def_boolean_array(ot->srna, "mesh_select_mode_init", 3, nullptr, "", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_bool_array("mesh_select_mode_init", 3).label("").hidden();
 #endif
 }
 

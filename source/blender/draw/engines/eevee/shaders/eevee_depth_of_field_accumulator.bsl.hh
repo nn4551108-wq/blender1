@@ -14,31 +14,15 @@
 #include "eevee_depth_of_field_lib.bsl.hh"
 #include "eevee_reverse_z_lib.bsl.hh"
 #include "eevee_sampling_lib.bsl.hh"
-#include "gpu_shader_debug_gradients_lib.glsl"
-#include "gpu_shader_math_angle_lib.glsl"
-#include "gpu_shader_math_matrix_construct_lib.glsl"
+#include "gpu_shader_debug_gradients.bsl.hh"
+#include "gpu_shader_math_angle.bsl.hh"
+#include "gpu_shader_math_matrix_construct.bsl.hh"
+#include "gpu_shader_math_safe.bsl.hh"
+#include "gpu_shader_sampling.bsl.hh"
 
 /* -------------------------------------------------------------------- */
 /** \name Options.
  * \{ */
-
-#ifndef SRT_CONSTANT_is_hole_fill
-#  define SRT_CONSTANT_is_hole_fill 0
-#endif
-
-/* Quality options */
-#if SRT_CONSTANT_is_hole_fill
-/* No need for very high density for hole_fill. */
-#  define gather_ring_count int(3)
-#  define gather_ring_density int(3)
-#  define gather_max_density_change int(0)
-#  define gather_density_change_ring int(1)
-#else
-#  define gather_ring_count int(DOF_GATHER_RING_COUNT)
-#  define gather_ring_density int(3)
-#  define gather_max_density_change int(50) /* Dictates the maximum good quality blur. */
-#  define gather_density_change_ring int(1)
-#endif
 
 namespace eevee::dof {
 
@@ -55,35 +39,82 @@ struct DofGatherData {
   float layer_opacity;
 };
 
-struct Accumulator {
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Constants.
+ * \{ */
+
+/** \} */
+
+static constexpr int gather_ring_density = 3;
+static constexpr int gather_density_change_ring = 1;
+static constexpr float coc_radius_error = 2.0f;
+
+struct AccumulatorConstants {
   [[compilation_constant]] const bool is_hole_fill;
   [[compilation_constant]] const bool is_resolve;
   [[compilation_constant]] const bool is_foreground;
   [[compilation_constant]] const bool use_lut;
 
+  int gather_ring_count() const
+  {
+    if (is_hole_fill) [[static_branch]] {
+      /* No need for very high density for hole_fill. */
+      return 3;
+    }
+    else {
+      return DOF_GATHER_RING_COUNT;
+    }
+  }
+
+  /* Dictates the maximum good quality blur. */
+  int gather_max_density_change() const
+  {
+    if (is_hole_fill) [[static_branch]] {
+      return 0;
+    }
+    else {
+      return 50;
+    }
+  }
+
+  float unit_ring_radius() const
+  {
+    return 1.0f / float(gather_ring_count());
+  }
+  float unit_sample_radius() const
+  {
+    return 1.0f / float(gather_ring_count() + 0.5f);
+  }
+  float large_kernel_radius() const
+  {
+    return 0.5f + float(gather_ring_count());
+  }
+  float smaller_kernel_radius() const
+  {
+    return 0.5f + float(gather_ring_count() - gather_density_change_ring);
+  }
+  /* NOTE(fclem) the bias is reducing issues with density change visible transition. */
+  float radius_downscale_factor() const
+  {
+    return smaller_kernel_radius() / large_kernel_radius();
+  }
+  int change_density_at_ring() const
+  {
+    return gather_ring_count() - gather_density_change_ring + 1;
+  }
+};
+
+struct Accumulator {
+  [[resource_table]] AccumulatorConstants consts;
+
   [[sampler(5), condition(use_lut)]] sampler2D bokeh_lut_tx;
 
   [[uniform(0)]] const DepthOfFieldData &dof_buf;
 
-  [[resource_table]] srt_t<Sampling> sampling;
-  [[resource_table]] srt_t<draw::View> views;
-
-  /** \} */
-
-  /* -------------------------------------------------------------------- */
-  /** \name Constants.
-   * \{ */
-
-#define unit_ring_radius float(1.0f / float(gather_ring_count))
-#define unit_sample_radius float(1.0f / float(gather_ring_count + 0.5f))
-#define large_kernel_radius float(0.5f + float(gather_ring_count))
-#define smaller_kernel_radius float(0.5f + float(gather_ring_count - gather_density_change_ring))
-/* NOTE(fclem) the bias is reducing issues with density change visible transition. */
-#define radius_downscale_factor float(smaller_kernel_radius / large_kernel_radius)
-#define change_density_at_ring int((gather_ring_count - gather_density_change_ring + 1))
-#define coc_radius_error float(2.0f)
-
-  /** \} */
+  [[resource_table]] Sampling sampling;
+  [[resource_table]] draw::View views;
 
   /* -------------------------------------------------------------------- */
   /** \name Gather common.
@@ -165,7 +196,7 @@ struct Accumulator {
 
     for (int i = 0; i < 2; i++) {
       float sample_weight = dof_sample_weight(pair_data[i].coc);
-      float layer_weight = dof_layer_weight(pair_data[i].coc, foreground, is_resolve);
+      float layer_weight = dof_layer_weight(pair_data[i].coc, foreground, consts.is_resolve);
       float inter_weight = dof_intersection_weight(
           pair_data[i].coc, pair_data[i].dist, intersection_multiplier);
       float weight = inter_weight * layer_weight * sample_weight;
@@ -229,7 +260,7 @@ struct Accumulator {
      * cases. We might need to make it a parameter or find a relative bias. */
     float accum_occlu = saturate((ring_avg_coc - accum_avg_coc) * 0.1f - 1.0f);
 
-    if (is_resolve) {
+    if (consts.is_resolve) {
       ring_occlu = accum_occlu = 0.0f;
     }
 
@@ -303,7 +334,7 @@ struct Accumulator {
       if (resolve) {
         /* NOTE(fclem): Hack to smooth transition to full in-focus opacity. */
         int total_sample_count = dof_gather_total_sample_count(i_radius + 1,
-                                                               DOF_SLIGHT_FOCUS_DENSITY);
+                                                               dof_slight_focus_density);
         float fac = saturate(1.0f - abs(center_data.coc) / float(dof_layer_threshold));
         accum_data.layer_opacity += float(total_sample_count) * fac * fac;
       }
@@ -351,7 +382,7 @@ struct Accumulator {
     out_col = accum_data.color * weight_inv;
     out_occlusion = float2(abs(accum_data.coc), accum_data.coc_sqr) * weight_inv;
 
-    if (is_foreground) {
+    if (consts.is_foreground) {
       out_weight = 1.0f - accum_data.transparency;
     }
     else if (accum_data.weight > 0.0f) {
@@ -395,9 +426,9 @@ struct Accumulator {
     /* Reduce artifact for very large blur. */
     min_intersectable_radius *= 0.1f;
 
-    bool need_new_density = (base_radius * unit_ring_radius > min_intersectable_radius);
-    bool larger_than_min_density = (base_radius * radius_downscale_factor >
-                                    float(gather_ring_count));
+    bool need_new_density = (base_radius * consts.unit_ring_radius() > min_intersectable_radius);
+    bool larger_than_min_density = (base_radius * consts.radius_downscale_factor() >
+                                    float(consts.gather_ring_count()));
 
     return need_new_density && larger_than_min_density;
   }
@@ -411,15 +442,15 @@ struct Accumulator {
   {
     /* Jitter center half a ring to reduce undersampling. */
     float2 jitter_ofs = 0.499f * sample_disk(noise);
-    if (use_lut) {
+    if (consts.use_lut) {
       jitter_ofs *= dof_buf.bokeh_anisotropic_scale;
     }
-    center_co = frag_coord + jitter_ofs * base_radius * unit_sample_radius;
+    center_co = frag_coord + jitter_ofs * base_radius * consts.unit_sample_radius();
 
     /* TODO(fclem) Seems like the default lod selection is too big. Bias to avoid blocky moving out
      * of focus shapes. */
     constexpr float lod_bias = -2.0f;
-    lod = max(floor(log2(base_radius * unit_sample_radius) + 0.5f) + lod_bias, 0.0f);
+    lod = max(floor(log2(base_radius * consts.unit_sample_radius()) + 0.5f) + lod_bias, 0.0f);
 
     if (no_gather_mipmaps) {
       lod = 0.0f;
@@ -440,22 +471,20 @@ struct Accumulator {
                               float &out_weight,
                               float2 &out_occlusion)
   {
-    [[resource_table]] const Sampling &samp = sampling;
-
-    float2 noise_offset = samp.rng_2D_get(SAMPLING_LENS_U);
+    float2 noise_offset = sampling.rng_2D_get(SAMPLING_LENS_U);
     float2 noise = no_gather_random ?
                        float2(0.0f, 0.0f) :
-                       float2(interleaved_gradient_noise(frag_coord, 0, noise_offset.x),
-                              interleaved_gradient_noise(frag_coord, 1, noise_offset.y));
+                       float2(random::interleaved_gradient(frag_coord, 0, noise_offset.x),
+                              random::interleaved_gradient(frag_coord, 1, noise_offset.y));
 
     if (!do_fast_gather) {
       /* Jitter the radius to reduce noticeable density changes. */
-      base_radius += noise.x * unit_ring_radius * base_radius;
+      base_radius += noise.x * consts.unit_ring_radius() * base_radius;
     }
     else {
       /* Jittering the radius more than we need means we are going to feather the bokeh shape half
        * a ring. So we need to compensate for fast gather that does not check CoC intersection. */
-      base_radius += (0.5f - noise.x) * 1.5f * unit_ring_radius * base_radius;
+      base_radius += (0.5f - noise.x) * 1.5f * consts.unit_ring_radius() * base_radius;
     }
     /* TODO(@fclem): another seed? For now Cranley-Patterson rotation with golden ratio. */
     noise.x = fract(noise.x * 6.1803398875f);
@@ -469,7 +498,7 @@ struct Accumulator {
     DofGatherData accum_data = {};
 
     int density_change = 0;
-    for (int ring = gather_ring_count; ring > 0; ring--) {
+    for (int ring = consts.gather_ring_count(); ring > 0; ring--) {
       int sample_pair_count = gather_ring_density * ring;
 
       float step_rot = M_PI / float(sample_pair_count);
@@ -478,11 +507,11 @@ struct Accumulator {
       float angle_offset = noise.y * step_rot;
       float2 offset = float2(cos(angle_offset), sin(angle_offset));
 
-      float ring_radius = float(ring) * unit_sample_radius * base_radius;
+      float ring_radius = float(ring) * consts.unit_sample_radius() * base_radius;
 
       /* Slide 38. */
-      float bordering_radius = ring_radius +
-                               (0.5f + coc_radius_error) * base_radius * unit_sample_radius;
+      float bordering_radius = ring_radius + (0.5f + coc_radius_error) * base_radius *
+                                                 consts.unit_sample_radius();
       DofGatherData ring_data = {};
       for (int sample_pair = 0; sample_pair < sample_pair_count; sample_pair++) {
         offset = step_rot_mat * offset;
@@ -490,11 +519,11 @@ struct Accumulator {
         DofGatherData pair_data[2];
         for (int i = 0; i < 2; i++) {
           float2 offset_co = ((i == 0) ? offset : -offset);
-          if (use_lut) [[static_branch]] {
+          if (consts.use_lut) [[static_branch]] {
             /* Scaling to 0.25 for speed. Improves texture cache hit. */
             offset_co = texture(bokeh_lut_tx, offset_co * 0.25f + 0.5f).rg;
-            offset_co *= (is_foreground) ? -dof_buf.bokeh_anisotropic_scale :
-                                           dof_buf.bokeh_anisotropic_scale;
+            offset_co *= (consts.is_foreground) ? -dof_buf.bokeh_anisotropic_scale :
+                                                  dof_buf.bokeh_anisotropic_scale;
           }
           float2 sample_co = center_co + offset_co * ring_radius;
           float2 sample_uv = sample_co * dof_buf.gather_uv_fac;
@@ -513,37 +542,40 @@ struct Accumulator {
                                           isect_mul,
                                           first_ring,
                                           do_fast_gather,
-                                          is_foreground,
+                                          consts.is_foreground,
                                           ring_data,
                                           accum_data);
       }
 
-      if (is_foreground) {
+      if (consts.is_foreground) {
         /* Reduce issue with closer foreground over distant foreground. */
         /* TODO(fclem) this seems to not be completely correct as the issue remains. */
         float ring_area = (square(float(ring) + 0.5f + coc_radius_error) -
                            square(float(ring) - 0.5f + coc_radius_error)) *
-                          square(base_radius * unit_sample_radius);
+                          square(base_radius * consts.unit_sample_radius());
         dof_gather_amend_weight(ring_data, ring_area);
       }
 
-      dof_gather_accumulate_sample_ring(
-          ring_data, sample_pair_count * 2, first_ring, do_fast_gather, is_foreground, accum_data);
+      dof_gather_accumulate_sample_ring(ring_data,
+                                        sample_pair_count * 2,
+                                        first_ring,
+                                        do_fast_gather,
+                                        consts.is_foreground,
+                                        accum_data);
 
       first_ring = false;
 
-      if (do_density_change && (ring == change_density_at_ring) &&
-          (density_change < gather_max_density_change))
+      if (do_density_change && (ring == consts.change_density_at_ring()) &&
+          (density_change < consts.gather_max_density_change()))
       {
         if (dof_do_density_change(base_radius, min_intersectable_radius)) {
-          base_radius *= radius_downscale_factor;
+          base_radius *= consts.radius_downscale_factor();
           ring += gather_density_change_ring;
           /* We need to account for the density change in the weights (slide 62).
            * For that multiply old kernel data by its area divided by the new kernel area. */
-          constexpr float outer_rings_weight = 1.0f /
-                                               (radius_downscale_factor * radius_downscale_factor);
+          const float outer_rings_weight = 1.0f / square(consts.radius_downscale_factor());
           /* Samples are already weighted per ring in foreground pass. */
-          if (!is_foreground) {
+          if (!consts.is_foreground) {
             dof_gather_amend_weight(accum_data, outer_rings_weight);
           }
           /* Re-init kernel position & sampling parameters. */
@@ -567,14 +599,20 @@ struct Accumulator {
       center_data.dist = 0.0f;
 
       /* Slide 38. */
-      float bordering_radius = (0.5f + coc_radius_error) * base_radius * unit_sample_radius;
+      float bordering_radius = (0.5f + coc_radius_error) * base_radius *
+                               consts.unit_sample_radius();
 
-      dof_gather_accumulate_center_sample(
-          center_data, bordering_radius, 0, do_fast_gather, is_foreground, false, accum_data);
+      dof_gather_accumulate_center_sample(center_data,
+                                          bordering_radius,
+                                          0,
+                                          do_fast_gather,
+                                          consts.is_foreground,
+                                          false,
+                                          accum_data);
     }
 
     int total_sample_count = dof_gather_total_sample_count_with_density_change(
-        gather_ring_count, gather_ring_density, density_change);
+        consts.gather_ring_count(), gather_ring_density, density_change);
     dof_gather_accumulate_resolve(
         total_sample_count, accum_data, out_color, out_weight, out_occlusion);
 
@@ -610,12 +648,11 @@ struct Accumulator {
                                float &out_weight,
                                float &out_center_coc)
   {
-    [[resource_table]] const Sampling &samp = sampling;
-    float2 noise_offset = samp.rng_2D_get(SAMPLING_LENS_U);
+    float2 noise_offset = sampling.rng_2D_get(SAMPLING_LENS_U);
     float2 noise = no_gather_random ?
                        float2(0.0f) :
-                       float2(interleaved_gradient_noise(frag_coord, 3, noise_offset.x),
-                              interleaved_gradient_noise(frag_coord, 5, noise_offset.y));
+                       float2(random::interleaved_gradient(frag_coord, 3, noise_offset.x),
+                              random::interleaved_gradient(frag_coord, 5, noise_offset.y));
 
     DofGatherData fg_accum = {};
     DofGatherData bg_accum = {};
@@ -629,7 +666,7 @@ struct Accumulator {
     bool first_ring = true;
 
     for (float s = 0.0f; s < sample_count; s++) {
-      float2 rand2 = fract(hammersley_2d(s, sample_count) + noise);
+      float2 rand2 = fract(random::hammersley_2d(s, sample_count) + noise);
       float2 offset = sample_disk(rand2) * radius;
       float ring_dist = length(offset);
 
@@ -642,7 +679,7 @@ struct Accumulator {
         pair_data[i].coc = dof_coc_from_depth(views, dof_buf, sample_uv, depth);
         pair_data[i].color = colorspace::safe_color(textureLod(color_tx, sample_uv, 0.0f));
         pair_data[i].dist = ring_dist;
-        if (use_lut) {
+        if (consts.use_lut) {
           /* Contains sub-pixel distance to bokeh shape. */
           int2 lut_texel = int2(round(sample_offset)) + dof_max_slight_focus_radius;
           pair_data[i].dist = texelFetch(bkh_lut_tx, lut_texel, 0).r;
@@ -658,7 +695,7 @@ struct Accumulator {
       /* Treat each sample as a ring. */
       dof_gather_accumulate_sample_ring(bg_ring, 2, first_ring, false, false, bg_accum);
 
-      if (use_lut) {
+      if (consts.use_lut) {
         /* Swap distances in order to flip bokeh shape for foreground. */
         float tmp = pair_data[0].dist;
         pair_data[0].dist = pair_data[1].dist;

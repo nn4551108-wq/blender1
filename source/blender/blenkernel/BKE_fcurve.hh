@@ -8,12 +8,15 @@
  * \ingroup bke
  */
 
+#include "BLI_array.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_span.hh"
 #include "BLI_string_ref.hh"
 
 #include "DNA_curve_types.h"
 #include "DNA_listBase.h"
+
+#include "RNA_path.hh"
 
 namespace blender {
 
@@ -36,6 +39,26 @@ struct StructRNA;
 struct bAction;
 struct bContext;
 
+namespace bke {
+
+enum class FCurveRuntimeFlag : int8_t {
+  /* Set by internal processes to skip this FCurve later down the line. The exact meaning of "skip"
+     depends on the place this is used in. */
+  SKIP = 1 << 0,
+};
+ENUM_OPERATORS(FCurveRuntimeFlag);
+
+struct FCurveRuntime {
+  /** Value stored from last time curve was evaluated (not threadsafe, debug display only!). */
+  float curval = 0;
+  FCurveRuntimeFlag flag = FCurveRuntimeFlag(0);
+
+  /** Cached parsed RNA path, computed eagerly when the string path is changed. */
+  std::optional<ParsedRNAPath<>> parsed_rna_path;
+};
+
+}  // namespace bke
+
 /* ************** F-Curve Modifiers *************** */
 
 /**
@@ -53,8 +76,6 @@ struct FModifierTypeInfo {
   /* Admin/identity. */
   /** #FMODIFIER_TYPE_* */
   short type;
-  /** size in bytes of the struct. */
-  short size;
   /** #eFMI_Action_Types. */
   short acttype;
   /** #eFMI_Requirement_Flags. */
@@ -67,14 +88,12 @@ struct FModifierTypeInfo {
   uint storage_size;
 
   /* data management function pointers - special handling */
-  /** Free any data that is allocated separately (optional). */
+  /** Free #FModifier::data, including any data that is allocated separately. */
   void (*free_data)(FModifier *fcm);
-  /** Copy any special data that is allocated separately (optional). */
-  void (*copy_data)(FModifier *fcm, const FModifier *src);
-  /**
-   * Set settings for data that will be used for FCuModifier.data
-   * (memory already allocated using #MEM_new_zeroed). */
-  void (*new_data)(void *mdata);
+  /** Allocate a copy of #FModifier::data, including any data that is allocated separately. */
+  void *(*copy_data)(const FModifier *src);
+  /** Allocate and initialize the data that will be used for #FModifier::data. */
+  void *(*new_data)();
   /** Verifies that the modifier settings are valid */
   void (*verify_data)(FModifier *fcm);
 
@@ -235,11 +254,6 @@ void BKE_fcurves_free(ListBaseT<FCurve> *list);
  */
 void BKE_fcurves_copy(ListBaseT<FCurve> *dst, ListBaseT<FCurve> *src);
 
-/**
- * Set the RNA path of a F-Curve.
- */
-void BKE_fcurve_rnapath_set(FCurve &fcu, StringRef rna_path);
-
 /* Set fcurve modifier name and ensure uniqueness.
  * Pass new name string when it's been edited otherwise pass empty string. */
 void BKE_fmodifier_name_set(FModifier *fcm, const char *name);
@@ -382,13 +396,8 @@ bool BKE_fcurve_calc_bounds(const FCurve *fcu,
  * \note An interval of zero could be supported (this implies no rounding at all),
  * however this risks very small differences in float values being treated as separate keyframes.
  */
-float *BKE_fcurves_calc_keyed_frames_ex(FCurve **fcurve_array,
-                                        int fcurve_array_len,
-                                        float interval,
-                                        int *r_frames_len);
-float *BKE_fcurves_calc_keyed_frames(FCurve **fcurve_array,
-                                     int fcurve_array_len,
-                                     int *r_frames_len);
+Array<float> BKE_fcurves_calc_keyed_frames_ex(Span<FCurve *> fcurve_array, float interval);
+Array<float> BKE_fcurves_calc_keyed_frames(Span<FCurve *> fcurve_array);
 
 /**
  * Set the index that stores the FCurve's active keyframe, assuming that \a active_bezt

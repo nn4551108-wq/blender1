@@ -39,7 +39,6 @@ static const EnumPropertyItem fft_size_items[] = {
     {int(FFTSize::_8192), "8192", 0, "8192", ""},
     {int(FFTSize::_16384), "16384", 0, "16384", ""},
     {int(FFTSize::_32768), "32768", 0, "32768", ""},
-    {},
 };
 
 static const EnumPropertyItem window_function_items[] = {
@@ -49,9 +48,8 @@ static const EnumPropertyItem window_function_items[] = {
     {int(WindowFunction::Rectangular),
      "Rectangular",
      0,
-     "Rectangular",
-     "Equivalent to having no window function"},
-    {},
+     N_("Rectangular"),
+     N_("Equivalent to having no window function")},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -178,8 +176,8 @@ class SampleSoundFunction : public mf::MultiFunction {
       key.window_function = window_function_;
       key.fft_size = fft_size_;
       key.channel = *all_channels_value ? std::nullopt : channel_value;
-      const bke::bSoundFrequencySampler *sampler = bke::bSoundFrequencySampler::get_cached(sound_,
-                                                                                           key);
+      const std::shared_ptr<const bke::bSoundFrequencySampler> sampler =
+          bke::bSoundFrequencySampler::get_cached(sound_, key);
       if (!sampler) {
         index_mask::masked_fill(amplitudes, 0.0f, mask);
         return;
@@ -227,8 +225,8 @@ class SampleSoundFunction : public mf::MultiFunction {
       key.window_function = window_function_;
       key.fft_size = fft_size_;
       key.channel = channel;
-      const bke::bSoundFrequencySampler *sampler = bke::bSoundFrequencySampler::get_cached(sound_,
-                                                                                           key);
+      const std::shared_ptr<const bke::bSoundFrequencySampler> sampler =
+          bke::bSoundFrequencySampler::get_cached(sound_, key);
       if (!sampler) {
         amplitudes.fill_indices(indices, 0.0f);
         return;

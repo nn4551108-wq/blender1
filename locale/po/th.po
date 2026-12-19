@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.2.0 LTS Beta (b'e899b48ea546')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'b7e0de734d8e')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-06-15 07:32+0000\n"
+"POT-Creation-Date: 2026-12-07 10:03+0000\n"
 "PO-Revision-Date: 2026-03-19 12:41+0000\n"
 "Last-Translator: Banditer1483 <pleum.wongvarit@gmail.com>\n"
 "Language-Team: Thai <https://translate.blender.org/projects/blender-ui/ui/th/>\n"
@@ -2335,56 +2335,28 @@ msgid "Point"
 msgstr "จุด"
 
 
-msgid "Attribute on point"
-msgstr "ลักษณะประจำบนจุด"
-
-
 msgid "Edge"
 msgstr "ขอบ"
-
-
-msgid "Attribute on mesh edge"
-msgstr "ลักษณะประจำบนขอบตาข่าย"
 
 
 msgid "Face"
 msgstr "หน้า"
 
 
-msgid "Attribute on mesh faces"
-msgstr "ลักษณะประจำบนหน้าตาข่าย"
-
-
 msgid "Face Corner"
 msgstr "มุมหน้า"
-
-
-msgid "Attribute on mesh face corner"
-msgstr "ลักษณะประจำที่มุมของหน้าตาข่าย"
 
 
 msgid "Spline"
 msgstr "ร่องสลัก"
 
 
-msgid "Attribute on spline"
-msgstr "ลักษณะประจำบนร่องสลัก"
-
-
 msgid "Instance"
 msgstr "กรณีตัวอย่าง"
 
 
-msgid "Attribute on instance"
-msgstr "ลักษณะประจำบนกรณีตัวอย่าง"
-
-
 msgid "Layer"
 msgstr "ชั้นภาพ"
-
-
-msgid "Attribute on Grease Pencil layer"
-msgstr "ลักษณะประจำบนชั้นภาพดินสอไขมัน"
 
 
 msgid "Is Internal"
@@ -3638,32 +3610,16 @@ msgid "A color space, view or display was not found, which likely means the Open
 msgstr "ไม่พบพื้นที่สี มุมมอง หรือการแสดงผล ซึ่งอาจหมายความว่าไฟล์การกำหนดค่า OpenColorIO ที่ใช้สร้างไฟล์ Blend นี้หายไป"
 
 
-msgid "Working Space"
-msgstr "พื้นที่ทำงาน"
-
-
 msgid "Color space used for all scene linear colors in this file, and for compositing, shader and geometry nodes processing"
 msgstr "พื้นที่สีที่ใช้สำหรับสีเชิงเส้นทั้งหมดในฉากในไฟล์นี้ รวมถึงการประมวลผลโหนดการจัดองค์ประกอบภาพ เชเดอร์ และเรขาคณิต"
-
-
-msgid "Linear Rec.709"
-msgstr "ลิเนียร์ เรค.709"
 
 
 msgid "Linear BT.709 with illuminant D65 white point"
 msgstr "เส้นตรง BT.709 พร้อมแหล่งกำเนิดแสงจุดขาว D65"
 
 
-msgid "Linear Rec.2020"
-msgstr "ลิเนียร์ เรค.2020"
-
-
 msgid "Linear BT.2020 with illuminant D65 white point"
 msgstr "ไฟส่องสว่างแบบเส้นตรง BT.2020 พร้อมจุดสีขาว D65"
-
-
-msgid "ACEScg"
-msgstr "เอซีเอสซีจี"
 
 
 msgid "Linear AP1 with ACES white point"
@@ -3692,6 +3648,14 @@ msgstr "ตัวเลือกสำหรับการนำเข้าไ
 
 msgid "Only link data, instead of appending it"
 msgstr "เพียงแค่เชื่อมโยงข้อมูล ไม่ใช่เพิ่มข้อมูลต่อท้าย"
+
+
+msgid "Blender"
+msgstr "Blender"
+
+
+msgid "Path"
+msgstr "เส้นทาง"
 
 
 msgid "Speed"
@@ -3811,16 +3775,8 @@ msgid "Status"
 msgstr "สถิติ"
 
 
-msgid "Display"
-msgstr "แสดง"
-
-
 msgid "Curve"
 msgstr "เส้นโค้ง"
-
-
-msgid "View"
-msgstr "มุมมอง"
 
 
 msgid "Brightness"
@@ -3942,6 +3898,10 @@ msgstr "พื้นผิว"
 
 msgid "Plane"
 msgstr "ระนาบ"
+
+
+msgid "View"
+msgstr "มุมมอง"
 
 
 msgid "Radius"
@@ -4382,10 +4342,6 @@ msgid "Resolution V"
 msgstr "ความละเอียด V"
 
 
-msgid "Path"
-msgstr "เส้นทาง"
-
-
 msgid "Font Bold"
 msgstr "ฟอนต์ตัวหนา"
 
@@ -4678,6 +4634,10 @@ msgid "Display Color"
 msgstr "สีที่แสดง"
 
 
+msgid "Display"
+msgstr "แสดง"
+
+
 msgid "Particle"
 msgstr "อนุภาค"
 
@@ -4885,10 +4845,6 @@ msgid "Shift"
 msgstr "เลื่อน"
 
 
-msgid "Release"
-msgstr "ปล่อย"
-
-
 msgid "Paths"
 msgstr "เส้นทาง"
 
@@ -4937,20 +4893,44 @@ msgid "Mix Color"
 msgstr "ผสมสี"
 
 
-msgid "Track"
-msgstr "แทร็ค"
+msgid "Metaball"
+msgstr "เมตาบอล"
+
+
+msgid "Names"
+msgstr "ชื่อ"
+
+
+msgid "Import"
+msgstr "นำเข้า"
 
 
 msgid "Math"
 msgstr "คณิตศาสตร์"
 
 
-msgid "Mirror"
-msgstr "กระจกสะท้อน"
+msgid "UV"
+msgstr "UV"
+
+
+msgid "Pivot Point"
+msgstr "จุดหมุน"
 
 
 msgid "Snap"
 msgstr "ยึดติด"
+
+
+msgid "Proportional Editing Falloff"
+msgstr "แก้ไข"
+
+
+msgid "Mask Edit"
+msgstr "การแก้ไขหน้ากาก"
+
+
+msgid "Mirror"
+msgstr "กระจกสะท้อน"
 
 
 msgid "Local View"
@@ -4977,20 +4957,12 @@ msgid "View Regions"
 msgstr "ขอบเขตมุมมอง"
 
 
-msgid "Import"
-msgstr "นำเข้า"
+msgid "Layout"
+msgstr "เค้าโครง"
 
 
-msgid "UV"
-msgstr "UV"
-
-
-msgid "Metaball"
-msgstr "เมตาบอล"
-
-
-msgid "Apply"
-msgstr "นำไปใช้"
+msgid "Keying"
+msgstr "คีย์"
 
 
 msgid "Light"
@@ -5001,12 +4973,16 @@ msgid "Add Image"
 msgstr "เพิ่มภาพ"
 
 
+msgid "Apply"
+msgstr "นำไปใช้"
+
+
+msgid "Track"
+msgstr "แทร็ค"
+
+
 msgid "Hooks"
 msgstr "ตะขอ"
-
-
-msgid "Names"
-msgstr "ชื่อ"
 
 
 msgid "Face Data"
@@ -5015,26 +4991,6 @@ msgstr "ข้อมูลด้าน"
 
 msgid "Merge"
 msgstr "ผสาน"
-
-
-msgid "Layout"
-msgstr "เค้าโครง"
-
-
-msgid "Keying"
-msgstr "คีย์"
-
-
-msgid "Pivot Point"
-msgstr "จุดหมุน"
-
-
-msgid "Proportional Editing Falloff"
-msgstr "แก้ไข"
-
-
-msgid "Mask Edit"
-msgstr "การแก้ไขหน้ากาก"
 
 
 msgid "Zoom"
@@ -5062,8 +5018,8 @@ msgid "Add Modifier"
 msgstr "เพิ่มการปรับแต่ง"
 
 
-msgid "Blender"
-msgstr "Blender"
+msgid "Save & Load"
+msgstr "บันทึกและโหลด"
 
 
 msgid "System"
@@ -5104,10 +5060,6 @@ msgstr "ช่วยเหลือ"
 
 msgid "Presets"
 msgstr "รูปแบบล่วงหน้า"
-
-
-msgid "Save & Load"
-msgstr "บันทึกและโหลด"
 
 
 msgctxt "Operator"
@@ -5319,10 +5271,6 @@ msgstr "ผลลัพธ์"
 
 msgid "YCbCr"
 msgstr "YCbCr"
-
-
-msgid "To"
-msgstr "ไปยัง"
 
 
 msgid "RGB Curves"
@@ -6125,6 +6073,10 @@ msgid "Paste"
 msgstr "วาง"
 
 
+msgid "Movie"
+msgstr "ภาพยนตร์"
+
+
 msgid "Sound Name"
 msgstr "ชื่อเสียง"
 
@@ -6299,12 +6251,12 @@ msgid "Single Image"
 msgstr "ภาพเดี่ยว"
 
 
-msgid "Overlays"
-msgstr "วางซ้อน"
-
-
 msgid "View Lock"
 msgstr "ล็อกมุมมอง"
+
+
+msgid "Overlays"
+msgstr "วางซ้อน"
 
 
 msgid "Mask Display"
@@ -6325,6 +6277,14 @@ msgstr "เบ็ดเตล็ด"
 
 msgid "Movement"
 msgstr "การเคลื่อนไหว"
+
+
+msgid "Splash Screen"
+msgstr "หน้าเริ่มต้น"
+
+
+msgid "Working Space"
+msgstr "พื้นที่ทำงาน"
 
 
 msgid "Shadows"
@@ -6375,10 +6335,6 @@ msgid "Editor"
 msgstr "ตัวแก้ไข"
 
 
-msgid "Text Style"
-msgstr "สไตล์ข้อความ"
-
-
 msgid "User Interface"
 msgstr "อินเตอร์เฟสผู้ใช้"
 
@@ -6386,11 +6342,6 @@ msgstr "อินเตอร์เฟสผู้ใช้"
 msgctxt "Operator"
 msgid "Measure"
 msgstr "วัดขนาด"
-
-
-msgctxt "Operator"
-msgid "Bone Size"
-msgstr "ขนาดกระดูก"
 
 
 msgctxt "Operator"
@@ -6720,6 +6671,14 @@ msgid "Text color"
 msgstr "สีข้อความ"
 
 
+msgid "Release"
+msgstr "ปล่อย"
+
+
+msgid "Text Style"
+msgstr "สไตล์ข้อความ"
+
+
 msgid "Selected Text"
 msgstr "ข้อความที่ถูกเลือก"
 
@@ -6899,11 +6858,6 @@ msgid ":"
 msgstr ":"
 
 
-msgctxt "Operator"
-msgid "Report a Bug"
-msgstr "รายงานข้อผิดพลาด"
-
-
 msgid "Description:"
 msgstr "คำอธิบาย:"
 
@@ -6929,13 +6883,13 @@ msgid "Documentation"
 msgstr "เอกสาร"
 
 
+msgctxt "Operator"
+msgid "Report a Bug"
+msgstr "รายงานข้อผิดพลาด"
+
+
 msgid "File:"
 msgstr "ไฟล์:"
-
-
-msgctxt "Operator"
-msgid "Apply"
-msgstr "นำไปใช้"
 
 
 msgid "3D View"
@@ -6945,6 +6899,11 @@ msgstr "มุมมองสามมิติ"
 msgctxt "Operator"
 msgid "Open..."
 msgstr "เปิด..."
+
+
+msgctxt "Operator"
+msgid "Close"
+msgstr "ปิด"
 
 
 msgctxt "Operator"
@@ -7087,11 +7046,6 @@ msgstr "ขยาย"
 
 
 msgctxt "Operator"
-msgid "Cleanup"
-msgstr "ล้าง"
-
-
-msgctxt "Operator"
 msgid "Back"
 msgstr "หลัง"
 
@@ -7204,11 +7158,6 @@ msgstr "เสียง"
 
 
 msgctxt "Operator"
-msgid "Rename..."
-msgstr "เปลี่ยนชื่อ..."
-
-
-msgctxt "Operator"
 msgid "Fit"
 msgstr "พอดี"
 
@@ -7216,6 +7165,11 @@ msgstr "พอดี"
 msgctxt "Operator"
 msgid "Show"
 msgstr "แสดง"
+
+
+msgctxt "Operator"
+msgid "Text"
+msgstr "ข้อความ"
 
 
 msgctxt "Operator"
@@ -7231,6 +7185,11 @@ msgstr "ลบคีย์เฟรม..."
 msgctxt "Operator"
 msgid "Clear Keyframes..."
 msgstr "ล้างคีย์เฟรม..."
+
+
+msgctxt "Operator"
+msgid "Rename..."
+msgstr "เปลี่ยนชื่อ..."
 
 
 msgid "Storage"
@@ -7258,18 +7217,8 @@ msgstr "ทั้งสองด้าน"
 
 
 msgctxt "Operator"
-msgid "Mask..."
-msgstr "หน้ากาก..."
-
-
-msgctxt "Operator"
 msgid "Color"
 msgstr "สี"
-
-
-msgctxt "Operator"
-msgid "Text"
-msgstr "ข้อความ"
 
 
 msgctxt "Operator"
@@ -7320,10 +7269,6 @@ msgstr "เส้นถัดไป"
 msgctxt "Operator"
 msgid "Next Word"
 msgstr "คำถัดไป"
-
-
-msgid "New Keyframe Type"
-msgstr "ชนิดคีย์เฟรมใหม่"
 
 
 msgctxt "Operator"
@@ -7416,11 +7361,6 @@ msgstr "เพิ่มเติม..."
 
 
 msgctxt "Operator"
-msgid "Alembic (.abc)"
-msgstr "Alembic (.abc)"
-
-
-msgctxt "Operator"
 msgid "Render Image"
 msgstr "เรนเดอร์ภาพ"
 
@@ -7443,10 +7383,6 @@ msgstr "ชุมชนผู้พัฒนา"
 msgctxt "Operator"
 msgid "Python API Reference"
 msgstr "อ้างอิง API Python"
-
-
-msgid "Splash Screen"
-msgstr "หน้าเริ่มต้น"
 
 
 msgid "Hinting"
@@ -7737,11 +7673,6 @@ msgstr "ยึดจุดยอด"
 
 
 msgctxt "Operator"
-msgid "Close"
-msgstr "ปิด"
-
-
-msgctxt "Operator"
 msgid "Delete Vertices"
 msgstr "ลบจุดยอด"
 
@@ -7757,13 +7688,13 @@ msgstr "ลบขอบ"
 
 
 msgctxt "Operator"
-msgid "Bridge Faces"
-msgstr "ต่อแผ่นผิว"
+msgid "Delete Faces"
+msgstr "ลบแผ่นผิว"
 
 
 msgctxt "Operator"
-msgid "Delete Faces"
-msgstr "ลบแผ่นผิว"
+msgid "Apply"
+msgstr "นำไปใช้"
 
 
 msgctxt "Operator"
@@ -7831,10 +7762,6 @@ msgid "OK"
 msgstr "ตกลง"
 
 
-msgid "Movie"
-msgstr "ภาพยนตร์"
-
-
 msgctxt "Operator"
 msgid "Click"
 msgstr "คลิก"
@@ -7850,10 +7777,6 @@ msgstr "ตั้งมุมมองใหม่"
 
 msgid "Reset Curve"
 msgstr "ตั้งค่าเส้นโค้งใหม่"
-
-
-msgid "S"
-msgstr "S"
 
 
 msgid "Zoom in"
@@ -8251,6 +8174,10 @@ msgstr "แทนที่อันดั้งเดิม"
 
 msgid "Val"
 msgstr "Val"
+
+
+msgid "S"
+msgstr "S"
 
 
 msgid "Old"

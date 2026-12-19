@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include "node_function_util.hh"
+#include "node_shader_util.hh"
 
 #include "NOD_socket_search_link.hh"
 
@@ -26,6 +27,7 @@ static void node_declare(NodeDeclarationBuilder &b)
         &params.node_ptr,
         "string",
         RNA_pointer_get(&params.node_ptr, "textbox_state").data_as<TextboxState>(),
+        "",
         IFACE_("String"));
   });
 }
@@ -98,8 +100,9 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
     /* Adapt width of the new node to its content. */
     const StringRef string = static_cast<NodeInputString *>(node.storage)->string;
     const uiFontStyle &fstyle = ui::style_get()->widget;
-    BLF_size(fstyle.uifont_id, fstyle.points);
-    const float width = BLF_width(fstyle.uifont_id, string.data(), string.size()) + 40.0f;
+    BLFStyle style = ui::fontstyle_blf(&fstyle);
+    style.size = fstyle.points;
+    const float width = BLF_width(style, string) + 40.0f;
     node.width = std::clamp(width, 140.0f, 1000.0f);
   });
 }
@@ -108,7 +111,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  fn_cmp_node_type_base(&ntype, "FunctionNodeInputString"_ustr, FN_NODE_INPUT_STRING);
+  common_node_type_base(&ntype, "FunctionNodeInputString"_ustr, FN_NODE_INPUT_STRING);
   ntype.ui_name = "String";
   ntype.ui_description = "Provide a string value that can be connected to other nodes in the tree";
   ntype.enum_name_legacy = "INPUT_STRING";

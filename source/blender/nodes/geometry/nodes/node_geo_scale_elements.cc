@@ -2,13 +2,11 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "atomic_ops.h"
-
 #include "BLI_array.hh"
 #include "BLI_array_utils.hh"
 #include "BLI_atomic_disjoint_set.hh"
 #include "BLI_math_matrix.hh"
-#include "BLI_sort.hh"
+#include "BLI_ranked_bit_span.hh"
 #include "BLI_task.hh"
 #include "BLI_virtual_array.hh"
 
@@ -37,7 +35,6 @@ static const EnumPropertyItem scale_mode_items[] = {
      ICON_NONE,
      N_("Single Axis"),
      N_("Scale elements in a single direction")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -84,76 +81,6 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
   node->custom1 = int16_t(AttrDomain::Face);
-}
-
-static Span<int> front_indices_to_same_value(const Span<int> indices, const Span<int> values)
-{
-  const int value = values[indices.first()];
-  const int &first_other = *std::find_if(
-      indices.begin(), indices.end(), [&](const int index) { return values[index] != value; });
-  return indices.take_front(&first_other - indices.begin());
-}
-
-static void from_indices_large_groups(const Span<int> group_indices,
-                                      MutableSpan<int> r_counts_to_offset,
-                                      MutableSpan<int> r_indices)
-{
-  constexpr const int segment_size = 1024;
-  constexpr const IndexRange segment(segment_size);
-  const bool last_small_segmet = bool(group_indices.size() % segment_size);
-  const int total_segments = group_indices.size() / segment_size + int(last_small_segmet);
-
-  Array<int> src_indices(group_indices.size());
-  threading::parallel_for_each(IndexRange(total_segments), [&](const int segment_index) {
-    const IndexRange range = segment.shift(segment_size * segment_index);
-    MutableSpan<int> segment_indices = src_indices.as_mutable_span().slice_safe(range);
-    std::iota(segment_indices.begin(), segment_indices.end(), segment_size * segment_index);
-    parallel_sort(segment_indices.begin(), segment_indices.end(), [&](const int a, const int b) {
-      return group_indices[a] < group_indices[b];
-    });
-
-    for (Span<int> indices = segment_indices; !indices.is_empty();) {
-      const int group = group_indices[indices.first()];
-      const int step_size = front_indices_to_same_value(indices, group_indices).size();
-      atomic_add_and_fetch_int32(&r_counts_to_offset[group], step_size);
-      indices = indices.drop_front(step_size);
-    }
-  });
-
-  const OffsetIndices<int> offset = offset_indices::accumulate_counts_to_offsets(
-      r_counts_to_offset);
-  Array<int> counts(offset.size(), 0);
-  threading::parallel_for_each(IndexRange(total_segments), [&](const int segment_index) {
-    const IndexRange range = segment.shift(segment_size * segment_index);
-    const Span<int> segment_indices = src_indices.as_span().slice_safe(range);
-    for (Span<int> indices = segment_indices; !indices.is_empty();) {
-      const Span<int> indices_of_current_group = front_indices_to_same_value(indices,
-                                                                             group_indices);
-      const int step_size = indices_of_current_group.size();
-      const int group = group_indices[indices.first()];
-      const int start = atomic_add_and_fetch_int32(&counts[group], step_size) - step_size;
-      const IndexRange dst_range = offset[group].slice(start, step_size);
-      array_utils::copy(indices_of_current_group, r_indices.slice(dst_range));
-      indices = indices.drop_front(step_size);
-    }
-  });
-}
-
-static GroupedSpan<int> gather_groups(const Span<int> group_indices,
-                                      const int groups_num,
-                                      Array<int> &r_offsets,
-                                      Array<int> &r_indices)
-{
-  if (group_indices.size() / groups_num > 1000) {
-    r_offsets.reinitialize(groups_num + 1);
-    r_offsets.as_mutable_span().fill(0);
-    r_indices.reinitialize(group_indices.size());
-    from_indices_large_groups(group_indices, r_offsets, r_indices);
-  }
-  else {
-    offset_indices::build_groups_from_indices(group_indices, groups_num, r_offsets, r_indices);
-  }
-  return {OffsetIndices<int>(r_offsets), r_indices};
 }
 
 template<typename T> static T gather_mean(const VArray<T> &values, const Span<int> indices)
@@ -325,8 +252,8 @@ static int face_to_vert_islands(const Mesh &mesh,
                                 MutableSpan<int> face_island_indices,
                                 MutableSpan<int> vert_island_indices)
 {
-  Array<int> verts_pos(vert_mask.min_array_size());
-  index_mask::build_reverse_map<int>(vert_mask, verts_pos);
+  IndexMaskMemory memory;
+  const RankedBitSpan verts_pos = RankedBitSpan::from_mask(vert_mask, mesh.verts_num, memory);
 
   AtomicDisjointSet disjoint_set(vert_mask.size());
   const GroupedSpan<int> face_verts(mesh.faces(), mesh.corner_verts());
@@ -334,9 +261,9 @@ static int face_to_vert_islands(const Mesh &mesh,
   face_mask.foreach_index_optimized<int>(
       [&](const int face_i) {
         const Span<int> verts = face_verts[face_i];
-        const int v1 = verts_pos[verts.first()];
+        const int v1 = verts_pos.index_of(verts.first());
         for (const int vert_i : verts.drop_front(1)) {
-          const int v2 = verts_pos[vert_i];
+          const int v2 = verts_pos.index_of(vert_i);
           disjoint_set.join(v1, v2);
         }
       },
@@ -347,7 +274,7 @@ static int face_to_vert_islands(const Mesh &mesh,
   face_mask.foreach_index(
       [&](const int face_i, const int face_pos) {
         const int face_vert_i = face_verts[face_i].first();
-        const int vert_pos = verts_pos[face_vert_i];
+        const int vert_pos = verts_pos.index_of(face_vert_i);
         const int vert_island = vert_island_indices[vert_pos];
         face_island_indices[face_pos] = vert_island;
       },
@@ -373,8 +300,10 @@ static void gather_face_islands(const Mesh &mesh,
       mesh, face_mask, vert_mask, face_island_indices, vert_island_indices);
 
   /* Group gathered vertices and faces. */
-  gather_groups(vert_island_indices, total_islands, r_vert_offsets, r_vert_indices);
-  gather_groups(face_island_indices, total_islands, r_item_offsets, r_item_indices);
+  offset_indices::build_groups_from_indices(
+      vert_island_indices, total_islands, r_vert_offsets, r_vert_indices);
+  offset_indices::build_groups_from_indices(
+      face_island_indices, total_islands, r_item_offsets, r_item_indices);
 
   /* If result indices is for gathered array, map than back into global indices. */
   if (face_mask.size() != mesh.faces_num) {
@@ -397,8 +326,8 @@ static int edge_to_vert_islands(const Mesh &mesh,
                                 MutableSpan<int> edge_island_indices,
                                 MutableSpan<int> vert_island_indices)
 {
-  Array<int> verts_pos(vert_mask.min_array_size());
-  index_mask::build_reverse_map<int>(vert_mask, verts_pos);
+  IndexMaskMemory memory;
+  const RankedBitSpan verts_pos = RankedBitSpan::from_mask(vert_mask, mesh.verts_num, memory);
 
   AtomicDisjointSet disjoint_set(vert_mask.size());
   const Span<int2> edges = mesh.edges();
@@ -406,8 +335,8 @@ static int edge_to_vert_islands(const Mesh &mesh,
   edge_mask.foreach_index_optimized<int>(
       [&](const int edge_i) {
         const int2 edge = edges[edge_i];
-        const int v1 = verts_pos[edge[0]];
-        const int v2 = verts_pos[edge[1]];
+        const int v1 = verts_pos.index_of(edge[0]);
+        const int v2 = verts_pos.index_of(edge[1]);
         disjoint_set.join(v1, v2);
       },
       exec_mode::grain_size(4096));
@@ -418,7 +347,7 @@ static int edge_to_vert_islands(const Mesh &mesh,
       [&](const int edge_i, const int edge_pos) {
         const int2 edge = edges[edge_i];
         const int edge_vert_i = edge[0];
-        const int vert_pos = verts_pos[edge_vert_i];
+        const int vert_pos = verts_pos.index_of(edge_vert_i);
         const int vert_island = vert_island_indices[vert_pos];
         edge_island_indices[edge_pos] = vert_island;
       },
@@ -444,8 +373,10 @@ static void gather_edge_islands(const Mesh &mesh,
       mesh, edge_mask, vert_mask, edge_island_indices, vert_island_indices);
 
   /* Group gathered vertices and edges. */
-  gather_groups(vert_island_indices, total_islands, r_vert_offsets, r_vert_indices);
-  gather_groups(edge_island_indices, total_islands, r_item_offsets, r_item_indices);
+  offset_indices::build_groups_from_indices(
+      vert_island_indices, total_islands, r_vert_offsets, r_vert_indices);
+  offset_indices::build_groups_from_indices(
+      edge_island_indices, total_islands, r_item_offsets, r_item_indices);
 
   /* If result indices is for gathered array, map than back into global indices. */
   if (edge_mask.size() != mesh.edges_num) {
@@ -544,7 +475,6 @@ static void node_rna(StructRNA *srna)
        ICON_NONE,
        "Edge",
        "Scale individual edges or neighboring edge islands"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   RNA_def_node_enum(srna,

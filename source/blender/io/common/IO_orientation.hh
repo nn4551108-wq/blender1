@@ -2,7 +2,13 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup io
+ */
+
 #pragma once
+
+#include "BLI_span.hh"
 
 namespace blender {
 
@@ -20,7 +26,7 @@ enum eIOAxis {
   IO_AXIS_NEGATIVE_Z = 5,
 };
 
-extern const EnumPropertyItem io_transform_axis[];
+extern const Span<EnumPropertyItem> io_transform_axis;
 
 void io_ui_forward_axis_update(Main *main, Scene *scene, PointerRNA *ptr);
 void io_ui_up_axis_update(Main *main, Scene *scene, PointerRNA *ptr);

@@ -6,10 +6,12 @@
  * \ingroup edmesh
  */
 
+#include <optional>
+
 #include "MEM_guardedalloc.h"
 
-#include "BLI_bitmap.hh"
-#include "BLI_kdtree.hh"
+#include "BLI_bit_vector.hh"
+#include "BLI_kdtree_new.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix_c.hh"
@@ -34,6 +36,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "ED_mesh.hh"
@@ -52,7 +55,6 @@ static const EnumPropertyItem prop_similar_compare_types[] = {
     {SIM_CMP_EQ, "EQUAL", 0, "Equal", ""},
     {SIM_CMP_GT, "GREATER", 0, "Greater", ""},
     {SIM_CMP_LT, "LESS", 0, "Less", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem prop_similar_types[] = {
@@ -84,8 +86,6 @@ static const EnumPropertyItem prop_similar_types[] = {
 #ifdef WITH_FREESTYLE
     {SIMFACE_FREESTYLE, "FACE_FREESTYLE", 0, "Freestyle Face Marks", ""},
 #endif
-
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static int mesh_select_similar_compare_int(const int delta, const int compare)
@@ -161,47 +161,42 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
   const float thresh_radians = thresh * float(M_PI);
   const int compare = RNA_enum_get(op->ptr, "compare");
 
-  int tot_faces_selected_all = 0;
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
+  bool any_face_selected = false;
   for (Object *ob : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    tot_faces_selected_all += em->bm->totfacesel;
+    const BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+    if (bm->totfacesel == 0) {
+      continue;
+    }
+    any_face_selected = true;
+    break;
   }
 
-  if (tot_faces_selected_all == 0) {
+  if (!any_face_selected) {
     BKE_report(op->reports, RPT_ERROR, "No face selected");
     return OPERATOR_CANCELLED;
   }
 
-  KDTree<float> *tree_1d = nullptr;
-  KDTree<float3> *tree_3d = nullptr;
-  KDTree<float4> *tree_4d = nullptr;
+  Map<float, int> points_1d;
+  Map<float3, int> points_3d;
+  Map<float4, int> points_4d;
+
+  Vector<float> tree_1d_points;
+  std::optional<KDTree<float>> tree_1d;
+  Vector<float3> tree_3d_points;
+  std::optional<KDTree<float3>> tree_3d;
+  Vector<float4> tree_4d_points;
+  std::optional<KDTree<float4>> tree_4d;
+
   Set<int> sides_set;
   Set<const Material *> materials_set;
   int face_data_value = SIMFACE_DATA_NONE;
 
-  switch (type) {
-    case SIMFACE_AREA:
-    case SIMFACE_PERIMETER:
-      tree_1d = kdtree_new<float>(tot_faces_selected_all);
-      break;
-    case SIMFACE_NORMAL:
-      tree_3d = kdtree_new<float3>(tot_faces_selected_all);
-      break;
-    case SIMFACE_COPLANAR:
-      tree_4d = kdtree_new<float4>(tot_faces_selected_all);
-      break;
-    case SIMFACE_SIDES:
-    case SIMFACE_MATERIAL:
-      break;
-  }
-
   int tree_index = 0;
   for (Object *ob : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
     Material ***material_array = nullptr;
     invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
 
@@ -250,12 +245,12 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
           }
           case SIMFACE_AREA: {
             float area = BM_face_calc_area_with_mat3(face, ob_m3);
-            kdtree_insert<float>(tree_1d, tree_index++, area);
+            points_1d.add(area, tree_index++);
             break;
           }
           case SIMFACE_PERIMETER: {
             float perimeter = BM_face_calc_perimeter_with_mat3(face, ob_m3);
-            kdtree_insert<float>(tree_1d, tree_index++, perimeter);
+            points_1d.add(perimeter, tree_index++);
             break;
           }
           case SIMFACE_NORMAL: {
@@ -263,13 +258,13 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
             copy_v3_v3(normal, face->no);
             mul_transposed_mat3_m4_v3(ob->world_to_object().ptr(), normal);
             normalize_v3(normal);
-            kdtree_insert<float3>(tree_3d, tree_index++, normal);
+            points_3d.add(normal, tree_index++);
             break;
           }
           case SIMFACE_COPLANAR: {
             float plane[4];
             face_to_plane(ob, face, plane);
-            kdtree_insert<float4>(tree_4d, tree_index++, plane);
+            points_4d.add(plane, tree_index++);
             break;
           }
           case SIMFACE_SMOOTH: {
@@ -297,22 +292,31 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
 
   BLI_assert((type != SIMFACE_FREESTYLE) || (face_data_value != SIMFACE_DATA_NONE));
 
-  if (tree_1d != nullptr) {
-    kdtree_deduplicate<float>(tree_1d);
-    kdtree_balance<float>(tree_1d);
-  }
-  if (tree_3d != nullptr) {
-    kdtree_deduplicate<float3>(tree_3d);
-    kdtree_balance<float3>(tree_3d);
-  }
-  if (tree_4d != nullptr) {
-    kdtree_deduplicate<float4>(tree_4d);
-    kdtree_balance<float4>(tree_4d);
+  switch (type) {
+    case SIMFACE_AREA:
+    case SIMFACE_PERIMETER: {
+      tree_1d_points = Vector<float>(points_1d.keys().begin(), points_1d.keys().end());
+      tree_1d.emplace(tree_1d_points);
+      break;
+    }
+    case SIMFACE_NORMAL: {
+      tree_3d_points = Vector<float3>(points_3d.keys().begin(), points_3d.keys().end());
+      tree_3d.emplace(tree_3d_points);
+      break;
+    }
+    case SIMFACE_COPLANAR: {
+      tree_4d_points = Vector<float4>(points_4d.keys().begin(), points_4d.keys().end());
+      tree_4d.emplace(tree_4d_points);
+      break;
+    }
+    case SIMFACE_SIDES:
+    case SIMFACE_MATERIAL:
+      break;
   }
 
   for (Object *ob : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    BMesh *bm = em->bm;
+    EditMesh *em = BKE_editmesh_from_object(ob);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
     bool changed = false;
     Material ***material_array = nullptr;
 
@@ -368,7 +372,7 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
           }
           case SIMFACE_AREA: {
             float area = BM_face_calc_area_with_mat3(face, ob_m3);
-            if (ED_select_similar_compare_float_tree(tree_1d, area, thresh, eSimilarCmp(compare)))
+            if (ED_select_similar_compare_float_tree(*tree_1d, area, thresh, eSimilarCmp(compare)))
             {
               select = true;
             }
@@ -377,7 +381,7 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
           case SIMFACE_PERIMETER: {
             float perimeter = BM_face_calc_perimeter_with_mat3(face, ob_m3);
             if (ED_select_similar_compare_float_tree(
-                    tree_1d, perimeter, thresh, eSimilarCmp(compare)))
+                    *tree_1d, perimeter, thresh, eSimilarCmp(compare)))
             {
               select = true;
             }
@@ -391,9 +395,9 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
 
             /* We are treating the normals as coordinates, the "nearest" one will
              * also be the one closest to the angle. */
-            KDTreeNearest<float3> nearest;
-            if (kdtree_find_nearest<float3>(tree_3d, normal, &nearest) != -1) {
-              if (angle_normalized_v3v3(normal, nearest.co) <= thresh_radians) {
+            const int nearest = tree_3d->find_nearest(normal);
+            if (nearest != -1) {
+              if (angle_normalized_v3v3(normal, tree_3d->points()[nearest]) <= thresh_radians) {
                 select = true;
               }
             }
@@ -403,11 +407,14 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
             float plane[4];
             face_to_plane(ob, face, plane);
 
-            KDTreeNearest<float4> nearest;
-            if (kdtree_find_nearest<float4>(tree_4d, plane, &nearest) != -1) {
-              if (nearest.dist <= thresh) {
-                if ((fabsf(plane[3] - nearest.co[3]) <= thresh) &&
-                    (angle_v3v3(plane, nearest.co) <= thresh_radians))
+            float distance_sq;
+            const int nearest = tree_4d->find_nearest(
+                float4(plane), std::numeric_limits<float>::max(), &distance_sq);
+            if (nearest != -1) {
+              const float4 &nearest_plane = tree_4d->points()[nearest];
+              if (distance_sq <= math::square(thresh)) {
+                if ((fabsf(plane[3] - nearest_plane[3]) <= thresh) &&
+                    (angle_v3v3(plane, nearest_plane) <= thresh_radians))
                 {
                   select = true;
                 }
@@ -446,8 +453,8 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
     }
 
     if (changed) {
-      EDBM_selectmode_flush(em);
-      EDBM_uvselect_clear(em);
+      EDBM_selectmode_flush(bm, em->selectmode);
+      EDBM_uvselect_clear(bm);
 
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
@@ -462,8 +469,8 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
     BLI_assert(ELEM(type, SIMFACE_SMOOTH, SIMFACE_FREESTYLE));
 
     for (Object *ob : objects) {
-      BMEditMesh *em = BKE_editmesh_from_object(ob);
-      BMesh *bm = em->bm;
+      EditMesh *em = BKE_editmesh_from_object(ob);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
 
       BMFace *face; /* Mesh face. */
       BMIter iter;  /* Selected faces iterator. */
@@ -473,8 +480,8 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
           BM_face_select_set(bm, face, true);
         }
       }
-      EDBM_selectmode_flush(em);
-      EDBM_uvselect_clear(em);
+      EDBM_selectmode_flush(bm, em->selectmode);
+      EDBM_uvselect_clear(bm);
 
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
@@ -483,10 +490,6 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
       EDBM_update(id_cast<Mesh *>(ob->data), &params);
     }
   }
-
-  kdtree_free<float>(tree_1d);
-  kdtree_free<float3>(tree_3d);
-  kdtree_free<float4>(tree_4d);
 
   return OPERATOR_FINISHED;
 }
@@ -558,44 +561,37 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
   const float thresh_radians = thresh * float(M_PI) + FLT_EPSILON;
   const int compare = RNA_enum_get(op->ptr, "compare");
 
-  int tot_edges_selected_all = 0;
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
+  bool any_edge_selected = false;
   for (Object *ob : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    tot_edges_selected_all += em->bm->totedgesel;
+    const BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+    if (bm->totedgesel == 0) {
+      continue;
+    }
+    any_edge_selected = true;
+    break;
   }
 
-  if (tot_edges_selected_all == 0) {
+  if (!any_edge_selected) {
     BKE_report(op->reports, RPT_ERROR, "No edge selected");
     return OPERATOR_CANCELLED;
   }
 
-  KDTree<float> *tree_1d = nullptr;
-  KDTree<float3> *tree_3d = nullptr;
+  Map<float, int> points_1d;
+  Map<float3, int> points_3d;
+
+  Vector<float> tree_1d_points;
+  std::optional<KDTree<float>> tree_1d;
+  Vector<float3> tree_3d_points;
+  std::optional<KDTree<float3>> tree_3d;
   Set<int> face_count_set;
   int edge_data_value = SIMEDGE_DATA_NONE;
 
-  switch (type) {
-    case SIMEDGE_CREASE:
-    case SIMEDGE_BEVEL:
-    case SIMEDGE_FACE_ANGLE:
-    case SIMEDGE_LENGTH:
-      tree_1d = kdtree_new<float>(tot_edges_selected_all);
-      break;
-    case SIMEDGE_DIR:
-      tree_3d = kdtree_new<float3>(tot_edges_selected_all * 2);
-      break;
-    case SIMEDGE_FACE:
-      break;
-  }
-
   int tree_index = 0;
   for (Object *ob : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    BMesh *bm = em->bm;
-
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
     if (bm->totedgesel == 0) {
       continue;
     }
@@ -610,14 +606,14 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
       }
       case SIMEDGE_CREASE: {
         if (!CustomData_has_layer_named(&bm->edata, CD_PROP_FLOAT, "crease_edge")) {
-          kdtree_insert<float>(tree_1d, tree_index++, 0.0f);
+          points_1d.add(0.0f, tree_index++);
           continue;
         }
         break;
       }
       case SIMEDGE_BEVEL: {
         if (!CustomData_has_layer_named(&bm->edata, CD_PROP_FLOAT, "bevel_weight_edge")) {
-          kdtree_insert<float>(tree_1d, tree_index++, 0.0f);
+          points_1d.add(0.0f, tree_index++);
           continue;
         }
         break;
@@ -656,22 +652,22 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
           case SIMEDGE_DIR: {
             float dir[3], dir_flip[3];
             edge_pos_direction_worldspace_get(ob, edge, dir);
-            kdtree_insert<float3>(tree_3d, tree_index++, dir);
+            points_3d.add(dir, tree_index++);
             /* Also store the flipped direction so it can be checked regardless of the verts order
              * of the edges. */
             negate_v3_v3(dir_flip, dir);
-            kdtree_insert<float3>(tree_3d, tree_index++, dir_flip);
+            points_3d.add(dir_flip, tree_index++);
             break;
           }
           case SIMEDGE_LENGTH: {
             float length = edge_length_squared_worldspace_get(ob, edge);
-            kdtree_insert<float>(tree_1d, tree_index++, length);
+            points_1d.add(length, tree_index++);
             break;
           }
           case SIMEDGE_FACE_ANGLE: {
             if (BM_edge_face_count_at_most(edge, 2) == 2) {
               float angle = BM_edge_calc_face_angle_with_imat3(edge, ob_m3_inv);
-              kdtree_insert<float>(tree_1d, tree_index++, angle);
+              points_1d.add(angle, tree_index++);
             }
             break;
           }
@@ -700,7 +696,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
           case SIMEDGE_CREASE:
           case SIMEDGE_BEVEL: {
             const float value = BM_ELEM_CD_GET_FLOAT(edge, custom_data_offset);
-            kdtree_insert<float>(tree_1d, tree_index++, value);
+            points_1d.add(value, tree_index++);
             break;
           }
         }
@@ -710,18 +706,27 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
 
   BLI_assert((type != SIMEDGE_FREESTYLE) || (edge_data_value != SIMEDGE_DATA_NONE));
 
-  if (tree_1d != nullptr) {
-    kdtree_deduplicate<float>(tree_1d);
-    kdtree_balance<float>(tree_1d);
-  }
-  if (tree_3d != nullptr) {
-    kdtree_deduplicate<float3>(tree_3d);
-    kdtree_balance<float3>(tree_3d);
+  switch (type) {
+    case SIMEDGE_CREASE:
+    case SIMEDGE_BEVEL:
+    case SIMEDGE_FACE_ANGLE:
+    case SIMEDGE_LENGTH: {
+      tree_1d_points = Vector<float>(points_1d.keys().begin(), points_1d.keys().end());
+      tree_1d.emplace(tree_1d_points);
+      break;
+    }
+    case SIMEDGE_DIR: {
+      tree_3d_points = Vector<float3>(points_3d.keys().begin(), points_3d.keys().end());
+      tree_3d.emplace(tree_3d_points);
+      break;
+    }
+    case SIMEDGE_FACE:
+      break;
   }
 
   for (Object *ob : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    BMesh *bm = em->bm;
+    EditMesh *em = BKE_editmesh_from_object(ob);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
     bool changed = false;
 
     bool has_custom_data_layer = false;
@@ -741,7 +746,8 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
           /* Proceed only if we have to select all the edges that have custom data value of 0.0f.
            * In this case we will just select all the edges.
            * Otherwise continue the for loop. */
-          if (!ED_select_similar_compare_float_tree(tree_1d, 0.0f, thresh, eSimilarCmp(compare))) {
+          if (!ED_select_similar_compare_float_tree(*tree_1d, 0.0f, thresh, eSimilarCmp(compare)))
+          {
             continue;
           }
         }
@@ -754,7 +760,8 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
           /* Proceed only if we have to select all the edges that have custom data value of 0.0f.
            * In this case we will just select all the edges.
            * Otherwise continue the for loop. */
-          if (!ED_select_similar_compare_float_tree(tree_1d, 0.0f, thresh, eSimilarCmp(compare))) {
+          if (!ED_select_similar_compare_float_tree(*tree_1d, 0.0f, thresh, eSimilarCmp(compare)))
+          {
             continue;
           }
         }
@@ -805,9 +812,9 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
 
             /* We are treating the direction as coordinates, the "nearest" one will
              * also be the one closest to the intended direction. */
-            KDTreeNearest<float3> nearest;
-            if (kdtree_find_nearest<float3>(tree_3d, dir, &nearest) != -1) {
-              if (angle_normalized_v3v3(dir, nearest.co) <= thresh_radians) {
+            const int nearest = tree_3d->find_nearest(dir);
+            if (nearest != -1) {
+              if (angle_normalized_v3v3(dir, tree_3d->points()[nearest]) <= thresh_radians) {
                 select = true;
               }
             }
@@ -816,7 +823,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
           case SIMEDGE_LENGTH: {
             float length = edge_length_squared_worldspace_get(ob, edge);
             if (ED_select_similar_compare_float_tree(
-                    tree_1d, length, thresh, eSimilarCmp(compare)))
+                    *tree_1d, length, thresh, eSimilarCmp(compare)))
             {
               select = true;
             }
@@ -825,7 +832,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
           case SIMEDGE_FACE_ANGLE: {
             if (BM_edge_face_count_at_most(edge, 2) == 2) {
               float angle = BM_edge_calc_face_angle_with_imat3(edge, ob_m3_inv);
-              if (ED_select_similar_compare_float_tree(tree_1d, angle, thresh, SIM_CMP_EQ)) {
+              if (ED_select_similar_compare_float_tree(*tree_1d, angle, thresh, SIM_CMP_EQ)) {
                 select = true;
               }
             }
@@ -867,7 +874,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
 
             const float *value = BM_ELEM_CD_GET_FLOAT_P(edge, custom_data_offset);
             if (ED_select_similar_compare_float_tree(
-                    tree_1d, *value, thresh, eSimilarCmp(compare)))
+                    *tree_1d, *value, thresh, eSimilarCmp(compare)))
             {
               select = true;
             }
@@ -883,8 +890,8 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
     }
 
     if (changed) {
-      EDBM_selectmode_flush(em);
-      EDBM_uvselect_clear(em);
+      EDBM_selectmode_flush(bm, em->selectmode);
+      EDBM_uvselect_clear(bm);
 
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
@@ -899,8 +906,8 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
     BLI_assert(ELEM(type, SIMEDGE_SEAM, SIMEDGE_SHARP, SIMEDGE_FREESTYLE));
 
     for (Object *ob : objects) {
-      BMEditMesh *em = BKE_editmesh_from_object(ob);
-      BMesh *bm = em->bm;
+      EditMesh *em = BKE_editmesh_from_object(ob);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
 
       BMEdge *edge; /* Mesh edge. */
       BMIter iter;  /* Selected edges iterator. */
@@ -910,8 +917,8 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
           BM_edge_select_set(bm, edge, true);
         }
       }
-      EDBM_selectmode_flush(em);
-      EDBM_uvselect_clear(em);
+      EDBM_selectmode_flush(bm, em->selectmode);
+      EDBM_uvselect_clear(bm);
 
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
@@ -920,9 +927,6 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
       EDBM_update(id_cast<Mesh *>(ob->data), &params);
     }
   }
-
-  kdtree_free<float>(tree_1d);
-  kdtree_free<float3>(tree_3d);
 
   return OPERATOR_FINISHED;
 }
@@ -945,46 +949,41 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
   const float thresh_radians = thresh * float(M_PI) + FLT_EPSILON;
   const int compare = RNA_enum_get(op->ptr, "compare");
 
-  int tot_verts_selected_all = 0;
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
+  bool any_vert_selected = false;
   for (Object *ob : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    tot_verts_selected_all += em->bm->totvertsel;
+    const BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+    if (bm->totvertsel == 0) {
+      continue;
+    }
+    any_vert_selected = true;
+    break;
   }
 
-  if (tot_verts_selected_all == 0) {
+  if (!any_vert_selected) {
     BKE_report(op->reports, RPT_ERROR, "No vertex selected");
     return OPERATOR_CANCELLED;
   }
 
-  KDTree<float3> *tree_3d = nullptr;
-  KDTree<float> *tree_1d = nullptr;
+  Map<float, int> points_1d;
+  Map<float3, int> points_3d;
+
+  Vector<float3> tree_3d_points;
+  std::optional<KDTree<float3>> tree_3d;
+  Vector<float> tree_1d_points;
+  std::optional<KDTree<float>> tree_1d;
   Set<StringRef> selected_vertex_groups;
   Set<int> connected_elems_num_set;
-
-  switch (type) {
-    case SIMVERT_NORMAL:
-      tree_3d = kdtree_new<float3>(tot_verts_selected_all);
-      break;
-    case SIMVERT_CREASE:
-      tree_1d = kdtree_new<float>(tot_verts_selected_all);
-      break;
-    case SIMVERT_EDGE:
-    case SIMVERT_FACE:
-    case SIMVERT_VGROUP:
-      break;
-  }
 
   int normal_tree_index = 0;
   int tree_1d_index = 0;
   for (Object *ob : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
     int cd_dvert_offset = -1;
     int cd_crease_offset = -1;
-    BLI_bitmap *defbase_selected = nullptr;
+    BitVector<> defbase_selected;
     int defbase_len = 0;
 
     invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
@@ -1002,11 +1001,11 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
       if (defbase_len == 0) {
         continue;
       }
-      defbase_selected = BLI_BITMAP_NEW(defbase_len, __func__);
+      defbase_selected.resize(defbase_len);
     }
     else if (type == SIMVERT_CREASE) {
       if (!CustomData_has_layer_named(&bm->vdata, CD_PROP_FLOAT, "crease_vert")) {
-        kdtree_insert<float>(tree_1d, tree_1d_index++, 0.0f);
+        points_1d.add(0.0f, tree_1d_index++);
         continue;
       }
       cd_crease_offset = CustomData_get_offset_named(&bm->vdata, CD_PROP_FLOAT, "crease_vert");
@@ -1030,7 +1029,7 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
             mul_transposed_mat3_m4_v3(ob->world_to_object().ptr(), normal);
             normalize_v3(normal);
 
-            kdtree_insert<float3>(tree_3d, normal_tree_index++, normal);
+            points_3d.add(normal, normal_tree_index++);
             break;
           }
           case SIMVERT_VGROUP: {
@@ -1041,7 +1040,7 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
             for (int i = 0; i < dvert->totweight; i++, dw++) {
               if (dw->weight > 0.0f) {
                 if (dw->def_nr < defbase_len) [[likely]] {
-                  BLI_BITMAP_ENABLE(defbase_selected, dw->def_nr);
+                  defbase_selected[dw->def_nr].set();
                 }
               }
             }
@@ -1049,7 +1048,7 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
           }
           case SIMVERT_CREASE: {
             const float value = BM_ELEM_CD_GET_FLOAT(vert, cd_crease_offset);
-            kdtree_insert<float>(tree_1d, tree_1d_index++, value);
+            points_1d.add(value, tree_1d_index++);
             break;
           }
         }
@@ -1064,12 +1063,11 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
 
       int i = 0;
       for (bDeformGroup &dg : *defbase) {
-        if (BLI_BITMAP_TEST(defbase_selected, i)) {
+        if (defbase_selected[i]) {
           selected_vertex_groups.add_as(dg.name);
         }
         i += 1;
       }
-      MEM_delete(defbase_selected);
     }
   }
 
@@ -1079,25 +1077,32 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
     }
   }
 
-  /* Remove duplicated entries. */
-  if (tree_1d != nullptr) {
-    kdtree_deduplicate<float>(tree_1d);
-    kdtree_balance<float>(tree_1d);
-  }
-  if (tree_3d != nullptr) {
-    kdtree_deduplicate<float3>(tree_3d);
-    kdtree_balance<float3>(tree_3d);
+  switch (type) {
+    case SIMVERT_NORMAL: {
+      tree_3d_points = Vector<float3>(points_3d.keys().begin(), points_3d.keys().end());
+      tree_3d.emplace(tree_3d_points);
+      break;
+    }
+    case SIMVERT_CREASE: {
+      tree_1d_points = Vector<float>(points_1d.keys().begin(), points_1d.keys().end());
+      tree_1d.emplace(tree_1d_points);
+      break;
+    }
+    case SIMVERT_EDGE:
+    case SIMVERT_FACE:
+    case SIMVERT_VGROUP:
+      break;
   }
 
   /* Run the matching operations. */
   for (Object *ob : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(ob);
-    BMesh *bm = em->bm;
+    EditMesh *em = BKE_editmesh_from_object(ob);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
     bool changed = false;
     bool has_crease_layer = false;
     int cd_dvert_offset = -1;
     int cd_crease_offset = -1;
-    BLI_bitmap *defbase_selected = nullptr;
+    BitVector<> defbase_selected;
     int defbase_len = 0;
 
     if (type == SIMVERT_VGROUP) {
@@ -1114,17 +1119,16 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
       /* We map back the names of the vertex groups to their corresponding indices
        * for this object. This is fast, and keep the logic for each vertex very simple. */
 
-      defbase_selected = BLI_BITMAP_NEW(defbase_len, __func__);
+      defbase_selected.resize(defbase_len);
       bool found_any = false;
       for (const StringRef name : selected_vertex_groups) {
         int vgroup_id = BKE_defgroup_name_index(defbase, name);
         if (vgroup_id != -1) {
-          BLI_BITMAP_ENABLE(defbase_selected, vgroup_id);
+          defbase_selected[vgroup_id].set();
           found_any = true;
         }
       }
       if (found_any == false) {
-        MEM_delete(defbase_selected);
         continue;
       }
     }
@@ -1135,7 +1139,7 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
         /* Proceed only if we have to select all the vertices that have custom data value of 0.0f.
          * In this case we will just select all the vertices.
          * Otherwise continue the for loop. */
-        if (!ED_select_similar_compare_float_tree(tree_1d, 0.0f, thresh, eSimilarCmp(compare))) {
+        if (!ED_select_similar_compare_float_tree(*tree_1d, 0.0f, thresh, eSimilarCmp(compare))) {
           continue;
         }
       }
@@ -1178,9 +1182,9 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
 
             /* We are treating the normals as coordinates, the "nearest" one will
              * also be the one closest to the angle. */
-            KDTreeNearest<float3> nearest;
-            if (kdtree_find_nearest<float3>(tree_3d, normal, &nearest) != -1) {
-              if (angle_normalized_v3v3(normal, nearest.co) <= thresh_radians) {
+            const int nearest = tree_3d->find_nearest(normal);
+            if (nearest != -1) {
+              if (angle_normalized_v3v3(normal, tree_3d->points()[nearest]) <= thresh_radians) {
                 select = true;
               }
             }
@@ -1194,7 +1198,7 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
             for (int i = 0; i < dvert->totweight; i++, dw++) {
               if (dw->weight > 0.0f) {
                 if (dw->def_nr < defbase_len) [[likely]] {
-                  if (BLI_BITMAP_TEST(defbase_selected, dw->def_nr)) {
+                  if (defbase_selected[dw->def_nr]) {
                     select = true;
                     break;
                   }
@@ -1210,7 +1214,7 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
             }
             const float *value = BM_ELEM_CD_GET_FLOAT_P(vert, cd_crease_offset);
             if (ED_select_similar_compare_float_tree(
-                    tree_1d, *value, thresh, eSimilarCmp(compare)))
+                    *tree_1d, *value, thresh, eSimilarCmp(compare)))
             {
               select = true;
             }
@@ -1225,12 +1229,9 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
       }
     }
 
-    if (type == SIMVERT_VGROUP) {
-      MEM_delete(defbase_selected);
-    }
-
     if (changed) {
-      EDBM_selectmode_flush(em);
+      EDBM_selectmode_flush(bm, em->selectmode);
+      EDBM_uvselect_clear(bm);
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
       params.calc_normals = false;
@@ -1238,9 +1239,6 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
       EDBM_update(id_cast<Mesh *>(ob->data), &params);
     }
   }
-
-  kdtree_free<float>(tree_1d);
-  kdtree_free<float3>(tree_3d);
 
   return OPERATOR_FINISHED;
 }
@@ -1274,10 +1272,10 @@ static wmOperatorStatus edbm_select_similar_exec(bContext *C, wmOperator *op)
   return similar_face_select_exec(C, op);
 }
 
-static const EnumPropertyItem *select_similar_type_itemf(bContext *C,
-                                                         PointerRNA * /*ptr*/,
-                                                         PropertyRNA * /*prop*/,
-                                                         bool *r_free)
+static Span<EnumPropertyItem> select_similar_type_itemf(bContext *C,
+                                                        PointerRNA * /*ptr*/,
+                                                        PropertyRNA * /*prop*/,
+                                                        Vector<EnumPropertyItem> &r_items)
 {
   Object *obedit;
 
@@ -1288,18 +1286,17 @@ static const EnumPropertyItem *select_similar_type_itemf(bContext *C,
   obedit = CTX_data_edit_object(C);
 
   if (obedit && obedit->type == OB_MESH) {
-    EnumPropertyItem *item = nullptr;
-    int a, totitem = 0;
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    int a;
+    EditMesh *em = BKE_editmesh_from_object(obedit);
 
     if (em->selectmode & SCE_SELECT_VERTEX) {
       for (a = SIMVERT_NORMAL; a < SIMEDGE_LENGTH; a++) {
-        RNA_enum_items_add_value(&item, &totitem, prop_similar_types, a);
+        RNA_enum_items_add_value(r_items, prop_similar_types, a);
       }
     }
     else if (em->selectmode & SCE_SELECT_EDGE) {
       for (a = SIMEDGE_LENGTH; a < SIMFACE_MATERIAL; a++) {
-        RNA_enum_items_add_value(&item, &totitem, prop_similar_types, a);
+        RNA_enum_items_add_value(r_items, prop_similar_types, a);
       }
     }
     else if (em->selectmode & SCE_SELECT_FACE) {
@@ -1309,14 +1306,11 @@ static const EnumPropertyItem *select_similar_type_itemf(bContext *C,
       const int a_end = SIMFACE_SMOOTH;
 #endif
       for (a = SIMFACE_MATERIAL; a <= a_end; a++) {
-        RNA_enum_items_add_value(&item, &totitem, prop_similar_types, a);
+        RNA_enum_items_add_value(r_items, prop_similar_types, a);
       }
     }
-    RNA_enum_item_end(&item, &totitem);
 
-    *r_free = true;
-
-    return item;
+    return r_items;
   }
 
   return prop_similar_types;
@@ -1358,8 +1352,6 @@ static bool edbm_select_similar_poll_property(const bContext * /*C*/,
 
 void MESH_OT_select_similar(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Select Similar";
   ot->idname = "MESH_OT_select_similar";
@@ -1375,15 +1367,26 @@ void MESH_OT_select_similar(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = ot->prop = RNA_def_enum(ot->srna, "type", prop_similar_types, SIMVERT_NORMAL, "Type", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MESH);
-  RNA_def_enum_funcs(prop, select_similar_type_itemf);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(prop_similar_types)
+                 .default_value(SIMVERT_NORMAL)
+                 .translation_context(BLT_I18NCONTEXT_ID_MESH)
+                 .items_func(select_similar_type_itemf);
 
-  RNA_def_enum(ot->srna, "compare", prop_similar_compare_types, SIM_CMP_EQ, "Compare", "");
+  srna.add_enum("compare")
+      .label("Compare")
+      .items(prop_similar_compare_types)
+      .default_value(SIM_CMP_EQ);
 
-  prop = RNA_def_float(ot->srna, "threshold", 0.0f, 0.0f, 100000.0f, "Threshold", "", 0.0f, 1.0f);
-  /* Very small values are needed sometimes, similar area of small faces for e.g: see #87823 */
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 0.01, 5);
+  srna.add_float("threshold")
+      .label("Threshold")
+      .range(0.0f, 100000.0f)
+      .soft_range(0.0f, 1.0f)
+      /* Very small values are needed sometimes, similar area of small faces for e.g: see #87823 */
+      .step(0.01)
+      .precision(5);
 }
 
 /** \} */

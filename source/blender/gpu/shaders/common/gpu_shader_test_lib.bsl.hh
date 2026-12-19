@@ -5,8 +5,9 @@
 #pragma once
 
 #include "gpu_shader_compat.hh"
-#include "gpu_shader_math_base_lib.glsl"
-#include "gpu_shader_math_vector_compare_lib.glsl"
+#include "gpu_shader_math_base.bsl.hh"           /* IWYU pragma: export */
+#include "gpu_shader_math_matrix_compare.bsl.hh" /* IWYU pragma: export */
+#include "gpu_shader_math_vector_compare.bsl.hh" /* IWYU pragma: export */
 
 #include "GPU_shader_shared.hh"
 
@@ -91,92 +92,202 @@ uint to_type(float4x3 /*v*/) { return TEST_TYPE_MAT4X3; }
 uint to_type(float4x4 /*v*/) { return TEST_TYPE_MAT4X4; }
 /* clang-format on */
 
-#define WRITE_MATRIX(v) \
-  TestOutputRawData raw; \
-  for (int c = 0; c < mat_col_len(v); c++) { \
-    for (int r = 0; r < mat_row_len(v); r++) { \
-      raw.data[c * mat_row_len(v) + r] = floatBitsToUint(v[c][r]); \
-    } \
-  } \
+template<typename T> TestOutputRawData write_matrix(T v)
+{
+  TestOutputRawData raw;
+  for (int c = 0; c < mat_col_len(v); c++) {
+    for (int r = 0; r < mat_row_len(v); r++) {
+      raw.data[c * mat_row_len(v) + r] = floatBitsToUint(v[c][r]);
+    }
+  }
   return raw;
+}
 
-#define WRITE_FLOAT_VECTOR(v) \
-  TestOutputRawData raw; \
-  for (int c = 0; c < mat_col_len(v); c++) { \
-    raw.data[c] = floatBitsToUint(v[c]); \
-  } \
+template<typename T> TestOutputRawData write_float_vector(T v)
+{
+  TestOutputRawData raw;
+  for (int c = 0; c < mat_col_len(v); c++) {
+    raw.data[c] = floatBitsToUint(v[c]);
+  }
   return raw;
+}
 
-#define WRITE_INT_VECTOR(v) \
-  TestOutputRawData raw; \
-  for (int c = 0; c < mat_col_len(v); c++) { \
-    raw.data[c] = uint(v[c]); \
-  } \
+template<typename T> TestOutputRawData write_int_vector(T v)
+{
+  TestOutputRawData raw;
+  for (int c = 0; c < mat_col_len(v); c++) {
+    raw.data[c] = uint(v[c]);
+  }
   return raw;
+}
 
-#define WRITE_FLOAT_SCALAR(v) \
-  TestOutputRawData raw; \
-  raw.data[0] = floatBitsToUint(v); \
+TestOutputRawData write_float_scalar(float v)
+{
+  TestOutputRawData raw;
+  raw.data[0] = floatBitsToUint(v);
   return raw;
+}
 
-#define WRITE_INT_SCALAR(v) \
-  TestOutputRawData raw; \
-  raw.data[0] = uint(v); \
+TestOutputRawData write_int_scalar(uint v)
+{
+  TestOutputRawData raw;
+  raw.data[0] = v;
   return raw;
+}
+
+template TestOutputRawData write_matrix<float2x2>(float2x2 v);
+template TestOutputRawData write_matrix<float2x3>(float2x3 v);
+template TestOutputRawData write_matrix<float2x4>(float2x4 v);
+template TestOutputRawData write_matrix<float3x2>(float3x2 v);
+template TestOutputRawData write_matrix<float3x3>(float3x3 v);
+template TestOutputRawData write_matrix<float3x4>(float3x4 v);
+template TestOutputRawData write_matrix<float4x2>(float4x2 v);
+template TestOutputRawData write_matrix<float4x3>(float4x3 v);
+template TestOutputRawData write_matrix<float4x4>(float4x4 v);
+template TestOutputRawData write_float_vector<float2>(float2 v);
+template TestOutputRawData write_float_vector<float3>(float3 v);
+template TestOutputRawData write_float_vector<float4>(float4 v);
+template TestOutputRawData write_int_vector<uint2>(uint2 v);
+template TestOutputRawData write_int_vector<uint3>(uint3 v);
+template TestOutputRawData write_int_vector<uint4>(uint4 v);
 
 /* clang-format off */
 #ifndef GPU_METAL
-TestOutputRawData as_raw_data(bool v) { WRITE_INT_SCALAR(v); }
+TestOutputRawData as_raw_data(bool v) { return write_int_scalar(uint(v)); }
 #endif
-TestOutputRawData as_raw_data(uint v) { WRITE_INT_SCALAR(v); }
-TestOutputRawData as_raw_data(int v) { WRITE_INT_SCALAR(v); }
-TestOutputRawData as_raw_data(float v) { WRITE_FLOAT_SCALAR(v); }
-TestOutputRawData as_raw_data(int2 v) { WRITE_INT_VECTOR(v); }
-TestOutputRawData as_raw_data(int3 v) { WRITE_INT_VECTOR(v); }
-TestOutputRawData as_raw_data(int4 v) { WRITE_INT_VECTOR(v); }
-TestOutputRawData as_raw_data(uint2 v) { WRITE_INT_VECTOR(v); }
-TestOutputRawData as_raw_data(uint3 v) { WRITE_INT_VECTOR(v); }
-TestOutputRawData as_raw_data(uint4 v) { WRITE_INT_VECTOR(v); }
-TestOutputRawData as_raw_data(float2 v) { WRITE_FLOAT_VECTOR(v); }
-TestOutputRawData as_raw_data(float3 v) { WRITE_FLOAT_VECTOR(v); }
-TestOutputRawData as_raw_data(float4 v) { WRITE_FLOAT_VECTOR(v); }
-TestOutputRawData as_raw_data(float2x2 v) { WRITE_MATRIX(v); }
-TestOutputRawData as_raw_data(float2x3 v) { WRITE_MATRIX(v); }
-TestOutputRawData as_raw_data(float2x4 v) { WRITE_MATRIX(v); }
-TestOutputRawData as_raw_data(float3x2 v) { WRITE_MATRIX(v); }
-TestOutputRawData as_raw_data(float3x3 v) { WRITE_MATRIX(v); }
-TestOutputRawData as_raw_data(float3x4 v) { WRITE_MATRIX(v); }
-TestOutputRawData as_raw_data(float4x2 v) { WRITE_MATRIX(v); }
-TestOutputRawData as_raw_data(float4x3 v) { WRITE_MATRIX(v); }
-TestOutputRawData as_raw_data(float4x4 v) { WRITE_MATRIX(v); }
+TestOutputRawData as_raw_data(uint v) { return write_int_scalar(v); }
+TestOutputRawData as_raw_data(int v) { return write_int_scalar(uint(v)); }
+TestOutputRawData as_raw_data(float v) { return write_float_scalar(v); }
+TestOutputRawData as_raw_data(int2 v) { return write_int_vector(uint2(v)); }
+TestOutputRawData as_raw_data(int3 v) { return write_int_vector(uint3(v)); }
+TestOutputRawData as_raw_data(int4 v) { return write_int_vector(uint4(v)); }
+TestOutputRawData as_raw_data(uint2 v) { return write_int_vector(v); }
+TestOutputRawData as_raw_data(uint3 v) { return write_int_vector(v); }
+TestOutputRawData as_raw_data(uint4 v) { return write_int_vector(v); }
+TestOutputRawData as_raw_data(float2 v) { return write_float_vector(v); }
+TestOutputRawData as_raw_data(float3 v) { return write_float_vector(v); }
+TestOutputRawData as_raw_data(float4 v) { return write_float_vector(v); }
+TestOutputRawData as_raw_data(float2x2 v) { return write_matrix(v); }
+TestOutputRawData as_raw_data(float2x3 v) { return write_matrix(v); }
+TestOutputRawData as_raw_data(float2x4 v) { return write_matrix(v); }
+TestOutputRawData as_raw_data(float3x2 v) { return write_matrix(v); }
+TestOutputRawData as_raw_data(float3x3 v) { return write_matrix(v); }
+TestOutputRawData as_raw_data(float3x4 v) { return write_matrix(v); }
+TestOutputRawData as_raw_data(float4x2 v) { return write_matrix(v); }
+TestOutputRawData as_raw_data(float4x3 v) { return write_matrix(v); }
+TestOutputRawData as_raw_data(float4x4 v) { return write_matrix(v); }
 /* clang-format on */
 
-#ifdef GPU_METAL
-/* Vector comparison in MSL return a `bvec`. Collapse it like in GLSL. */
-#  define COLLAPSE_BOOL(OP) bool(all(OP))
-#else
-#  undef COLLAPSE_BOOL /* Silence warning caused by define grepping in info files. */
-#  define COLLAPSE_BOOL(OP) (OP)
-#endif
+/* NOTE: The names below intentionally start with `EXPECT_`. The `lower_tests` pass of the shader
+ * tool detects test expressions by tokens starting with `EXPECT_` and rewrites them into test
+ * output buffer writes.
+ *
+ * NOTE: Instantiations are limited to types where the comparison operators yield a plain `bool`
+ * (vector comparisons are not comparable to a single `bool` in GLSL). */
 
-#define EXPECT_OP(OP, val1, val2) \
-  test_output(as_raw_data(val1), as_raw_data(val2), COLLAPSE_BOOL(OP), to_type(val1))
+template<typename T> TestOutput EXPECT_EQ(T result, T expect)
+{
+  return test_output(as_raw_data(result), as_raw_data(expect), result == expect, to_type(result));
+}
+template<typename T> TestOutput EXPECT_NE(T result, T expect)
+{
+  return test_output(as_raw_data(result), as_raw_data(expect), result != expect, to_type(result));
+}
+template<typename T> TestOutput EXPECT_LE(T result, T expect)
+{
+  return test_output(as_raw_data(result), as_raw_data(expect), result <= expect, to_type(result));
+}
+template<typename T> TestOutput EXPECT_LT(T result, T expect)
+{
+  return test_output(as_raw_data(result), as_raw_data(expect), result < expect, to_type(result));
+}
+template<typename T> TestOutput EXPECT_GE(T result, T expect)
+{
+  return test_output(as_raw_data(result), as_raw_data(expect), result >= expect, to_type(result));
+}
+template<typename T> TestOutput EXPECT_GT(T result, T expect)
+{
+  return test_output(as_raw_data(result), as_raw_data(expect), result > expect, to_type(result));
+}
 
-#define EXPECT_EQ(result, expect) EXPECT_OP((result) == (expect), result, expect)
-#define EXPECT_NE(result, expect) EXPECT_OP((result) != (expect), result, expect)
-#define EXPECT_LE(result, expect) EXPECT_OP((result) <= (expect), result, expect)
-#define EXPECT_LT(result, expect) EXPECT_OP((result) < (expect), result, expect)
-#define EXPECT_GE(result, expect) EXPECT_OP((result) >= (expect), result, expect)
-#define EXPECT_GT(result, expect) EXPECT_OP((result) > (expect), result, expect)
+template TestOutput EXPECT_EQ<float>(float, float);
+template TestOutput EXPECT_EQ<int>(int, int);
+template TestOutput EXPECT_EQ<uint>(uint, uint);
+template TestOutput EXPECT_NE<float>(float, float);
+template TestOutput EXPECT_NE<int>(int, int);
+template TestOutput EXPECT_NE<uint>(uint, uint);
+template TestOutput EXPECT_LE<float>(float, float);
+template TestOutput EXPECT_LE<int>(int, int);
+template TestOutput EXPECT_LE<uint>(uint, uint);
+template TestOutput EXPECT_LT<float>(float, float);
+template TestOutput EXPECT_LT<int>(int, int);
+template TestOutput EXPECT_LT<uint>(uint, uint);
+template TestOutput EXPECT_GE<float>(float, float);
+template TestOutput EXPECT_GE<int>(int, int);
+template TestOutput EXPECT_GE<uint>(uint, uint);
+template TestOutput EXPECT_GT<float>(float, float);
+template TestOutput EXPECT_GT<int>(int, int);
+template TestOutput EXPECT_GT<uint>(uint, uint);
 
-#define EXPECT_TRUE(result) EXPECT_OP(result, result, true)
-#define EXPECT_FALSE(result) EXPECT_OP(!result, result, false)
+template<> TestOutput EXPECT_EQ<int2>(int2 result, int2 expect)
+{
+  return test_output(
+      as_raw_data(result), as_raw_data(expect), all(equal(result, expect)), to_type(result));
+}
+template<> TestOutput EXPECT_EQ<int3>(int3 result, int3 expect)
+{
+  return test_output(
+      as_raw_data(result), as_raw_data(expect), all(equal(result, expect)), to_type(result));
+}
+template<> TestOutput EXPECT_EQ<int4>(int4 result, int4 expect)
+{
+  return test_output(
+      as_raw_data(result), as_raw_data(expect), all(equal(result, expect)), to_type(result));
+}
 
-#define EXPECT_NEAR(result, expect, threshold) \
-  EXPECT_OP(is_equal(result, expect, threshold), result, expect)
+template<> TestOutput EXPECT_EQ<uint2>(uint2 result, uint2 expect)
+{
+  return test_output(
+      as_raw_data(result), as_raw_data(expect), all(equal(result, expect)), to_type(result));
+}
+template<> TestOutput EXPECT_EQ<uint3>(uint3 result, uint3 expect)
+{
+  return test_output(
+      as_raw_data(result), as_raw_data(expect), all(equal(result, expect)), to_type(result));
+}
+template<> TestOutput EXPECT_EQ<uint4>(uint4 result, uint4 expect)
+{
+  return test_output(
+      as_raw_data(result), as_raw_data(expect), all(equal(result, expect)), to_type(result));
+}
+
+TestOutput EXPECT_TRUE(bool result)
+{
+  return test_output(as_raw_data(result), as_raw_data(true), result, to_type(result));
+}
+TestOutput EXPECT_FALSE(bool result)
+{
+  return test_output(as_raw_data(result), as_raw_data(false), !result, to_type(result));
+}
+
+template<typename T> TestOutput EXPECT_NEAR(T result, T expect, float threshold)
+{
+  return test_output(as_raw_data(result),
+                     as_raw_data(expect),
+                     is_equal(result, expect, threshold),
+                     to_type(result));
+}
+template TestOutput EXPECT_NEAR<float>(float, float, float);
+template TestOutput EXPECT_NEAR<float2>(float2, float2, float);
+template TestOutput EXPECT_NEAR<float3>(float3, float3, float);
+template TestOutput EXPECT_NEAR<float4>(float4, float4, float);
+template TestOutput EXPECT_NEAR<float2x2>(float2x2, float2x2, float);
+template TestOutput EXPECT_NEAR<float3x3>(float3x3, float3x3, float);
+template TestOutput EXPECT_NEAR<float4x4>(float4x4, float4x4, float);
 
 struct ShaderTestOutput {
   [[storage(0, write)]] TestOutput (&out_test)[];
 };
 
-#define TEST(a, b) if (true)
+/* Must be followed by semicolon to not confuse the BSL parser. */
+#define TEST(a, b)

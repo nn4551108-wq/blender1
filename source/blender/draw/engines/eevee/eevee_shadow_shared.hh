@@ -2,7 +2,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-/**
+/** \file
+ * \ingroup eevee
+ *
  * Shared code between host and client code-bases.
  */
 
@@ -28,7 +30,7 @@ namespace blender::eevee {
  * covering twice as much area as the previous one.
  * \{ */
 
-enum [[host_shared]] eCubeFace : uint32_t {
+enum eCubeFace : uint32_t {
   /* Ordering by culling order. If cone aperture is shallow, we cull the later view. */
   Z_NEG = 0u,
   X_POS = 1u,
@@ -38,7 +40,7 @@ enum [[host_shared]] eCubeFace : uint32_t {
   Z_POS = 5u,
 };
 
-enum [[host_shared]] eShadowProjectionType : uint32_t {
+enum eShadowProjectionType : uint32_t {
   SHADOW_PROJECTION_CUBEFACE,
   SHADOW_PROJECTION_CLIPMAP,
   SHADOW_PROJECTION_CASCADE,
@@ -49,10 +51,18 @@ static inline int2 shadow_cascade_grid_offset(int2 base_offset, int level_relati
   return (base_offset * level_relative) / (1 << 16);
 }
 
+/* Return coverage of the whole tile-map in world unit for a directional light of the given level.
+ * Uses `exp2()` rather than `1 << level` so the same code runs on CPU and GPU and stays valid for
+ * negative levels (currently clamped away, see `eevee_shadow.cc`). */
+static inline float shadow_directional_coverage_get(int level)
+{
+  return exp2(float(level));
+}
+
 /**
  * Small descriptor used for the tile update phase. Updated by CPU & uploaded to GPU each redraw.
  */
-struct [[host_shared]] ShadowTileMapData {
+struct ShadowTileMapData {
   /** Cached, used for rendering. */
   float4x4 viewmat;
   /** Precomputed matrix, not used for rendering but for tagging. */
@@ -64,13 +74,13 @@ struct [[host_shared]] ShadowTileMapData {
   /** Shift between previous and current grid_offset. Allows update tagging. */
   int2 grid_shift;
   /** True for punctual lights. */
-  enum eShadowProjectionType projection_type;
+  eShadowProjectionType projection_type;
   /** Multiple of SHADOW_TILEDATA_PER_TILEMAP. Offset inside the tile buffer. */
   int tiles_index;
   /** Index of persistent data in the persistent data buffer. */
   int clip_data_index;
   /** Light type this tilemap is from. */
-  enum eLightType light_type;
+  eLightType light_type;
   /** Entire tilemap (all tiles) needs to be tagged as dirty. */
   bool32_t is_dirty;
   /** Effective minimum resolution after update throttle. */
@@ -92,7 +102,7 @@ struct [[host_shared]] ShadowTileMapData {
  * Lightweight version of ShadowTileMapData that only contains data used for rendering the
  * shadow.
  */
-struct [[host_shared]] ShadowRenderView {
+struct ShadowRenderView {
   /**
    * Is either:
    * - positive radial distance for point lights.
@@ -120,7 +130,7 @@ struct [[host_shared]] ShadowRenderView {
  * Per tilemap data persistent on GPU.
  * Kept separately for easier clearing on GPU.
  */
-struct [[host_shared]] ShadowTileMapClip {
+struct ShadowTileMapClip {
   /** Clip distances that were used to render the pages. */
   float clip_near_stored;
   float clip_far_stored;
@@ -129,14 +139,14 @@ struct [[host_shared]] ShadowTileMapClip {
   int clip_near;
   int clip_far;
   /* Transform the shadow is rendered with. Used to detect updates on GPU. */
-  struct Transform object_to_world;
+  Transform object_to_world;
   /* Integer offset of the center of the 16x16 tiles from the origin of the tile space. */
   int2 grid_offset;
   int _pad0;
   int _pad1;
 };
 
-struct [[host_shared]] ShadowPagesInfoData {
+struct ShadowPagesInfoData {
   /** Number of free pages in the free page buffer. */
   int page_free_count;
   /** Number of page allocations needed for this cycle. */
@@ -153,7 +163,7 @@ struct [[host_shared]] ShadowPagesInfoData {
   int _pad2;
 };
 
-struct [[host_shared]] ShadowStatistics {
+struct ShadowStatistics {
   /** Statistics that are read back to CPU after a few frame (to avoid stall). */
   /**
    * WARNING: Excepting `view_needed_count` it is uncertain if these are accurate.
@@ -186,14 +196,13 @@ struct ShadowTileData {
   bool is_allocated;
   /** True if the tile has been staged for rendering. This will remove the `do_update` flag. */
   bool is_rendered;
-  /** True if the tile is inside the pages_cached_buf (mutually exclusive with `is_allocated`).
-   */
+  /** True if the tile is inside the pages_cached_buf (mutually exclusive with `is_allocated`). */
   bool is_cached;
 };
 /** \note Stored packed as a uint. */
 #define ShadowTileDataPacked uint
 
-enum [[host_shared]] eShadowFlag : uint32_t {
+enum eShadowFlag : uint32_t {
   SHADOW_NO_DATA = 0u,
   SHADOW_IS_CACHED = (1u << 27u),
   SHADOW_IS_ALLOCATED = (1u << 28u),
@@ -216,15 +225,17 @@ static inline uint shadow_page_pack(uint3 page)
 static inline uint3 shadow_page_unpack(uint data)
 {
   uint3 page;
-  /* clang-format off */ /* Multiline macros breaks shader error lines. */
-  BLI_STATIC_ASSERT(SHADOW_PAGE_PER_ROW <= 8 && SHADOW_PAGE_PER_COL <= 8 && SHADOW_PAGE_MAX_LAYER <= 128, "Update page packing")
-  /* clang-format on */
   page.x = (data >> 0u) & 7u;
   page.y = (data >> 3u) & 7u;
   page.z = (data >> 6u) & 127u;
-  /* clang-format off */ /* Multiline macros breaks shader error lines. */
-  BLI_STATIC_ASSERT(SHADOW_MAX_PAGE == (SHADOW_PAGE_PER_ROW * SHADOW_PAGE_PER_COL * SHADOW_PAGE_MAX_LAYER), "Update page packing")
-  /* clang-format on */
+#ifndef GPU_SHADER
+  BLI_STATIC_ASSERT(SHADOW_PAGE_PER_ROW <= 8 && SHADOW_PAGE_PER_COL <= 8 &&
+                        SHADOW_PAGE_MAX_LAYER <= 128,
+                    "Update page packing")
+  BLI_STATIC_ASSERT(SHADOW_MAX_PAGE ==
+                        (SHADOW_PAGE_PER_ROW * SHADOW_PAGE_PER_COL * SHADOW_PAGE_MAX_LAYER),
+                    "Update page packing")
+#endif
   return page;
 }
 
@@ -232,10 +243,12 @@ static inline ShadowTileData shadow_tile_unpack(ShadowTileDataPacked data)
 {
   ShadowTileData tile;
   tile.page = shadow_page_unpack(data);
-  /* -- 13 bits -- */
-  /* Unused bits. */
-  /* -- 14 bits -- */
+/* -- 13 bits -- */
+/* Unused bits. */
+/* -- 14 bits -- */
+#ifndef GPU_SHADER
   BLI_STATIC_ASSERT(SHADOW_MAX_PAGE <= 8192, "Update page packing")
+#endif
   tile.cache_index = (data >> 14u) & 8191u;
   /* -- 27 bits -- */
   tile.is_used = (data & SHADOW_IS_USED) != 0;
@@ -252,7 +265,9 @@ static inline ShadowTileDataPacked shadow_tile_pack(ShadowTileData tile)
   /* NOTE: Page might be set to invalid values for tracking invalid usages.
    * So we have to mask the result. */
   data = shadow_page_pack(tile.page) & uint(SHADOW_MAX_PAGE - 1);
+#ifndef GPU_SHADER
   BLI_STATIC_ASSERT(SHADOW_MAX_PAGE <= 8192, "Update page packing")
+#endif
   data |= (tile.cache_index & 8191u) << 14u;
   data |= (tile.is_used ? uint(SHADOW_IS_USED) : 0);
   data |= (tile.is_allocated ? uint(SHADOW_IS_ALLOCATED) : 0);
@@ -286,7 +301,9 @@ struct ShadowSamplingTile {
  * Result fits into SHADOW_TILEMAP_MAX_CLIPMAP_LOD * 2 bits. */
 static inline uint shadow_lod_offset_pack(uint2 ofs)
 {
+#ifndef GPU_SHADER
   BLI_STATIC_ASSERT(SHADOW_TILEMAP_MAX_CLIPMAP_LOD <= 8, "Update page packing")
+#endif
   return ofs.x | (ofs.y << SHADOW_TILEMAP_MAX_CLIPMAP_LOD);
 }
 static inline uint2 shadow_lod_offset_unpack(uint data)
@@ -301,8 +318,10 @@ static inline ShadowSamplingTile shadow_sampling_tile_unpack(ShadowSamplingTileP
   tile.page = shadow_page_unpack(data);
   /* -- 13 bits -- */
   /* Max value is actually SHADOW_TILEMAP_MAX_CLIPMAP_LOD but we mask the bits. */
-  BLI_STATIC_ASSERT(SHADOW_TILEMAP_MAX_CLIPMAP_LOD <= 8u, "Update lod packing")
   tile.lod = (data >> 13u) & 7u;
+#ifndef GPU_SHADER
+  BLI_STATIC_ASSERT(SHADOW_TILEMAP_MAX_CLIPMAP_LOD <= 8u, "Update lod packing")
+#endif
   /* -- 16 bits -- */
   tile.lod_offset = shadow_lod_offset_unpack(data >> 16u);
   /* -- 32 bits -- */
@@ -328,9 +347,11 @@ static inline ShadowSamplingTilePacked shadow_sampling_tile_pack(ShadowSamplingT
     tile.lod_offset.x = 1;
   }
   uint data = shadow_page_pack(tile.page);
+#ifndef GPU_SHADER
   BLI_STATIC_ASSERT(SHADOW_MAX_PAGE <= 8192, "Update page packing")
   /* Max value is actually SHADOW_TILEMAP_MAX_CLIPMAP_LOD but we mask the bits. */
   BLI_STATIC_ASSERT(SHADOW_TILEMAP_MAX_CLIPMAP_LOD <= 8u, "Update lod packing")
+#endif
   data |= (tile.lod & 7u) << 13u;
   data |= shadow_lod_offset_pack(tile.lod_offset) << 16u;
   return data;

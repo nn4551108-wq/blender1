@@ -29,7 +29,7 @@
 #include "BLF_api.hh"
 
 #include "BKE_action.hh"
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_appdir.hh"
 #include "BKE_armature.hh"
 #include "BKE_blender_copybuffer.hh"
@@ -67,6 +67,7 @@
 #include "UI_view2d.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_path.hh"
@@ -95,10 +96,10 @@ static void outliner_show_active(SpaceOutliner *space_outliner,
 /** \name Local Utilities
  * \{ */
 
-static void outliner_copybuffer_filepath_get(char filepath[FILE_MAX], size_t filepath_maxncpy)
+static void outliner_copybuffer_filepath_get(MutableCStr filepath)
 {
   /* NOTE: this uses the same path as the 3D viewport. */
-  BLI_path_join(filepath, filepath_maxncpy, BKE_tempdir_base(), "copybuffer.blend");
+  BLI_path_join(filepath, BKE_tempdir_base(), "copybuffer.blend");
 }
 
 /** \} */
@@ -118,7 +119,7 @@ static wmOperatorStatus outliner_highlight_update_invoke(bContext *C,
 
   /* Drag and drop does its own highlighting. */
   wmWindowManager *wm = CTX_wm_manager(C);
-  if (wm->runtime->drags.first) {
+  if (wm->runtime->drags.first_) {
     return OPERATOR_PASS_THROUGH;
   }
 
@@ -314,7 +315,8 @@ void OUTLINER_OT_item_openclose(wmOperatorType *ot)
 
   ot->poll = ED_operator_region_outliner_active;
 
-  RNA_def_boolean(ot->srna, "all", false, "All", "Close or open all items");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all").label("All").description("Close or open all items");
 }
 
 /** \} */
@@ -468,8 +470,6 @@ static wmOperatorStatus outliner_item_rename_invoke(bContext *C,
 
 void OUTLINER_OT_item_rename(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Rename";
   ot->idname = "OUTLINER_OT_item_rename";
   ot->description = "Rename the active element";
@@ -482,12 +482,12 @@ void OUTLINER_OT_item_rename(wmOperatorType *ot)
    * but does not actually change anything. */
   ot->flag = OPTYPE_REGISTER;
 
-  prop = RNA_def_boolean(ot->srna,
-                         "use_active",
-                         false,
-                         "Use Active",
-                         "Rename the active item, rather than the one the mouse is over");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_active")
+      .label("Use Active")
+      .description("Rename the active item, rather than the one the mouse is over")
+      .hidden()
+      .skip_save();
 }
 
 /** \} */
@@ -801,6 +801,29 @@ static wmOperatorStatus outliner_id_remap_exec(bContext *C, wmOperator *op)
                 old_id->name);
   }
 
+  if (GS(old_id->name) == ID_Type::ID_OB) {
+    Object *old_object = id_cast<Object *>(old_id);
+    Object *new_object = id_cast<Object *>(new_id);
+
+    if (BKE_object_parent_loop_check(old_object, new_object)) {
+      BKE_reportf(op->reports,
+                  RPT_ERROR_INVALID_INPUT,
+                  "Id '%s' can't be remapped to one of it's parents ('%s')",
+                  old_id->name,
+                  new_id->name);
+      return OPERATOR_CANCELLED;
+    }
+
+    if (BKE_object_parent_loop_check(new_object, old_object)) {
+      BKE_reportf(op->reports,
+                  RPT_ERROR_INVALID_INPUT,
+                  "Id '%s' can't be remapped to one of it's children ('%s')",
+                  old_id->name,
+                  new_id->name);
+      return OPERATOR_CANCELLED;
+    }
+  }
+
   BKE_libblock_remap(
       bmain, old_id, new_id, ID_REMAP_SKIP_INDIRECT_USAGE | ID_REMAP_SKIP_NEVER_NULL_USAGE);
 
@@ -865,8 +888,6 @@ static void outliner_id_remap_ui(bContext *C, wmOperator *op)
 
 void OUTLINER_OT_id_remap(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Outliner ID Data Remap";
   ot->idname = "OUTLINER_OT_id_remap";
@@ -880,25 +901,27 @@ void OUTLINER_OT_id_remap(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_enum(ot->srna, "id_type", rna_enum_id_type_items, ID_OB, "ID Type", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_ID);
-  /* Changing ID type wont make sense, would return early with "Invalid old/new ID pair" anyways.
-   */
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("id_type")
+      .label("ID Type")
+      .items(rna_enum_id_type_items)
+      .default_value(ID_OB)
+      .translation_context(BLT_I18NCONTEXT_ID_ID)
+      /* Changing ID type wont make sense, would return early with "Invalid old/new ID pair"
+       * anyways.
+       */
+      .hidden();
 
-  prop = RNA_def_int(
-      ot->srna, "old_id", 0, 0, 0, "Old ID", "Old ID's session uid to remap data from", 0, 0);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_int("old_id")
+      .label("Old ID")
+      .description("Old ID's session uid to remap data from")
+      .soft_range(0, 0)
+      .hidden();
 
-  ot->prop = RNA_def_int(ot->srna,
-                         "new_id",
-                         0,
-                         0,
-                         0,
-                         "New ID",
-                         "New ID's session uid to remap all selected IDs' users to",
-                         0,
-                         0);
+  ot->prop = srna.add_int("new_id")
+                 .label("New ID")
+                 .description("New ID's session uid to remap all selected IDs' users to")
+                 .soft_range(0, 0);
 }
 
 void id_remap_fn(bContext *C, TreeStoreElem *tselem)
@@ -923,40 +946,64 @@ void id_remap_fn(bContext *C, TreeStoreElem *tselem)
 /** \name ID Copy Operator
  * \{ */
 
+/** Add an ID and all of its dependencies to the copy buffer, returns true on success. */
+static bool outliner_id_copy_tag_id(ID *id,
+                                    bke::blendfile::PartialWriteContext &copybuffer,
+                                    ReportList *reports)
+{
+  using namespace blender::bke::blendfile;
+
+  if (ID_IS_LINKED(id)) {
+    /* Direct link/append of linked IDs is not supported currently, so neither is their
+     * copy/pasting. */
+    BKE_reportf(reports,
+                RPT_INFO,
+                "Cannot copy the linked data-block '%s' to the internal clipboard",
+                id->name);
+    return false;
+  }
+  if (ID_IS_PACKED(id)) {
+    /* Direct link/append of packed IDs is not supported currently, so neither is their
+     * copy/pasting. */
+    /* NOTE: In practice, should always be shadowed by the more general text on linked data
+     * above currently. */
+    BKE_reportf(reports,
+                RPT_INFO,
+                "Cannot copy the linked packed data-block '%s' to the internal clipboard",
+                id->name);
+    return false;
+  }
+  const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(id);
+  if (id_type->flags & (IDTYPE_FLAGS_NO_COPY | IDTYPE_FLAGS_NO_LIBLINKING)) {
+    BKE_reportf(reports,
+                RPT_INFO,
+                "Copying ID '%s' is not possible, '%s' type of data-blocks is not supported",
+                id->name,
+                id_type->name);
+    return false;
+  }
+  return copybuffer.id_add(id,
+                           PartialWriteContext::IDAddOptions{
+                               (PartialWriteContext::IDAddOperations::SET_FAKE_USER |
+                                PartialWriteContext::IDAddOperations::SET_CLIPBOARD_MARK |
+                                PartialWriteContext::IDAddOperations::ADD_DEPENDENCIES)},
+                           nullptr) != nullptr;
+}
+
 static int outliner_id_copy_tag(SpaceOutliner *space_outliner,
                                 ListBaseT<TreeElement> *tree,
                                 bke::blendfile::PartialWriteContext &copybuffer,
                                 ReportList *reports)
 {
-  using namespace blender::bke::blendfile;
-
   int num_ids = 0;
 
   for (TreeElement &te : *tree) {
     TreeStoreElem *tselem = TREESTORE(&te);
 
-    /* Add selected item and all of its dependencies to the copy buffer. */
+    /* Add selected item and all of its dependencies to the copy buffer. Sub-trees are visited
+     * even if the item itself can't be copied, e.g. local children of a linked object. */
     if (tselem->flag & TSE_SELECTED && ELEM(tselem->type, TSE_SOME_ID, TSE_LAYER_COLLECTION)) {
-      if (ID_IS_PACKED(tselem->id)) {
-        /* Direct link/append of packed IDs is not supported currently, so neither is their
-         * copy/pasting. */
-        continue;
-      }
-      const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(tselem->id);
-      if (id_type->flags & (IDTYPE_FLAGS_NO_COPY | IDTYPE_FLAGS_NO_LIBLINKING)) {
-        BKE_reportf(reports,
-                    RPT_INFO,
-                    "Copying ID '%s' is not possible, '%s' type of data-blocks is not supported",
-                    tselem->id->name,
-                    id_type->name);
-      }
-      if (copybuffer.id_add(tselem->id,
-                            PartialWriteContext::IDAddOptions{
-                                (PartialWriteContext::IDAddOperations::SET_FAKE_USER |
-                                 PartialWriteContext::IDAddOperations::SET_CLIPBOARD_MARK |
-                                 PartialWriteContext::IDAddOperations::ADD_DEPENDENCIES)},
-                            nullptr))
-      {
+      if (outliner_id_copy_tag_id(tselem->id, copybuffer, reports)) {
         num_ids++;
       }
     }
@@ -979,12 +1026,12 @@ static wmOperatorStatus outliner_id_copy_exec(bContext *C, wmOperator *op)
   const int num_ids = outliner_id_copy_tag(
       space_outliner, &space_outliner->runtime->tree, copybuffer, op->reports);
   if (num_ids == 0) {
-    BKE_report(op->reports, RPT_INFO, "No selected data-blocks to copy");
+    BKE_report(op->reports, RPT_INFO, "No valid selected data-blocks to copy");
     return OPERATOR_CANCELLED;
   }
 
   char filepath[FILE_MAX];
-  outliner_copybuffer_filepath_get(filepath, sizeof(filepath));
+  outliner_copybuffer_filepath_get(filepath);
   copybuffer.write_as_copypaste_buffer(filepath, *op->reports);
 
   BKE_reportf(op->reports, RPT_INFO, "Copied %d selected data-block(s)", num_ids);
@@ -1018,7 +1065,7 @@ static wmOperatorStatus outliner_id_paste_exec(bContext *C, wmOperator *op)
   char filepath[FILE_MAX];
   const short flag = FILE_AUTOSELECT | FILE_ACTIVE_COLLECTION;
 
-  outliner_copybuffer_filepath_get(filepath, sizeof(filepath));
+  outliner_copybuffer_filepath_get(filepath);
 
   const int num_pasted = BKE_copybuffer_paste(C, filepath, flag, op->reports, 0);
   if (num_pasted == 0) {
@@ -1132,8 +1179,7 @@ static wmOperatorStatus lib_relocate(
     Library *lib = id_cast<Library *>(tselem->id);
     char dir[FILE_MAXDIR], filename[FILE_MAX];
 
-    BLI_path_split_dir_file(
-        lib->runtime->filepath_abs, dir, sizeof(dir), filename, sizeof(filename));
+    BLI_path_split_dir_file(lib->runtime->filepath_abs, dir, filename);
 
     printf("%s, %s\n", tselem->id->name, lib->runtime->filepath_abs);
 
@@ -1478,7 +1524,8 @@ static wmOperatorStatus outliner_start_filter_exec(bContext *C, wmOperator * /*o
   SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
   ScrArea *area = CTX_wm_area(C);
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_HEADER);
-  ui::textbutton_activate_rna(C, region, space_outliner, "filter_text");
+
+  ED_region_activate_rna_prop(C, area, region, space_outliner, "filter_text");
 
   return OPERATOR_FINISHED;
 }
@@ -1525,9 +1572,15 @@ void outliner_set_coordinates(const ARegion *region, SpaceOutliner *space_outlin
 {
   int starty = int(region->v2d.tot.ymax) - UI_UNIT_Y;
 
+  tree_iterator::all(space_outliner->runtime->tree, [&](TreeElement *te) {
+    /* Set coordinates to zero for all elements. This is done to reset coordinates of collapsed
+     * elements. */
+    te->xs = 0;
+    te->ys = 0;
+  });
+
   tree_iterator::all_open(*space_outliner, [&](TreeElement *te) {
     /* store coord and continue, we need coordinates for elements outside view too */
-    te->xs = 0;
     te->ys = float(starty);
     starty -= UI_UNIT_Y;
   });
@@ -1611,23 +1664,52 @@ static void outliner_show_active(SpaceOutliner *space_outliner,
   }
 }
 
-void outliner_scroll_to_active(const bContext *C,
-                               SpaceOutliner *space_outliner,
-                               ARegion *region,
-                               TreeViewContext *tvc)
+void outliner_scroll_to_element(SpaceOutliner *space_outliner, ARegion *region, TreeElement *te)
 {
+  outliner_set_coordinates(region, space_outliner);
   const View2D *v2d = &region->v2d;
-  TreeElement *active_te = outliner_show_active_get_element(
-      C, space_outliner, tvc->scene, tvc->view_layer);
+  if ((space_outliner->flag & SO_EXPAND_ON_FOCUS) == 0) {
+    TreeElement *iter = te->parent;
+    while (iter) {
+      if (!TSELEM_OPEN(iter->store_elem, space_outliner)) {
+        te = iter;
+      }
+      iter = iter->parent;
+    }
+  }
+
+  if (!(te->ys && BLI_rctf_isect_y(&v2d->cur, te->ys))) {
+    outliner_show_active(space_outliner, region, te, TREESTORE(te)->id);
+    const int size_y = BLI_rcti_size_y(&v2d->mask) + 1;
+    const int ytop = (te->ys + (size_y / 2));
+    const int delta_y = ytop - v2d->cur.ymax;
+    outliner_scroll_view(space_outliner, region, delta_y);
+  }
+}
+
+void outliner_scroll_to_active(SpaceOutliner *space_outliner, ARegion *region, short idcode)
+{
+  TreeElement *active_te = nullptr;
+
+  tree_iterator::all(space_outliner->runtime->tree, [&](TreeElement *te) {
+    TreeStoreElem *tselem = TREESTORE(te);
+    if (te->flag & TE_CHILD_NOT_IN_COLLECTION) {
+      return;
+    }
+    if (tselem->flag & TSE_ACTIVE) {
+      if (tselem->type == TSE_SOME_ID) {
+        if (te->idcode == idcode) {
+          active_te = te;
+        }
+      }
+      else {
+        active_te = te;
+      }
+    }
+  });
 
   if (active_te) {
-    if (!BLI_rctf_isect_y(&v2d->cur, active_te->ys)) {
-      outliner_show_active(space_outliner, region, active_te, TREESTORE(active_te)->id);
-      const int size_y = BLI_rcti_size_y(&v2d->mask) + 1;
-      const int ytop = (active_te->ys + (size_y / 2));
-      const int delta_y = ytop - v2d->cur.ymax;
-      outliner_scroll_view(space_outliner, region, delta_y);
-    }
+    outliner_scroll_to_element(space_outliner, region, active_te);
   }
 }
 
@@ -1710,8 +1792,6 @@ static wmOperatorStatus outliner_scroll_page_exec(bContext *C, wmOperator *op)
 
 void OUTLINER_OT_scroll_page(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Scroll Page";
   ot->idname = "OUTLINER_OT_scroll_page";
@@ -1722,8 +1802,8 @@ void OUTLINER_OT_scroll_page(wmOperatorType *ot)
   ot->poll = ED_operator_region_outliner_active;
 
   /* properties */
-  prop = RNA_def_boolean(ot->srna, "up", false, "Up", "Scroll up one page");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("up").label("Up").description("Scroll up one page").skip_save();
 }
 
 /** \} */
@@ -1782,8 +1862,6 @@ static wmOperatorStatus outliner_one_level_exec(bContext *C, wmOperator *op)
 
 void OUTLINER_OT_show_one_level(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Show/Hide One Level";
   ot->idname = "OUTLINER_OT_show_one_level";
@@ -1796,8 +1874,12 @@ void OUTLINER_OT_show_one_level(wmOperatorType *ot)
   /* no undo or registry, UI option */
 
   /* properties */
-  prop = RNA_def_boolean(ot->srna, "open", true, "Open", "Expand all entries one level deep");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("open")
+      .label("Open")
+      .description("Expand all entries one level deep")
+      .default_value(true)
+      .skip_save();
 }
 
 /** \} */
@@ -1949,7 +2031,7 @@ static void tree_element_to_path(TreeElement *te,
 
   /* step 2: step down hierarchy building the path
    * (NOTE: addhead in previous loop was needed so that we can loop like this) */
-  for (const LinkData *ld = static_cast<const LinkData *>(hierarchy.first); ld; ld = ld->next) {
+  for (const LinkData *ld = hierarchy.first(); ld; ld = ld->next) {
     /* get data */
     TreeElement *tem = static_cast<TreeElement *>(ld->data);
     TreeElementRNACommon *tem_rna = tree_element_cast<TreeElementRNACommon>(tem);
@@ -1973,7 +2055,7 @@ static void tree_element_to_path(TreeElement *te,
 
           TreeElement *temnext = static_cast<TreeElement *>(ld->next->data);
           PointerRNA nextptr = tree_element_cast<TreeElementRNACommon>(temnext)->get_pointer_rna();
-          name = RNA_struct_name_get_alloc(&nextptr, buf, sizeof(buf), nullptr);
+          name = RNA_struct_name_get_alloc(&nextptr, buf, nullptr);
 
           if (name) {
             /* if possible, use name as a key in the path */
@@ -2091,7 +2173,7 @@ static void do_outliner_drivers_editop(SpaceOutliner *space_outliner,
     eKSP_Grouping groupmode = KSP_GROUP_KSNAME;
 
     TreeElementRNACommon *te_rna = tree_element_cast<TreeElementRNACommon>(te);
-    PointerRNA ptr = te_rna ? te_rna->get_pointer_rna() : PointerRNA_NULL;
+    PointerRNA ptr = te_rna ? te_rna->get_pointer_rna() : PointerRNA();
     PropertyRNA *prop = te_rna ? te_rna->get_property_rna() : nullptr;
 
     /* check if RNA-property described by this selected element is an animatable prop */
@@ -2470,15 +2552,13 @@ static int unused_message_popup_width_compute(bContext *C)
 
   std::string unused_message;
   const uiStyle *style = ui::style_get_dpi();
+  const BLFStyle font_style = ui::fontstyle_blf(&style->widget);
   unused_message_gen(unused_message, data.num_local);
-  float max_messages_width = BLF_width(
-      style->widget.uifont_id, unused_message.c_str(), BLF_DRAW_STR_DUMMY_MAX);
+  float max_messages_width = BLF_width(font_style, unused_message);
 
   unused_message = "";
   unused_message_gen(unused_message, data.num_linked);
-  max_messages_width = std::max(
-      max_messages_width,
-      BLF_width(style->widget.uifont_id, unused_message.c_str(), BLF_DRAW_STR_DUMMY_MAX));
+  max_messages_width = std::max(max_messages_width, BLF_width(font_style, unused_message));
 
   return int(std::max(max_messages_width, 300.0f));
 }
@@ -2684,23 +2764,22 @@ void OUTLINER_OT_orphans_purge(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Actual user-visible settings. */
-  RNA_def_boolean(ot->srna,
-                  "do_local_ids",
-                  true,
-                  "Local Data-blocks",
-                  "Include unused local data-blocks into deletion");
-  RNA_def_boolean(ot->srna,
-                  "do_linked_ids",
-                  true,
-                  "Linked Data-blocks",
-                  "Include unused linked data-blocks into deletion");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("do_local_ids")
+      .label("Local Data-blocks")
+      .description("Include unused local data-blocks into deletion")
+      .default_value(true);
+  srna.add_bool("do_linked_ids")
+      .label("Linked Data-blocks")
+      .description("Include unused linked data-blocks into deletion")
+      .default_value(true);
 
-  RNA_def_boolean(ot->srna,
-                  "do_recursive",
-                  true,
-                  "Recursive Delete",
-                  "Recursively check for indirectly unused data-blocks, ensuring that no orphaned "
-                  "data-blocks remain after execution");
+  srna.add_bool("do_recursive")
+      .label("Recursive Delete")
+      .description(
+          "Recursively check for indirectly unused data-blocks, ensuring that no orphaned "
+          "data-blocks remain after execution")
+      .default_value(true);
 }
 
 /** \} */

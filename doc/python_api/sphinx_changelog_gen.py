@@ -25,7 +25,7 @@ blender --background --factory-startup --python doc/python_api/sphinx_changelog_
         changelog --filepath-out doc/python_api/rst/change_log.rst
 
 # Api comparison can also run without Blender,
-# will by default generate changeloig between the last two available versions listed in the index,
+# will by default generate changelog between the last two available versions listed in the index,
 # unless input files are provided explicitly:
 python doc/python_api/sphinx_changelog_gen.py -- \
         --indexpath="path/to/api/docs/api_dump_index.json" \
@@ -97,6 +97,8 @@ class JSONEncoderAPIDump(json.JSONEncoder):
             return "..."
         if isinstance(o, set):
             return tuple(o)
+        if isinstance(o, bytes):
+            return repr(o)
         return json.JSONEncoder.default(self, o)
 
 

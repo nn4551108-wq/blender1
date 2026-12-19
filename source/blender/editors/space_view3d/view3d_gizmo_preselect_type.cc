@@ -22,6 +22,7 @@
 #include "BKE_mesh.hh"
 #include "BKE_mesh_wrapper.hh"
 #include "BKE_object.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_vector_c.hh"
@@ -30,6 +31,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -62,13 +64,14 @@ namespace blender {
  * outside the scope of what gizmos are meant to be used for, so keep this workaround localized
  * to this gizmo type unless this seems worth supporting for more typical use-cases.
  *
- * Longer term it may be better to use #wmPaintCursor instead of gizmos (as snapping preview does).
+ * Longer term it may be better to use #wmCursorOverlay instead of gizmos (as snapping preview
+ * does).
  */
 static bool gizmo_preselect_poll_for_draw(const bContext *C, wmGizmo *gz)
 {
   if (G.moving == false) {
     RegionView3D *rv3d = CTX_wm_region_view3d(C);
-    if (!(rv3d && (rv3d->rflag & RV3D_NAVIGATING))) {
+    if (!(rv3d && (rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING))) {
       return true;
     }
   }
@@ -221,7 +224,7 @@ static int gizmo_preselect_elem_test_select(bContext *C, wmGizmo *gz, const int 
 
   if (best.ele) {
     gz_ele->base_index = best.base_index;
-    bm = BKE_editmesh_from_object(gz_ele->bases[gz_ele->base_index]->object)->bm;
+    bm = BKE_editmesh_bmesh_ensure(gz_ele->bases[gz_ele->base_index]->object);
     BM_mesh_elem_index_ensure(bm, best.ele->head.htype);
 
     if (best.ele->head.htype == BM_VERT) {
@@ -278,7 +281,6 @@ static void gizmo_preselect_elem_setup(wmGizmo *gz)
     gz_ele->psel = EDBM_preselect_elem_create();
   }
   gz_ele->base_index = -1;
-  new (&gz_ele->bases) Vector<Base *>();
 }
 
 static void gizmo_preselect_elem_free(wmGizmo *gz)
@@ -286,7 +288,6 @@ static void gizmo_preselect_elem_free(wmGizmo *gz)
   MeshElemGizmo3D *gz_ele = reinterpret_cast<MeshElemGizmo3D *>(gz);
   EDBM_preselect_elem_destroy(gz_ele->psel);
   gz_ele->psel = nullptr;
-  gz_ele->bases.~Vector();
 }
 
 static wmOperatorStatus gizmo_preselect_elem_invoke(bContext * /*C*/,
@@ -308,12 +309,13 @@ static void GIZMO_GT_mesh_preselect_elem_3d(wmGizmoType *gzt)
   gzt->setup = gizmo_preselect_elem_setup;
   gzt->free = gizmo_preselect_elem_free;
 
-  gzt->struct_size = sizeof(MeshElemGizmo3D);
+  gzt->set_struct_type<MeshElemGizmo3D>();
 
-  RNA_def_int(gzt->srna, "object_index", -1, -1, INT_MAX, "Object Index", "", -1, INT_MAX);
-  RNA_def_int(gzt->srna, "vert_index", -1, -1, INT_MAX, "Vert Index", "", -1, INT_MAX);
-  RNA_def_int(gzt->srna, "edge_index", -1, -1, INT_MAX, "Edge Index", "", -1, INT_MAX);
-  RNA_def_int(gzt->srna, "face_index", -1, -1, INT_MAX, "Face Index", "", -1, INT_MAX);
+  rna::StructBuilder srna = gzt->srna;
+  srna.add_int("object_index").label("Object Index").default_value(-1).range(-1, INT_MAX);
+  srna.add_int("vert_index").label("Vert Index").default_value(-1).range(-1, INT_MAX);
+  srna.add_int("edge_index").label("Edge Index").default_value(-1).range(-1, INT_MAX);
+  srna.add_int("face_index").label("Face Index").default_value(-1).range(-1, INT_MAX);
 }
 
 /** \} */
@@ -363,7 +365,7 @@ static int loopcut_tool_preview_cuts_from_toolsettings(const bContext *C)
   }
 
   PointerRNA loopcut_ptr = RNA_pointer_get(&tool_props, "MESH_OT_loopcut");
-  if (loopcut_ptr.data == nullptr) {
+  if (!loopcut_ptr) {
     return default_cuts;
   }
 
@@ -418,7 +420,7 @@ static int gizmo_preselect_edgering_test_select(bContext *C, wmGizmo *gz, const 
   BMesh *bm = nullptr;
   if (best.eed) {
     gz_ring->base_index = best.base_index;
-    bm = BKE_editmesh_from_object(gz_ring->bases[gz_ring->base_index]->object)->bm;
+    bm = BKE_editmesh_bmesh_ensure(gz_ring->bases[gz_ring->base_index]->object);
     BM_mesh_elem_index_ensure(bm, BM_EDGE);
     gz_ring->edge_index = BM_elem_index_get(best.eed);
   }
@@ -435,12 +437,11 @@ static int gizmo_preselect_edgering_test_select(bContext *C, wmGizmo *gz, const 
       Object *ob = gz_ring->bases[gz_ring->base_index]->object;
       Scene *scene_eval = DEG_get_evaluated(vc.depsgraph, vc.scene);
       Object *ob_eval = DEG_get_evaluated(vc.depsgraph, ob);
-      BMEditMesh *em = BKE_editmesh_from_object(ob);
       /* Re-allocate coords each update isn't ideal, however we can't be sure
        * the mesh hasn't been edited since last update. */
       Array<float3> storage;
       const Span<float3> vert_positions = BKE_editmesh_vert_coords_when_deformed(
-          vc.depsgraph, em, scene_eval, ob_eval, storage);
+          vc.depsgraph, scene_eval, ob_eval, storage);
       const int preview_cuts = loopcut_tool_preview_cuts_from_toolsettings(C);
       EDBM_preselect_edgering_update_from_edge(
           gz_ring->psel, bm, best.eed, preview_cuts, vert_positions);
@@ -470,7 +471,6 @@ static void gizmo_preselect_edgering_setup(wmGizmo *gz)
     gz_ring->psel = EDBM_preselect_edgering_create();
   }
   gz_ring->base_index = -1;
-  new (&gz_ring->bases) Vector<Base *>();
 }
 
 static void gizmo_preselect_edgering_free(wmGizmo *gz)
@@ -478,7 +478,6 @@ static void gizmo_preselect_edgering_free(wmGizmo *gz)
   MeshEdgeRingGizmo3D *gz_ring = reinterpret_cast<MeshEdgeRingGizmo3D *>(gz);
   EDBM_preselect_edgering_destroy(gz_ring->psel);
   gz_ring->psel = nullptr;
-  gz_ring->bases.~Vector();
 }
 
 static wmOperatorStatus gizmo_preselect_edgering_invoke(bContext * /*C*/,
@@ -500,10 +499,11 @@ static void GIZMO_GT_mesh_preselect_edgering_3d(wmGizmoType *gzt)
   gzt->setup = gizmo_preselect_edgering_setup;
   gzt->free = gizmo_preselect_edgering_free;
 
-  gzt->struct_size = sizeof(MeshEdgeRingGizmo3D);
+  gzt->set_struct_type<MeshEdgeRingGizmo3D>();
 
-  RNA_def_int(gzt->srna, "object_index", -1, -1, INT_MAX, "Object Index", "", -1, INT_MAX);
-  RNA_def_int(gzt->srna, "edge_index", -1, -1, INT_MAX, "Edge Index", "", -1, INT_MAX);
+  rna::StructBuilder srna = gzt->srna;
+  srna.add_int("object_index").label("Object Index").default_value(-1).range(-1, INT_MAX);
+  srna.add_int("edge_index").label("Edge Index").default_value(-1).range(-1, INT_MAX);
 }
 
 /** \} */
@@ -554,8 +554,7 @@ void ED_view3d_gizmo_mesh_preselect_get_active(const bContext *C,
   *r_ele = nullptr;
 
   if (obedit) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     PropertyRNA *prop;
 
     /* Ring select only defines edge, check properties exist first. */

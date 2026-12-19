@@ -8,6 +8,7 @@
 
 #include <fmt/format.h>
 
+#include "BKE_mesh_types.hh"
 #include "MEM_guardedalloc.h"
 
 #include "DNA_mesh_types.h"
@@ -27,6 +28,7 @@
 #include "BKE_unit.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -72,7 +74,7 @@ static const float value_start[NUM_VALUE_KINDS] = {0.0f, 0.0f, 0.5f, 1.0f};
 static const float value_scale_per_inch[NUM_VALUE_KINDS] = {0.0f, 100.0f, 1.0f, 4.0f};
 
 struct BevelObjectStore {
-  /** Every object must have a valid #BMEditMesh. */
+  /** Every object must have a valid #EditMesh. */
   Object *ob;
   BMBackup mesh_backup;
 };
@@ -147,14 +149,8 @@ static void edbm_bevel_update_status_text(bContext *C, wmOperator *op)
   else {
     double offset_val = double(RNA_float_get(op->ptr, "offset"));
     const int precision = opdata->shift_value[opdata->value_mode] == -1.0f ? 4 : 7;
-    BKE_unit_value_as_string_scaled(offset_str,
-                                    NUM_STR_REP_LEN,
-                                    offset_val,
-                                    precision * -1,
-                                    B_UNIT_LENGTH,
-                                    sce->unit,
-                                    true,
-                                    true);
+    BKE_unit_value_as_string_scaled(
+        offset_str, offset_val, precision * -1, B_UNIT_LENGTH, sce->unit, true, true);
   }
 
   PropertyRNA *prop;
@@ -274,8 +270,8 @@ static bool edbm_bevel_init(bContext *C, wmOperator *op, const bool is_modal)
     for (Object *obedit : objects) {
       float scale = mat4_to_scale(obedit->object_to_world().ptr());
       opdata->max_obj_scale = max_ff(opdata->max_obj_scale, scale);
-      BMEditMesh *em = BKE_editmesh_from_object(obedit);
-      if (em->bm->totvertsel > 0) {
+      const BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+      if (bm->totvertsel > 0) {
         opdata->ob_store.append(BevelObjectStore{obedit, {}});
       }
     }
@@ -312,8 +308,8 @@ static bool edbm_bevel_init(bContext *C, wmOperator *op, const bool is_modal)
 
     for (BevelObjectStore &ob_store : opdata->ob_store) {
       Object *obedit = ob_store.ob;
-      BMEditMesh *em = BKE_editmesh_from_object(obedit);
-      ob_store.mesh_backup = EDBM_redo_state_store(em);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+      ob_store.mesh_backup = EDBM_redo_state_store(bm);
     }
     opdata->draw_handle_pixel = ED_region_draw_cb_activate(region->runtime->type,
                                                            ED_region_draw_mouse_line_cb,
@@ -351,16 +347,18 @@ static bool edbm_bevel_calc(wmOperator *op)
 
   for (BevelObjectStore &ob_store : opdata->ob_store) {
     Object *obedit = ob_store.ob;
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    Mesh *mesh = id_cast<Mesh *>(obedit->data);
+    EditMesh *em = mesh->runtime->edit_mesh.get();
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     /* revert to original mesh */
     if (opdata->is_modal) {
-      EDBM_redo_state_restore(&ob_store.mesh_backup, em, false);
+      EDBM_redo_state_restore(&ob_store.mesh_backup, em, bm, false);
     }
 
     const int material = std::clamp(material_init, -1, obedit->totcol - 1);
 
-    EDBM_op_init(em,
+    EDBM_op_init(bm,
                  &bmop,
                  op,
                  "bevel geom=%hev offset=%f segments=%i affect=%i offset_type=%i "
@@ -388,23 +386,21 @@ static bool edbm_bevel_calc(wmOperator *op)
                  opdata->custom_profile,
                  vmesh_method);
 
-    BMO_op_exec(em->bm, &bmop);
+    BMO_op_exec(bm, &bmop);
 
     if (offset != 0.0f) {
       /* Not essential, but we may have some loose geometry that
        * won't get beveled and better not leave it selected. */
-      EDBM_flag_disable_all(em, BM_ELEM_SELECT);
-      BMO_slot_buffer_hflag_enable(
-          em->bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
+      EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
+      BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
       if (affect == BEVEL_AFFECT_VERTICES) {
         BMO_slot_buffer_hflag_enable(
-            em->bm, bmop.slots_out, "verts.out", BM_VERT, BM_ELEM_SELECT, true);
+            bm, bmop.slots_out, "verts.out", BM_VERT, BM_ELEM_SELECT, true);
         BMO_slot_buffer_hflag_enable(
-            em->bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_SELECT, true);
+            bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_SELECT, true);
 
-        if ((em->bm->selectmode & SCE_SELECT_VERTEX) == 0) {
-          BM_mesh_select_mode_flush_ex(
-              em->bm, SCE_SELECT_VERTEX, BMSelectFlushFlag::RecalcLenEdge);
+        if ((bm->selectmode & SCE_SELECT_VERTEX) == 0) {
+          BM_mesh_select_mode_flush_ex(bm, SCE_SELECT_VERTEX, BMSelectFlushFlag::RecalcLenEdge);
         }
       }
     }
@@ -416,7 +412,7 @@ static bool edbm_bevel_calc(wmOperator *op)
           obedit, false, BM_ELEM_SELECT, opdata->automerge_threshold);
     }
 
-    changed |= EDBM_op_finish(em, &bmop, op, true);
+    changed |= EDBM_op_finish(bm, &bmop, op, true);
 
     /* no need to de-select existing geometry */
     if (changed) {
@@ -442,12 +438,13 @@ static void edbm_bevel_exit(bContext *C, wmOperator *op)
   }
 
   for (BevelObjectStore &ob_store : opdata->ob_store) {
-    BMEditMesh *em = BKE_editmesh_from_object(ob_store.ob);
+    EditMesh *em = BKE_editmesh_from_object(ob_store.ob);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob_store.ob);
     /* Without this, faces surrounded by selected edges/verts will be unselected. */
     if ((em->selectmode & SCE_SELECT_FACE) == 0) {
-      EDBM_selectmode_flush(em);
+      EDBM_selectmode_flush(bm, em->selectmode);
     }
-    EDBM_uvselect_clear(em);
+    EDBM_uvselect_clear(bm);
   }
 
   if (opdata->is_modal) {
@@ -468,8 +465,9 @@ static void edbm_bevel_cancel(bContext *C, wmOperator *op)
   if (opdata->is_modal) {
     for (BevelObjectStore &ob_store : opdata->ob_store) {
       Object *obedit = ob_store.ob;
-      BMEditMesh *em = BKE_editmesh_from_object(obedit);
-      EDBM_redo_state_restore_and_free(&ob_store.mesh_backup, em, true);
+      EditMesh *em = BKE_editmesh_from_object(obedit);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+      EDBM_redo_state_restore_and_free(&ob_store.mesh_backup, em, bm, true);
 
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
@@ -696,7 +694,6 @@ wmKeyMap *bevel_modal_keymap(wmKeyConfig *keyconf)
       {BEV_MODAL_SNAP_OFF, "SNAP_OFF", 0, "Snap (OFF)", ""},
       {BEV_MODAL_PRECISION_ON, "PRECISION_ON", 0, "Precision", ""},
       {BEV_MODAL_PRECISION_OFF, "PRECISION_OFF", 0, "Precision (OFF)", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_find(keyconf, "Bevel Modal Map");
@@ -1054,8 +1051,6 @@ static void edbm_bevel_ui(bContext *C, wmOperator *op)
 
 void MESH_OT_bevel(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   static const EnumPropertyItem offset_type_items[] = {
       {BEVEL_AMT_OFFSET, "OFFSET", 0, "Offset", "Amount is offset of new edges from original"},
       {BEVEL_AMT_WIDTH, "WIDTH", 0, "Width", "Amount is width of new face"},
@@ -1070,7 +1065,6 @@ void MESH_OT_bevel(wmOperatorType *ot)
        0,
        "Absolute",
        "Amount is absolute distance along adjacent edge"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem prop_profile_type_items[] = {
@@ -1084,7 +1078,6 @@ void MESH_OT_bevel(wmOperatorType *ot)
        0,
        "Custom",
        "The profile can be any arbitrary path between its endpoints"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem face_strength_mode_items[] = {
@@ -1096,20 +1089,17 @@ void MESH_OT_bevel(wmOperatorType *ot)
        "Affected",
        "Set face strength on new and modified faces only"},
       {BEVEL_FACE_STRENGTH_ALL, "ALL", 0, "All", "Set face strength on all faces"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem miter_outer_items[] = {
       {BEVEL_MITER_SHARP, "SHARP", 0, "Sharp", "Outside of miter is sharp"},
       {BEVEL_MITER_PATCH, "PATCH", 0, "Patch", "Outside of miter is squared-off patch"},
       {BEVEL_MITER_ARC, "ARC", 0, "Arc", "Outside of miter is arc"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem miter_inner_items[] = {
       {BEVEL_MITER_SHARP, "SHARP", 0, "Sharp", "Inside of miter is sharp"},
       {BEVEL_MITER_ARC, "ARC", 0, "Arc", "Inside of miter is arc"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem vmesh_method_items[] = {
@@ -1119,13 +1109,11 @@ void MESH_OT_bevel(wmOperatorType *ot)
        0,
        "Cutoff",
        "A cutoff at each profile's end before the intersection"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem prop_affect_items[] = {
       {BEVEL_AFFECT_VERTICES, "VERTICES", 0, "Vertices", "Affect only vertices"},
       {BEVEL_AFFECT_EDGES, "EDGES", 0, "Edges", "Affect only edges"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -1145,125 +1133,106 @@ void MESH_OT_bevel(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_GRAB_CURSOR_XY | OPTYPE_BLOCKING;
 
   /* properties */
-  RNA_def_enum(ot->srna,
-               "offset_type",
-               offset_type_items,
-               0,
-               "Width Type",
-               "The method for determining the size of the bevel");
-  prop = RNA_def_property(ot->srna, "offset", PROP_FLOAT, PROP_DISTANCE);
-  RNA_def_property_range(prop, 0.0, 1e6);
-  RNA_def_property_ui_range(prop, 0.0, 100.0, 1, 3);
-  RNA_def_property_ui_text(prop, "Width", "Bevel amount");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("offset_type")
+      .label("Width Type")
+      .description("The method for determining the size of the bevel")
+      .items(offset_type_items);
+  srna.add_float("offset", PROP_DISTANCE)
+      .range(0.0, 1e6)
+      .soft_range(0.0, 100.0)
+      .step(1)
+      .label("Width")
+      .description("Bevel amount");
 
-  RNA_def_enum(ot->srna,
-               "profile_type",
-               prop_profile_type_items,
-               0,
-               "Profile Type",
-               "The type of shape used to rebuild a beveled section");
+  srna.add_enum("profile_type")
+      .label("Profile Type")
+      .description("The type of shape used to rebuild a beveled section")
+      .items(prop_profile_type_items);
 
-  prop = RNA_def_property(ot->srna, "offset_pct", PROP_FLOAT, PROP_PERCENTAGE);
-  RNA_def_property_range(prop, 0.0, 100);
-  RNA_def_property_ui_text(prop, "Width Percent", "Bevel amount for percentage method");
+  srna.add_float("offset_pct", PROP_PERCENTAGE)
+      .range(0.0, 100)
+      .label("Width Percent")
+      .description("Bevel amount for percentage method");
 
-  RNA_def_int(ot->srna,
-              "segments",
-              1,
-              1,
-              SEGMENTS_HARD_MAX,
-              "Segments",
-              "Segments for curved edge",
-              1,
-              100);
+  srna.add_int("segments")
+      .label("Segments")
+      .description("Segments for curved edge")
+      .default_value(1)
+      .range(1, SEGMENTS_HARD_MAX)
+      .soft_range(1, 100);
 
-  RNA_def_float(ot->srna,
-                "profile",
-                0.5f,
-                PROFILE_HARD_MIN,
-                1.0f,
-                "Profile",
-                "Controls profile shape (0.5 = round)",
-                PROFILE_HARD_MIN,
-                1.0f);
+  srna.add_float("profile")
+      .label("Profile")
+      .description("Controls profile shape (0.5 = round)")
+      .default_value(0.5f)
+      .range(PROFILE_HARD_MIN, 1.0f)
+      .step(1);
 
-  RNA_def_enum(ot->srna,
-               "affect",
-               prop_affect_items,
-               BEVEL_AFFECT_EDGES,
-               "Affect",
-               "Affect edges or vertices");
+  srna.add_enum("affect")
+      .label("Affect")
+      .description("Affect edges or vertices")
+      .items(prop_affect_items)
+      .default_value(BEVEL_AFFECT_EDGES);
 
-  RNA_def_boolean(ot->srna,
-                  "clamp_overlap",
-                  false,
-                  "Clamp Overlap",
-                  "Do not allow beveled edges/vertices to overlap each other");
+  srna.add_bool("clamp_overlap")
+      .label("Clamp Overlap")
+      .description("Do not allow beveled edges/vertices to overlap each other");
 
-  RNA_def_boolean(
-      ot->srna, "loop_slide", true, "Loop Slide", "Prefer sliding along edges to even widths");
+  srna.add_bool("loop_slide")
+      .label("Loop Slide")
+      .description("Prefer sliding along edges to even widths")
+      .default_value(true);
 
-  RNA_def_boolean(
-      ot->srna, "mark_seam", false, "Mark Seams", "Preserve seams along beveled edges");
-  RNA_def_boolean(
-      ot->srna, "mark_sharp", false, "Mark Sharp", "Preserve sharp edges along beveled edges");
+  srna.add_bool("mark_seam").label("Mark Seams").description("Preserve seams along beveled edges");
+  srna.add_bool("mark_sharp")
+      .label("Mark Sharp")
+      .description("Preserve sharp edges along beveled edges");
 
-  RNA_def_int(ot->srna,
-              "material",
-              -1,
-              -1,
-              INT_MAX,
-              "Material Index",
-              "Material for bevel faces (-1 means use adjacent faces)",
-              -1,
-              100);
+  srna.add_int("material")
+      .label("Material Index")
+      .description("Material for bevel faces (-1 means use adjacent faces)")
+      .default_value(-1)
+      .range(-1, INT_MAX)
+      .soft_range(-1, 100);
 
-  RNA_def_boolean(ot->srna,
-                  "harden_normals",
-                  false,
-                  "Harden Normals",
-                  "Match normals of new faces to adjacent faces");
+  srna.add_bool("harden_normals")
+      .label("Harden Normals")
+      .description("Match normals of new faces to adjacent faces");
 
-  RNA_def_enum(ot->srna,
-               "face_strength_mode",
-               face_strength_mode_items,
-               BEVEL_FACE_STRENGTH_NONE,
-               "Face Strength Mode",
-               "Whether to set face strength, and which faces to set face strength on");
+  srna.add_enum("face_strength_mode")
+      .label("Face Strength Mode")
+      .description("Whether to set face strength, and which faces to set face strength on")
+      .items(face_strength_mode_items)
+      .default_value(BEVEL_FACE_STRENGTH_NONE);
 
-  RNA_def_enum(ot->srna,
-               "miter_outer",
-               miter_outer_items,
-               BEVEL_MITER_SHARP,
-               "Outer Miter",
-               "Pattern to use for outside of miters");
+  srna.add_enum("miter_outer")
+      .label("Outer Miter")
+      .description("Pattern to use for outside of miters")
+      .items(miter_outer_items)
+      .default_value(BEVEL_MITER_SHARP);
 
-  RNA_def_enum(ot->srna,
-               "miter_inner",
-               miter_inner_items,
-               BEVEL_MITER_SHARP,
-               "Inner Miter",
-               "Pattern to use for inside of miters");
+  srna.add_enum("miter_inner")
+      .label("Inner Miter")
+      .description("Pattern to use for inside of miters")
+      .items(miter_inner_items)
+      .default_value(BEVEL_MITER_SHARP);
 
-  RNA_def_float(ot->srna,
-                "spread",
-                0.1f,
-                0.0f,
-                1e6f,
-                "Spread",
-                "Amount to spread arcs for arc inner miters",
-                0.0f,
-                100.0f);
+  srna.add_float("spread")
+      .label("Spread")
+      .description("Amount to spread arcs for arc inner miters")
+      .default_value(0.1f)
+      .range(0.0f, 1e6f)
+      .soft_range(0.0f, 100.0f)
+      .step(1);
 
-  RNA_def_enum(ot->srna,
-               "vmesh_method",
-               vmesh_method_items,
-               BEVEL_VMESH_ADJ,
-               "Vertex Mesh Method",
-               "The method to use to create meshes at intersections");
+  srna.add_enum("vmesh_method")
+      .label("Vertex Mesh Method")
+      .description("The method to use to create meshes at intersections")
+      .items(vmesh_method_items)
+      .default_value(BEVEL_VMESH_ADJ);
 
-  prop = RNA_def_boolean(ot->srna, "release_confirm", false, "Confirm on Release", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("release_confirm").label("Confirm on Release").hidden().skip_save();
 }
 
 }  // namespace blender

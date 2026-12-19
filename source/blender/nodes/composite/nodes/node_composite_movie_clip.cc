@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include "BLI_array.hh"
+#include "BLI_math_matrix.hh"
 #include "BLI_math_vector_types.hh"
 
 #include "IMB_imbuf.hh"
@@ -36,18 +37,21 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Float>("Angle"_ustr);
 }
 
-static void node_init(const bContext *C, PointerRNA *ptr)
+static void node_init(bNodeTree * /*node_tree*/, bNode *node)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
-  node->flag |= NODE_PREVIEW;
-
-  Scene *scene = CTX_data_scene(C);
   MovieClipUser *user = MEM_new<MovieClipUser>(__func__);
-
-  node->id = id_cast<ID *>(scene->clip);
-  id_us_plus(node->id);
   node->storage = user;
   user->framenr = 1;
+
+  node->flag |= NODE_PREVIEW;
+}
+
+static void node_init_api(const bContext *C, PointerRNA *node_ptr)
+{
+  bNode *node = node_ptr->data_as<bNode>();
+  Scene *scene = CTX_data_scene(C);
+  node->id = id_cast<ID *>(scene->clip);
+  id_us_plus(node->id);
 }
 
 static void node_draw_buttons(ui::Layout &layout, bContext *C, PointerRNA *ptr)
@@ -72,19 +76,21 @@ class MovieClipOperation : public NodeOperation {
   {
     ImBuf *movie_clip_buffer = get_movie_clip_buffer();
 
-    compute_image(movie_clip_buffer);
-    compute_alpha(movie_clip_buffer);
+    const float2 pixel_size = this->context().get_compositing_domain().pixel_size;
+    compute_image(movie_clip_buffer, pixel_size);
+    compute_alpha(movie_clip_buffer, pixel_size);
     compute_stabilization_data(movie_clip_buffer);
 
     IMB_freeImBuf(movie_clip_buffer);
   }
 
-  void compute_image(ImBuf *movie_clip_buffer)
+  void compute_image(ImBuf *movie_clip_buffer, const float2 &pixel_size)
   {
-    Result &result = this->get_result("Image");
-    if (!result.should_compute()) {
+    if (!this->is_result_needed("Image"_ustr)) {
       return;
     }
+
+    Result &result = this->get_result("Image"_ustr);
 
     if (!movie_clip_buffer) {
       result.allocate_invalid();
@@ -104,14 +110,19 @@ class MovieClipOperation : public NodeOperation {
         result.store_pixel(texel, Color(src + pixel_index));
       });
     }
+
+    result.domain().transformation = math::from_scale<float3x3>(pixel_size) *
+                                     result.domain().transformation;
+    result.domain().pixel_size = pixel_size;
   }
 
-  void compute_alpha(ImBuf *movie_clip_buffer)
+  void compute_alpha(ImBuf *movie_clip_buffer, const float2 &pixel_size)
   {
-    Result &result = get_result("Alpha");
-    if (!result.should_compute()) {
+    if (!this->is_result_needed("Alpha"_ustr)) {
       return;
     }
+
+    Result &result = get_result("Alpha"_ustr);
 
     if (!movie_clip_buffer) {
       result.allocate_single_value();
@@ -139,29 +150,33 @@ class MovieClipOperation : public NodeOperation {
         result.store_pixel(texel, src[pixel_index + 3]);
       });
     }
+
+    result.domain().transformation = math::from_scale<float3x3>(pixel_size) *
+                                     result.domain().transformation;
+    result.domain().pixel_size = pixel_size;
   }
 
   void compute_stabilization_data(ImBuf *movie_clip_buffer)
   {
     /* The movie clip buffer is invalid or missing, set appropriate fallback values. */
     if (!movie_clip_buffer) {
-      Result &x_offset_result = this->get_result("Offset X");
-      if (x_offset_result.should_compute()) {
+      if (this->is_result_needed("Offset X"_ustr)) {
+        Result &x_offset_result = this->get_result("Offset X"_ustr);
         x_offset_result.allocate_single_value();
         x_offset_result.set_single_value(0.0f);
       }
-      Result &y_offset_result = this->get_result("Offset Y");
-      if (y_offset_result.should_compute()) {
+      if (this->is_result_needed("Offset Y"_ustr)) {
+        Result &y_offset_result = this->get_result("Offset Y"_ustr);
         y_offset_result.allocate_single_value();
         y_offset_result.set_single_value(0.0f);
       }
-      Result &scale_result = this->get_result("Scale");
-      if (scale_result.should_compute()) {
+      if (this->is_result_needed("Scale"_ustr)) {
+        Result &scale_result = this->get_result("Scale"_ustr);
         scale_result.allocate_single_value();
         scale_result.set_single_value(1.0f);
       }
-      Result &angle_result = this->get_result("Angle");
-      if (angle_result.should_compute()) {
+      if (this->is_result_needed("Angle"_ustr)) {
+        Result &angle_result = this->get_result("Angle"_ustr);
         angle_result.allocate_single_value();
         angle_result.set_single_value(0.0f);
       }
@@ -181,23 +196,23 @@ class MovieClipOperation : public NodeOperation {
     BKE_tracking_stabilization_data_get(
         movie_clip, frame_number, width, height, offset, &scale, &angle);
 
-    Result &x_offset_result = this->get_result("Offset X");
-    if (x_offset_result.should_compute()) {
+    if (this->is_result_needed("Offset X"_ustr)) {
+      Result &x_offset_result = this->get_result("Offset X"_ustr);
       x_offset_result.allocate_single_value();
       x_offset_result.set_single_value(offset.x);
     }
-    Result &y_offset_result = this->get_result("Offset Y");
-    if (y_offset_result.should_compute()) {
+    if (this->is_result_needed("Offset Y"_ustr)) {
+      Result &y_offset_result = this->get_result("Offset Y"_ustr);
       y_offset_result.allocate_single_value();
       y_offset_result.set_single_value(offset.y);
     }
-    Result &scale_result = this->get_result("Scale");
-    if (scale_result.should_compute()) {
+    if (this->is_result_needed("Scale"_ustr)) {
+      Result &scale_result = this->get_result("Scale"_ustr);
       scale_result.allocate_single_value();
       scale_result.set_single_value(scale);
     }
-    Result &angle_result = this->get_result("Angle");
-    if (angle_result.should_compute()) {
+    if (this->is_result_needed("Angle"_ustr)) {
+      Result &angle_result = this->get_result("Angle"_ustr);
       angle_result.allocate_single_value();
       angle_result.set_single_value(angle);
     }
@@ -263,10 +278,13 @@ static void node_register()
   ntype.draw_buttons = node_draw_buttons;
   ntype.draw_buttons_ex = node_draw_buttons_extended;
   ntype.get_compositor_operation = get_compositor_operation;
-  ntype.initfunc_api = node_init;
+  ntype.initfunc = node_init;
+  ntype.initfunc_api = node_init_api;
   ntype.flag |= NODE_PREVIEW;
-  bke::node_type_storage(
-      ntype, "MovieClipUser", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "MovieClipUser",
+                         node_free_standard_storage<MovieClipUser>,
+                         node_copy_standard_storage<MovieClipUser>);
 
   bke::node_register_type(ntype);
 }

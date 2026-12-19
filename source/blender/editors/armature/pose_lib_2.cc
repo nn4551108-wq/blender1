@@ -18,7 +18,7 @@
 
 #include "BKE_action.hh"
 #include "BKE_anim_data.hh"
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_armature.hh"
 #include "BKE_context.hh"
 #include "BKE_lib_id.hh"
@@ -29,6 +29,7 @@
 #include "DEG_depsgraph.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -175,8 +176,8 @@ static void poselib_keytag_pose(bContext *C, Scene *scene, PoseBlendData *pbd)
     bke::BKE_action_find_fcurves_with_bones(act, slot.handle, autokey_pose_bones);
   }
 
-  /* send notifiers for this */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  /* Send notifiers for this. Auto-keying can create new animation data. */
+  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
 }
 
 /* Apply the relevant changes to the pose */
@@ -659,8 +660,6 @@ static bool poselib_blend_poll(bContext *C)
  * context is queried. */
 void POSELIB_OT_apply_pose_asset(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* Identifiers: */
   ot->name = "Apply Pose Asset";
   ot->idname = "POSELIB_OT_apply_pose_asset";
@@ -675,30 +674,26 @@ void POSELIB_OT_apply_pose_asset(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* Properties: */
-  ed::asset::operator_asset_reference_props_register(*ot->srna);
-  RNA_def_float_factor(ot->srna,
-                       "blend_factor",
-                       1.0f,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Blend Factor",
-                       "Amount that the pose is applied on top of the existing poses. A negative "
-                       "value will subtract the pose instead of adding it",
-                       -1.0f,
-                       1.0f);
-  prop = RNA_def_boolean(ot->srna,
-                         "flipped",
-                         false,
-                         "Apply Flipped",
-                         "When enabled, applies the pose flipped over the X-axis");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  ed::asset::operator_asset_reference_props_register(ot->srna);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("blend_factor", PROP_FACTOR)
+      .label("Blend Factor")
+      .description(
+          "Amount that the pose is applied on top of the existing poses. A negative "
+          "value will subtract the pose instead of adding it")
+      .default_value(1.0f)
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1);
+  srna.add_bool("flipped")
+      .label("Apply Flipped")
+      .description("When enabled, applies the pose flipped over the X-axis")
+      .skip_save();
 }
 
 /* See comment on #POSELIB_OT_apply_pose_asset. */
 void POSELIB_OT_blend_pose_asset(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* Identifiers: */
   ot->name = "Blend Pose Asset";
   ot->idname = "POSELIB_OT_blend_pose_asset";
@@ -715,35 +710,31 @@ void POSELIB_OT_blend_pose_asset(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
   /* Properties: */
-  ed::asset::operator_asset_reference_props_register(*ot->srna);
-  prop = RNA_def_float_factor(ot->srna,
-                              "blend_factor",
-                              0.0f,
-                              -FLT_MAX,
-                              FLT_MAX,
-                              "Blend Factor",
-                              "Amount that the pose is applied on top of the existing poses. A "
-                              "negative value will subtract the pose instead of adding it",
-                              -1.0f,
-                              1.0f);
-  /* Blending should always start at 0%, and not at whatever percentage was last used. This RNA
-   * property just exists for symmetry with the Apply operator (and thus simplicity of the rest of
-   * the code, which can assume this property exists). */
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  ed::asset::operator_asset_reference_props_register(ot->srna);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("blend_factor", PROP_FACTOR)
+      .label("Blend Factor")
+      .description(
+          "Amount that the pose is applied on top of the existing poses. A "
+          "negative value will subtract the pose instead of adding it")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1)
+      /* Blending should always start at 0%, and not at whatever percentage was last used. This RNA
+       * property just exists for symmetry with the Apply operator (and thus simplicity of the rest
+       * of the code, which can assume this property exists). */
+      .skip_save();
 
-  prop = RNA_def_boolean(ot->srna,
-                         "flipped",
-                         false,
-                         "Apply Flipped",
-                         "When enabled, applies the pose flipped over the X-axis");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("flipped")
+      .label("Apply Flipped")
+      .description("When enabled, applies the pose flipped over the X-axis")
+      .skip_save();
 
-  prop = RNA_def_boolean(ot->srna,
-                         "release_confirm",
-                         false,
-                         "Confirm on Release",
-                         "Always confirm operation when releasing button");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("release_confirm")
+      .label("Confirm on Release")
+      .description("Always confirm operation when releasing button")
+      .hidden()
+      .skip_save();
 }
 
 }  // namespace blender

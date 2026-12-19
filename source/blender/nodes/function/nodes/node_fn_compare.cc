@@ -15,6 +15,7 @@
 
 #include "IMB_colormanagement.hh"
 
+#include "RNA_builder.hh"
 #include "RNA_enum_types.hh"
 
 #include "DEG_depsgraph_query.hh"
@@ -171,44 +172,82 @@ static std::optional<eNodeSocketDatatype> get_compare_type_for_operation(
   }
 }
 
+static eNodeSocketDatatype op_type_to_socket_type(const NodeCompareOperation value)
+{
+  switch (value) {
+    case NODE_COMPARE_LESS_THAN:
+      return SOCK_FLOAT;
+    case NODE_COMPARE_LESS_EQUAL:
+      return SOCK_FLOAT;
+    case NODE_COMPARE_GREATER_THAN:
+      return SOCK_FLOAT;
+    case NODE_COMPARE_GREATER_EQUAL:
+      return SOCK_FLOAT;
+    case NODE_COMPARE_EQUAL:
+      return SOCK_INT;
+    case NODE_COMPARE_NOT_EQUAL:
+      return SOCK_INT;
+    case NODE_COMPARE_COLOR_BRIGHTER:
+      return SOCK_RGBA;
+    case NODE_COMPARE_COLOR_DARKER:
+      return SOCK_RGBA;
+  }
+  BLI_assert_unreachable();
+  return SOCK_RGBA;
+}
+
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
 {
   const bNodeTree &ntree = params.node_tree();
+  const bool is_input = params.in_out() == SOCK_IN;
   const eNodeSocketDatatype type = params.other_socket().type;
-  if (!ELEM(type, SOCK_INT, SOCK_BOOLEAN, SOCK_FLOAT, SOCK_VECTOR, SOCK_RGBA, SOCK_STRING) &&
-      !is_supported_data_block_type(&ntree, type))
+  const bool can_link_to_result = !is_input && ntree.typeinfo->validate_link(SOCK_BOOLEAN, type);
+  if (!ELEM(type, SOCK_INT, SOCK_FLOAT, SOCK_VECTOR, SOCK_RGBA, SOCK_STRING) &&
+      !can_link_to_result && !is_supported_data_block_type(&ntree, type))
   {
     return;
   }
-  const UString socket_name = params.in_out() == SOCK_IN ? "A"_ustr : "Result"_ustr;
-  for (const EnumPropertyItem *item = rna_enum_node_compare_operation_items;
-       item->identifier != nullptr;
-       item++)
-  {
-    if (item->name != nullptr && item->identifier[0] != '\0') {
-      const NodeCompareOperation operation = NodeCompareOperation(item->value);
+
+  if (!is_input) {
+    if (can_link_to_result) {
+      for (const EnumPropertyItem &item : rna_enum_node_compare_operation_items) {
+        if (item.name == nullptr || item.identifier[0] == '\0') {
+          continue;
+        }
+        const NodeCompareOperation operation = NodeCompareOperation(item.value);
+        const eNodeSocketDatatype type = op_type_to_socket_type(operation);
+        params.add_item(IFACE_(item.name), SocketSearchOp{"Result"_ustr, type, operation});
+      }
+    }
+    return;
+  }
+
+  for (const EnumPropertyItem &item : rna_enum_node_compare_operation_items) {
+    if (item.name != nullptr && item.identifier[0] != '\0') {
+      const NodeCompareOperation operation = NodeCompareOperation(item.value);
       if (const std::optional<eNodeSocketDatatype> fixed_type = get_compare_type_for_operation(
               ntree, type, operation))
       {
-        params.add_item(IFACE_(item->name), SocketSearchOp{socket_name, *fixed_type, operation});
+        params.add_item(IFACE_(item.name), SocketSearchOp{"A"_ustr, *fixed_type, operation});
       }
     }
   }
 
-  if (params.in_out() == SOCK_IN &&
-      (type != SOCK_STRING || is_supported_data_block_type(&ntree, type)))
-  {
-    params.add_item(
-        IFACE_("Angle"),
-        SocketSearchOp{
-            "Angle"_ustr, SOCK_VECTOR, NODE_COMPARE_GREATER_THAN, NODE_COMPARE_MODE_DIRECTION});
+  if (params.in_out() != SOCK_IN) {
+    return;
   }
+
+  if (type == SOCK_STRING || is_supported_data_block_type(&ntree, type)) {
+    return;
+  }
+
+  params.add_item(
+      IFACE_("Angle"),
+      SocketSearchOp{
+          "Angle"_ustr, SOCK_VECTOR, NODE_COMPARE_GREATER_THAN, NODE_COMPARE_MODE_DIRECTION});
 }
 
-static void node_label(const bNodeTree * /*tree*/,
-                       const bNode *node,
-                       char *label,
-                       int label_maxncpy)
+static void node_label(const bNodeTree * /*tree*/, const bNode *node, MutableCStr label)
 {
   const NodeFunctionCompare *data = (NodeFunctionCompare *)node->storage;
   const char *name;
@@ -216,7 +255,7 @@ static void node_label(const bNodeTree * /*tree*/,
   if (!enum_label) {
     name = N_("Unknown");
   }
-  BLI_strncpy_utf8(label, IFACE_(name), label_maxncpy);
+  STRNCPY_UTF8(label, IFACE_(name));
 }
 
 static float component_average(float3 a)
@@ -950,55 +989,66 @@ static void node_rna(StructRNA *srna)
        0,
        "Direction",
        "Compare the direction of the input vectors"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   PropertyRNA *prop;
 
-  prop = RNA_def_node_enum(
+  RNA_def_node_enum(
       srna,
       "operation",
       "Operation",
       "",
       rna_enum_node_compare_operation_items,
       NOD_storage_enum_accessors(operation),
-      NODE_COMPARE_EQUAL,
-      [](bContext * /*C*/, PointerRNA *ptr, PropertyRNA * /*prop*/, bool *r_free) {
-        *r_free = true;
+      NODE_COMPARE_GREATER_THAN,
+      [](bContext * /*C*/,
+         PointerRNA *ptr,
+         PropertyRNA * /*prop*/,
+         Vector<EnumPropertyItem> &r_items) -> Span<EnumPropertyItem> {
         bNode *node = static_cast<bNode *>(ptr->data);
         NodeFunctionCompare *data = static_cast<NodeFunctionCompare *>(node->storage);
         const bNodeTree *ntree = reinterpret_cast<const bNodeTree *>(ptr->owner_id);
 
         if (ELEM(data->data_type, SOCK_FLOAT, SOCK_INT, SOCK_VECTOR)) {
           return enum_items_filter(
-              rna_enum_node_compare_operation_items, [](const EnumPropertyItem &item) {
+              rna_enum_node_compare_operation_items,
+              [](const EnumPropertyItem &item) {
                 return !ELEM(item.value, NODE_COMPARE_COLOR_BRIGHTER, NODE_COMPARE_COLOR_DARKER);
-              });
+              },
+              r_items);
         }
         if (data->data_type == SOCK_STRING) {
           return enum_items_filter(
-              rna_enum_node_compare_operation_items, [](const EnumPropertyItem &item) {
+              rna_enum_node_compare_operation_items,
+              [](const EnumPropertyItem &item) {
                 return ELEM(item.value, NODE_COMPARE_EQUAL, NODE_COMPARE_NOT_EQUAL);
-              });
+              },
+              r_items);
         }
         if (data->data_type == SOCK_RGBA) {
-          return enum_items_filter(rna_enum_node_compare_operation_items,
-                                   [](const EnumPropertyItem &item) {
-                                     return ELEM(item.value,
-                                                 NODE_COMPARE_EQUAL,
-                                                 NODE_COMPARE_NOT_EQUAL,
-                                                 NODE_COMPARE_COLOR_BRIGHTER,
-                                                 NODE_COMPARE_COLOR_DARKER);
-                                   });
+          return enum_items_filter(
+              rna_enum_node_compare_operation_items,
+              [](const EnumPropertyItem &item) {
+                return ELEM(item.value,
+                            NODE_COMPARE_EQUAL,
+                            NODE_COMPARE_NOT_EQUAL,
+                            NODE_COMPARE_COLOR_BRIGHTER,
+                            NODE_COMPARE_COLOR_DARKER);
+              },
+              r_items);
         }
         if (is_supported_data_block_type(ntree, data->data_type)) {
           return enum_items_filter(
-              rna_enum_node_compare_operation_items, [](const EnumPropertyItem &item) {
+              rna_enum_node_compare_operation_items,
+              [](const EnumPropertyItem &item) {
                 return ELEM(item.value, NODE_COMPARE_EQUAL, NODE_COMPARE_NOT_EQUAL);
-              });
+              },
+              r_items);
         }
-        return enum_items_filter(rna_enum_node_compare_operation_items,
-                                 [](const EnumPropertyItem & /*item*/) { return false; });
+        return enum_items_filter(
+            rna_enum_node_compare_operation_items,
+            [](const EnumPropertyItem & /*item*/) { return false; },
+            r_items);
       });
 
   prop = RNA_def_node_enum(
@@ -1009,24 +1059,28 @@ static void node_rna(StructRNA *srna)
       rna_enum_node_socket_data_type_items,
       NOD_storage_enum_accessors(data_type),
       std::nullopt,
-      [](bContext * /*C*/, PointerRNA *ptr, PropertyRNA * /*prop*/, bool *r_free) {
-        *r_free = true;
+      [](bContext * /*C*/,
+         PointerRNA *ptr,
+         PropertyRNA * /*prop*/,
+         Vector<EnumPropertyItem> &r_items) -> Span<EnumPropertyItem> {
         const bNodeTree *ntree = reinterpret_cast<const bNodeTree *>(ptr->owner_id);
         return enum_items_filter(
-            rna_enum_node_socket_data_type_items, [&](const EnumPropertyItem &item) {
+            rna_enum_node_socket_data_type_items,
+            [&](const EnumPropertyItem &item) {
               return ELEM(item.value, SOCK_FLOAT, SOCK_INT, SOCK_VECTOR, SOCK_STRING, SOCK_RGBA) ||
                      is_supported_data_block_type(ntree, eNodeSocketDatatype(item.value));
-            });
+            },
+            r_items);
       });
-  RNA_def_property_update_runtime(prop, data_type_update);
+  rna::PropertyBuilder(prop).update(data_type_update);
 
-  prop = RNA_def_node_enum(srna,
-                           "mode",
-                           "Mode",
-                           "",
-                           mode_items,
-                           NOD_storage_enum_accessors(mode),
-                           NODE_COMPARE_MODE_ELEMENT);
+  RNA_def_node_enum(srna,
+                    "mode",
+                    "Mode",
+                    "",
+                    mode_items,
+                    NOD_storage_enum_accessors(mode),
+                    NODE_COMPARE_MODE_ELEMENT);
 }
 
 static void node_register()
@@ -1040,8 +1094,10 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.labelfunc = node_label;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeFunctionCompare", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeFunctionCompare",
+                         node_free_standard_storage<NodeFunctionCompare>,
+                         node_copy_standard_storage<NodeFunctionCompare>);
   ntype.gpu_fn = node_gpu_material;
   ntype.build_multi_function = node_build_multi_function;
   ntype.draw_buttons = node_layout;

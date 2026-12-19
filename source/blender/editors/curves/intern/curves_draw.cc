@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup edcurves
+ */
+
 #include "DNA_curve_types.h"
 
 #include "BLI_math_matrix_c.hh"
@@ -37,6 +41,7 @@
 #include "UI_resources.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -161,7 +166,7 @@ static void stroke_elem_interp(StrokeElem *selem_out,
   interp_v2_v2v2(selem_out->mval, selem_a->mval, selem_b->mval, t);
   interp_v3_v3v3(selem_out->location_world, selem_a->location_world, selem_b->location_world, t);
   interp_v3_v3v3(selem_out->location_local, selem_a->location_local, selem_b->location_local, t);
-  selem_out->pressure = interpf(selem_a->pressure, selem_b->pressure, t);
+  selem_out->pressure = math::interpolate(selem_a->pressure, selem_b->pressure, t);
 }
 
 /**
@@ -654,7 +659,7 @@ static void create_Bezier(bke::CurvesGeometry &curves,
 
   const IndexRange new_points = curves.points_by_curve()[curve_index];
 
-  bke::SpanAttributeWriter<float> radii = attributes.lookup_or_add_for_write_only_span<float>(
+  bke::SpanAttributeWriter<float> radii = attributes.ensure_for_write_only_span<float>(
       "radius", bke::AttrDomain::Point);
 
   const float *co = cubic_spline;
@@ -716,7 +721,7 @@ static void create_NURBS(bke::CurvesGeometry &curves,
 
   const IndexRange new_points = curves.points_by_curve()[curve_index];
 
-  bke::SpanAttributeWriter<float> radii = attributes.lookup_or_add_for_write_only_span<float>(
+  bke::SpanAttributeWriter<float> radii = attributes.ensure_for_write_only_span<float>(
       "radius", bke::AttrDomain::Point);
   /* If cyclic shows to first left handle else first control point. */
   const float *pt = cubic_spline + (is_cyclic ? 0 : dims);
@@ -928,7 +933,7 @@ static wmOperatorStatus curves_draw_exec(bContext *C, wmOperator *op)
            (bezier_as_nurbs ? selection_attribute_names :
                               get_curves_all_selection_attribute_names()))
       {
-        bke::AttributeWriter<bool> selection = attributes.lookup_or_add_for_write<bool>(
+        bke::AttributeWriter<bool> selection = attributes.ensure_for_write<bool>(
             selection_name, bke::AttrDomain::Curve);
         if (selection_name == ".selection" || !bezier_as_nurbs) {
           selection.varray.set(curve_index, true);
@@ -980,7 +985,7 @@ static wmOperatorStatus curves_draw_exec(bContext *C, wmOperator *op)
     curves.fill_curve_types(IndexRange(curve_index, 1), CURVE_TYPE_POLY);
 
     MutableSpan<float3> positions = curves.positions_for_write();
-    bke::SpanAttributeWriter<float> radii = attributes.lookup_or_add_for_write_only_span<float>(
+    bke::SpanAttributeWriter<float> radii = attributes.ensure_for_write_only_span<float>(
         "radius", bke::AttrDomain::Point);
 
     const IndexRange new_points = curves.points_by_curve()[curve_index];
@@ -1004,7 +1009,7 @@ static wmOperatorStatus curves_draw_exec(bContext *C, wmOperator *op)
 
     radii.finish();
 
-    bke::AttributeWriter<bool> selection = attributes.lookup_or_add_for_write<bool>(
+    bke::AttributeWriter<bool> selection = attributes.ensure_for_write<bool>(
         ".selection", bke::AttrDomain::Curve);
     selection.varray.set(curve_index, true);
     selection.finish();
@@ -1012,7 +1017,7 @@ static wmOperatorStatus curves_draw_exec(bContext *C, wmOperator *op)
     /* Creates ".selection_handle_left" and ".selection_handle_right" attributes, otherwise all
      * existing Bezier handles would be treated as selected. */
     for (const StringRef selection_name : get_curves_bezier_selection_attribute_names(curves)) {
-      bke::AttributeWriter<bool> selection = attributes.lookup_or_add_for_write<bool>(
+      bke::AttributeWriter<bool> selection = attributes.ensure_for_write<bool>(
           selection_name, bke::AttrDomain::Curve);
       selection.finish();
     }
@@ -1327,45 +1332,43 @@ void CURVES_OT_draw(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  PropertyRNA *prop;
 
-  prop = RNA_def_float_distance(ot->srna,
-                                "error_threshold",
-                                0.0f,
-                                0.0f,
-                                10.0f,
-                                "Error",
-                                "Error distance threshold (in object units)",
-                                0.0001f,
-                                10.0f);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_AMOUNT);
-  RNA_def_property_ui_range(prop, 0.0, 10, 1, 4);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("error_threshold", PROP_DISTANCE)
+      .label("Error")
+      .description("Error distance threshold (in object units)")
+      .range(0.0f, 10.0f)
+      .soft_range(0.0001f, 10.0f)
+      .step(1)
+      .translation_context(BLT_I18NCONTEXT_AMOUNT)
+      .soft_range(0.0, 10)
+      .precision(4);
 
-  RNA_def_enum(ot->srna,
-               "fit_method",
-               rna_enum_curve_fit_method_items,
-               CURVE_PAINT_FIT_METHOD_REFIT,
-               "Fit Method",
-               "");
+  srna.add_enum("fit_method")
+      .label("Fit Method")
+      .items(rna_enum_curve_fit_method_items)
+      .default_value(CURVE_PAINT_FIT_METHOD_REFIT);
 
-  prop = RNA_def_float_distance(
-      ot->srna, "corner_angle", DEG2RADF(70.0f), 0.0f, M_PI, "Corner Angle", "", 0.0f, M_PI);
-  RNA_def_property_subtype(prop, PROP_ANGLE);
+  srna.add_float("corner_angle", PROP_DISTANCE)
+      .label("Corner Angle")
+      .default_value(DEG2RADF(70.0f))
+      .range(0.0f, M_PI)
+      .step(1)
+      .subtype(PROP_ANGLE);
 
-  prop = RNA_def_boolean(ot->srna, "use_cyclic", true, "Cyclic", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("use_cyclic").label("Cyclic").default_value(true).skip_save();
 
-  prop = RNA_def_collection_runtime(ot->srna, "stroke", RNA_OperatorStrokeElement, "Stroke", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_collection("stroke")
+      .struct_type(RNA_OperatorStrokeElement)
+      .label("Stroke")
+      .hidden()
+      .skip_save();
 
-  prop = RNA_def_boolean(ot->srna, "wait_for_input", true, "Wait for Input", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("wait_for_input").label("Wait for Input").default_value(true).hidden().skip_save();
 
-  prop = RNA_def_boolean(ot->srna, "is_curve_2d", false, "Curve 2D", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("is_curve_2d").label("Curve 2D").hidden().skip_save();
 
-  prop = RNA_def_boolean(ot->srna, "bezier_as_nurbs", false, "As NURBS", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("bezier_as_nurbs").label("As NURBS").hidden().skip_save();
 }
 
 }  // namespace ed::curves

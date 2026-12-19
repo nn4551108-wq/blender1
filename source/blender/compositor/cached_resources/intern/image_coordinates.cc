@@ -51,7 +51,11 @@ ImageCoordinates::ImageCoordinates(Context &context,
     : result(context.create_result(type == CoordinatesType::Pixel ? ResultType::Int2 :
                                                                     ResultType::Float2))
 {
-  this->result.allocate_texture(domain, false);
+  /* Ignore transformations to improve cache hits, the caller can restore transformations if
+   * needed. */
+  Domain untransformed_domain = domain;
+  untransformed_domain.transformation = float3x3::identity();
+  this->result.allocate_texture(untransformed_domain, false);
 
   if (context.use_gpu()) {
     this->compute_gpu(context, type);
@@ -59,11 +63,6 @@ ImageCoordinates::ImageCoordinates(Context &context,
   else {
     this->compute_cpu(type);
   }
-}
-
-ImageCoordinates::~ImageCoordinates()
-{
-  this->result.release();
 }
 
 static const char *get_shader_name(const CoordinatesType type)

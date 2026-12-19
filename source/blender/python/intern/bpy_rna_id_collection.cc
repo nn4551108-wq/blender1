@@ -13,11 +13,12 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_bitmap.hh"
+#include "BLI_bit_vector.hh"
 #include "BLI_string.hh"
 
 #include "BKE_bpath.hh"
 #include "BKE_global.hh"
+#include "BKE_idtype.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_query.hh"
 #include "BKE_main.hh"
@@ -53,7 +54,7 @@ static Main *pyrna_bmain_FromPyObject(PyObject *obj)
   }
   BPy_StructRNA *pyrna = reinterpret_cast<BPy_StructRNA *>(obj);
   PYRNA_STRUCT_CHECK_OBJ(pyrna);
-  if (!(pyrna->ptr && pyrna->ptr->type == RNA_BlendData && pyrna->ptr->data)) {
+  if (!(pyrna->ptr && pyrna->ptr->type == RNA_BlendData && *pyrna->ptr)) {
     PyErr_Format(PyExc_TypeError,
                  "Expected a StructRNA of type BlendData, not %.200s",
                  Py_TYPE(pyrna)->tp_name);
@@ -68,7 +69,7 @@ struct IDUserMapData {
   ID *id_curr;
 
   /** Filter the values we add into the set. */
-  BLI_bitmap *types_bitmap;
+  BitSpan types_bitmap;
 
   /** Set to fill in as we iterate. */
   PyObject *user_map;
@@ -81,9 +82,9 @@ static int id_code_as_index(const short idcode)
   return int(*(reinterpret_cast<ushort *>(const_cast<short *>(&idcode))));
 }
 
-static bool id_check_type(const ID *id, const BLI_bitmap *types_bitmap)
+static bool id_check_type(const ID *id, const BitSpan types_bitmap)
 {
-  return BLI_BITMAP_TEST_BOOL(types_bitmap, id_code_as_index(GS(id->name)));
+  return types_bitmap[id_code_as_index(id->id_type())];
 }
 
 static int foreach_libblock_id_user_map_callback(LibraryIDLinkCallbackData *cb_data)
@@ -94,7 +95,7 @@ static int foreach_libblock_id_user_map_callback(LibraryIDLinkCallbackData *cb_d
     IDUserMapData *data = static_cast<IDUserMapData *>(cb_data->user_data);
     const LibraryForeachIDCallbackFlag cb_flag = cb_data->cb_flag;
 
-    if (data->types_bitmap) {
+    if (!data->types_bitmap.is_empty()) {
       if (!id_check_type(*id_p, data->types_bitmap)) {
         return IDWALK_RET_NOP;
       }
@@ -174,16 +175,14 @@ static PyObject *bpy_user_map(PyObject *self, PyObject *args, PyObject *kwds)
   PyC_TypeOrNone key_types_or_none = {&PySet_Type, &key_types};
   PyObject *val_types = nullptr;
   PyC_TypeOrNone val_types_or_none = {&PySet_Type, &val_types};
-  BLI_bitmap *key_types_bitmap = nullptr;
-  BLI_bitmap *val_types_bitmap = nullptr;
+  std::optional<BitVector<>> key_types_bitmap;
+  std::optional<BitVector<>> val_types_bitmap;
 
-  PyObject *ret = nullptr;
-
-  IDUserMapData data_cb = {nullptr};
+  IDUserMapData data_cb{};
 
   static const char *_keywords[] = {"subset", "key_types", "value_types", nullptr};
   static _PyArg_Parser _parser = {
-      "|$" /* Optional keyword only arguments. */
+      "|$" /* Optional, keyword only arguments. */
       "O"  /* `subset` */
       "O&" /* `key_types` */
       "O&" /* `value_types` */
@@ -206,23 +205,23 @@ static PyObject *bpy_user_map(PyObject *self, PyObject *args, PyObject *kwds)
   if (key_types) {
     key_types_bitmap = pyrna_enum_bitmap_from_set(
         rna_enum_id_type_items, key_types, sizeof(short), true, USHRT_MAX, "key types");
-    if (key_types_bitmap == nullptr) {
-      goto error;
+    if (!key_types_bitmap) {
+      return nullptr;
     }
   }
 
   if (val_types) {
     val_types_bitmap = pyrna_enum_bitmap_from_set(
         rna_enum_id_type_items, val_types, sizeof(short), true, USHRT_MAX, "value types");
-    if (val_types_bitmap == nullptr) {
-      goto error;
+    if (!val_types_bitmap) {
+      return nullptr;
     }
   }
 
   if (subset != Py_None) {
     PyObject *subset_fast = PySequence_Fast(subset, "user_map");
     if (subset_fast == nullptr) {
-      goto error;
+      return nullptr;
     }
 
     PyObject **subset_array = PySequence_Fast_ITEMS(subset_fast);
@@ -238,7 +237,7 @@ static PyObject *bpy_user_map(PyObject *self, PyObject *args, PyObject *kwds)
                      Py_TYPE(*subset_array)->tp_name);
         Py_DECREF(subset_fast);
         Py_DECREF(data_cb.user_map);
-        goto error;
+        return nullptr;
       }
 
       if (!PyDict_Contains(data_cb.user_map, *subset_array)) {
@@ -253,23 +252,25 @@ static PyObject *bpy_user_map(PyObject *self, PyObject *args, PyObject *kwds)
     data_cb.user_map = PyDict_New();
   }
 
-  data_cb.types_bitmap = key_types_bitmap;
+  if (key_types_bitmap) {
+    data_cb.types_bitmap = *key_types_bitmap;
+  }
 
   FOREACH_MAIN_LISTBASE_BEGIN (bmain, lb) {
     FOREACH_MAIN_LISTBASE_ID_BEGIN (lb, id) {
       /* We cannot skip here in case we have some filter on key types... */
-      if (key_types_bitmap == nullptr && val_types_bitmap != nullptr) {
-        if (!id_check_type(id, val_types_bitmap)) {
+      if (!key_types_bitmap && val_types_bitmap) {
+        if (!id_check_type(id, *val_types_bitmap)) {
           break;
         }
       }
 
       if (!data_cb.is_subset &&
           /* We do not want to pre-add keys of filtered out types. */
-          (key_types_bitmap == nullptr || id_check_type(id, key_types_bitmap)) &&
+          (!key_types_bitmap || id_check_type(id, *key_types_bitmap)) &&
           /* We do not want to pre-add keys when we have filter on value types,
            * but not on key types. */
-          (val_types_bitmap == nullptr || key_types_bitmap != nullptr))
+          (!val_types_bitmap || key_types_bitmap))
       {
         PyObject *key = pyrna_id_CreatePyObject(id);
         PyObject *set;
@@ -284,7 +285,7 @@ static PyObject *bpy_user_map(PyObject *self, PyObject *args, PyObject *kwds)
         Py_DECREF(key);
       }
 
-      if (val_types_bitmap != nullptr && !id_check_type(id, val_types_bitmap)) {
+      if (val_types_bitmap && !id_check_type(id, *val_types_bitmap)) {
         continue;
       }
 
@@ -301,17 +302,7 @@ static PyObject *bpy_user_map(PyObject *self, PyObject *args, PyObject *kwds)
   }
   FOREACH_MAIN_LISTBASE_END;
 
-  ret = data_cb.user_map;
-
-error:
-  if (key_types_bitmap != nullptr) {
-    MEM_delete(key_types_bitmap);
-  }
-  if (val_types_bitmap != nullptr) {
-    MEM_delete(val_types_bitmap);
-  }
-
-  return ret;
+  return data_cb.user_map;
 }
 
 struct IDFilePathMapData {
@@ -332,8 +323,7 @@ struct IDFilePathMapData {
 };
 
 static bool foreach_id_file_path_map_callback(BPathForeachPathData *bpath_data,
-                                              char * /*path_dst*/,
-                                              size_t /*path_dst_maxncpy*/,
+                                              MutableCStr /*path_dst*/,
                                               const char *path_src)
 {
   IDFilePathMapData &data = *static_cast<IDFilePathMapData *>(bpath_data->user_data);
@@ -398,16 +388,14 @@ static PyObject *bpy_file_path_map(PyObject *self, PyObject *args, PyObject *kwd
   PyObject *key_types = nullptr;
   PyC_TypeOrNone key_types_or_none = {&PySet_Type, &key_types};
   PyObject *include_libraries = nullptr;
-  BLI_bitmap *key_types_bitmap = nullptr;
-
-  PyObject *ret = nullptr;
+  std::optional<BitVector<>> key_types_bitmap;
 
   IDFilePathMapData filepathmap_data{};
   BPathForeachPathData bpath_data{};
 
   static const char *_keywords[] = {"subset", "key_types", "include_libraries", nullptr};
   static _PyArg_Parser _parser = {
-      "|$" /* Optional keyword only arguments. */
+      "|$" /* Optional, keyword only arguments. */
       "O"  /* `subset` */
       "O&" /* `key_types` */
       "O!" /* `include_libraries` */
@@ -430,8 +418,8 @@ static PyObject *bpy_file_path_map(PyObject *self, PyObject *args, PyObject *kwd
   if (key_types) {
     key_types_bitmap = pyrna_enum_bitmap_from_set(
         rna_enum_id_type_items, key_types, sizeof(short), true, USHRT_MAX, "key types");
-    if (key_types_bitmap == nullptr) {
-      goto error;
+    if (!key_types_bitmap) {
+      return nullptr;
     }
   }
 
@@ -446,7 +434,7 @@ static PyObject *bpy_file_path_map(PyObject *self, PyObject *args, PyObject *kwd
   if (subset != Py_None) {
     PyObject *subset_fast = PySequence_Fast(subset, "subset");
     if (subset_fast == nullptr) {
-      goto error;
+      return nullptr;
     }
 
     PyObject **subset_array = PySequence_Fast_ITEMS(subset_fast);
@@ -465,7 +453,7 @@ static PyObject *bpy_file_path_map(PyObject *self, PyObject *args, PyObject *kwd
                      Py_TYPE(*subset_array)->tp_name);
         Py_DECREF(subset_fast);
         Py_DECREF(filepathmap_data.file_path_map);
-        goto error;
+        return nullptr;
       }
 
       filepathmap_data.id_file_path_set = PySet_New(nullptr);
@@ -486,7 +474,7 @@ static PyObject *bpy_file_path_map(PyObject *self, PyObject *args, PyObject *kwd
     FOREACH_MAIN_LISTBASE_BEGIN (bmain, lb) {
       FOREACH_MAIN_LISTBASE_ID_BEGIN (lb, id) {
         /* We can skip here in case we have some filter on key types. */
-        if (key_types_bitmap && !id_check_type(id, key_types_bitmap)) {
+        if (key_types_bitmap && !id_check_type(id, *key_types_bitmap)) {
           break;
         }
 
@@ -504,14 +492,7 @@ static PyObject *bpy_file_path_map(PyObject *self, PyObject *args, PyObject *kwd
     FOREACH_MAIN_LISTBASE_END;
   }
 
-  ret = filepathmap_data.file_path_map;
-
-error:
-  if (key_types_bitmap != nullptr) {
-    MEM_delete(key_types_bitmap);
-  }
-
-  return ret;
+  return filepathmap_data.file_path_map;
 }
 
 struct IDFilePathForeachData {
@@ -539,7 +520,7 @@ struct IDFilePathForeachData {
  * This is exposed publicly (as in, not inline in a function) for the purpose of
  * being included in documentation.
  */
-const EnumPropertyItem rna_enum_file_path_foreach_flag_items[] = {
+static const EnumPropertyItem rna_enum_file_path_foreach_flag_items_data[] = {
     /* BKE_BPATH_FOREACH_PATH_ABSOLUTE is not included here, as its only use is to initialize a
      * field in BPathForeachPathData that is not used by the callback. */
     {BKE_BPATH_FOREACH_PATH_SKIP_LINKED,
@@ -582,27 +563,32 @@ const EnumPropertyItem rna_enum_file_path_foreach_flag_items[] = {
      0,
      "Expand Tokens",
      "Expand template tokens in virtual file paths and invoke the callback once for each "
-     "concrete file. Currently only used for UDIM tiles"},
+     "concrete file. File paths are made absolute when passed to the callback. Currently only "
+     "used for UDIM tiles"},
     {BKE_BPATH_FOREACH_PATH_EXPAND_SEQUENCES,
      "EXPAND_SEQUENCES",
      0,
      "Expand Sequences",
-     "Expand image and volume sequences, invoking the callback once per file on disk"},
+     "Expand image and volume sequences, invoking the callback once per file on disk. File paths "
+     "are made absolute when passed to the callback"},
     {BKE_BPATH_FOREACH_PATH_EXPAND_CACHES,
      "EXPAND_CACHES",
      0,
      "Expand Caches",
-     "Visit cache files, like texture cache files associated with images"},
-    {0, nullptr, 0, nullptr, nullptr},
+     "Visit cache files, like texture cache files associated with images. File paths are made "
+     "absolute when passed to the callback"},
 };
+const Span<EnumPropertyItem> rna_enum_file_path_foreach_flag_items =
+    rna_enum_file_path_foreach_flag_items_data;
 
-/* Metadata for path visited by `file_path_foreach.
+/**
+ * Metadata for path visited by `file_path_foreach`.
  *
  * In the future it may be useful to extend this:
  *  - Is the path intended to reference a directory or a file.
  *  - Does the path support templates.
- *  - Is the path referring to input or output (the render output, or file output nodes). */
-
+ *  - Is the path referring to input or output (the render output, or file output nodes).
+ */
 struct BPy_FilePathMeta {
   PyObject_HEAD
   bool is_expanded;
@@ -737,8 +723,7 @@ static PyObject *bpy_file_path_meta_CreatePyObject(const BPathForeachPathData *b
 }
 
 static bool foreach_id_file_path_foreach_callback(BPathForeachPathData *bpath_data,
-                                                  char *path_dst,
-                                                  const size_t path_dst_maxncpy,
+                                                  MutableCStr path_dst,
                                                   const char *path_src)
 {
   IDFilePathForeachData &data = *static_cast<IDFilePathForeachData *>(bpath_data->user_data);
@@ -751,7 +736,7 @@ static bool foreach_id_file_path_foreach_callback(BPathForeachPathData *bpath_da
   if (!path_src || !path_src[0]) {
     return false;
   }
-  BLI_assert(path_dst);
+  BLI_assert(path_dst.data());
 
   /* Construct the callback function parameters. */
   PointerRNA id_ptr = RNA_id_pointer_create(bpath_data->owner_id);
@@ -820,8 +805,7 @@ static bool foreach_id_file_path_foreach_callback(BPathForeachPathData *bpath_da
   /* Copy the returned string back into the path.
    * BLI_strncpy wants buffer size, but PyC_UnicodeAsBytesAndSize reports string
    * length, hence the +1. */
-  BLI_strncpy(
-      path_dst, replacement_path, std::min(path_dst_maxncpy, size_t(replacement_path_length + 1)));
+  STRNCPY(path_dst.take_front(replacement_path_length + 1), replacement_path);
 
   Py_XDECREF(value_coerce);
   Py_DECREF(result);
@@ -848,7 +832,7 @@ PyDoc_STRVAR(
     ":class:`bpy.types.BlendDataPathMeta`], str|None]\n"
     "   :param subset: When given, only these data-blocks and their used file paths "
     "will be visited.\n"
-    "   :type subset: set[str] | None\n"
+    "   :type subset: set[:class:`bpy.types.ID`] | None\n"
     "   :param visit_types: When given, only visit data-blocks of these types. Ignored if "
     "``subset`` is also given.\n"
     "   :type visit_types: set[str] | None\n"
@@ -866,7 +850,7 @@ static PyObject *bpy_file_path_foreach(PyObject *self, PyObject *args, PyObject 
   PyObject *subset = Py_None;
   PyObject *visit_types = nullptr;
   PyC_TypeOrNone visit_types_or_none = {&PySet_Type, &visit_types};
-  std::unique_ptr<BLI_bitmap, MEM_smart_ptr_deleter<BLI_bitmap>> visit_types_bitmap;
+  std::optional<BitVector<>> visit_types_bitmap;
   PyObject *py_flags = nullptr;
 
   IDFilePathForeachData filepathforeach_data{};
@@ -875,7 +859,7 @@ static PyObject *bpy_file_path_foreach(PyObject *self, PyObject *args, PyObject 
   static const char *_keywords[] = {"visit_path_fn", "subset", "visit_types", "flags", nullptr};
   static _PyArg_Parser _parser = {
       "O!" /* `visit_path_fn` */
-      "|$" /* Optional keyword only arguments. */
+      "|$" /* Optional, keyword only arguments. */
       "O"  /* `subset` */
       "O&" /* `visit_types` */
       "O!" /* `flags` */
@@ -898,12 +882,11 @@ static PyObject *bpy_file_path_foreach(PyObject *self, PyObject *args, PyObject 
   }
 
   if (visit_types) {
-    BLI_bitmap *visit_types_bitmap_rawptr = pyrna_enum_bitmap_from_set(
+    visit_types_bitmap = pyrna_enum_bitmap_from_set(
         rna_enum_id_type_items, visit_types, sizeof(short), true, USHRT_MAX, "visit_types");
-    if (visit_types_bitmap_rawptr == nullptr) {
+    if (!visit_types_bitmap) {
       return nullptr;
     }
-    visit_types_bitmap.reset(visit_types_bitmap_rawptr);
   }
 
   /* Parse the flags, start with sensible defaults. */
@@ -962,7 +945,7 @@ static PyObject *bpy_file_path_foreach(PyObject *self, PyObject *args, PyObject 
     FOREACH_MAIN_LISTBASE_BEGIN (bmain, lb) {
       ID *id;
       FOREACH_MAIN_LISTBASE_ID_BEGIN (lb, id) {
-        if (visit_types_bitmap && !id_check_type(id, visit_types_bitmap.get())) {
+        if (visit_types_bitmap && !id_check_type(id, *visit_types_bitmap)) {
           break;
         }
 
@@ -1032,6 +1015,15 @@ static PyObject *bpy_batch_remove(PyObject *self, PyObject *args, PyObject *kwds
     if (!pyrna_id_FromPyObject(*ids_array, &id)) {
       PyErr_Format(
           PyExc_TypeError, "Expected an ID type, not %.200s", Py_TYPE(*ids_array)->tp_name);
+      Py_DECREF(ids_fast);
+      return nullptr;
+    }
+
+    if ((id->tag & ID_TAG_NO_MAIN) || (id->flag & ID_FLAG_EMBEDDED_DATA)) {
+      PyErr_Format(PyExc_RuntimeError,
+                   "%s '%s' is outside of main database and cannot be removed from it",
+                   BKE_idtype_idcode_to_name(GS(id->name)),
+                   id->name + 2);
       Py_DECREF(ids_fast);
       return nullptr;
     }

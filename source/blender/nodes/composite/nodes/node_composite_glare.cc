@@ -54,14 +54,12 @@ static const EnumPropertyItem type_items[] = {
     {CMP_NODE_GLARE_SIMPLE_STAR, "SIMPLE_STAR", 0, N_("Simple Star"), ""},
     {CMP_NODE_GLARE_SUN_BEAMS, "SUN_BEAMS", 0, N_("Sun Beams"), ""},
     {CMP_NODE_GLARE_KERNEL, "KERNEL", 0, N_("Kernel"), ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem quality_items[] = {
     {CMP_NODE_GLARE_QUALITY_HIGH, "HIGH", 0, N_("High"), ""},
     {CMP_NODE_GLARE_QUALITY_MEDIUM, "MEDIUM", 0, N_("Medium"), ""},
     {CMP_NODE_GLARE_QUALITY_LOW, "LOW", 0, N_("Low"), ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 enum class KernelDataType : uint8_t {
@@ -81,7 +79,6 @@ static const EnumPropertyItem kernel_data_type_items[] = {
      N_("Color"),
      N_("The kernel is a color and each channel of the kernel will be convolved with each "
         "respective channel in the input")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -155,7 +152,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       .description("Adjusts the saturation of the glare");
   mix_panel.add_input<decl::Color>("Tint"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
-      .description("Tints the glare. Consider desaturating the glare to more accurate tinting");
+      .description("Tints the glare. Consider desaturating the glare for more accurate tinting");
 
   PanelDeclarationBuilder &glare_panel = b.add_panel("Glare"_ustr);
   glare_panel.add_input<decl::Float>("Size"_ustr)
@@ -249,24 +246,21 @@ static void node_init(bNodeTree * /*ntree*/, bNode *node)
   node->storage = ndg;
 }
 
-static void node_update_glare_label(const bNodeTree *ntree,
-                                    const bNode *node,
-                                    char *label,
-                                    int maxlen)
+static void node_update_glare_label(const bNodeTree *ntree, const bNode *node, MutableCStr label)
 {
   ntree->ensure_topology_cache();
   const bNodeSocket *type_input = node->input_by_identifier("Type"_ustr);
 
   if (type_input->is_logically_linked()) {
-    BLI_strncpy(label, IFACE_("Glare"), maxlen);
+    STRNCPY(label, IFACE_("Glare"));
     return;
   }
 
   const int type_value = type_input->default_value_typed<bNodeSocketValueMenu>()->value;
 
-  for (const EnumPropertyItem *item = type_items; item->identifier != nullptr; item++) {
-    if (item->value == type_value) {
-      BLI_strncpy(label, IFACE_(item->name), maxlen);
+  for (const EnumPropertyItem &item : type_items) {
+    if (item.value == type_value) {
+      STRNCPY(label, IFACE_(item.name));
       return;
     }
   }
@@ -308,10 +302,10 @@ class GlareOperation : public NodeOperation {
 
   void execute() override
   {
-    const Result &image_input = this->get_input("Image");
+    const Result &image_input = this->get_input("Image"_ustr);
     if (image_input.is_single_value()) {
-      Result &image_output = this->get_result("Image");
-      if (image_output.should_compute()) {
+      if (this->is_result_needed("Image"_ustr)) {
+        Result &image_output = this->get_result("Image"_ustr);
         image_output.share_data(image_input);
       }
       this->allocate_default_remaining_outputs();
@@ -321,8 +315,7 @@ class GlareOperation : public NodeOperation {
     Result highlights = this->compute_highlights();
     Result glare = this->compute_glare(highlights);
 
-    Result &highlights_output = this->get_result("Highlights");
-    if (highlights_output.should_compute()) {
+    if (this->is_result_needed("Highlights"_ustr)) {
       if (highlights.domain().data_size != image_input.domain().data_size) {
         /* The highlights were computed on a fraction of the image size, see the get_quality_factor
          * method. So we need to upsample them while writing as opposed to just stealing the
@@ -330,19 +323,18 @@ class GlareOperation : public NodeOperation {
         this->write_highlights_output(highlights);
       }
       else {
+        Result &highlights_output = this->get_result("Highlights"_ustr);
         highlights_output.share_data(highlights);
       }
     }
-    highlights.release();
+    highlights.reset();
 
     /* Combine the original input and the generated glare. */
     execute_mix(glare);
 
-    Result &glare_output = this->get_result("Glare");
-    if (glare_output.should_compute()) {
+    if (this->is_result_needed("Glare"_ustr)) {
       this->write_glare_output(glare);
     }
-    glare.release();
   }
 
   /* -----------------
@@ -367,16 +359,16 @@ class GlareOperation : public NodeOperation {
     GPU_shader_uniform_1f(shader, "max_brightness", this->get_maximum_brightness());
     GPU_shader_uniform_1i(shader, "quality", this->get_quality());
 
-    const Result &input_image = get_input("Image");
+    const Result &input_image = get_input("Image"_ustr);
     GPU_texture_filter_mode(input_image, true);
     input_image.bind_as_texture(shader, "input_tx");
 
-    const int2 highlights_size = this->get_glare_image_size();
+    const Domain highlights_domain = this->get_glare_image_domain();
     Result highlights_result = context().create_result(ResultType::Color);
-    highlights_result.allocate_texture(highlights_size);
+    highlights_result.allocate_texture(highlights_domain);
     highlights_result.bind_as_image(shader, "output_img");
 
-    compute_dispatch_threads_at_least(shader, highlights_size);
+    compute_dispatch_threads_at_least(shader, highlights_domain.data_size);
 
     GPU_shader_unbind();
     input_image.unbind_as_texture();
@@ -391,16 +383,16 @@ class GlareOperation : public NodeOperation {
     const float highlights_smoothness = this->get_highlights_smoothness();
     const float max_brightness = this->get_maximum_brightness();
 
-    const Result &input = get_input("Image");
+    const Result &input = get_input("Image"_ustr);
 
-    const int2 highlights_size = this->get_glare_image_size();
+    const Domain highlights_size = this->get_glare_image_domain();
     Result output = context().create_result(ResultType::Color);
     output.allocate_texture(highlights_size);
 
     const CMPNodeGlareQuality quality = this->get_quality();
     const int2 input_size = input.domain().data_size;
 
-    parallel_for(highlights_size, [&](const int2 texel) {
+    parallel_for(highlights_size.data_size, [&](const int2 texel) {
       float4 color = float4(0.0f);
 
       switch (quality) {
@@ -556,25 +548,25 @@ class GlareOperation : public NodeOperation {
 
   float get_threshold()
   {
-    return math::max(0.0f,
-                     this->get_input("Highlights Threshold").get_single_value_default<float>());
+    return math::max(
+        0.0f, this->get_input("Highlights Threshold"_ustr).get_single_value_default<float>());
   }
 
   float get_highlights_smoothness()
   {
-    return math::max(0.0f,
-                     this->get_input("Highlights Smoothness").get_single_value_default<float>());
+    return math::max(
+        0.0f, this->get_input("Highlights Smoothness"_ustr).get_single_value_default<float>());
   }
 
   bool get_clamp_highlights()
   {
-    return this->get_input("Clamp Highlights").get_single_value_default<bool>();
+    return this->get_input("Clamp Highlights"_ustr).get_single_value_default<bool>();
   }
 
   float get_max_highlights()
   {
     return math::max(0.0f,
-                     this->get_input("Maximum Highlights").get_single_value_default<float>());
+                     this->get_input("Maximum Highlights"_ustr).get_single_value_default<float>());
   }
 
   /* Writes the given input highlights by upsampling it using bilinear interpolation to match the
@@ -598,8 +590,8 @@ class GlareOperation : public NodeOperation {
     GPU_texture_extend_mode(highlights, GPU_SAMPLER_EXTEND_MODE_EXTEND);
     highlights.bind_as_texture(shader, "input_tx");
 
-    const Result &image_input = this->get_input("Image");
-    Result &output = this->get_result("Highlights");
+    const Result &image_input = this->get_input("Image"_ustr);
+    Result &output = this->get_result("Highlights"_ustr);
     output.allocate_texture(image_input.domain());
     output.bind_as_image(shader, "output_img");
 
@@ -612,8 +604,8 @@ class GlareOperation : public NodeOperation {
 
   void write_highlights_output_cpu(const Result &highlights)
   {
-    const Result &image_input = this->get_input("Image");
-    Result &output = this->get_result("Highlights");
+    const Result &image_input = this->get_input("Image"_ustr);
+    Result &output = this->get_result("Highlights"_ustr);
     output.allocate_texture(image_input.domain());
 
     const int2 size = output.domain().data_size;
@@ -658,8 +650,7 @@ class GlareOperation : public NodeOperation {
    * output is needed. */
   bool should_compute_glare()
   {
-    return this->get_result("Glare").should_compute() ||
-           this->get_result("Image").should_compute();
+    return this->is_result_needed("Glare"_ustr) || this->is_result_needed("Image"_ustr);
   }
 
   /* ------------------
@@ -677,10 +668,7 @@ class GlareOperation : public NodeOperation {
   Result execute_simple_star_axis_aligned(const Result &highlights)
   {
     Result horizontal_pass_result = execute_simple_star_horizontal_pass(highlights);
-    Result vertical_pass_result = this->execute_simple_star_vertical_pass(highlights,
-                                                                          horizontal_pass_result);
-    horizontal_pass_result.release();
-    return vertical_pass_result;
+    return this->execute_simple_star_vertical_pass(highlights, horizontal_pass_result);
   }
 
   Result execute_simple_star_vertical_pass(const Result &highlights,
@@ -895,10 +883,7 @@ class GlareOperation : public NodeOperation {
   Result execute_simple_star_diagonal(const Result &highlights)
   {
     Result diagonal_pass_result = execute_simple_star_diagonal_pass(highlights);
-    Result anti_diagonal_pass_result = this->execute_simple_star_anti_diagonal_pass(
-        highlights, diagonal_pass_result);
-    diagonal_pass_result.release();
-    return anti_diagonal_pass_result;
+    return this->execute_simple_star_anti_diagonal_pass(highlights, diagonal_pass_result);
   }
 
   Result execute_simple_star_anti_diagonal_pass(const Result &highlights,
@@ -1119,7 +1104,7 @@ class GlareOperation : public NodeOperation {
 
   bool get_diagonal_star()
   {
-    return this->get_input("Diagonal Star").get_single_value_default<bool>();
+    return this->get_input("Diagonal Star"_ustr).get_single_value_default<bool>();
   }
 
   /* --------------
@@ -1148,7 +1133,6 @@ class GlareOperation : public NodeOperation {
       const float2 streak_direction = compute_streak_direction(streak_index);
       Result streak_result = apply_streak_filter(highlights, streak_direction);
       this->accumulate_streak(streak_result, accumulated_streaks_result);
-      streak_result.release();
     }
 
     return accumulated_streaks_result;
@@ -1167,8 +1151,7 @@ class GlareOperation : public NodeOperation {
     gpu::Shader *shader = context().get_shader("compositor_glare_streaks_filter");
     GPU_shader_bind(shader);
 
-    /* Copy the highlights result into a new result because the output will be copied to the input
-     * after each iteration. */
+    /* Initialize the first input buffer with the highlights. */
     const int2 size = highlights.domain().data_size;
     Result input_streak_result = context().create_result(ResultType::Color);
     input_streak_result.allocate_texture(size);
@@ -1178,10 +1161,14 @@ class GlareOperation : public NodeOperation {
     Result output_streak_result = context().create_result(ResultType::Color);
     output_streak_result.allocate_texture(size);
 
-    /* For the given number of iterations, apply the streak filter in the given direction. The
-     * result of the previous iteration is used as the input of the current iteration. */
+    /* Alternate the input and output buffers so each iteration reads the result of the previous
+     * iteration without copying it. */
     const IndexRange iterations_range = IndexRange(get_number_of_iterations());
     for (const int iteration : iterations_range) {
+      const bool even_iteration = (iteration % 2 == 0);
+      Result &read_result = even_iteration ? input_streak_result : output_streak_result;
+      Result &write_result = even_iteration ? output_streak_result : input_streak_result;
+
       const float color_modulator = compute_streak_color_modulator(iteration);
       const float iteration_magnitude = compute_streak_iteration_magnitude(iteration);
       const float3 fade_factors = compute_streak_fade_factors(iteration_magnitude);
@@ -1191,36 +1178,32 @@ class GlareOperation : public NodeOperation {
       GPU_shader_uniform_3fv(shader, "fade_factors", fade_factors);
       GPU_shader_uniform_2fv(shader, "streak_vector", streak_vector);
 
-      GPU_texture_filter_mode(input_streak_result, true);
-      GPU_texture_extend_mode(input_streak_result, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
-      input_streak_result.bind_as_texture(shader, "input_streak_tx");
+      GPU_texture_filter_mode(read_result, true);
+      GPU_texture_extend_mode(read_result, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
+      read_result.bind_as_texture(shader, "input_streak_tx");
 
-      output_streak_result.bind_as_image(shader, "output_streak_img");
+      write_result.bind_as_image(shader, "output_streak_img");
 
       compute_dispatch_threads_at_least(shader, size);
 
-      input_streak_result.unbind_as_texture();
-      output_streak_result.unbind_as_image();
-
-      /* The accumulated result serves as the input for the next iteration, so copy the result to
-       * the input result since it can't be used for reading and writing simultaneously. Skip
-       * copying for the last iteration since it is not needed. */
-      if (iteration != iterations_range.last()) {
-        GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
-        GPU_texture_copy(input_streak_result, output_streak_result);
-      }
+      read_result.unbind_as_texture();
+      write_result.unbind_as_image();
     }
 
-    input_streak_result.release();
     GPU_shader_unbind();
 
-    return output_streak_result;
+    /* The last iteration writes to the second buffer for odd iteration counts and to the first
+     * buffer for even iteration counts. */
+    if (iterations_range.size() % 2 == 1) {
+      return output_streak_result;
+    }
+
+    return input_streak_result;
   }
 
   Result apply_streak_filter_cpu(const Result &highlights, const float2 &streak_direction)
   {
-    /* Copy the highlights result into a new result because the output will be copied to the input
-     * after each iteration. */
+    /* Initialize the first input buffer with the highlights. */
     const int2 size = highlights.domain().data_size;
     Result input = this->context().create_result(ResultType::Color);
     input.allocate_texture(size);
@@ -1231,10 +1214,14 @@ class GlareOperation : public NodeOperation {
     Result output = this->context().create_result(ResultType::Color);
     output.allocate_texture(size);
 
-    /* For the given number of iterations, apply the streak filter in the given direction. The
-     * result of the previous iteration is used as the input of the current iteration. */
+    /* Alternate the input and output buffers so each iteration reads the result of the previous
+     * iteration without copying it. */
     const IndexRange iterations_range = IndexRange(this->get_number_of_iterations());
     for (const int iteration : iterations_range) {
+      const bool even_iteration = (iteration % 2 == 0);
+      Result &read_result = even_iteration ? input : output;
+      Result &write_result = even_iteration ? output : input;
+
       const float color_modulator = this->compute_streak_color_modulator(iteration);
       const float iteration_magnitude = this->compute_streak_iteration_magnitude(iteration);
       const float3 fade_factors = this->compute_streak_fade_factors(iteration_magnitude);
@@ -1250,9 +1237,11 @@ class GlareOperation : public NodeOperation {
         /* Load three equally spaced neighbors to the current pixel in the direction of the streak
          * vector. */
         float4 neighbors[3];
-        neighbors[0] = float4(input.sample_bilinear_zero<Color>(coordinates + vector));
-        neighbors[1] = float4(input.sample_bilinear_zero<Color>(coordinates + vector * 2.0f));
-        neighbors[2] = float4(input.sample_bilinear_zero<Color>(coordinates + vector * 3.0f));
+        neighbors[0] = float4(read_result.sample_bilinear_zero<Color>(coordinates + vector));
+        neighbors[1] = float4(
+            read_result.sample_bilinear_zero<Color>(coordinates + vector * 2.0f));
+        neighbors[2] = float4(
+            read_result.sample_bilinear_zero<Color>(coordinates + vector * 3.0f));
 
         /* Attenuate the value of two of the channels for each of the neighbors by multiplying by
          * the color modulator. The particular channels for each neighbor were chosen to be
@@ -1271,23 +1260,19 @@ class GlareOperation : public NodeOperation {
         /* The output is the average between the center color and the weighted sum of the
          * neighbors. Which intuitively mean that highlights will spread in the direction of the
          * streak, which is the desired result. */
-        float4 center_color = float4(input.sample_bilinear_zero<Color>(coordinates));
+        float4 center_color = float4(read_result.sample_bilinear_zero<Color>(coordinates));
         float4 output_color = (center_color + weighted_neighbors_sum) / 2.0f;
-        output.store_pixel(texel, Color(output_color));
+        write_result.store_pixel(texel, Color(output_color));
       });
-
-      /* The accumulated result serves as the input for the next iteration, so copy the result to
-       * the input result since it can't be used for reading and writing simultaneously. Skip
-       * copying for the last iteration since it is not needed. */
-      if (iteration != iterations_range.last()) {
-        parallel_for(size, [&](const int2 texel) {
-          input.store_pixel(texel, output.load_pixel<Color>(texel));
-        });
-      }
     }
 
-    input.release();
-    return output;
+    /* The last iteration writes to the second buffer for odd iteration counts and to the first
+     * buffer for even iteration counts. */
+    if (iterations_range.size() % 2 == 1) {
+      return output;
+    }
+
+    return input;
   }
 
   void accumulate_streak(const Result &streak_result, Result &accumulated_streaks_result)
@@ -1398,12 +1383,12 @@ class GlareOperation : public NodeOperation {
 
   int get_number_of_streaks()
   {
-    return math::clamp(this->get_input("Streaks").get_single_value_default<int>(), 1, 16);
+    return math::clamp(this->get_input("Streaks"_ustr).get_single_value_default<int>(), 1, 16);
   }
 
   float get_streaks_angle()
   {
-    return this->get_input("Streaks Angle").get_single_value_default<float>();
+    return this->get_input("Streaks Angle"_ustr).get_single_value_default<float>();
   }
 
   /* ------------
@@ -1421,7 +1406,6 @@ class GlareOperation : public NodeOperation {
       this->accumulate_ghosts_cpu(base_ghost_result, accumulated_ghosts_result);
     }
 
-    base_ghost_result.release();
     return accumulated_ghosts_result;
   }
 
@@ -1476,7 +1460,6 @@ class GlareOperation : public NodeOperation {
     }
 
     GPU_shader_unbind();
-    input_ghost_result.release();
   }
 
   void accumulate_ghosts_cpu(const Result &base_ghost, Result &accumulated_ghosts_result)
@@ -1551,8 +1534,6 @@ class GlareOperation : public NodeOperation {
         });
       }
     }
-
-    input.release();
   }
 
   /* Computes two ghosts by blurring the highlights with two different radii, then adds them into a
@@ -1581,9 +1562,6 @@ class GlareOperation : public NodeOperation {
     else {
       this->compute_base_ghost_cpu(small_ghost_result, big_ghost_result, base_ghost_result);
     }
-
-    small_ghost_result.release();
-    big_ghost_result.release();
 
     return base_ghost_result;
   }
@@ -1803,12 +1781,11 @@ class GlareOperation : public NodeOperation {
       else {
         this->compute_bloom_upsample_cpu(input, output);
       }
-      input.release();
+      input.reset();
     }
 
     Result bloom_output = this->context().create_result(ResultType::Color);
     bloom_output.share_data(downsample_chain[0]);
-    downsample_chain[0].release();
     return bloom_output;
   }
 
@@ -2084,7 +2061,7 @@ class GlareOperation : public NodeOperation {
    * supplied by the user. Also make sure that log2 does not get zero. */
   int compute_bloom_chain_length()
   {
-    const int2 image_size = this->get_glare_image_size();
+    const int2 image_size = this->get_glare_image_domain().data_size;
     const int smaller_dimension = math::reduce_min(image_size);
     const float scaled_dimension = smaller_dimension * this->get_size();
     return int(std::log2(math::max(1.0f, scaled_dimension)));
@@ -2436,7 +2413,8 @@ class GlareOperation : public NodeOperation {
 
   float get_jitter_factor()
   {
-    return math::clamp(this->get_input("Jitter").get_single_value_default<float>(), 0.0f, 1.0f);
+    return math::clamp(
+        this->get_input("Jitter"_ustr).get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
   /* ----------
@@ -2467,7 +2445,6 @@ class GlareOperation : public NodeOperation {
     else {
       Result downsampled_kernel = this->downsample_kernel(kernel);
       convolve(this->context(), highlights, downsampled_kernel, kernel_result, true);
-      downsampled_kernel.release();
     }
 
     return kernel_result;
@@ -2541,18 +2518,18 @@ class GlareOperation : public NodeOperation {
   {
     switch (this->get_kernel_data_type()) {
       case KernelDataType::Float:
-        return this->get_input("Float Kernel");
+        return this->get_input("Float Kernel"_ustr);
       case KernelDataType::Color:
-        return this->get_input("Color Kernel");
+        return this->get_input("Color Kernel"_ustr);
     }
 
-    return this->get_input("Float Kernel");
+    return this->get_input("Float Kernel"_ustr);
   }
 
   KernelDataType get_kernel_data_type()
   {
     return KernelDataType(
-        this->get_input("Kernel Data Type").get_single_value_default<MenuValue>().value);
+        this->get_input("Kernel Data Type"_ustr).get_single_value_default<MenuValue>().value);
   }
 
   /* ----------
@@ -2561,8 +2538,7 @@ class GlareOperation : public NodeOperation {
 
   void execute_mix(const Result &glare_result)
   {
-    Result &image_output = this->get_result("Image");
-    if (!image_output.should_compute()) {
+    if (!this->is_result_needed("Image"_ustr)) {
       return;
     }
 
@@ -2582,14 +2558,14 @@ class GlareOperation : public NodeOperation {
     GPU_shader_uniform_1f(shader, "saturation", this->get_saturation());
     GPU_shader_uniform_3fv(shader, "tint", this->get_corrected_tint());
 
-    const Result &input_image = get_input("Image");
+    const Result &input_image = get_input("Image"_ustr);
     input_image.bind_as_texture(shader, "input_tx");
 
     GPU_texture_filter_mode(glare_result, true);
     glare_result.bind_as_texture(shader, "glare_tx");
 
     const Domain domain = compute_domain();
-    Result &output_image = get_result("Image");
+    Result &output_image = get_result("Image"_ustr);
     output_image.allocate_texture(domain);
     output_image.bind_as_image(shader, "output_img");
 
@@ -2606,10 +2582,10 @@ class GlareOperation : public NodeOperation {
     const float saturation = this->get_saturation();
     const float3 tint = this->get_corrected_tint();
 
-    const Result &input = get_input("Image");
+    const Result &input = get_input("Image"_ustr);
 
     const Domain domain = compute_domain();
-    Result &output = get_result("Image");
+    Result &output = get_result("Image"_ustr);
     output.allocate_texture(domain);
 
     parallel_for(domain.data_size, [&](const int2 texel) {
@@ -2660,8 +2636,8 @@ class GlareOperation : public NodeOperation {
     GPU_texture_extend_mode(glare, GPU_SAMPLER_EXTEND_MODE_EXTEND);
     glare.bind_as_texture(shader, "input_tx");
 
-    const Result &image_input = this->get_input("Image");
-    Result &output = this->get_result("Glare");
+    const Result &image_input = this->get_input("Image"_ustr);
+    Result &output = this->get_result("Glare"_ustr);
     output.allocate_texture(image_input.domain());
     output.bind_as_image(shader, "output_img");
 
@@ -2677,8 +2653,8 @@ class GlareOperation : public NodeOperation {
     const float saturation = this->get_saturation();
     const float3 tint = this->get_corrected_tint();
 
-    const Result &image_input = this->get_input("Image");
-    Result &output = this->get_result("Glare");
+    const Result &image_input = this->get_input("Image"_ustr);
+    Result &output = this->get_result("Glare"_ustr);
     output.allocate_texture(image_input.domain());
 
     const int2 size = output.domain().data_size;
@@ -2737,56 +2713,63 @@ class GlareOperation : public NodeOperation {
 
   CMPNodeGlareType get_type()
   {
-    return CMPNodeGlareType(this->get_input("Type").get_single_value_default<MenuValue>().value);
+    return CMPNodeGlareType(
+        this->get_input("Type"_ustr).get_single_value_default<MenuValue>().value);
   }
 
   float get_strength()
   {
-    return math::max(0.0f, this->get_input("Strength").get_single_value_default<float>());
+    return math::max(0.0f, this->get_input("Strength"_ustr).get_single_value_default<float>());
   }
 
   float get_saturation()
   {
-    return math::max(0.0f, this->get_input("Saturation").get_single_value_default<float>());
+    return math::max(0.0f, this->get_input("Saturation"_ustr).get_single_value_default<float>());
   }
 
   float3 get_tint()
   {
-    return float4(this->get_input("Tint").get_single_value_default<Color>()).xyz();
+    return float4(this->get_input("Tint"_ustr).get_single_value_default<Color>()).xyz();
   }
 
   float get_size()
   {
-    return math::clamp(this->get_input("Size").get_single_value_default<float>(), 0.0f, 1.0f);
+    return math::clamp(this->get_input("Size"_ustr).get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
   int get_number_of_iterations()
   {
-    return math::clamp(this->get_input("Iterations").get_single_value_default<int>(), 2, 5);
+    return math::clamp(this->get_input("Iterations"_ustr).get_single_value_default<int>(), 2, 5);
   }
 
   float get_fade()
   {
-    return math::clamp(this->get_input("Fade").get_single_value_default<float>(), 0.75f, 1.0f);
+    return math::clamp(
+        this->get_input("Fade"_ustr).get_single_value_default<float>(), 0.75f, 1.0f);
   }
 
   float get_color_modulation()
   {
     return math::clamp(
-        this->get_input("Color Modulation").get_single_value_default<float>(), 0.0f, 1.0f);
+        this->get_input("Color Modulation"_ustr).get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
   float2 get_sun_position()
   {
-    return this->get_input("Sun Position").get_single_value_default<float2>();
+    return this->get_input("Sun Position"_ustr).get_single_value_default<float2>();
   }
 
   /* As a performance optimization, the operation can compute the glare on a fraction of the input
    * image size, so the input is downsampled then upsampled at the end, and this method returns the
-   * size after downsampling. */
-  int2 get_glare_image_size()
+   * domain after downsampling. */
+  Domain get_glare_image_domain()
   {
-    return math::divide_ceil(this->compute_domain().data_size, int2(this->get_quality_factor()));
+    Domain domain = this->compute_domain();
+    const int2 quality_factor = int2(this->get_quality_factor());
+    domain.data_size = math::divide_ceil(domain.data_size, quality_factor);
+    domain.display_size = math::divide_ceil(domain.display_size, quality_factor);
+    domain.data_offset = domain.data_offset / quality_factor;
+    return domain;
   }
 
   /* The glare node can compute the glare on a fraction of the input image size to improve
@@ -2808,7 +2791,7 @@ class GlareOperation : public NodeOperation {
   CMPNodeGlareQuality get_quality()
   {
     return CMPNodeGlareQuality(
-        this->get_input("Quality").get_single_value_default<MenuValue>().value);
+        this->get_input("Quality"_ustr).get_single_value_default<MenuValue>().value);
   }
 };
 
@@ -2830,8 +2813,10 @@ static void node_register()
   ntype.initfunc = node_init;
   ntype.labelfunc = node_update_glare_label;
   ntype.gather_link_search_ops = gather_link_searches;
-  bke::node_type_storage(
-      ntype, "NodeGlare", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGlare",
+                         node_free_standard_storage<NodeGlare>,
+                         node_copy_standard_storage<NodeGlare>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

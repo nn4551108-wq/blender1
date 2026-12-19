@@ -462,6 +462,7 @@ void GHOST_XrContext::getExtensionsToEnable(
 #ifdef XR_HTC_VIVE_FOCUS3_CONTROLLER_INTERACTION_EXTENSION_NAME
   try_ext.push_back(XR_HTC_VIVE_FOCUS3_CONTROLLER_INTERACTION_EXTENSION_NAME);
 #endif
+  try_ext.push_back(XR_HTCX_VIVE_TRACKER_INTERACTION_EXTENSION_NAME);
   try_ext.push_back(XR_HUAWEI_CONTROLLER_INTERACTION_EXTENSION_NAME);
 
   /* Controller model extension. */
@@ -695,6 +696,11 @@ GHOST_TXrGraphicsBinding GHOST_XrContext::getGraphicsBindingType() const
 XrInstance GHOST_XrContext::getInstance() const
 {
   return oxr_->instance;
+}
+
+XrInstanceProperties GHOST_XrContext::getInstanceProperties() const
+{
+  return oxr_->instance_properties;
 }
 
 bool GHOST_XrContext::isDebugMode() const

@@ -32,10 +32,11 @@ bool VKBuffer::create(size_t size_in_bytes,
                       VmaAllocationCreateFlags allocation_flags,
                       float priority,
                       bool export_memory,
-                      const char *debug_name)
+                      const char *debug_name,
+                      size_t alignment)
 {
   BLI_assert(!is_allocated());
-  BLI_assert(vk_buffer_ == VK_NULL_HANDLE);
+  BLI_assert(resource_.vk_handle == VK_NULL_HANDLE);
   BLI_assert(mapped_memory_ == nullptr);
   if (allocation_failed_) {
     return false;
@@ -97,8 +98,13 @@ bool VKBuffer::create(size_t size_in_bytes,
     vma_create_info.pUserData = (void *)debug_name;
   }
 
-  VkResult result = vmaCreateBuffer(
-      allocator, &create_info, &vma_create_info, &vk_buffer_, &allocation_, nullptr);
+  VkResult result = vmaCreateBufferWithAlignment(allocator,
+                                                 &create_info,
+                                                 &vma_create_info,
+                                                 alignment,
+                                                 &resource_.vk_handle,
+                                                 &allocation_,
+                                                 nullptr);
   if (result != VK_SUCCESS) {
     allocation_failed_ = true;
     size_in_bytes_ = 0;
@@ -106,10 +112,17 @@ bool VKBuffer::create(size_t size_in_bytes,
     return false;
   }
 
-  device.resources.add_buffer(vk_buffer_);
+  resource_.resource_handle = device.resources.add_buffer(resource_.vk_handle, allocation_);
+
+  if (bool(create_info.usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)) {
+    VkBufferDeviceAddressInfo vk_buffer_device_address_info = {
+        VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, nullptr, resource_};
+    vk_device_address = device.functions.vkGetBufferDeviceAddressKHR(
+        device.vk_handle(), &vk_buffer_device_address_info);
+  }
 
   if (debug_name) {
-    debug::object_label(vk_buffer_, debug_name);
+    debug::object_label(resource_.vk_handle, debug_name);
   }
 
   /* Check if the memory is mappable. Although the Vulkan specs allow to map any memory that is
@@ -122,7 +135,14 @@ bool VKBuffer::create(size_t size_in_bytes,
                                 (VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
                                  VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT));
   if (is_mappable) {
-    return map();
+    /* When HOST_ACCESS_ALLOW_TRANSFER_INSTEAD was requested, VMA may have selected a memory
+     * type that is not HOST_VISIBLE. */
+    VkMemoryPropertyFlags memory_properties = 0;
+    vmaGetAllocationMemoryProperties(allocator, allocation_, &memory_properties);
+    if (memory_properties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) {
+      return map();
+    }
+    return true;
   }
 
   return true;
@@ -141,27 +161,32 @@ void VKBuffer::update_sub_immediately(size_t start_offset,
   memcpy(static_cast<uint8_t *>(mapped_memory_) + start_offset, data, data_size);
 }
 
+void VKBuffer::tag_host_written() const
+{
+  VKBackend::get().device.resources.increase_buffer_stamp(resource_.resource_handle);
+}
+
 void VKBuffer::update_render_graph(VKContext &context, void *data) const
 {
   BLI_assert(size_in_bytes_ <= 65536 && size_in_bytes_ % 4 == 0);
   render_graph::VKUpdateBufferNode::CreateInfo update_buffer = {};
-  update_buffer.dst_buffer = vk_buffer_;
+  update_buffer.dst_buffer = resource();
   update_buffer.data_size = size_in_bytes_;
   update_buffer.data = data;
   context.render_graph().add_node(update_buffer);
 }
 
-void VKBuffer::flush() const
+bool VKBuffer::flush() const
 {
   const VKDevice &device = VKBackend::get().device;
   VmaAllocator allocator = device.mem_allocator_get();
-  vmaFlushAllocation(allocator, allocation_, 0, max_ulul(size_in_bytes(), 1));
+  return vmaFlushAllocation(allocator, allocation_, 0, max_ulul(size_in_bytes(), 1)) == VK_SUCCESS;
 }
 
 void VKBuffer::clear(VKContext &context, uint32_t clear_value)
 {
   render_graph::VKFillBufferNode::CreateInfo fill_buffer = {};
-  fill_buffer.vk_buffer = vk_buffer_;
+  fill_buffer.buffer = resource();
   fill_buffer.data = clear_value;
   fill_buffer.size = alloc_size_in_bytes_;
   context.render_graph().add_node(fill_buffer);
@@ -169,8 +194,8 @@ void VKBuffer::clear(VKContext &context, uint32_t clear_value)
 
 void VKBuffer::async_flush_to_host(VKContext &context)
 {
-  BLI_assert(async_timeline_ == 0);
   context.rendering_end();
+  context.render_graph().add_node(render_graph::VKSynchronizeReadbackNode::CreateInfo{resource()});
   async_timeline_ = context.flush_render_graph(RenderGraphFlushFlags::SUBMIT |
                                                RenderGraphFlushFlags::RENEW_RENDER_GRAPH);
 }
@@ -184,19 +209,25 @@ void VKBuffer::read_async(VKContext &context, void *data)
   VKDevice &device = VKBackend::get().device;
   device.wait_for_timeline(async_timeline_);
   async_timeline_ = 0;
+  invalidate_mapped_memory();
   memcpy(data, mapped_memory_, size_in_bytes_);
 }
 
-void VKBuffer::read(VKContext &context, void *data) const
+bool VKBuffer::read(VKContext &context, void *data) const
 {
-
-  BLI_assert_msg(is_mapped(), "Cannot read a non-mapped buffer.");
-  BLI_assert(async_timeline_ == 0);
+  if (data == nullptr || !is_allocated() || !is_mapped() || async_timeline_ != 0) {
+    return false;
+  }
   context.rendering_end();
-  context.flush_render_graph(RenderGraphFlushFlags::SUBMIT |
-                             RenderGraphFlushFlags::WAIT_FOR_COMPLETION |
-                             RenderGraphFlushFlags::RENEW_RENDER_GRAPH);
+  context.render_graph().add_node(render_graph::VKSynchronizeReadbackNode::CreateInfo{resource()});
+  const TimelineValue timeline = context.flush_render_graph(
+      RenderGraphFlushFlags::SUBMIT | RenderGraphFlushFlags::RENEW_RENDER_GRAPH);
+  VKDevice &device = VKBackend::get().device;
+  if (!device.wait_for_timeline(timeline) || !invalidate_mapped_memory()) {
+    return false;
+  }
   memcpy(data, mapped_memory_, size_in_bytes_);
+  return true;
 }
 
 bool VKBuffer::map()
@@ -242,11 +273,11 @@ void VKBuffer::flush_mapped_memory()
   vmaFlushAllocation(allocator, allocation_, 0, size_in_bytes_);
 }
 
-void VKBuffer::invalidate_mapped_memory()
+bool VKBuffer::invalidate_mapped_memory() const
 {
   const VKDevice &device = VKBackend::get().device;
   VmaAllocator allocator = device.mem_allocator_get();
-  vmaInvalidateAllocation(allocator, allocation_, 0, size_in_bytes_);
+  return vmaInvalidateAllocation(allocator, allocation_, 0, size_in_bytes_) == VK_SUCCESS;
 }
 
 bool VKBuffer::free()
@@ -255,25 +286,15 @@ bool VKBuffer::free()
     unmap();
   }
 
-  VKDiscardPool::discard_pool_get().discard_buffer(vk_buffer_, allocation_);
-
+  /* Release the owner reference; at zero ref count the buffer becomes discardable. */
+  if (resource_.vk_handle != VK_NULL_HANDLE) {
+    VKDevice &device = VKBackend::get().device;
+    device.resources.deref_resource(resource_.resource_handle);
+  }
   allocation_ = VK_NULL_HANDLE;
-  vk_buffer_ = VK_NULL_HANDLE;
+  resource_ = {};
 
   return true;
-}
-
-void VKBuffer::free_immediately(VKDevice &device)
-{
-  BLI_assert(vk_buffer_ != VK_NULL_HANDLE);
-  BLI_assert(allocation_ != VK_NULL_HANDLE);
-  if (is_mapped()) {
-    unmap();
-  }
-  device.resources.remove_buffer(vk_buffer_);
-  vmaDestroyBuffer(device.mem_allocator_get(), vk_buffer_, allocation_);
-  allocation_ = VK_NULL_HANDLE;
-  vk_buffer_ = VK_NULL_HANDLE;
 }
 
 }  // namespace gpu

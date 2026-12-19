@@ -25,6 +25,7 @@
 
 #include "BKE_context.hh"
 #include "BKE_idprop.hh"
+#include "BKE_main.hh"
 #include "BKE_screen.hh"
 
 #include "ED_asset.hh"
@@ -112,7 +113,7 @@ static const char *shortcut_get_operator_property(bContext *C, Button *but, IDPr
 {
   if (but->optype) {
     /* Operator */
-    *r_prop = (but->opptr && but->opptr->data) ?
+    *r_prop = (but->opptr && *but->opptr) ?
                   IDP_CopyProperty(static_cast<IDProperty *>(but->opptr->data)) :
                   nullptr;
     return but->optype->idname;
@@ -130,12 +131,16 @@ static const char *shortcut_get_operator_property(bContext *C, Button *but, IDPr
       return "WM_OT_context_toggle";
     }
     if (rnaprop_type == PROP_ENUM) {
-      /* Enum */
-      *r_prop = shortcut_property_from_rna(C, but);
+      /* `is_enum_menu` is true for expanded enum properties. It's to add shortcut to individual
+       * enum item, see: !163600 */
+      const bool is_enum_menu = but->type == ButtonType::Menu ||
+                                (RNA_property_flag(but->rnaprop) & PROP_ENUM_FLAG);
+      *r_prop = is_enum_menu ? shortcut_property_from_rna(C, but) :
+                               shortcut_property_from_rna_for_enum(C, but, but);
       if (*r_prop == nullptr) {
         return nullptr;
       }
-      return "WM_OT_context_menu_enum";
+      return is_enum_menu ? "WM_OT_context_menu_enum" : "WM_OT_context_set_enum";
     }
   }
 
@@ -186,6 +191,37 @@ static void shortcut_free_operator_property(IDProperty *prop)
   }
 }
 
+/**
+ * Find the existing shortcut of a button. Besides the key-maps active in the button context, also
+ * look in the key-map that "Assign Shortcut" adds to. That key-map is not always active in the
+ * button context, for example Object Mode shortcuts assigned from the Properties editor.
+ */
+static wmKeyMapItem *shortcut_find(bContext *C,
+                                   const Button *but,
+                                   const char *idname,
+                                   IDProperty *prop,
+                                   const short include_mask,
+                                   const short exclude_mask,
+                                   wmKeyMap **r_km)
+{
+  if (wmKeyMapItem *kmi = WM_key_event_operator(
+          C, idname, but->opcontext, prop, include_mask, exclude_mask, r_km))
+  {
+    return kmi;
+  }
+
+  wmKeyMap *km = WM_keymap_guess_opname(C, idname);
+  if (km == nullptr) {
+    return nullptr;
+  }
+  wmKeyMapItem *kmi = WM_key_event_operator_from_keymap(
+      km, idname, prop, include_mask, exclude_mask);
+  if (kmi) {
+    *r_km = km;
+  }
+  return kmi;
+}
+
 static void but_shortcut_name_func(bContext *C, void *arg1, int /*event*/)
 {
   Button *but = static_cast<Button *>(arg1);
@@ -219,13 +255,7 @@ static Block *menu_change_shortcut(bContext *C, ARegion *region, void *arg)
   const char *idname = shortcut_get_operator_property(C, but, &prop);
 
   wmKeyMap *km;
-  wmKeyMapItem *kmi = WM_key_event_operator(C,
-                                            idname,
-                                            but->opcontext,
-                                            prop,
-                                            EVT_TYPE_MASK_HOTKEY_INCLUDE,
-                                            EVT_TYPE_MASK_HOTKEY_EXCLUDE,
-                                            &km);
+  wmKeyMapItem *kmi = shortcut_find(C, but, idname, prop, EVT_TYPE_MASK_ALL, 0, &km);
   U.runtime.is_dirty = true;
 
   BLI_assert(kmi != nullptr);
@@ -347,13 +377,7 @@ static void remove_shortcut_func(bContext *C, Button *but)
   const char *idname = shortcut_get_operator_property(C, but, &prop);
 
   wmKeyMap *km;
-  wmKeyMapItem *kmi = WM_key_event_operator(C,
-                                            idname,
-                                            but->opcontext,
-                                            prop,
-                                            EVT_TYPE_MASK_HOTKEY_INCLUDE,
-                                            EVT_TYPE_MASK_HOTKEY_EXCLUDE,
-                                            &km);
+  wmKeyMapItem *kmi = shortcut_find(C, but, idname, prop, EVT_TYPE_MASK_ALL, 0, &km);
   BLI_assert(kmi != nullptr);
 
   WM_keymap_remove_item(km, kmi);
@@ -527,6 +551,17 @@ static bool but_menu_add_path_operators(Layout &layout, PointerRNA *ptr, Propert
 
   RNA_property_string_get(ptr, prop, filepath);
 
+  if (BLI_path_is_rel(filepath)) {
+    if (ptr->owner_id == nullptr) {
+      return false;
+    }
+    const char *base_path = ID_BLEND_PATH_FROM_GLOBAL(ptr->owner_id);
+    if (base_path[0] == '\0') {
+      return false;
+    }
+    BLI_path_abs(filepath, base_path);
+  }
+
   if (!BLI_exists(filepath)) {
     return false;
   }
@@ -542,10 +577,10 @@ static bool but_menu_add_path_operators(Layout &layout, PointerRNA *ptr, Propert
   }
   else {
     /* This is a directory, so ensure it ends in a slash. */
-    BLI_path_slash_ensure(filepath, ARRAY_SIZE(filepath));
+    BLI_path_slash_ensure(filepath);
   }
 
-  BLI_path_split_dir_file(filepath, dir, sizeof(dir), file, sizeof(file));
+  BLI_path_split_dir_file(filepath, dir, file);
 
   props_ptr = layout.op(ot,
                         CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Open Location Externally"),
@@ -564,6 +599,22 @@ static void set_layout_context_from_button(bContext *C, Layout &layout, Button *
   }
   layout.context_copy(but->context);
   CTX_store_set(C, layout.context_store());
+}
+
+/**
+ * Buttons for the documentation and developer items the context menu adds itself. Their own
+ * context menu should not show these items again, see: #103589.
+ */
+static bool button_is_context_menu_docs_item(const Button *but)
+{
+  if (but->optype == nullptr) {
+    return false;
+  }
+  const StringRef idname = but->optype->idname;
+  return ELEM(idname,
+              "WM_OT_doc_view_manual_ui_context",
+              "WM_OT_doc_view",
+              "UI_OT_copy_python_command_button");
 }
 
 bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *event)
@@ -585,7 +636,41 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
   const bool is_disabled = but->flag & BUT_DISABLED;
 
   if (is_disabled) {
-    /* Suppress editing commands. */
+    /* Non-editable properties (e.g. from linked data) may be overridable through DynamicOverride
+     * system. */
+    /* FIXME: deduplicate with code below for editable ones! */
+    if (but->rnapoin.data && but->rnaprop) {
+      PointerRNA *ptr = &but->rnapoin;
+      PropertyRNA *prop = but->rnaprop;
+
+      const RNAOverrideStatus override_status = RNA_property_override_status(
+          CTX_data_main(C), CTX_data_scene(C), ptr, prop, -1);
+      const bool is_dynamic_overridable = flag_is_set(override_status.status,
+                                                      eRNAOverrideStatus::DynOverridable);
+
+      if (is_dynamic_overridable) {
+        PointerRNA op_ptr;
+        /* Override Operators */
+        layout.separator();
+
+        if (but->flag & BUT_DYNAMIC_OVERRIDDEN) {
+          op_ptr = layout.op(
+              "UI_OT_dynamic_override_remove_button",
+              CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Remove Dynamic Override"),
+              ICON_NONE,
+              wm::OpCallContext::InvokeDefault,
+              UI_ITEM_NONE);
+        }
+        else {
+          op_ptr = layout.op("UI_OT_dynamic_override_add_button",
+                             CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Add Dynamic Override"),
+                             ICON_NONE,
+                             wm::OpCallContext::InvokeDefault,
+                             UI_ITEM_NONE);
+          RNA_boolean_set(&op_ptr, "all", true);
+        }
+      }
+    }
   }
   else if (but->type == ButtonType::Tab) {
     ButtonTab *tab = static_cast<ButtonTab *>(but);
@@ -594,7 +679,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
       layout.separator();
     }
   }
-  else if (but->rnapoin.data && but->rnaprop) {
+  else if (but->rnapoin && but->rnaprop) {
     PointerRNA *ptr = &but->rnapoin;
     PropertyRNA *prop = but->rnaprop;
     const PropertyType type = RNA_property_type(prop);
@@ -613,9 +698,12 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     const bool is_array_component = (is_array && but->rnaindex != -1);
     const bool is_whole_array = (is_array && but->rnaindex == -1);
 
-    const eRNAOverrideStatus override_status = RNA_property_override_library_status(
-        CTX_data_main(C), ptr, prop, -1);
-    const bool is_overridable = flag_is_set(override_status, eRNAOverrideStatus::LibOverridable);
+    const RNAOverrideStatus override_status = RNA_property_override_status(
+        CTX_data_main(C), CTX_data_scene(C), ptr, prop, -1);
+    const bool is_overridable = flag_is_set(override_status.status,
+                                            eRNAOverrideStatus::LibOverridable);
+    const bool is_dynamic_overridable = flag_is_set(override_status.status,
+                                                    eRNAOverrideStatus::DynOverridable);
 
     /* Set the (button_pointer, button_prop)
      * and pointer data for Python access to the hovered UI element. */
@@ -855,6 +943,28 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
       }
     }
 
+    if (is_dynamic_overridable) {
+      PointerRNA op_ptr;
+      /* Override Operators */
+      layout.separator();
+
+      if (but->flag & BUT_DYNAMIC_OVERRIDDEN) {
+        op_ptr = layout.op("UI_OT_dynamic_override_remove_button",
+                           CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Remove Dynamic Override"),
+                           ICON_NONE,
+                           wm::OpCallContext::InvokeDefault,
+                           UI_ITEM_NONE);
+      }
+      else {
+        op_ptr = layout.op("UI_OT_dynamic_override_add_button",
+                           CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Add Dynamic Override"),
+                           ICON_NONE,
+                           wm::OpCallContext::InvokeDefault,
+                           UI_ITEM_NONE);
+        RNA_boolean_set(&op_ptr, "all", true);
+      }
+    }
+
     if (is_overridable) {
       wmOperatorType *ot;
       PointerRNA op_ptr;
@@ -1020,7 +1130,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
         wmOperatorType *ot = WM_operatortype_find("WM_OT_path_open", true);
         PointerRNA props_ptr;
         char dir[FILE_MAXDIR];
-        BLI_path_split_dir_part(filepath, dir, sizeof(dir));
+        BLI_path_split_dir_part(filepath, dir);
         props_ptr = layout.op(ot,
                               CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Open File Location"),
                               ICON_NONE,
@@ -1033,7 +1143,12 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
   }
 
   /* Download online assets. */
-  if (but->optype && but->opptr && ed::asset::operator_asset_reference_props_is_set(*but->opptr)) {
+  if (but->optype &&
+      ((but->opptr && ed::asset::operator_asset_reference_props_is_set(*but->opptr)) ||
+       /* Node tools are special and store the asset reference in custom data. Allow them to
+        * display the download button as well. */
+       but->optype->flag & OPTYPE_NODE_TOOL))
+  {
     const asset_system::AssetRepresentation *asset = CTX_wm_asset(C);
     if (asset && asset->is_online_only()) {
       layout.op("ASSET_OT_assets_download", {}, ICON_DOWNLOAD);
@@ -1095,7 +1210,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
 
   /* Pointer properties and string properties with
    * prop_search support jumping to target object/bone. */
-  if (but->rnapoin.data && but->rnaprop) {
+  if (but->rnapoin && but->rnaprop) {
     const PropertyType prop_type = RNA_property_type(but->rnaprop);
     if (((prop_type == PROP_POINTER) ||
          (prop_type == PROP_STRING && but->type == ButtonType::SearchMenu &&
@@ -1178,8 +1293,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
 
     /* We want to know if this op has a shortcut, be it hotkey or not. */
     wmKeyMap *km;
-    wmKeyMapItem *kmi = WM_key_event_operator(
-        C, idname, but->opcontext, prop, EVT_TYPE_MASK_ALL, 0, &km);
+    wmKeyMapItem *kmi = shortcut_find(C, but, idname, prop, EVT_TYPE_MASK_ALL, 0, &km);
 
     /* We do have a shortcut, but only keyboard ones are editable that way... */
     if (kmi) {
@@ -1265,7 +1379,8 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     layout.separator();
   }
 
-  { /* Docs */
+  if (!button_is_context_menu_docs_item(but)) {
+    /* Docs */
     if (std::optional<std::string> manual_id = button_online_manual_id(but)) {
       PointerRNA ptr_props;
       layout.op("WM_OT_doc_view_manual_ui_context",
@@ -1282,20 +1397,8 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
         RNA_string_set(&ptr_props, "doc_id", manual_id.value().c_str());
       }
     }
-  }
-
-  if (but->optype && U.flag & USER_DEVELOPER_UI) {
-    layout.op("UI_OT_copy_python_command_button", std::nullopt, ICON_NONE);
-  }
-
-  /* perhaps we should move this into (G.debug & G_DEBUG) - campbell */
-  if (U.flag & USER_DEVELOPER_UI) {
-    if (block_is_menu(but->block) == false) {
-      layout.op("UI_OT_editsource",
-                std::nullopt,
-                ICON_NONE,
-                wm::OpCallContext::InvokeDefault,
-                UI_ITEM_NONE);
+    if (but->optype && U.flag & USER_DEVELOPER_UI) {
+      layout.op("UI_OT_copy_python_command_button", std::nullopt, ICON_NONE);
     }
   }
 
@@ -1307,6 +1410,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
       /* skip */
     }
     else if (ELEM(region->regiontype, RGN_TYPE_HEADER, RGN_TYPE_TOOL_HEADER)) {
+      layout.separator();
       layout.menu_fn(IFACE_("Header"), ICON_NONE, ED_screens_header_tools_menu_create, nullptr);
     }
     else if (region->regiontype == RGN_TYPE_NAV_BAR) {
@@ -1318,6 +1422,10 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     }
     else if (region->regiontype == RGN_TYPE_FOOTER) {
       layout.menu_fn(IFACE_("Footer"), ICON_NONE, ED_screens_footer_tools_menu_create, nullptr);
+    }
+    else if (ELEM(region->regiontype, RGN_TYPE_UI, RGN_TYPE_TOOLS)) {
+      layout.separator();
+      ED_screens_region_flip_menu_create(C, &layout, nullptr);
     }
   }
 
@@ -1339,6 +1447,25 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     menutype_draw(C, mt, &layout.column(false));
   }
 
+  /* Development tools are optional, they should be placed last. */
+  /* perhaps we should move this into (G.debug & G_DEBUG) - campbell */
+  if (U.flag & USER_DEVELOPER_UI) {
+    if (!block_is_menu(but->block) || (but->block->handle && but->block->handle->can_refresh)) {
+      layout.separator();
+      Layout &sub = layout.column(true);
+      if (but->block->handle) {
+        PointerRNA region_ptr = RNA_pointer_create_discrete(
+            id_cast<ID *>(CTX_wm_screen(C)), RNA_Region, but->block->handle->region);
+        sub.context_ptr_set("popup_region", &region_ptr);
+      }
+      sub.op("UI_OT_editsource",
+             std::nullopt,
+             ICON_NONE,
+             wm::OpCallContext::InvokeDefault,
+             UI_ITEM_NONE);
+    }
+  }
+
   if (but->context) {
     CTX_store_set(C, previous_ctx);
   }
@@ -1352,23 +1479,36 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
 /** \name Panel Context Menu
  * \{ */
 
-void popup_context_menu_for_panel(bContext *C, ARegion *region, Panel *panel)
+int popup_context_menu_for_panel(bContext *C, ARegion *region, Panel *panel)
 {
   bScreen *screen = CTX_wm_screen(C);
   const bool has_panel_category = panel_category_tabs_is_visible(region);
   const bool any_item_visible = has_panel_category;
 
   if (!any_item_visible) {
-    return;
+    return WM_UI_HANDLER_CONTINUE;
   }
   if (panel && panel->type->parent != nullptr) {
-    return;
+    return WM_UI_HANDLER_CONTINUE;
+  }
+
+  if (!BKE_regiontype_uses_category_tabs(region->runtime->type)) {
+    return WM_UI_HANDLER_CONTINUE;
   }
 
   PointerRNA ptr = RNA_pointer_create_discrete(&screen->id, RNA_Panel, panel);
 
   PopupMenu *pup = popup_menu_begin(C, IFACE_("Sidebar"), ICON_NONE);
   Layout &layout = *popup_menu_layout(pup);
+
+  if (BKE_regiontype_uses_panel_categories_search(region->runtime->type)) {
+    layout.op("UI_OT_region_start_filter",
+              CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Search..."),
+              ICON_VIEWZOOM,
+              wm::OpCallContext::ExecDefault,
+              UI_ITEM_NONE);
+    layout.separator();
+  }
 
   if (has_panel_category && panel && panel_can_be_pinned(panel)) {
     char tmpstr[80];
@@ -1386,9 +1526,13 @@ void popup_context_menu_for_panel(bContext *C, ARegion *region, Panel *panel)
   }
 
   PointerRNA prefs_ptr = RNA_pointer_create_discrete(nullptr, RNA_PreferencesSystem, &U);
-  layout.prop(&prefs_ptr, "show_panel_tabs_compact", UI_ITEM_NONE, "Compact Tabs", ICON_NONE);
+  layout.prop(
+      &prefs_ptr, "show_panel_tabs_compact", UI_ITEM_NONE, IFACE_("Compact Tabs"), ICON_NONE);
+  layout.separator();
+  ED_screens_region_flip_menu_create(C, &layout, nullptr);
 
   popup_menu_end(C, pup);
+  return WM_UI_HANDLER_BREAK;
 }
 
 /** \} */

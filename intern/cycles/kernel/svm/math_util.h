@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "kernel/closure/volume_util.h"
 #include "kernel/svm/types.h"
 #include "kernel/tables.h"
 
@@ -111,6 +112,12 @@ ccl_device void svm_vector_math(ccl_private FloatType *value,
       break;
     case NODE_VECTOR_MATH_TANGENT:
       *vector = tan(a);
+      break;
+    case NODE_VECTOR_MATH_INTERIOR_VOLUME_SCATTER:
+      *vector = interior_volume_scatter(a, param1);
+      break;
+    case NODE_VECTOR_MATH_INTERIOR_VOLUME_ABSORPTION:
+      *vector = interior_volume_absorption(a, b, param1);
       break;
     default:
       *vector = Float3Type(zero_float3());
@@ -267,7 +274,7 @@ ccl_device float3 svm_math_wavelength_color_xyz(const float lambda_nm)
   const int i = float_to_int(ii);
   float3 color;
 
-  if (i < 0 || i >= 80) {
+  if (i < 0 || i >= WAVELENGTH_RESOLUTION) {
     color = make_float3(0.0f, 0.0f, 0.0f);
   }
   else {

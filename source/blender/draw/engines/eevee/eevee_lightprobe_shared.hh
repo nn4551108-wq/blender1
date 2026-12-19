@@ -2,7 +2,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-/**
+/** \file
+ * \ingroup eevee
+ *
  * Shared code between host and client code-bases.
  */
 
@@ -20,18 +22,18 @@ namespace blender::eevee {
 /** \name Probe Spheres
  * \{ */
 
-struct [[host_shared]] ReflectionProbeLowFreqLight {
+struct ReflectionProbeLowFreqLight {
   packed_float3 direction;
   float ambient;
 };
 
-enum [[host_shared]] LightProbeShape : uint32_t {
-  SHAPE_ELIPSOID,
+enum LightProbeShape : uint32_t {
+  SHAPE_ELLIPSOID,
   SHAPE_CUBOID,
 };
 
 /* Sampling coordinates using UV space. */
-struct [[host_shared]] SphereProbeUvArea {
+struct SphereProbeUvArea {
   /* Offset in UV space to the start of the sampling space of the octahedron map. */
   float2 offset;
   /* Scaling of the squared UV space of the octahedron map. */
@@ -41,7 +43,7 @@ struct [[host_shared]] SphereProbeUvArea {
 };
 
 /* Pixel read/write coordinates using pixel space. */
-struct [[host_shared]] SphereProbePixelArea {
+struct SphereProbePixelArea {
   /* Offset in pixel space to the start of the writing space of the octahedron map.
    * Note that the writing space is not the same as the sampling space as we have borders. */
   int2 offset;
@@ -52,30 +54,30 @@ struct [[host_shared]] SphereProbePixelArea {
 };
 
 /** Mapping data to locate a reflection probe in texture. */
-struct [[host_shared]] SphereProbeData {
+struct SphereProbeData {
   /** Transform to probe local position with non-uniform scaling. */
   float3x4 world_to_probe_transposed;
 
   packed_float3 location;
   /** Shape of the parallax projection. */
   float parallax_distance;
-  enum LightProbeShape parallax_shape;
-  enum LightProbeShape influence_shape;
+  LightProbeShape parallax_shape;
+  LightProbeShape influence_shape;
   /** Influence factor based on the distance to the parallax shape. */
   float influence_scale;
   float influence_bias;
 
-  struct SphereProbeUvArea atlas_coord;
+  SphereProbeUvArea atlas_coord;
 
   /**
    * Irradiance at the probe location encoded as spherical harmonics.
    * Only contain the average luminance. Used for cube-map normalization.
    */
-  struct ReflectionProbeLowFreqLight low_freq_light;
+  ReflectionProbeLowFreqLight low_freq_light;
 };
 
 /** Viewport Display Pass. */
-struct [[host_shared]] SphereProbeDisplayData {
+struct SphereProbeDisplayData {
   int probe_index;
   float display_size;
   float _pad0;
@@ -84,14 +86,14 @@ struct [[host_shared]] SphereProbeDisplayData {
 
 /* Used for sphere probe spherical harmonics extraction. Output one for each thread-group
  * and do a sum afterward. Reduces bandwidth usage. */
-struct [[host_shared]] SphereProbeHarmonic {
+struct SphereProbeHarmonic {
   float4 L0_M0;
   float4 L1_Mn1;
   float4 L1_M0;
   float4 L1_Mp1;
 };
 
-struct [[host_shared]] SphereProbeSunLight {
+struct SphereProbeSunLight {
   float4 direction;
   packed_float3 radiance;
   float _pad0;
@@ -103,7 +105,7 @@ struct [[host_shared]] SphereProbeSunLight {
 /** \name Planar Volume
  * \{ */
 
-struct [[host_shared]] PlanarProbeData {
+struct PlanarProbeData {
   /** Matrices used to render the planar capture. */
   float4x4 viewmat;
   float4x4 winmat;
@@ -122,7 +124,7 @@ struct [[host_shared]] PlanarProbeData {
 };
 
 /** Viewport Display Pass. */
-struct [[host_shared]] PlanarProbeDisplayData {
+struct PlanarProbeDisplayData {
   float4x4 plane_to_world;
   int probe_index;
   float _pad0;
@@ -136,7 +138,7 @@ struct [[host_shared]] PlanarProbeDisplayData {
 /** \name Probe Volume
  * \{ */
 
-struct [[host_shared]] VolumeProbeData {
+struct VolumeProbeData {
   /** World to non-normalized local grid space [0..size-1]. Stored transposed for compactness. */
   float3x4 world_to_grid_transposed;
   /** Number of bricks for this grid. */
@@ -177,7 +179,7 @@ static inline IrradianceBrick irradiance_brick_unpack(IrradianceBrickPacked bric
 /** \name Baking structures
  * \{ */
 
-struct [[host_shared]] SurfelRadiance {
+struct SurfelRadiance {
   /* Actually stores radiance and world (sky) visibility. Stored normalized. */
   float4 front;
   float4 back;
@@ -188,7 +190,7 @@ struct [[host_shared]] SurfelRadiance {
   float _pad1;
 };
 
-struct [[host_shared]] Surfel {
+struct Surfel {
   /** World position of the surfel. */
   packed_float3 position;
   /** Previous surfel index in the ray link-list. Only valid after sorting. */
@@ -214,12 +216,12 @@ struct [[host_shared]] Surfel {
   /** Index of this surfel inside the sorted list. Allow access to previous and next surfel id. */
   int index_in_sorted_list;
   /** Surface radiance: Emission + Direct Lighting. */
-  struct SurfelRadiance radiance_direct;
+  SurfelRadiance radiance_direct;
   /** Surface radiance: Indirect Lighting. Double buffered to avoid race conditions. */
-  struct SurfelRadiance radiance_indirect[2];
+  SurfelRadiance radiance_indirect[2];
 };
 
-struct [[host_shared]] CaptureInfoData {
+struct CaptureInfoData {
   /** Grid size without padding. */
   packed_int3 irradiance_grid_size;
   /** True if the surface shader needs to write the surfel data. */
@@ -266,10 +268,10 @@ struct [[host_shared]] CaptureInfoData {
   bool32_t capture_emission;
   int _pad0;
   /* World light probe atlas coordinate. */
-  struct SphereProbeUvArea world_atlas_coord;
+  SphereProbeUvArea world_atlas_coord;
 };
 
-struct [[host_shared]] SurfelListInfoData {
+struct SurfelListInfoData {
   /** Size of the grid used to project the surfels into linked lists. */
   int2 ray_grid_size;
   /** Maximum number of list. Is equal to `ray_grid_size.x * ray_grid_size.y`. */

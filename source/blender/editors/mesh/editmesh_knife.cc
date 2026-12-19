@@ -14,10 +14,11 @@
 
 #include "BLF_api.hh"
 
-#include "BLI_linklist.hh"
+#include "BLI_array.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
 #include "BLI_math_color_c.hh"
+#include "BLI_math_geom.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
@@ -41,6 +42,7 @@
 #include "BKE_scene.hh"
 #include "BKE_screen.hh"
 #include "BKE_unit.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "GPU_immediate.hh"
 #include "GPU_matrix.hh"
@@ -63,6 +65,7 @@
 #include "UI_resources.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "DEG_depsgraph_query.hh"
@@ -211,7 +214,8 @@ struct KnifeObjectInfo {
   Array<int3> tri_indices;
 
   /** Only assigned for convenient access. */
-  BMEditMesh *em;
+  EditMesh *em;
+  BMesh *bm;
 };
 
 enum KnifeMode { MODE_IDLE, MODE_DRAGGING, MODE_CONNECT, MODE_PANNING };
@@ -454,13 +458,12 @@ static void knifetool_draw_visible_distances(const KnifeTool_OpData *kcd)
   }
   else {
     BKE_unit_value_as_string_scaled(
-        numstr, sizeof(numstr), cut_len, distance_precision, B_UNIT_LENGTH, unit, false, true);
+        numstr, cut_len, distance_precision, B_UNIT_LENGTH, unit, false, true);
   }
 
-  BLF_enable(blf_mono_font, BLF_ROTATION);
-  BLF_size(blf_mono_font, font_size * UI_SCALE_FAC);
-  BLF_rotation(blf_mono_font, 0.0f);
-  BLF_width_and_height(blf_mono_font, numstr, sizeof(numstr), &numstr_size[0], &numstr_size[1]);
+  BLFStyle font_style = BLF_default_mono_style();
+  font_style.size = font_size * UI_SCALE_FAC;
+  BLF_width_and_height(font_style, numstr, &numstr_size[0], &numstr_size[1]);
 
   /* Center text. */
   mid_v2_v2v2(posit, kcd->prev.mval, kcd->curr.mval);
@@ -484,10 +487,10 @@ static void knifetool_draw_visible_distances(const KnifeTool_OpData *kcd)
   uchar color_text[3];
   ui::theme::get_color_3ubv(TH_TEXT, color_text);
 
-  BLF_color3ubv(blf_mono_font, color_text);
-  BLF_position(blf_mono_font, posit[0], posit[1], 0.0f);
-  BLF_draw(blf_mono_font, numstr, sizeof(numstr));
-  BLF_disable(blf_mono_font, BLF_ROTATION);
+  BLFDrawParams params;
+  rgb_uchar_to_float(params.color, color_text);
+  params.position = float3(posit[0], posit[1], 0.0f);
+  BLF_draw(font_style, params, numstr);
 
   GPU_matrix_pop();
   GPU_matrix_pop_projection();
@@ -583,20 +586,13 @@ static void knifetool_draw_angle(const KnifeTool_OpData *kcd,
     SNPRINTF_UTF8(numstr, "%.*f" BLI_STR_UTF8_DEGREE_SIGN, angle_precision, RAD2DEGF(angle));
   }
   else {
-    BKE_unit_value_as_string(numstr,
-                             sizeof(numstr),
-                             double(angle),
-                             angle_precision,
-                             B_UNIT_ROTATION,
-                             unit,
-                             false,
-                             true);
+    BKE_unit_value_as_string(
+        numstr, double(angle), angle_precision, B_UNIT_ROTATION, unit, false, true);
   }
 
-  BLF_enable(blf_mono_font, BLF_ROTATION);
-  BLF_size(blf_mono_font, font_size * UI_SCALE_FAC);
-  BLF_rotation(blf_mono_font, 0.0f);
-  BLF_width_and_height(blf_mono_font, numstr, sizeof(numstr), &numstr_size[0], &numstr_size[1]);
+  BLFStyle font_style = BLF_default_mono_style();
+  font_style.size = font_size * UI_SCALE_FAC;
+  BLF_width_and_height(font_style, numstr, &numstr_size[0], &numstr_size[1]);
 
   posit[0] = mid_ss[0] + (cap_size * 2.0f);
   posit[1] = mid_ss[1] - (numstr_size[1] / 2.0f);
@@ -618,11 +614,10 @@ static void knifetool_draw_angle(const KnifeTool_OpData *kcd,
   uchar color_text[3];
   ui::theme::get_color_3ubv(TH_TEXT, color_text);
 
-  BLF_color3ubv(blf_mono_font, color_text);
-  BLF_position(blf_mono_font, posit[0], posit[1], 0.0f);
-  BLF_rotation(blf_mono_font, 0.0f);
-  BLF_draw(blf_mono_font, numstr, sizeof(numstr));
-  BLF_disable(blf_mono_font, BLF_ROTATION);
+  BLFDrawParams params;
+  rgb_uchar_to_float(params.color, color_text);
+  params.position = float3(posit[0], posit[1], 0.0f);
+  BLF_draw(font_style, params, numstr);
 
   GPU_matrix_pop();
   GPU_matrix_pop_projection();
@@ -644,7 +639,7 @@ static void knifetool_draw_visible_angles(const KnifeTool_OpData *kcd)
     float angle = 0.0f;
     float *end;
 
-    kfe = static_cast<KnifeEdge *>((static_cast<LinkData *>(kfv->edges.first))->data);
+    kfe = static_cast<KnifeEdge *>(kfv->edges.first()->data);
     for (LinkData &ref : kfv->edges) {
       tempkfe = static_cast<KnifeEdge *>(ref.data);
       if (tempkfe->v1 != kfv) {
@@ -727,7 +722,7 @@ static void knifetool_draw_visible_angles(const KnifeTool_OpData *kcd)
     }
     else {
       /* Choose minimum angle edge. */
-      kfe = static_cast<KnifeEdge *>((static_cast<LinkData *>(kfv->edges.first))->data);
+      kfe = static_cast<KnifeEdge *>(kfv->edges.first()->data);
       for (LinkData &ref : kfv->edges) {
         tempkfe = static_cast<KnifeEdge *>(ref.data);
         if (tempkfe->v1 != kfv) {
@@ -1172,7 +1167,7 @@ static bool knife_bm_face_is_not_hidden(BMFace *f)
 static void knife_bvh_init(KnifeTool_OpData *kcd)
 {
   Object *ob;
-  BMEditMesh *em;
+  EditMesh *em;
 
   /* Test Function. */
   bool (*test_fn)(BMFace *);
@@ -1271,7 +1266,7 @@ static void knife_bvh_raycast_cb(void *userdata,
   KnifeTool_OpData *kcd = static_cast<KnifeTool_OpData *>(userdata);
   BMLoop *const *ltri = nullptr;
   Object *ob;
-  BMEditMesh *em;
+  EditMesh *em;
 
   float dist;
   bool isect;
@@ -1515,7 +1510,7 @@ static BMElem *bm_elem_from_knife_vert(KnifeVert *kfv, KnifeEdge **r_kfe)
   /* face? */
   if (ele_test == nullptr) {
     if (kfe->faces.is_single()) {
-      ele_test = static_cast<BMElem *>((static_cast<LinkData *>(kfe->faces.first))->data);
+      ele_test = static_cast<BMElem *>(kfe->faces.first()->data);
     }
   }
 
@@ -1811,6 +1806,14 @@ static void knife_start_cut(KnifeTool_OpData *kcd, const float2 &mval)
   ED_view3d_win_to_ray_clipped(
       kcd->vc.depsgraph, kcd->region, kcd->vc.v3d, mval, ray_orig, ray_dir, false);
 
+  /* Make sure we have a reasonable `prev.cage` for #knife_snap_curr() to work with in case it
+   * finds no hits. */
+  if (kcd->prev.vert == nullptr && kcd->prev.edge == nullptr) {
+    float ofs_local[3];
+    negate_v3_v3(ofs_local, kcd->vc.rv3d->ofs);
+    ED_view3d_win_to_3d(kcd->vc.v3d, kcd->region, ofs_local, mval, kcd->prev.cage);
+  }
+
   knife_snap_curr(kcd, mval, ray_orig, ray_dir, nullptr, nullptr);
   kcd->prev = kcd->curr;
   kcd->mdata.is_stored = false;
@@ -2061,7 +2064,7 @@ static void knife_cut_face(KnifeTool_OpData *kcd, BMFace *f, ListBaseT<LinkData>
     return;
   }
 
-  for (r = static_cast<LinkData *>(hits->first); r->next; r = r->next) {
+  for (r = hits->first(); r->next; r = r->next) {
     knife_add_single_cut(
         kcd, static_cast<KnifeLineHit *>(r->data), static_cast<KnifeLineHit *>(r->next->data), f);
   }
@@ -2205,8 +2208,7 @@ static int sort_verts_by_dist_cb(void *co_p, const void *cur_a_p, const void *cu
 static void knife_make_cuts(KnifeTool_OpData *kcd, int ob_index)
 {
   Object *ob = kcd->objects[ob_index];
-  BMEditMesh *em = BKE_editmesh_from_object(ob);
-  BMesh *bm = em->bm;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
   KnifeEdge *kfe;
   KnifeVert *kfv;
   BMEdge *enew;
@@ -2282,7 +2284,7 @@ static void knife_make_cuts(KnifeTool_OpData *kcd, int ob_index)
   }
 
   if (kcd->only_select) {
-    EDBM_flag_disable_all(em, BM_ELEM_SELECT);
+    EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
   }
 
   /* Do cuts for each face. */
@@ -2393,7 +2395,7 @@ static void knife_finish_cut(KnifeTool_OpData *kcd)
  * to hash lookup routine; will reverse this in the get routine.
  * Doing this lazily rather than all at once for all faces.
  */
-static void set_lowest_face_tri(KnifeTool_OpData *kcd, BMEditMesh *em, BMFace *f, int index)
+static void set_lowest_face_tri(KnifeTool_OpData *kcd, EditMesh *em, BMFace *f, int index)
 {
   int i;
 
@@ -2446,7 +2448,7 @@ static bool knife_ray_intersect_face(KnifeTool_OpData *kcd,
                                      float hit_cageco[3])
 {
   Object *ob = kcd->objects[ob_index];
-  BMEditMesh *em = BKE_editmesh_from_object(ob);
+  EditMesh *em = BKE_editmesh_from_object(ob);
 
   int tottri, tri_i;
   float raydir[3];
@@ -2516,7 +2518,6 @@ static bool knife_ray_intersect_face(KnifeTool_OpData *kcd,
 static void calc_ortho_extent(KnifeTool_OpData *kcd)
 {
   Object *ob;
-  BMEditMesh *em;
   BMIter iter;
   BMVert *v;
   float min[3], max[3];
@@ -2525,18 +2526,18 @@ static void calc_ortho_extent(KnifeTool_OpData *kcd)
 
   for (int ob_index = 0; ob_index < kcd->objects.size(); ob_index++) {
     ob = kcd->objects[ob_index];
-    em = BKE_editmesh_from_object(ob);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
 
     const Span<float3> positions_cage = kcd->objects_info[ob_index].positions_cage;
     if (!positions_cage.is_empty()) {
-      for (int i = 0; i < em->bm->totvert; i++) {
+      for (int i = 0; i < bm->totvert; i++) {
         copy_v3_v3(ws, positions_cage[i]);
         mul_m4_v3(ob->object_to_world().ptr(), ws);
         minmax_v3v3_v3(min, max, ws);
       }
     }
     else {
-      BM_ITER_MESH (v, &iter, em->bm, BM_VERTS_OF_MESH) {
+      BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
         copy_v3_v3(ws, v->co);
         mul_m4_v3(ob->object_to_world().ptr(), ws);
         minmax_v3v3_v3(min, max, ws);
@@ -2655,8 +2656,12 @@ static bool point_is_visible(KnifeTool_OpData *kcd,
       copy_v3_v3(view_clip[0], p_ofs);
       madd_v3_v3v3fl(view_clip[1], p_ofs, view, dist);
 
-      if (clip_segment_v3_plane_n(
-              view_clip[0], view_clip[1], kcd->vc.rv3d->clip_local, 6, view_clip[0], view_clip[1]))
+      if (clip_segment_v3_plane_n(view_clip[0],
+                                  view_clip[1],
+                                  kcd->vc.rv3d->runtime->clip_local,
+                                  6,
+                                  view_clip[0],
+                                  view_clip[1]))
       {
         dist = len_v3v3(p_ofs, view_clip[1]);
       }
@@ -2722,7 +2727,7 @@ static void knife_linehit_set(KnifeTool_OpData *kcd,
   /* Find position along screen line, used for sorting. */
   r_hit->l = len_v2v2(sco, s1) / len_v2v2(s2, s1);
 
-  r_hit->m = dot_m4_v3_row_z(kcd->vc.rv3d->persmatob, cage);
+  r_hit->m = dot_m4_v3_row_z(kcd->vc.rv3d->runtime->persmatob, cage);
 
   r_hit->v = v;
 
@@ -2830,7 +2835,7 @@ static void knife_find_line_hits(KnifeTool_OpData *kcd)
   Set<KnifeVert *> kfvs;
 
   Object *ob;
-  BMEditMesh *em;
+  EditMesh *em;
 
   for (i = 0, result = results; i < tot; i++, result++) {
     uint ob_index = 0;
@@ -3870,22 +3875,26 @@ static void knifetool_init_obinfo(KnifeTool_OpData *kcd,
   KnifeObjectInfo *obinfo = &kcd->objects_info[ob_index];
 
   if (BKE_editmesh_eval_orig_map_available(mesh_eval, &mesh_orig)) {
-    BMEditMesh &em_eval = *mesh_eval.runtime->edit_mesh;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+    EditMesh &em_eval = *mesh_eval.runtime->edit_mesh;
     obinfo->em = &em_eval;
+    obinfo->bm = bm;
     obinfo->positions_cage = BKE_editmesh_vert_coords_alloc(
-        kcd->vc.depsgraph, &em_eval, scene_eval, obedit_eval);
+        kcd->vc.depsgraph, bm, scene_eval, obedit_eval);
   }
   else {
     obinfo->em = mesh_orig.runtime->edit_mesh.get();
-    obinfo->positions_cage = BM_mesh_vert_coords_alloc(obinfo->em->bm);
+    obinfo->bm = BKE_editmesh_bmesh_ensure(ob);
+    obinfo->positions_cage = BM_mesh_vert_coords_alloc(obinfo->bm);
   }
 
-  BM_mesh_elem_index_ensure(obinfo->em->bm, BM_VERT);
+  BM_mesh_elem_index_ensure(obinfo->bm, BM_VERT);
 
   if (use_tri_indices) {
+    const Span<std::array<BMLoop *, 3>> looptris = obinfo->em->looptris;
     obinfo->tri_indices.reinitialize(obinfo->em->looptris.size());
-    for (int i = 0; i < obinfo->em->looptris.size(); i++) {
-      const std::array<BMLoop *, 3> &ltri = obinfo->em->looptris[i];
+    for (int i = 0; i < looptris.size(); i++) {
+      const std::array<BMLoop *, 3> &ltri = looptris[i];
       obinfo->tri_indices[i][0] = BM_elem_index_get(ltri[0]->v);
       obinfo->tri_indices[i][1] = BM_elem_index_get(ltri[1]->v);
       obinfo->tri_indices[i][2] = BM_elem_index_get(ltri[2]->v);
@@ -3947,7 +3956,7 @@ static void knifetool_init(ViewContext *vc,
   kcd->objects = std::move(objects);
 
   Object *ob;
-  BMEditMesh *em;
+  EditMesh *em;
   kcd->objects_info.reinitialize(kcd->objects.size());
   for (int ob_index = 0; ob_index < kcd->objects.size(); ob_index++) {
     ob = kcd->objects[ob_index];
@@ -4111,9 +4120,10 @@ static void knifetool_finish_single_pre(KnifeTool_OpData *kcd, int ob_index)
  */
 static void knifetool_finish_single_post(KnifeTool_OpData * /*kcd*/, Object *ob)
 {
-  BMEditMesh *em = BKE_editmesh_from_object(ob);
-  EDBM_selectmode_flush(em);
-  EDBM_uvselect_clear(em);
+  EditMesh *em = BKE_editmesh_from_object(ob);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+  EDBM_selectmode_flush(bm, em->selectmode);
+  EDBM_uvselect_clear(bm);
 
   EDBMUpdate_Params params{};
   params.calc_looptris = true;
@@ -4184,7 +4194,6 @@ wmKeyMap *knifetool_modal_keymap(wmKeyConfig *keyconf)
       {KNF_MODAL_X_AXIS, "X_AXIS", 0, "X Axis Locking", ""},
       {KNF_MODAL_Y_AXIS, "Y_AXIS", 0, "Y Axis Locking", ""},
       {KNF_MODAL_Z_AXIS, "Z_AXIS", 0, "Z Axis Locking", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_find(keyconf, "Knife Tool Modal Map");
@@ -4607,8 +4616,8 @@ static wmOperatorStatus knifetool_invoke(bContext *C, wmOperator *op, const wmEv
   if (only_select) {
     bool faces_selected = false;
     for (Object *obedit : kcd->objects) {
-      BMEditMesh *em = BKE_editmesh_from_object(obedit);
-      if (em->bm->totfacesel != 0) {
+      const BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+      if (bm->totfacesel != 0) {
         faces_selected = true;
       }
     }
@@ -4663,13 +4672,11 @@ void MESH_OT_knife_tool(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* Properties. */
-  PropertyRNA *prop;
   static const EnumPropertyItem visible_measurements_items[] = {
       {KNF_MEASUREMENT_NONE, "NONE", 0, "None", "Show no measurements"},
       {KNF_MEASUREMENT_BOTH, "BOTH", 0, "Both", "Show both distances and angles"},
       {KNF_MEASUREMENT_DISTANCE, "DISTANCE", 0, "Distance", "Show just distance measurements"},
       {KNF_MEASUREMENT_ANGLE, "ANGLE", 0, "Angle", "Show just angle measurements"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem angle_snapping_items[] = {
@@ -4680,46 +4687,43 @@ void MESH_OT_knife_tool(wmOperatorType *ot)
        0,
        "Relative",
        "Angle snapping relative to the previous cut edge"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  RNA_def_boolean(ot->srna,
-                  "use_occlude_geometry",
-                  true,
-                  "Occlude Geometry",
-                  "Only cut the front most geometry");
-  RNA_def_boolean(ot->srna, "only_selected", false, "Only Selected", "Only cut selected geometry");
-  RNA_def_boolean(ot->srna, "xray", true, "X-Ray", "Show cuts hidden by geometry");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_occlude_geometry")
+      .label("Occlude Geometry")
+      .description("Only cut the front most geometry")
+      .default_value(true);
+  srna.add_bool("only_selected").label("Only Selected").description("Only cut selected geometry");
+  srna.add_bool("xray")
+      .label("X-Ray")
+      .description("Show cuts hidden by geometry")
+      .default_value(true);
 
-  prop = RNA_def_enum(ot->srna,
-                      "visible_measurements",
-                      visible_measurements_items,
-                      KNF_MEASUREMENT_NONE,
-                      "Measurements",
-                      "Visible distance and angle measurements");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MESH);
+  srna.add_enum("visible_measurements")
+      .label("Measurements")
+      .description("Visible distance and angle measurements")
+      .items(visible_measurements_items)
+      .default_value(KNF_MEASUREMENT_NONE)
+      .translation_context(BLT_I18NCONTEXT_ID_MESH);
 
-  prop = RNA_def_enum(ot->srna,
-                      "angle_snapping",
-                      angle_snapping_items,
-                      KNF_CONSTRAIN_ANGLE_MODE_NONE,
-                      "Angle Snapping",
-                      "Angle snapping mode");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MESH);
+  srna.add_enum("angle_snapping")
+      .label("Angle Snapping")
+      .description("Angle snapping mode")
+      .items(angle_snapping_items)
+      .default_value(KNF_CONSTRAIN_ANGLE_MODE_NONE)
+      .translation_context(BLT_I18NCONTEXT_ID_MESH);
 
-  prop = RNA_def_float(ot->srna,
-                       "angle_snapping_increment",
-                       DEG2RADF(KNIFE_DEFAULT_ANGLE_SNAPPING_INCREMENT),
-                       DEG2RADF(KNIFE_MIN_ANGLE_SNAPPING_INCREMENT),
-                       DEG2RADF(KNIFE_MAX_ANGLE_SNAPPING_INCREMENT),
-                       "Angle Snap Increment",
-                       "The angle snap increment used when in constrained angle mode",
-                       DEG2RADF(KNIFE_MIN_ANGLE_SNAPPING_INCREMENT),
-                       DEG2RADF(KNIFE_MAX_ANGLE_SNAPPING_INCREMENT));
-  RNA_def_property_subtype(prop, PROP_ANGLE);
+  srna.add_float("angle_snapping_increment")
+      .label("Angle Snap Increment")
+      .description("The angle snap increment used when in constrained angle mode")
+      .default_value(DEG2RADF(KNIFE_DEFAULT_ANGLE_SNAPPING_INCREMENT))
+      .range(DEG2RADF(KNIFE_MIN_ANGLE_SNAPPING_INCREMENT),
+             DEG2RADF(KNIFE_MAX_ANGLE_SNAPPING_INCREMENT))
+      .step(1)
+      .subtype(PROP_ANGLE);
 
-  prop = RNA_def_boolean(ot->srna, "wait_for_input", true, "Wait for Input", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("wait_for_input").label("Wait for Input").default_value(true).hidden().skip_save();
 }
 
 /** \} */
@@ -4730,16 +4734,12 @@ void MESH_OT_knife_tool(wmOperatorType *ot)
  * Can be used for internal slicing operations.
  * \{ */
 
-static bool edbm_mesh_knife_point_isect(LinkNode *polys, const float cent_ss[2])
+static bool edbm_mesh_knife_point_isect(const Span<Array<float2>> polys, const float2 cent_ss)
 {
-  LinkNode *p = polys;
   int isect = 0;
 
-  while (p) {
-    const float (*mval_fl)[2] = static_cast<const float (*)[2]>(p->link);
-    const int mval_tot = MEM_allocN_len(mval_fl) / sizeof(*mval_fl);
-    isect += int(isect_point_poly_v2(cent_ss, mval_fl, mval_tot - 1));
-    p = p->next;
+  for (const Array<float2> &poly : polys) {
+    isect += int(math::isect_point_poly(cent_ss, poly.as_span().drop_back(1)));
   }
 
   if (isect % 2) {
@@ -4748,8 +4748,11 @@ static bool edbm_mesh_knife_point_isect(LinkNode *polys, const float cent_ss[2])
   return false;
 }
 
-void EDBM_mesh_knife(
-    ViewContext *vc, const Span<Object *> objects, LinkNode *polys, bool use_tag, bool cut_through)
+void EDBM_mesh_knife(ViewContext *vc,
+                     const Span<Object *> objects,
+                     const Span<Array<float2>> polys,
+                     bool use_tag,
+                     bool cut_through)
 {
   KnifeTool_OpData *kcd;
 
@@ -4781,26 +4784,19 @@ void EDBM_mesh_knife(
 
   /* Execute. */
   {
-    LinkNode *p = polys;
-
     knife_recalc_ortho(kcd);
 
-    while (p) {
-      const float (*mval_fl)[2] = static_cast<const float (*)[2]>(p->link);
-      const int mval_tot = MEM_allocN_len(mval_fl) / sizeof(*mval_fl);
-      int i;
-
-      knife_start_cut(kcd, mval_fl[0]);
+    for (const Array<float2> &poly : polys) {
+      knife_start_cut(kcd, poly[0]);
       kcd->mode = MODE_DRAGGING;
 
-      for (i = 1; i < mval_tot; i++) {
-        knifetool_update_mval(kcd, mval_fl[i]);
+      for (const float2 &mval : poly.as_span().drop_front(1)) {
+        knifetool_update_mval(kcd, mval);
         knife_add_cut(kcd);
       }
 
       knife_finish_cut(kcd);
       kcd->mode = MODE_IDLE;
-      p = p->next;
     }
   }
 
@@ -4809,21 +4805,20 @@ void EDBM_mesh_knife(
     /* See #knifetool_finish_ex for why multiple passes are needed. */
     for (int ob_index : kcd->objects.index_range()) {
       Object *ob = kcd->objects[ob_index];
-      BMEditMesh *em = BKE_editmesh_from_object(ob);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
 
       if (use_tag) {
-        BM_mesh_elem_hflag_enable_all(em->bm, BM_EDGE, BM_ELEM_TAG, false);
+        BM_mesh_elem_hflag_enable_all(bm, BM_EDGE, BM_ELEM_TAG, false);
       }
 
       knifetool_finish_single_pre(kcd, ob_index);
     }
 
     for (Object *ob : kcd->objects) {
-      BMEditMesh *em = BKE_editmesh_from_object(ob);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
 
       /* Tag faces inside! */
       if (use_tag) {
-        BMesh *bm = em->bm;
         BMEdge *e;
         BMIter iter;
         bool keep_search;

@@ -2,6 +2,12 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+#include <fmt/format.h>
+
+#include "BLI_array_utils.hh"
+#include "BLI_generic_array.hh"
+#include "BLI_implicit_sharing.hh"
+
 #include "BKE_curves.hh"
 #include "BKE_grease_pencil.hh"
 #include "BKE_instances.hh"
@@ -23,7 +29,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.use_custom_socket_order();
   b.allow_any_socket_order();
 
-  b.add_input<decl::Geometry>("Target"_ustr);
+  auto &target_geo = b.add_input<decl::Geometry>("Target"_ustr);
   b.add_output<decl::Geometry>("Target"_ustr).align_with_previous().propagate_all_geometry();
   b.add_output<decl::String>("Transferred Names"_ustr)
       .structure_type(StructureType::List)
@@ -40,10 +46,10 @@ static void node_declare(NodeDeclarationBuilder &b)
 
     for (BaseSocketDeclarationBuilder *socket : sockets) {
       socket->default_input_type(NODE_DEFAULT_INPUT_INDEX_FIELD);
-      socket->structure_type(StructureType::Field);
+      socket->evaluated_geometry_field({target_geo.index()});
     }
   }
-  b.add_input<decl::Geometry>("Source"_ustr);
+  auto &source_geo = b.add_input<decl::Geometry>("Source"_ustr);
   {
     auto &p = b.add_panel("Source IDs"_ustr).default_closed(true);
     Vector<BaseSocketDeclarationBuilder *> sockets;
@@ -56,7 +62,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 
     for (BaseSocketDeclarationBuilder *socket : sockets) {
       socket->default_input_type(NODE_DEFAULT_INPUT_INDEX_FIELD);
-      socket->structure_type(StructureType::Field);
+      socket->evaluated_geometry_field({source_geo.index()});
     }
   }
 
@@ -75,12 +81,30 @@ static void node_declare(NodeDeclarationBuilder &b)
 }
 
 static bool should_transfer(const Span<StringPattern> patterns,
+                            const bke::AttrDomain domain,
                             const StringRef name,
                             const bool exclude_names,
                             MutableSpan<bool> r_found_attribute_using_pattern)
 {
-  if (ELEM(name, ".corner_vert", ".corner_edge", ".edge_verts")) {
-    return false;
+  switch (domain) {
+    case bke::AttrDomain::Edge:
+      if (ELEM(name, ".edge_verts")) {
+        return false;
+      }
+      break;
+    case bke::AttrDomain::Corner:
+      if (ELEM(name, ".corner_vert", ".corner_edge")) {
+        return false;
+      }
+      break;
+    case bke::AttrDomain::Instance:
+      if (ELEM(name, ".reference_index")) {
+        return false;
+      }
+      break;
+
+    default:
+      break;
   }
   bool match_found = false;
   for (const int pattern_i : patterns.index_range()) {
@@ -94,6 +118,25 @@ static bool should_transfer(const Span<StringPattern> patterns,
     return !match_found;
   }
   return match_found;
+}
+
+/**
+ * Add an attribute that takes ownership of the array. When `replace_existing` is true, an existing
+ * attribute with the same name is replaced.
+ */
+static bool add_attribute_with_array(bke::MutableAttributeAccessor &attributes,
+                                     const StringRef name,
+                                     const AttrDomain domain,
+                                     const bke::AttrType type,
+                                     GArray<> array,
+                                     const bool replace_existing)
+{
+  auto *sharing_info = new ImplicitSharedValue<GArray<>>(std::move(array));
+  const bke::AttributeInitShared init(sharing_info->data.data(), *sharing_info);
+  const bool success = replace_existing ? attributes.add_override(name, domain, type, init) :
+                                          attributes.add(name, domain, type, init);
+  sharing_info->remove_user_and_delete_if_last();
+  return success;
 }
 
 static void transfer_attributes(
@@ -124,7 +167,9 @@ static void transfer_attributes(
   Map<bke::AttrDomain, IDs> ids_by_domain;
   Vector<AttrItem> items;
   src_attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
-    if (should_transfer(patterns, iter.name, exclude_names, r_found_attribute_using_pattern)) {
+    if (should_transfer(
+            patterns, iter.domain, iter.name, exclude_names, r_found_attribute_using_pattern))
+    {
       items.append({iter.name, iter.domain, iter.data_type});
       ids_by_domain.lookup_or_add_default(iter.domain);
     }
@@ -156,19 +201,8 @@ static void transfer_attributes(
     dst_evaluator.evaluate();
     const VArraySpan<int> dst_ids = dst_evaluator.get_evaluated<int>(0);
 
-    Map<int, int> src_index_by_id;
-    for (const int i : IndexRange(src_size)) {
-      const int id = src_ids[i];
-      src_index_by_id.add(id, i);
-    }
     ids.src_by_dst_index.reinitialize(dst_size);
-    threading::parallel_for(IndexRange(dst_size), 2048, [&](const IndexRange range) {
-      for (const int dst_i : range) {
-        const int dst_id = dst_ids[dst_i];
-        const int src_i = src_index_by_id.lookup_default(dst_id, -1);
-        ids.src_by_dst_index[dst_i] = src_i;
-      }
-    });
+    array_utils::map_ids_to_indices(src_ids, dst_ids, ids.src_by_dst_index);
     ids.gather_mask = array_utils::indices_non_negative(
         IndexMask(dst_size), ids.src_by_dst_index, scope.allocator());
     ids.default_mask = ids.gather_mask.complement(IndexMask(dst_size), scope.allocator());
@@ -247,39 +281,29 @@ static void transfer_attributes(
         if (!adapted_old_dst) {
           continue;
         }
-        void *dst_data = MEM_new_array_uninitialized_aligned(
-            dst_size, type.size, type.alignment, __func__);
-        src_attr.varray.materialize_to_uninitialized(copy_slice, dst_data);
+        GArray<> dst_data(type, dst_size, NoInitialization());
+        src_attr.varray.materialize_to_uninitialized(copy_slice, dst_data.data());
         adapted_old_dst.varray.materialize_to_uninitialized(
-            IndexRange(dst_size).drop_front(copy_num), dst_data);
-        if (dst_attributes.add_override(
-                item.name, item.domain, item.type, bke::AttributeInitMoveArray(dst_data)))
+            IndexRange(dst_size).drop_front(copy_num), dst_data.data());
+        if (add_attribute_with_array(
+                dst_attributes, item.name, item.domain, item.type, std::move(dst_data), true))
         {
           r_transferred_names.add(item.name);
-          continue;
         }
-        /* Transfer failed. */
-        type.destruct_n(dst_data, dst_size);
-        MEM_delete_void(dst_data);
         continue;
       }
 
       /* Create a new array, copy the first few elements and fill the rest with the defaults. */
-      void *dst_data = MEM_new_array_uninitialized_aligned(
-          dst_size, type.size, type.alignment, __func__);
-      GMutableSpan dst(type, dst_data, dst_size);
-      array_utils::copy(src_attr.varray.slice(copy_slice), dst.slice(copy_slice));
+      GArray<> dst_data(type, dst_size, NoInitialization());
+      array_utils::copy(src_attr.varray.slice(copy_slice),
+                        dst_data.as_mutable_span().slice(copy_slice));
       type.fill_construct_indices(
-          type.default_value(), dst_data, IndexRange(dst_size).drop_front(copy_num));
-      if (dst_attributes.add(
-              item.name, item.domain, item.type, bke::AttributeInitMoveArray(dst_data)))
+          type.default_value(), dst_data.data(), IndexRange(dst_size).drop_front(copy_num));
+      if (add_attribute_with_array(
+              dst_attributes, item.name, item.domain, item.type, std::move(dst_data), false))
       {
         r_transferred_names.add(item.name);
-        continue;
       }
-      /* Transfer failed. */
-      type.destruct_n(dst_data, dst_size);
-      MEM_delete_void(dst_data);
       continue;
     }
 
@@ -297,55 +321,49 @@ static void transfer_attributes(
       }
       /* Try writing into an existing attribute buffer. */
       if (has_matching_existing_attribute) {
-        bke::GSpanAttributeWriter dst_attr = dst_attributes.lookup_or_add_for_write_only_span(
-            item.name, item.domain, item.type);
-        BLI_assert(dst_attr);
-        bke::attribute_math::gather(*src_attr, ids.src_by_dst_index, dst_attr.span);
-        dst_attr.finish();
-        r_transferred_names.add(item.name);
+        if (bke::GSpanAttributeWriter dst_attr = dst_attributes.lookup_or_add_for_write_only_span(
+                item.name, item.domain, item.type))
+        {
+          BLI_assert(dst_attr);
+          array_utils::gather(*src_attr, ids.src_by_dst_index, dst_attr.span);
+          dst_attr.finish();
+          r_transferred_names.add(item.name);
+        }
         continue;
       }
       /* Create a new array for the attribute. */
-      void *dst_data = MEM_new_array_uninitialized_aligned(
-          dst_size, type.size, type.alignment, __func__);
-      bke::attribute_math::gather(*src_attr, ids.src_by_dst_index, {type, dst_data, dst_size});
-      if (dst_attributes.add_override(
-              item.name, item.domain, item.type, bke::AttributeInitMoveArray(dst_data)))
+      GArray<> dst_data(type, dst_size, NoInitialization());
+      array_utils::gather(*src_attr, ids.src_by_dst_index, dst_data.as_mutable_span());
+      if (add_attribute_with_array(
+              dst_attributes, item.name, item.domain, item.type, std::move(dst_data), true))
       {
         r_transferred_names.add(item.name);
-        continue;
       }
-      /* Transfer failed. */
-      type.destruct_n(dst_data, dst_size);
-      MEM_delete_void(dst_data);
       continue;
     }
 
     /* A subset of the indices are transferred, first try to write them into an existing array. */
     if (has_matching_existing_attribute) {
-      bke::GSpanAttributeWriter dst_attr = dst_attributes.lookup_or_add_for_write_span(
-          item.name, item.domain, item.type);
-      BLI_assert(dst_attr);
-      bke::attribute_math::gather(*src_attr, ids.src_by_dst_index, ids.gather_mask, dst_attr.span);
-      dst_attr.finish();
-      r_transferred_names.add(item.name);
+      if (bke::GSpanAttributeWriter dst_attr = dst_attributes.lookup_or_add_for_write_span(
+              item.name, item.domain, item.type))
+      {
+        BLI_assert(dst_attr);
+        array_utils::gather(*src_attr, ids.src_by_dst_index, ids.gather_mask, dst_attr.span);
+        dst_attr.finish();
+        r_transferred_names.add(item.name);
+      }
       continue;
     }
     if (!old_dst_meta) {
-      void *dst_data = MEM_new_array_uninitialized_aligned(
-          dst_size, type.size, type.alignment, __func__);
-      bke::attribute_math::gather(
-          *src_attr, ids.src_by_dst_index, ids.gather_mask, {type, dst_data, dst_size});
-      type.fill_construct_indices(type.default_value(), dst_data, ids.default_mask);
-      if (dst_attributes.add(
-              item.name, item.domain, item.type, bke::AttributeInitMoveArray(dst_data)))
+      GArray<> dst_data(type, dst_size, NoInitialization());
+      array_utils::gather(
+          *src_attr, ids.src_by_dst_index, ids.gather_mask, dst_data.as_mutable_span());
+      type.fill_construct_indices(type.default_value(), dst_data.data(), ids.default_mask);
+      if (add_attribute_with_array(
+              dst_attributes, item.name, item.domain, item.type, std::move(dst_data), false))
       {
         r_transferred_names.add(item.name);
-        continue;
       }
-      /* Transfer failed. */
-      type.destruct_n(dst_data, dst_size);
-      MEM_delete_void(dst_data);
       continue;
     }
     const bke::GAttributeReader adapted_old_dst = dst_attributes.lookup(
@@ -353,20 +371,15 @@ static void transfer_attributes(
     if (!adapted_old_dst) {
       continue;
     }
-    void *dst_data = MEM_new_array_uninitialized_aligned(
-        dst_size, type.size, type.alignment, __func__);
-    bke::attribute_math::gather(
-        src_attr.varray, ids.src_by_dst_index, ids.gather_mask, {type, dst_data, dst_size});
-    adapted_old_dst.varray.materialize_to_uninitialized(ids.default_mask, dst_data);
-    if (dst_attributes.add_override(
-            item.name, item.domain, item.type, bke::AttributeInitMoveArray(dst_data)))
+    GArray<> dst_data(type, dst_size, NoInitialization());
+    array_utils::gather(
+        src_attr.varray, ids.src_by_dst_index, ids.gather_mask, dst_data.as_mutable_span());
+    adapted_old_dst.varray.materialize_to_uninitialized(ids.default_mask, dst_data.data());
+    if (add_attribute_with_array(
+            dst_attributes, item.name, item.domain, item.type, std::move(dst_data), true))
     {
       r_transferred_names.add(item.name);
-      continue;
     }
-    /* Transfer failed. */
-    type.destruct_n(dst_data, dst_size);
-    MEM_delete_void(dst_data);
   }
 }
 
@@ -416,7 +429,7 @@ static void node_geo_exec(GeoNodeExecParams params)
     }
   }
 
-  if (patterns.is_empty() && !exclude_names) {
+  if (has_error || (patterns.is_empty() && !exclude_names)) {
     params.set_output("Target"_ustr, std::move(dst_geo));
     params.set_output("Transferred Names"_ustr, GList::from_container(Array<std::string>()));
     return;

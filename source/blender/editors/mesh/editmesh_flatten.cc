@@ -23,6 +23,7 @@
 #include "ED_screen.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "UI_interface.hh"
@@ -36,7 +37,6 @@ static const EnumPropertyItem prop_method_items[] = {
     {FLATTEN_BEST_FIT, "BEST_FIT", 0, "Best Fit", "Calculate a best fitting plane"},
     {FLATTEN_NORMAL, "NORMAL", 0, "Normal", "Derive plane by averaging face normals"},
     {FLATTEN_VIEW, "VIEW", 0, "View", "Flatten on a plane perpendicular to the viewing angle"},
-    {0, nullptr},
 };
 
 static wmOperatorStatus edbm_flatten_exec(bContext *C, wmOperator *op)
@@ -55,7 +55,7 @@ static wmOperatorStatus edbm_flatten_exec(bContext *C, wmOperator *op)
   RegionView3D *rv3d = method == FLATTEN_VIEW ? CTX_wm_region_view3d(C) : nullptr;
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     float view_normal[3] = {0.0f, 0.0f, 1.0f};
     if (rv3d) {
@@ -65,7 +65,7 @@ static wmOperatorStatus edbm_flatten_exec(bContext *C, wmOperator *op)
     }
 
     if (!EDBM_op_callf(
-            em,
+            bm,
             op,
             "flatten geom=%hvef factor=%f method=%i view_normal=%v lock_x=%b lock_y=%b lock_z=%b",
             BM_ELEM_SELECT,
@@ -116,11 +116,18 @@ void MESH_OT_flatten(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_float_factor(
-      ot->srna, "factor", 1.0f, 0.0f, 1.0f, "Factor", "Spacing effect factor", 0.0f, 1.0f);
-  RNA_def_enum(
-      ot->srna, "method", prop_method_items, 0, "Method", "Plane on which vertices are flattened");
-  RNA_def_boolean_array(ot->srna, "lock", 3, nullptr, "Lock", "Lock editing of the axis");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor", PROP_FACTOR)
+      .label("Factor")
+      .description("Flattening factor")
+      .default_value(1.0f)
+      .range(0.0f, 1.0f)
+      .step(1);
+  srna.add_enum("method")
+      .label("Method")
+      .description("Plane on which vertices are flattened")
+      .items(prop_method_items);
+  srna.add_bool_array("lock", 3).label("Lock").description("Lock editing of the axis");
 }
 
 }  // namespace blender

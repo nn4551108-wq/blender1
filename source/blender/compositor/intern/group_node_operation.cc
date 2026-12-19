@@ -2,15 +2,19 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include <memory>
-
 #include "BLI_assert.hh"
-#include "BLI_vector.hh"
+
+#include "BLT_translation.hh"
 
 #include "DNA_node_types.h"
+#include "DNA_userdef_types.h"
 
+#include "BKE_compute_context_cache.hh"
+#include "BKE_compute_contexts.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
+
+#include "DEG_depsgraph_query.hh"
 
 #include "COM_group_node_operation.hh"
 #include "COM_node_group_operation.hh"
@@ -24,27 +28,15 @@ namespace blender::compositor {
  * mapping its own inputs to the inputs of the node group operation and sharing its results with
  * the results of the node group operation. */
 class GroupNodeOperation : public NodeOperation {
- private:
-  /* The node group outputs needed by the caller. */
-  const NodeGroupOutputTypes needed_outputs_;
-  /* The node instance key of the active group node. */
-  const bNodeInstanceKey active_node_group_instance_key_ = bke::NODE_INSTANCE_KEY_BASE;
-
  public:
-  GroupNodeOperation(Context &context,
-                     const bNode &node,
-                     const NodeGroupOutputTypes needed_outputs,
-                     const bNodeInstanceKey active_node_group_instance_key)
-      : NodeOperation(context, node),
-        needed_outputs_(needed_outputs),
-        active_node_group_instance_key_(active_node_group_instance_key)
+  GroupNodeOperation(Context &context, const bNode &node) : NodeOperation(context, node)
   {
     for (const bNodeSocket *input : node.input_sockets()) {
       if (!is_socket_available(input)) {
         continue;
       }
 
-      InputDescriptor &descriptor = this->get_input_descriptor(input->identifier);
+      InputDescriptor &descriptor = this->get_input_descriptor(input->identifier_ustr());
       /* The structure type of the inputs of Group nodes are inferred, so we need to make sure this
        * is not wrongly expecting single values. */
       descriptor.expects_single_value = false;
@@ -56,87 +48,51 @@ class GroupNodeOperation : public NodeOperation {
 
   void execute() override
   {
-    const bNodeTree *node_group = this->get_node_group();
-    if (!node_group) {
+    BLI_assert(this->node().is_group());
+    const bNodeTree *node_group = reinterpret_cast<const bNodeTree *>(this->node().id);
+    const bNodeTree *original_node_group = DEG_get_original(node_group);
+    if (!original_node_group || ID_MISSING(original_node_group)) {
       this->allocate_default_remaining_outputs();
       return;
     }
 
-    const bke::GroupNodeComputeContext compute_context(
-        &this->get_compute_context(), this->node().identifier, &this->node().owner_tree());
-    NodeGroupOperation operation(this->context(),
-                                 *node_group,
-                                 needed_outputs_,
-                                 active_node_group_instance_key_,
-                                 this->get_instance_key(),
-                                 compute_context);
+    if (this->get_compute_context().parents_num() >= U.nodes_stack_limit) {
+      this->add_warning(nodes::NodeWarningType::Error,
+                        TIP_("Stack limit reached. Group node is ignored."));
+      this->allocate_default_remaining_outputs();
+      return;
+    }
 
-    this->set_reference_counts(operation);
-    Vector<std::unique_ptr<Result>> temporary_inputs = this->map_inputs(operation);
-    operation.evaluate();
-    this->write_outputs(operation);
-  }
+    const bke::GroupNodeComputeContext &compute_context =
+        this->context().compute_context_cache().for_group_node(
+            &this->get_compute_context(), this->node().identifier, &this->node().owner_tree());
+    NodeGroupOperation operation(this->context(), *node_group, compute_context);
 
-  /* Sets the reference counts of the node group operation according to the needed status of the
-   * outputs of the group node. */
-  void set_reference_counts(Operation &operation)
-  {
-    const bNodeTree *node_group = this->get_node_group();
     node_group->ensure_interface_cache();
     for (const bNodeTreeInterfaceSocket *output_socket : node_group->interface_outputs()) {
-      Result &node_group_result = operation.get_result(output_socket->identifier);
-      Result &group_node_result = this->get_result(output_socket->identifier);
-      node_group_result.set_reference_count(group_node_result.should_compute() ? 1 : 0);
+      const UString identifier = UString(output_socket->identifier);
+      operation.set_is_result_needed(identifier, this->is_result_needed(identifier));
     }
-  }
 
-  /* Maps the input results of the node group operation to this group node's inputs through
-   * temporary results that share the data of the this group's inputs. */
-  Vector<std::unique_ptr<Result>> map_inputs(Operation &operation)
-  {
-    const bNodeTree *node_group = this->get_node_group();
-    Vector<std::unique_ptr<Result>> temporary_inputs;
-    node_group->ensure_interface_cache();
     for (const bNodeTreeInterfaceSocket *input_socket : node_group->interface_inputs()) {
-      const Result &input_result = this->get_input(input_socket->identifier);
-      std::unique_ptr<Result> temporary_input = std::make_unique<Result>(
-          this->context().create_result(input_result.type(), input_result.precision()));
-      temporary_input->share_data(input_result);
-      temporary_inputs.append(std::move(temporary_input));
-      operation.map_input_to_result(input_socket->identifier, temporary_inputs.last().get());
+      const UString identifier = UString(input_socket->identifier);
+      operation.map_input_to_result(identifier, &this->get_input(identifier));
     }
-    return temporary_inputs;
-  }
 
-  /* Writes the output results of the node group operation to this group node operation by sharing
-   * its data and freeing the results. */
-  void write_outputs(Operation &operation)
-  {
-    const bNodeTree *node_group = this->get_node_group();
-    node_group->ensure_interface_cache();
+    operation.evaluate();
+
     for (const bNodeTreeInterfaceSocket *output_socket : node_group->interface_outputs()) {
-      Result &node_group_result = operation.get_result(output_socket->identifier);
-      Result &group_node_result = this->get_result(output_socket->identifier);
-      if (group_node_result.should_compute()) {
-        group_node_result.share_data(node_group_result);
-        node_group_result.release();
+      const UString identifier = UString(output_socket->identifier);
+      if (this->is_result_needed(identifier)) {
+        this->get_result(identifier).share_data(operation.get_result(identifier));
       }
     }
   }
-
-  const bNodeTree *get_node_group()
-  {
-    BLI_assert(this->node().is_group());
-    return reinterpret_cast<const bNodeTree *>(this->node().id);
-  }
 };
 
-NodeOperation *get_group_node_operation(Context &context,
-                                        const bNode &node,
-                                        const NodeGroupOutputTypes &needed_outputs,
-                                        const bNodeInstanceKey active_node_group_instance_key)
+NodeOperation *get_group_node_operation(Context &context, const bNode &node)
 {
-  return new GroupNodeOperation(context, node, needed_outputs, active_node_group_instance_key);
+  return new GroupNodeOperation(context, node);
 }
 
 }  // namespace blender::compositor

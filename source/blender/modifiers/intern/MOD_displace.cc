@@ -48,10 +48,9 @@ namespace blender {
 
 /* Displace */
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  DisplaceModifierData *dmd = reinterpret_cast<DisplaceModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(dmd, modifier);
+  return &MEM_new<DisplaceModifierData>(__func__)->modifier;
 }
 
 static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
@@ -341,7 +340,7 @@ static void panel_draw(const bContext *C, Panel *panel)
   PointerRNA obj_data_ptr = RNA_pointer_get(&ob_ptr, "data");
 
   PointerRNA texture_ptr = RNA_pointer_get(ptr, "texture");
-  bool has_texture = !RNA_pointer_is_null(&texture_ptr);
+  bool has_texture = texture_ptr.has_data();
   int texture_coords = RNA_enum_get(ptr, "texture_coords");
 
   layout.use_property_split_set(true);
@@ -354,9 +353,7 @@ static void panel_draw(const bContext *C, Panel *panel)
   if (texture_coords == MOD_DISP_MAP_OBJECT) {
     col->prop(ptr, "texture_coords_object", UI_ITEM_NONE, IFACE_("Object"), ICON_NONE);
     PointerRNA texture_coords_obj_ptr = RNA_pointer_get(ptr, "texture_coords_object");
-    if (!RNA_pointer_is_null(&texture_coords_obj_ptr) &&
-        (RNA_enum_get(&texture_coords_obj_ptr, "type") == OB_ARMATURE))
-    {
+    if (texture_coords_obj_ptr && (RNA_enum_get(&texture_coords_obj_ptr, "type") == OB_ARMATURE)) {
       PointerRNA texture_coords_obj_data_ptr = RNA_pointer_get(&texture_coords_obj_ptr, "data");
       col->prop_search(ptr,
                        "texture_coords_bone",
@@ -409,7 +406,9 @@ ModifierTypeInfo modifierType_Displace = {
     /*flags*/ eModifierTypeFlag_AcceptsMesh | eModifierTypeFlag_SupportsEditmode,
     /*icon*/ ICON_MOD_DISPLACE,
 
-    /*copy_data*/ BKE_modifier_copydata_generic,
+    /*new_data*/ new_data,
+    /*copy_data*/ BKE_modifier_copy_data_default<DisplaceModifierData>,
+    /*free_data*/ BKE_modifier_free_data_default<DisplaceModifierData>,
 
     /*deform_verts*/ deform_verts,
     /*deform_matrices*/ nullptr,
@@ -418,9 +417,7 @@ ModifierTypeInfo modifierType_Displace = {
     /*modify_mesh*/ nullptr,
     /*modify_geometry_set*/ nullptr,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ required_data_mask,
-    /*free_data*/ nullptr,
     /*is_disabled*/ is_disabled,
     /*update_depsgraph*/ update_depsgraph,
     /*depends_on_time*/ depends_on_time,

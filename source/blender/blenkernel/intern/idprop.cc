@@ -6,6 +6,7 @@
  * \ingroup bke
  */
 
+#include <algorithm>
 #include <cfloat>
 #include <climits>
 #include <cstddef>
@@ -18,12 +19,17 @@
 #include <fmt/format.h>
 
 #include "BLI_listbase.hh"
+#include "BLI_map.hh"
 #include "BLI_math_base_c.hh"
 #include "BLI_set.hh"
 #include "BLI_string.hh"
+#include "BLI_string_ref.hh"
 #include "BLI_string_utf8.hh"
 #include "BLI_utildefines.hh"
 
+#include "BKE_colorband.hh"
+#include "BKE_colortools.hh"
+#include "BKE_curveprofile.h"
 #include "BKE_idprop.hh"
 #include "BKE_idprop_hash.hh"
 #include "BKE_lib_id.hh"
@@ -68,21 +74,24 @@ static size_t idp_size_table[] = {
  * Maximum amount of supported depth in IDProperties (when putting e.g. groups inside groups
  * inside groups etc.).
  *
- * Too many levels will lead to running out of stack memory and crashes. */
+ * Too many levels will lead to running out of stack memory and crashes.
+ */
 constexpr int MAX_IDPROP_DEPTH_LEVEL = 1026;
 /**
  * Write code uses one level less than runtime processing code, because it still has to write
  * something when it detects the issue, to ensure references to the 'limit properties' remain
  * valid.
- * Limits overly noisy continous error messages in the console due to runtime processing and
- * undo/redo. */
+ * Limits overly noisy continuous error messages in the console due to runtime processing and
+ * undo/redo.
+ */
 constexpr int MAX_IDPROP_DEPTH_LEVEL_FOR_WRITE = MAX_IDPROP_DEPTH_LEVEL - 1;
 /**
  * Read code uses two level less than runtime processing code, because it still has to read
  * something when it detects the issue, to ensure references to the 'limit properties' remain
  * valid.
- * Limits overly noisy continous error messages in the console due to runtime processing and
- * undo/redo. */
+ * Limits overly noisy continuous error messages in the console due to runtime processing and
+ * undo/redo.
+ */
 constexpr int MAX_IDPROP_DEPTH_LEVEL_FOR_READ = MAX_IDPROP_DEPTH_LEVEL - 2;
 
 static void idp_free_property_content_recurse(IDProperty *prop,
@@ -115,18 +124,24 @@ IDProperty *IDP_CopyIDPArray(const IDProperty *array, const int flag)
 
   IDProperty *narray = MEM_new<IDProperty>(__func__, *array);
 
-  narray->data.pointer = MEM_dupalloc_void(array->data.pointer);
-  for (int i = 0; i < narray->len; i++) {
-    /* OK, the copy functions always allocate a new structure,
-     * which doesn't work here.  instead, simply copy the
-     * contents of the new structure into the array cell,
-     * then free it.  this makes for more maintainable
-     * code than simply re-implementing the copy functions
-     * in this loop. */
-    IDProperty *tmp = IDP_CopyProperty_ex(GETPROP(narray, i), flag);
-    memcpy(GETPROP(narray, i), tmp, sizeof(IDProperty));
-    MEM_delete(tmp);
+  if (array->data.pointer) {
+    const IDProperty *src_items = IDP_property_array_get(array);
+    IDProperty *dst_items = MEM_new_array<IDProperty>(size_t(array->len), __func__);
+    for (int i = 0; i < array->len; i++) {
+      /* OK, the copy functions always allocate a new structure,
+       * which doesn't work here.  instead, simply copy the
+       * contents of the new structure into the array cell,
+       * then free it.  this makes for more maintainable
+       * code than simply re-implementing the copy functions
+       * in this loop. */
+      IDProperty *tmp = IDP_CopyProperty_ex(&src_items[i], flag);
+      memcpy(&dst_items[i], tmp, sizeof(IDProperty));
+      MEM_delete(tmp);
+    }
+    narray->data.pointer = dst_items;
   }
+  /* Only the used part of the array is copied. */
+  narray->totallen = narray->len;
 
   return narray;
 }
@@ -226,8 +241,11 @@ void IDP_ResizeIDPArray(IDProperty *prop, int newlen)
   }
 
   const int newsize = idp_resize_grow_size_calc(newlen);
-  prop->data.pointer = MEM_realloc_zeroed(prop->data.pointer,
-                                          sizeof(IDProperty) * size_t(newsize));
+  IDProperty *old_array = static_cast<IDProperty *>(prop->data.pointer);
+  IDProperty *new_array = MEM_new_array<IDProperty>(size_t(newsize), __func__);
+  std::copy_n(old_array, std::min(prop->len, newlen), new_array);
+  MEM_delete(old_array);
+  prop->data.pointer = new_array;
   prop->len = newlen;
   prop->totallen = newsize;
 }
@@ -257,6 +275,18 @@ static void idp_resize_group_array(
   }
 }
 
+template<typename T>
+static void idp_array_reallocate(IDProperty *prop, const int newlen, const int newsize)
+{
+  T *old_data = static_cast<T *>(prop->data.pointer);
+  T *new_data = MEM_new_array_uninitialized<T>(size_t(newsize), __func__);
+  const int copy_num = std::min(prop->len, newlen);
+  std::copy_n(old_data, copy_num, new_data);
+  std::fill_n(new_data + copy_num, newsize - copy_num, T{});
+  MEM_delete(old_data);
+  prop->data.pointer = new_data;
+}
+
 void IDP_ResizeArray(IDProperty *prop, int newlen)
 {
   const bool is_grow = newlen >= prop->len;
@@ -273,8 +303,32 @@ void IDP_ResizeArray(IDProperty *prop, int newlen)
     idp_resize_group_array(prop, newlen, prop->data.pointer, true, 0);
   }
 
-  prop->data.pointer = MEM_realloc_zeroed(prop->data.pointer,
-                                          idp_size_table[int(prop->subtype)] * size_t(newsize));
+  if (prop->type == IDP_STRING) {
+    idp_array_reallocate<char>(prop, newlen, newsize);
+  }
+  else {
+    BLI_assert(prop->type == IDP_ARRAY);
+    switch (eIDPropertyType(prop->subtype)) {
+      case IDP_INT:
+        idp_array_reallocate<int>(prop, newlen, newsize);
+        break;
+      case IDP_FLOAT:
+        idp_array_reallocate<float>(prop, newlen, newsize);
+        break;
+      case IDP_DOUBLE:
+        idp_array_reallocate<double>(prop, newlen, newsize);
+        break;
+      case IDP_BOOLEAN:
+        idp_array_reallocate<int8_t>(prop, newlen, newsize);
+        break;
+      case IDP_GROUP:
+        idp_array_reallocate<IDProperty *>(prop, newlen, newsize);
+        break;
+      default:
+        BLI_assert_unreachable();
+        return;
+    }
+  }
 
   if (is_grow == true) {
     idp_resize_group_array(prop, newlen, prop->data.pointer, true, 0);
@@ -286,9 +340,29 @@ void IDP_ResizeArray(IDProperty *prop, int newlen)
 
 static void IDP_FreeArray(IDProperty *prop, const bool do_id_user, const int recursion_depth)
 {
-  if (prop->data.pointer) {
-    idp_resize_group_array(prop, 0, nullptr, do_id_user, recursion_depth);
-    MEM_delete_void(prop->data.pointer);
+  if (!prop->data.pointer) {
+    return;
+  }
+  idp_resize_group_array(prop, 0, nullptr, do_id_user, recursion_depth);
+  switch (eIDPropertyType(prop->subtype)) {
+    case IDP_INT:
+      MEM_delete(static_cast<int *>(prop->data.pointer));
+      break;
+    case IDP_FLOAT:
+      MEM_delete(static_cast<float *>(prop->data.pointer));
+      break;
+    case IDP_DOUBLE:
+      MEM_delete(static_cast<double *>(prop->data.pointer));
+      break;
+    case IDP_BOOLEAN:
+      MEM_delete(static_cast<int8_t *>(prop->data.pointer));
+      break;
+    case IDP_GROUP:
+      MEM_delete(static_cast<IDProperty **>(prop->data.pointer));
+      break;
+    default:
+      BLI_assert_unreachable();
+      break;
   }
 }
 
@@ -364,26 +438,51 @@ static IDProperty *idp_generic_copy(const IDProperty *prop, const int /*flag*/)
   return newp;
 }
 
+/** Copy the used part (#IDProperty.len) of an array or string property's buffer. */
+template<typename T> static T *idp_array_data_copy(const IDProperty &prop)
+{
+  const T *src = static_cast<const T *>(prop.data.pointer);
+  T *dst = MEM_new_array_uninitialized<T>(size_t(prop.len), __func__);
+  std::copy_n(src, prop.len, dst);
+  return dst;
+}
+
 static IDProperty *IDP_CopyArray(const IDProperty *prop, const int flag)
 {
   BLI_assert(prop->type == IDP_ARRAY);
   IDProperty *newp = idp_generic_copy(prop, flag);
 
   if (prop->data.pointer) {
-    newp->data.pointer = MEM_dupalloc_void(prop->data.pointer);
-
-    if (prop->subtype == IDP_GROUP) {
-      IDProperty **array = static_cast<IDProperty **>(newp->data.pointer);
-      int a;
-
-      for (a = 0; a < prop->len; a++) {
-        array[a] = IDP_CopyProperty_ex(array[a], flag);
+    switch (eIDPropertyType(prop->subtype)) {
+      case IDP_INT:
+        newp->data.pointer = idp_array_data_copy<int>(*prop);
+        break;
+      case IDP_FLOAT:
+        newp->data.pointer = idp_array_data_copy<float>(*prop);
+        break;
+      case IDP_DOUBLE:
+        newp->data.pointer = idp_array_data_copy<double>(*prop);
+        break;
+      case IDP_BOOLEAN:
+        newp->data.pointer = idp_array_data_copy<int8_t>(*prop);
+        break;
+      case IDP_GROUP: {
+        IDProperty **array = idp_array_data_copy<IDProperty *>(*prop);
+        for (int a = 0; a < prop->len; a++) {
+          array[a] = IDP_CopyProperty_ex(array[a], flag);
+        }
+        newp->data.pointer = array;
+        break;
       }
+      default:
+        BLI_assert_unreachable();
+        break;
     }
   }
   newp->len = prop->len;
   newp->subtype = prop->subtype;
-  newp->totallen = prop->totallen;
+  /* Only the used part of the array is copied. */
+  newp->totallen = prop->len;
 
   return newp;
 }
@@ -449,26 +548,35 @@ IDProperty *IDP_NewString(const StringRef value, const StringRef name, const eID
   return IDP_NewStringMaxSize(value.data(), size_t(value.size()) + 1, name, flags);
 }
 
+IDProperty *IDP_NewStringBytes(const StringRef value,
+                               const StringRef name,
+                               const eIDPropertyFlag flags)
+{
+  IDPropertyTemplate val = {};
+  val.string.str = value.data();
+  val.string.len = int(value.size());
+  val.string.subtype = IDP_STRING_SUB_BYTE;
+  return IDP_New(IDP_STRING, &val, name, flags);
+}
+
 static IDProperty *IDP_CopyString(const IDProperty *prop, const int flag)
 {
   BLI_assert(prop->type == IDP_STRING);
   IDProperty *newp = idp_generic_copy(prop, flag);
 
   if (prop->data.pointer) {
-    newp->data.pointer = MEM_dupalloc_void(prop->data.pointer);
+    newp->data.pointer = idp_array_data_copy<char>(*prop);
   }
   newp->len = prop->len;
   newp->subtype = prop->subtype;
-  newp->totallen = prop->totallen;
+  /* Only the used part of the string buffer is copied. */
+  newp->totallen = prop->len;
 
   return newp;
 }
 
 void IDP_AssignStringMaxSize(IDProperty *prop, const char *st, const size_t st_maxncpy)
 {
-  /* FIXME: This function is broken for bytes (in case there are null chars in it),
-   * needs a dedicated function which takes directly the size of the byte buffer. */
-
   BLI_assert(prop->type == IDP_STRING);
 
   if (prop->subtype != IDP_STRING_SUB_BYTE) {
@@ -487,16 +595,9 @@ void IDP_AssignStringMaxSize(IDProperty *prop, const char *st, const size_t st_m
     return;
   }
 
-  const bool is_byte = prop->subtype == IDP_STRING_SUB_BYTE;
-  const int stlen = int((st_maxncpy > 0) ? BLI_strnlen(st, st_maxncpy - 1) : strlen(st)) +
-                    (is_byte ? 0 : 1);
-  IDP_ResizeArray(prop, stlen);
-  if (stlen > 0) {
-    memcpy(prop->data.pointer, st, size_t(stlen));
-    if (is_byte == false) {
-      IDP_string_get(prop)[stlen - 1] = '\0';
-    }
-  }
+  /* Byte strings are not null terminated. */
+  const size_t stlen = (st_maxncpy > 0) ? BLI_strnlen(st, st_maxncpy - 1) : strlen(st);
+  IDP_AssignStringBytes(prop, StringRef(st, int64_t(stlen)));
 }
 
 void IDP_AssignString(IDProperty *prop, const char *st)
@@ -504,6 +605,17 @@ void IDP_AssignString(IDProperty *prop, const char *st)
   /* FIXME: Should never be called for `byte` subtype, needs an assert. */
 
   IDP_AssignStringMaxSize(prop, st, 0);
+}
+
+void IDP_AssignStringBytes(IDProperty *prop, const StringRef value)
+{
+  BLI_assert(prop->type == IDP_STRING);
+  BLI_assert(prop->subtype == IDP_STRING_SUB_BYTE);
+
+  IDP_ResizeArray(prop, int(value.size()));
+  if (!value.is_empty()) {
+    memcpy(prop->data.pointer, value.data(), size_t(value.size()));
+  }
 }
 
 void IDP_FreeString(IDProperty *prop)
@@ -520,15 +632,21 @@ void IDP_FreeString(IDProperty *prop)
 /** \name Enum Type (IDProperty Enum API)
  * \{ */
 
-static void IDP_int_ui_data_free_enum_items(IDPropertyUIDataInt *ui_data)
+void IDP_EnumItemsFree(IDPropertyUIDataEnumItem *items, const int items_num)
 {
-  for (const int64_t i : IndexRange(ui_data->enum_items_num)) {
-    IDPropertyUIDataEnumItem &item = ui_data->enum_items[i];
+  for (const int64_t i : IndexRange(items_num)) {
+    IDPropertyUIDataEnumItem &item = items[i];
     MEM_SAFE_DELETE(item.identifier);
     MEM_SAFE_DELETE(item.name);
     MEM_SAFE_DELETE(item.description);
   }
-  MEM_SAFE_DELETE(ui_data->enum_items);
+  MEM_SAFE_DELETE(items);
+}
+
+static void IDP_int_ui_data_free_enum_items(IDPropertyUIDataInt *ui_data)
+{
+  IDP_EnumItemsFree(ui_data->enum_items, ui_data->enum_items_num);
+  ui_data->enum_items = nullptr;
 }
 
 const IDPropertyUIDataEnumItem *IDP_EnumItemFind(const IDProperty *prop)
@@ -891,7 +1009,9 @@ std::optional<Span<float>> IDP_group_lookup_float_array(const IDProperty &group,
                                                         int required_size)
 {
   const IDProperty *prop = IDP_GetPropertyFromGroup(&group, name);
-  if (!prop || prop->type != IDP_FLOAT) {
+  /* The subtype has to be checked too: an array of any other element type, such as the doubles
+   * that assigning a float array through Python produces, must not reach #IDP_array_float_get. */
+  if (!prop || prop->type != IDP_ARRAY || prop->subtype != IDP_FLOAT) {
     return std::nullopt;
   }
   if (prop->len != required_size) {
@@ -954,6 +1074,17 @@ float IDP_coerce_to_float_or_zero(const IDProperty *prop)
   }
 }
 
+static IDProperty *IDP_CopyStruct(const IDProperty *prop, const int flag)
+{
+  const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop->type);
+  BLI_assert(info);
+  IDProperty *newp = idp_generic_copy(prop, flag);
+  if (prop->data.pointer) {
+    newp->data.pointer = info->copy(prop->data.pointer, flag);
+  }
+  return newp;
+}
+
 IDProperty *IDP_CopyProperty_ex(const IDProperty *prop, const int flag)
 {
   switch (prop->type) {
@@ -967,6 +1098,8 @@ IDProperty *IDP_CopyProperty_ex(const IDProperty *prop, const int flag)
       return IDP_CopyArray(prop, flag);
     case IDP_IDPARRAY:
       return IDP_CopyIDPArray(prop, flag);
+    IDP_ANY_STRUCT_TYPE_CASE:
+      return IDP_CopyStruct(prop, flag);
     default:
       return idp_generic_copy(prop, flag);
   }
@@ -1063,11 +1196,26 @@ bool IDP_EqualsProperties_ex(const IDProperty *prop1,
     case IDP_BOOLEAN:
       return (IDP_bool_get(prop1) == IDP_bool_get(prop2));
     case IDP_STRING: {
-      return ((prop1->len == prop2->len) &&
-              STREQLEN(IDP_string_get(prop1), IDP_string_get(prop2), size_t(prop1->len)));
+      /* Byte strings may contain null chars; compare the whole buffer. */
+      return ((prop1->subtype == prop2->subtype) && (prop1->len == prop2->len) &&
+              ((prop1->len == 0) ||
+               (memcmp(IDP_string_get(prop1), IDP_string_get(prop2), size_t(prop1->len)) == 0)));
     }
     case IDP_ARRAY:
       if (prop1->len == prop2->len && prop1->subtype == prop2->subtype) {
+        if (prop1->subtype == IDP_GROUP) {
+          /* Arrays of group pointers, compare the items. */
+          const IDProperty *const *array1 = static_cast<const IDProperty *const *>(
+              IDP_array_voidp_get(prop1));
+          const IDProperty *const *array2 = static_cast<const IDProperty *const *>(
+              IDP_array_voidp_get(prop2));
+          for (int i = 0; i < prop1->len; i++) {
+            if (!IDP_EqualsProperties_ex(array1[i], array2[i], is_strict)) {
+              return false;
+            }
+          }
+          return true;
+        }
         return (memcmp(IDP_array_voidp_get(prop1),
                        IDP_array_voidp_get(prop2),
                        idp_size_table[int(prop1->subtype)] * size_t(prop1->len)) == 0);
@@ -1105,6 +1253,20 @@ bool IDP_EqualsProperties_ex(const IDProperty *prop1,
     }
     case IDP_ID:
       return (IDP_ID_get(prop1) == IDP_ID_get(prop2));
+    IDP_ANY_STRUCT_TYPE_CASE: {
+      if (prop1->data.pointer == prop2->data.pointer) {
+        return true;
+      }
+      if (!prop1->data.pointer || !prop2->data.pointer) {
+        return false;
+      }
+      if (const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop1->type)) {
+        if (info->equals) {
+          return info->equals(prop1->data.pointer, prop2->data.pointer);
+        }
+      }
+      return false;
+    }
     default:
       BLI_assert_unreachable();
       break;
@@ -1150,8 +1312,27 @@ IDProperty *IDP_New(const char type,
         prop = MEM_new<IDProperty>("IDProperty array");
         prop->subtype = val->array.type;
         if (val->array.len) {
-          prop->data.pointer = MEM_new_array_zeroed(
-              size_t(val->array.len), idp_size_table[val->array.type], "id property array");
+          const size_t len = size_t(val->array.len);
+          switch (eIDPropertyType(val->array.type)) {
+            case IDP_INT:
+              prop->data.pointer = MEM_new_array_zeroed<int>(len, "id property array");
+              break;
+            case IDP_FLOAT:
+              prop->data.pointer = MEM_new_array_zeroed<float>(len, "id property array");
+              break;
+            case IDP_DOUBLE:
+              prop->data.pointer = MEM_new_array_zeroed<double>(len, "id property array");
+              break;
+            case IDP_BOOLEAN:
+              prop->data.pointer = MEM_new_array_zeroed<int8_t>(len, "id property array");
+              break;
+            case IDP_GROUP:
+              prop->data.pointer = MEM_new_array_zeroed<IDProperty *>(len, "id property array");
+              break;
+            default:
+              BLI_assert_unreachable();
+              break;
+          }
         }
         prop->len = prop->totallen = val->array.len;
         break;
@@ -1369,6 +1550,15 @@ static void idp_free_property_content_recurse(IDProperty *prop,
         id_us_min(IDP_ID_get(prop));
       }
       break;
+    IDP_ANY_STRUCT_TYPE_CASE: {
+      if (prop->data.pointer) {
+        const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop->type);
+        BLI_assert(info);
+        info->free(prop->data.pointer);
+        prop->data.pointer = nullptr;
+      }
+      break;
+    }
   }
 
   if (prop->ui_data != nullptr) {
@@ -1413,7 +1603,7 @@ void IDP_Reset(IDProperty *prop, const IDProperty *reference)
 }
 
 static void idp_foreach_property_recurse(IDProperty *id_property_root,
-                                         const int type_filter,
+                                         const eIDPropertyTypeFilter type_filter,
                                          const int recursion_depth,
                                          const FunctionRef<void(IDProperty *id_property)> callback)
 {
@@ -1431,7 +1621,9 @@ static void idp_foreach_property_recurse(IDProperty *id_property_root,
     return;
   }
 
-  if (type_filter == 0 || (1 << id_property_root->type) & type_filter) {
+  if (type_filter == 0 || (id_property_root->type < IDP_NUM_BASIC_TYPES &&
+                           (1 << id_property_root->type) & type_filter))
+  {
     callback(id_property_root);
   }
 
@@ -1450,13 +1642,22 @@ static void idp_foreach_property_recurse(IDProperty *id_property_root,
       }
       break;
     }
+    case IDP_ARRAY: {
+      if (id_property_root->subtype == IDP_GROUP && id_property_root->data.pointer) {
+        IDProperty **array = static_cast<IDProperty **>(id_property_root->data.pointer);
+        for (int i = 0; i < id_property_root->len; i++) {
+          idp_foreach_property_recurse(array[i], type_filter, recursion_depth + 1, callback);
+        }
+      }
+      break;
+    }
     default:
       break; /* Nothing to do here with other types of IDProperties... */
   }
 }
 
 void IDP_foreach_property(IDProperty *id_property_root,
-                          const int type_filter,
+                          const eIDPropertyTypeFilter type_filter,
                           const FunctionRef<void(IDProperty *id_property)> callback)
 {
   idp_foreach_property_recurse(id_property_root, type_filter, 0, callback);
@@ -1559,6 +1760,7 @@ static void IDP_WriteArray(const IDProperty *prop, BlendWriter *writer, const in
       case IDP_ARRAY:
       case IDP_ID:
       case IDP_IDPARRAY:
+      IDP_ANY_STRUCT_TYPE_CASE:
         BLI_assert_unreachable();
         break;
     }
@@ -1579,7 +1781,7 @@ static void IDP_WriteIDPArray(const IDProperty *prop,
       CLOG_ERROR(&LOG,
                  "Too deep level of IDProperties embedding detected (over %d levels), this is "
                  "likely caused by a buggy script or add-on. The data in property '%s' will not "
-                 "be written in the blendfile or memfile undo step",
+                 "be written in the blend-file or memfile undo step",
                  MAX_IDPROP_DEPTH_LEVEL_FOR_WRITE,
                  prop->name);
       IDProperty *empty_prop_idparray = IDP_NewIDPArray(prop->name);
@@ -1599,7 +1801,7 @@ static void IDP_WriteIDPArray(const IDProperty *prop,
         IDP_WriteProperty_OnlyData(&empty_array[a], writer, recursion_depth + 1);
       }
 
-      MEM_delete(empty_prop_idparray);
+      IDP_FreeProperty_ex(empty_prop_idparray, false);
       return;
     }
 
@@ -1649,6 +1851,14 @@ static void IDP_WriteProperty_OnlyData(const IDProperty *prop,
     case IDP_IDPARRAY:
       IDP_WriteIDPArray(prop, writer, recursion_depth);
       break;
+    IDP_ANY_STRUCT_TYPE_CASE: {
+      if (prop->data.pointer) {
+        const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop->type);
+        BLI_assert(info);
+        info->blend_write(writer, prop->data.pointer);
+      }
+      break;
+    }
   }
   if (prop->ui_data != nullptr) {
     write_ui_data(prop, writer);
@@ -1663,7 +1873,7 @@ static void idp_blend_write_recurse(BlendWriter *writer,
     CLOG_ERROR(&LOG,
                "Too deep level of IDProperties embedding detected (over %d levels), this is "
                "likely caused by a buggy script or add-on. The data in property '%s' will not "
-               "be written in the blendfile or memfile undo step",
+               "be written in the blend-file or memfile undo step",
                MAX_IDPROP_DEPTH_LEVEL_FOR_WRITE,
                prop->name);
     IDProperty empty_prop = {};
@@ -1676,7 +1886,9 @@ static void idp_blend_write_recurse(BlendWriter *writer,
     return;
   }
 
-  writer->write_struct(prop);
+  writer->write_struct(prop, [](BlendStructWriter<IDProperty> &struct_writer) {
+    struct_writer.shallow_data.data.children_map = nullptr;
+  });
   IDP_WriteProperty_OnlyData(prop, writer, recursion_depth);
 }
 
@@ -1804,6 +2016,14 @@ static void IDP_DirectLinkArray(IDProperty *prop,
       BLO_read_pointer_array_and_validate_size(reader, &prop->data.pointer, &prop->len);
       IDProperty **array = static_cast<IDProperty **>(prop->data.pointer);
       for (int i = 0; i < prop->len; i++) {
+        BLO_read_struct(reader, IDProperty, &array[i]);
+        if (array[i] == nullptr) {
+          BLO_read_data_invalidate(reader, "Corrupt .blend file, missing IDProperty array item");
+          /* Only keep the items read so far, so freeing does not access unresolved ones. */
+          prop->len = i;
+          prop->totallen = i;
+          break;
+        }
         IDP_DirectLinkProperty(array[i], reader, recursion_depth + 1);
       }
       break;
@@ -1828,8 +2048,21 @@ static void IDP_DirectLinkArray(IDProperty *prop,
     case IDP_ARRAY:
     case IDP_ID:
     case IDP_IDPARRAY:
-      BLI_assert_unreachable();
-      break;
+    IDP_ANY_STRUCT_TYPE_CASE:
+      /* Never written as array type. */
+      BLO_read_data_invalidate(reader, "Corrupt .blend file, invalid IDProperty array type");
+      ATTR_FALLTHROUGH;
+    default:
+      /* Unknown array type, reset like unknown property types in #IDP_DirectLinkProperty. */
+      CLOG_WARN(&LOG,
+                "Found unknown IDProperty array type %d, reset to Integer one with null value",
+                prop->subtype);
+      prop->type = IDP_INT;
+      prop->subtype = 0;
+      IDP_int_set(prop, 0);
+      prop->ui_data = nullptr;
+      prop->data.pointer = nullptr;
+      return;
   }
 
   if (prop->data.pointer == nullptr) {
@@ -1877,13 +2110,14 @@ static void IDP_DirectLinkProperty(IDProperty *prop,
     idprop->subtype = 0;
     IDP_int_set(idprop, 0);
     idprop->ui_data = nullptr;
+    idprop->data.pointer = nullptr;
   };
 
   if (recursion_depth > MAX_IDPROP_DEPTH_LEVEL_FOR_READ) {
     CLOG_ERROR(&LOG,
                "Too deep level of IDProperties embedding detected (over %d levels), this is "
                "likely caused by a buggy script or add-on. The data in property '%s' will not "
-               "be read from the blendfile",
+               "be read from the blend-file",
                MAX_IDPROP_DEPTH_LEVEL_FOR_READ,
                prop->name);
     /* NOTE: No attempt to free the property, as it may lead to further recursion. */
@@ -1917,6 +2151,12 @@ static void IDP_DirectLinkProperty(IDProperty *prop,
     case IDP_BOOLEAN:
     case IDP_ID:
       break; /* Nothing special to do here. */
+    IDP_ANY_STRUCT_TYPE_CASE: {
+      const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop->type);
+      BLI_assert(info);
+      info->blend_read(reader, &prop->data.pointer);
+      break;
+    }
     default:
       /* Unknown IDP type, nuke it (we cannot handle unknown types everywhere in code,
        * IDP are way too polymorphic to do it safely). */
@@ -2237,7 +2477,7 @@ namespace bke::idprop {
 
 void hash(const IDProperty &base_prop, XXH3_state_t *hash_state)
 {
-  IDP_foreach_property(&const_cast<IDProperty &>(base_prop), 0, [&](const IDProperty *prop) {
+  IDP_foreach_property(&const_cast<IDProperty &>(base_prop), {}, [&](const IDProperty *prop) {
     XXH3_64bits_update(hash_state, prop->name, strlen(prop->name));
     XXH3_64bits_update(hash_state, &prop->type, sizeof(prop->type));
 
@@ -2262,6 +2502,10 @@ void hash(const IDProperty &base_prop, XXH3_state_t *hash_state)
       case IDP_ARRAY: {
         if (prop->data.pointer) {
           XXH3_64bits_update(hash_state, &prop->subtype, sizeof(prop->subtype));
+          if (prop->subtype == IDP_GROUP) {
+            /* Group items are handled by the recursion in #IDP_foreach_property. */
+            break;
+          }
           const size_t elem_size = idp_size_table[int(prop->subtype)];
           XXH3_64bits_update(hash_state, prop->data.pointer, elem_size * size_t(prop->len));
         }
@@ -2280,11 +2524,106 @@ void hash(const IDProperty &base_prop, XXH3_state_t *hash_state)
         /* Handled by the recursion in #IDP_foreach_property. */
         break;
       }
+      IDP_ANY_STRUCT_TYPE_CASE: {
+        /* Currently, only the struct type is taken into account for the hash. This could be
+         * extended to include more data of the struct type. For now this is not needed though. */
+        break;
+      }
     }
   });
 }
 
 }  // namespace bke::idprop
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name IDProperty types using DNA structs.
+ * \{ */
+
+static std::array<const IDPropertyStructTypeInfo *, IDP_NUM_STRUCT_TYPES> g_idp_struct_types = {};
+
+static Map<StringRefNull, const IDPropertyStructTypeInfo *> &idp_struct_types_by_rna()
+{
+  static Map<StringRefNull, const IDPropertyStructTypeInfo *> map;
+  return map;
+}
+
+static bool is_idp_struct_type(const eIDPropertyType type)
+{
+  switch (type) {
+    default:
+      return false;
+    IDP_ANY_STRUCT_TYPE_CASE:
+      return true;
+  }
+}
+
+void IDP_struct_type_register(const IDPropertyStructTypeInfo &type_info)
+{
+  BLI_assert(is_idp_struct_type(type_info.idp_type));
+  BLI_assert(!type_info.rna_identifier.empty());
+  BLI_assert(type_info.create_default);
+  BLI_assert(type_info.copy);
+  BLI_assert(type_info.free);
+  BLI_assert(type_info.blend_write);
+  BLI_assert(type_info.blend_read);
+
+  g_idp_struct_types[type_info.idp_type - IDP_STRUCT_BASE] = &type_info;
+  idp_struct_types_by_rna().add_new(type_info.rna_identifier, &type_info);
+}
+
+const IDPropertyStructTypeInfo *IDP_struct_type_info(const eIDPropertyType type)
+{
+  if (!is_idp_struct_type(type)) {
+    return nullptr;
+  }
+  return g_idp_struct_types[type - IDP_STRUCT_BASE];
+}
+
+bool IDP_contains_struct_type(IDProperty *prop)
+{
+  bool contains_struct = false;
+  IDP_foreach_property(prop, eIDPropertyTypeFilter(0), [&](IDProperty *child) {
+    if (is_idp_struct_type(eIDPropertyType(child->type))) {
+      contains_struct = true;
+    }
+  });
+  return contains_struct;
+}
+
+const IDPropertyStructTypeInfo *IDP_struct_type_find_by_rna_identifier(
+    const StringRef rna_identifier)
+{
+  return idp_struct_types_by_rna().lookup_default_as(rna_identifier, nullptr);
+}
+
+void IDP_struct_type_init()
+{
+  BKE_curvemapping_idproperty_type_register();
+  BKE_colorband_idproperty_type_register();
+  BKE_curveprofile_idproperty_type_register();
+}
+
+void IDP_struct_type_exit()
+{
+  g_idp_struct_types.fill(nullptr);
+  idp_struct_types_by_rna().clear();
+}
+
+IDProperty *IDP_NewStruct(const StringRef name,
+                          const IDPropertyStructTypeInfo &type_info,
+                          const eIDPropertyFlag flags)
+{
+  BLI_assert(IDP_struct_type_info(type_info.idp_type) == &type_info);
+
+  IDProperty *prop = MEM_new<IDProperty>(__func__);
+  prop->type = type_info.idp_type;
+  prop->flag = flags;
+  name.copy_utf8_truncated(prop->name);
+  prop->data.pointer = type_info.create_default();
+  return prop;
+}
 
 /** \} */
 
@@ -2308,7 +2647,7 @@ const IDProperty *_IDP_assert_type_and_subtype(const IDProperty *prop,
 
 const IDProperty *_IDP_assert_type_mask(const IDProperty *prop, const int ty_mask)
 {
-  BLI_assert(1 << int(prop->type) & ty_mask);
+  BLI_assert(int(prop->type) < IDP_NUM_BASIC_TYPES && (1 << int(prop->type) & ty_mask));
   return prop;
 }
 #endif /* !NDEBUG */

@@ -20,48 +20,46 @@ static const EnumPropertyItem rna_node_compositor_string_to_image_horizontal_ali
     {CMP_NODE_STRING_TO_IMAGE_HORIZONTAL_ALIGNMENT_LEFT,
      "LEFT",
      ICON_ALIGN_LEFT,
-     "Left",
-     "Align text to the left"},
+     N_("Left"),
+     N_("Align text to the left")},
     {CMP_NODE_STRING_TO_IMAGE_HORIZONTAL_ALIGNMENT_CENTER,
      "CENTER",
      ICON_ALIGN_CENTER,
-     "Center",
-     "Align text to the center"},
+     N_("Center"),
+     N_("Align text to the center")},
     {CMP_NODE_STRING_TO_IMAGE_HORIZONTAL_ALIGNMENT_RIGHT,
      "RIGHT",
      ICON_ALIGN_RIGHT,
-     "Right",
-     "Align text to the right"},
-    {0, nullptr, 0, nullptr, nullptr},
+     N_("Right"),
+     N_("Align text to the right")},
 };
 
 static const EnumPropertyItem rna_node_compositor_string_to_image_vertical_alignment_items[] = {
     {CMP_NODE_STRING_TO_IMAGE_VERTICAL_ALIGNMENT_TOP,
      "TOP",
      ICON_ALIGN_TOP,
-     "Top",
-     "Align text to the top"},
+     N_("Top"),
+     N_("Align text to the top")},
     {CMP_NODE_STRING_TO_IMAGE_VERTICAL_ALIGNMENT_TOP_BASELINE,
      "TOP_BASELINE",
      ICON_ALIGN_TOP,
-     "Top Baseline",
-     "Align text to the top line's baseline"},
+     N_("Top Baseline"),
+     N_("Align text to the top line's baseline")},
     {CMP_NODE_STRING_TO_IMAGE_VERTICAL_ALIGNMENT_MIDDLE,
      "MIDDLE",
      ICON_ALIGN_MIDDLE,
-     "Middle",
-     "Align text to the middle"},
+     N_("Middle"),
+     N_("Align text to the middle")},
     {CMP_NODE_STRING_TO_IMAGE_VERTICAL_ALIGNMENT_BOTTOM_BASELINE,
      "BOTTOM_BASELINE",
      ICON_ALIGN_BOTTOM,
-     "Bottom Baseline",
-     "Align text to the bottom line's baseline"},
+     N_("Bottom Baseline"),
+     N_("Align text to the bottom line's baseline")},
     {CMP_NODE_STRING_TO_IMAGE_VERTICAL_ALIGNMENT_BOTTOM,
      "BOTTOM",
      ICON_ALIGN_BOTTOM,
-     "Bottom",
-     "Align text to the bottom"},
-    {0, nullptr, 0, nullptr, nullptr},
+     N_("Bottom"),
+     N_("Align text to the bottom")},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -120,9 +118,12 @@ class StringToImageOperation : public NodeOperation {
 
   void execute() override
   {
-    const std::string string = this->get_input("String").get_single_value_default<std::string>();
-    const VFont *font = this->get_input("Font").get_single_value_default<VFont *>();
-    const float size = this->get_input("Size").get_single_value_default<float>();
+    const std::string string =
+        this->get_input("String"_ustr).get_single_value_default<std::string>();
+    const VFont *font = this->get_input("Font"_ustr).get_single_value_default<VFont *>();
+
+    const float pixel_size = math::average(this->context().get_compositing_domain().pixel_size);
+    const float size = this->get_input("Size"_ustr).get_single_value_default<float>() * pixel_size;
 
     const Result &string_image = this->context().cache_manager().string_images.get(
         this->context(),
@@ -137,14 +138,15 @@ class StringToImageOperation : public NodeOperation {
       return;
     }
 
-    Result &output = this->get_result("Image");
+    Result &output = this->get_result("Image"_ustr);
     output.share_data(string_image);
+    output.domain().pixel_size = float2(pixel_size);
   }
 
   HorizontalAlignment get_horizontal_alignment()
   {
     const auto horizontal_alignment = CMPNodeStringToImageHorizontalAlignment(
-        this->get_input("Horizontal Alignment").get_single_value_default<MenuValue>().value);
+        this->get_input("Horizontal Alignment"_ustr).get_single_value_default<MenuValue>().value);
     switch (horizontal_alignment) {
       case CMP_NODE_STRING_TO_IMAGE_HORIZONTAL_ALIGNMENT_LEFT:
         return HorizontalAlignment::Left;
@@ -161,7 +163,7 @@ class StringToImageOperation : public NodeOperation {
   VerticalAlignment get_vertical_alignment()
   {
     const auto vertical_alignment = CMPNodeStringToImageVerticalAlignment(
-        this->get_input("Vertical Alignment").get_single_value_default<MenuValue>().value);
+        this->get_input("Vertical Alignment"_ustr).get_single_value_default<MenuValue>().value);
     switch (vertical_alignment) {
       case CMP_NODE_STRING_TO_IMAGE_VERTICAL_ALIGNMENT_TOP:
         return VerticalAlignment::Top;
@@ -181,12 +183,19 @@ class StringToImageOperation : public NodeOperation {
 
   std::optional<int> get_wrap_width()
   {
-    const bool use_wrap = this->get_input("Wrap").get_single_value_default<bool>();
+    const bool use_wrap = this->get_input("Wrap"_ustr).get_single_value_default<bool>();
     if (!use_wrap) {
       return std::nullopt;
     }
 
-    return math::max(0, this->get_input("Wrap Width").get_single_value_default<int>());
+    const float pixel_size = math::average(this->context().get_compositing_domain().pixel_size);
+    const int width = this->get_input("Wrap Width"_ustr).get_single_value_default<int>();
+    return math::max(0, int(width * pixel_size));
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
   }
 };
 

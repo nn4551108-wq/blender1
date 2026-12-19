@@ -223,7 +223,7 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_absolute)
  * element count of the source data (unequal vertex count in the case of meshes). This is not
  * supported in relative evaluation, so that should ignore the shape key, regardless of its weight.
  */
-TEST_F(ShapekeyTest, mesh_key_evaluation_relative_uneqal_element_count)
+TEST_F(ShapekeyTest, mesh_key_evaluation_relative_unequal_element_count)
 {
   Key *key = BKE_key_add(bmain, &mesh->id);
   mesh->key = key;
@@ -236,8 +236,7 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_relative_uneqal_element_count)
   ASSERT_EQ(key->elemsize, sizeof(float[3]));
   /* The mesh has 4 vertices, but this shapekey will only have 3. */
   constexpr int SHAPEKEY_VERTEX_COUNT = 3;
-  float3 *key1_data = reinterpret_cast<float3 *>(
-      MEM_new_array_uninitialized(size_t(SHAPEKEY_VERTEX_COUNT), size_t(key->elemsize), __func__));
+  float3 *key1_data = MEM_new_array_uninitialized<float3>(SHAPEKEY_VERTEX_COUNT, __func__);
   key1->data = key1_data;
   key1->totelem = SHAPEKEY_VERTEX_COUNT;
   key1_data[1] = {5, 5, 5};
@@ -257,9 +256,9 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_relative_uneqal_element_count)
   MEM_delete(ob_eval);
 }
 
-/* Same as mesh_key_evaluation_relative_uneqal_element_count but with absolute shapekeys. This is
+/* Same as mesh_key_evaluation_relative_unequal_element_count but with absolute shapekeys. This is
  * somewhat supported but there is no known way to get Blender into such a state. */
-TEST_F(ShapekeyTest, mesh_key_evaluation_absolute_uneqal_element_count)
+TEST_F(ShapekeyTest, mesh_key_evaluation_absolute_unequal_element_count)
 {
   Key *key = BKE_key_add(bmain, &mesh->id);
   mesh->key = key;
@@ -272,8 +271,7 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_absolute_uneqal_element_count)
   ASSERT_EQ(mesh->verts_num, 4);
   ASSERT_EQ(key->elemsize, 12);
   /* The mesh has 4 vertices, but this shapekey will only have 2. */
-  float3 *key1_data = reinterpret_cast<float3 *>(
-      MEM_new_array_uninitialized(size_t(2), size_t(key->elemsize), __func__));
+  float3 *key1_data = MEM_new_array_uninitialized<float3>(2, __func__);
   key1->data = key1_data;
   key1->totelem = 2;
   key1_data[0] = {1, 0, 0};
@@ -314,8 +312,7 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_absolute_uneqal_element_count)
 
   key->ctime = 100.0;
   /* Testing with more vertices than the mesh. */
-  key1_data = reinterpret_cast<float3 *>(
-      MEM_new_array_uninitialized(size_t(8), size_t(key->elemsize), __func__));
+  key1_data = MEM_new_array_uninitialized<float3>(8, __func__);
   key1->data = key1_data;
   key1->totelem = 8;
   key1_data[0] = {1, 0, 0};

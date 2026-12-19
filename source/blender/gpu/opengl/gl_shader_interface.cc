@@ -8,7 +8,9 @@
  * GPU shader interface (C --> GLSL)
  */
 
-#include "BLI_bitmap.hh"
+#include <algorithm>
+
+#include "BLI_bit_vector.hh"
 
 #include "gl_batch.hh"
 #include "gl_context.hh"
@@ -254,7 +256,7 @@ GLShaderInterface::GLShaderInterface(GLuint program)
     uniform_len -= ubo_uni_len;
   }
   /* Bit set to true if uniform comes from a uniform block. */
-  BLI_bitmap *uniforms_from_blocks = BLI_BITMAP_NEW(active_uniform_len, __func__);
+  BitVector<> uniforms_from_blocks(active_uniform_len);
   /* Set uniforms from block for exclusion. */
   GLint *ubo_uni_ids = MEM_new_array_uninitialized<GLint>(max_ubo_uni_len, __func__);
   for (int i = 0; i < ubo_len; i++) {
@@ -262,7 +264,7 @@ GLShaderInterface::GLShaderInterface(GLuint program)
     glGetActiveUniformBlockiv(program, i, GL_UNIFORM_BLOCK_ACTIVE_UNIFORMS, &ubo_uni_len);
     glGetActiveUniformBlockiv(program, i, GL_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES, ubo_uni_ids);
     for (int u = 0; u < ubo_uni_len; u++) {
-      BLI_BITMAP_ENABLE(uniforms_from_blocks, ubo_uni_ids[u]);
+      uniforms_from_blocks[ubo_uni_ids[u]].set();
     }
   }
   MEM_delete(ubo_uni_ids);
@@ -319,7 +321,7 @@ GLShaderInterface::GLShaderInterface(GLuint program)
 
   /* Uniforms & samplers & images */
   for (int i = 0, sampler = 0, image = 0; i < active_uniform_len; i++) {
-    if (BLI_BITMAP_TEST(uniforms_from_blocks, i)) {
+    if (uniforms_from_blocks[i]) {
       continue;
     }
     char *name = name_buffer_ + name_buffer_offset;
@@ -372,12 +374,12 @@ GLShaderInterface::GLShaderInterface(GLuint program)
     builtin_blocks_[u] = (block != nullptr) ? block->binding : -1;
   }
 
-  MEM_delete(uniforms_from_blocks);
-
   /* Resize name buffer to save some memory. */
   if (name_buffer_offset < name_buffer_len) {
-    name_buffer_ = static_cast<char *>(
-        MEM_realloc_uninitialized(name_buffer_, name_buffer_offset));
+    char *new_name_buffer = MEM_new_array_uninitialized<char>(name_buffer_offset, __func__);
+    std::copy_n(name_buffer_, name_buffer_offset, new_name_buffer);
+    MEM_delete(name_buffer_);
+    name_buffer_ = new_name_buffer;
   }
 
   // this->debug_print();
@@ -390,6 +392,8 @@ GLShaderInterface::GLShaderInterface(GLuint program)
 GLShaderInterface::GLShaderInterface(GLuint program, const shader::ShaderCreateInfo &info)
 {
   using namespace blender::gpu::shader;
+
+  shader_builtins_ = info.builtins_combined();
 
   attr_len_ = info.vertex_inputs_.size();
   uniform_len_ = info.push_constants_.size();
@@ -413,6 +417,10 @@ GLShaderInterface::GLShaderInterface(GLuint program, const shader::ShaderCreateI
       case ShaderCreateInfo::Resource::BindType::IMAGE:
         uniform_len_++;
         break;
+      case ShaderCreateInfo::Resource::BindType::ACCELERATION_STRUCTURE:
+      case ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY:
+        BLI_assert_unreachable();
+        break;
     }
   }
 
@@ -434,18 +442,10 @@ GLShaderInterface::GLShaderInterface(GLuint program, const shader::ShaderCreateI
   /* Attributes */
   for (const ShaderCreateInfo::VertIn &attr : info.vertex_inputs_) {
     copy_input_name(input, attr.name, name_buffer_, name_buffer_offset);
-    if (true || !GLContext::explicit_location_support) {
-      input->location = input->binding = glGetAttribLocation(program, attr.name.c_str());
-    }
-    else {
-      input->location = input->binding = attr.index;
-    }
-    if (input->location != -1) {
-      enabled_attr_mask_ |= (1 << input->location);
-
-      /* Used in `GPU_shader_get_attribute_info`. */
-      attr_types_[input->location] = uint8_t(attr.type);
-    }
+    input->location = input->binding = attr.index;
+    enabled_attr_mask_ |= (1 << input->location);
+    /* Used in `GPU_shader_get_attribute_info`. */
+    attr_types_[input->location] = uint8_t(attr.type);
 
     input++;
   }
@@ -464,23 +464,12 @@ GLShaderInterface::GLShaderInterface(GLuint program, const shader::ShaderCreateI
   for (const ShaderCreateInfo::Resource &res : all_resources) {
     if (res.bind_type == ShaderCreateInfo::Resource::BindType::SAMPLER) {
       copy_input_name(input, res.sampler.name, name_buffer_, name_buffer_offset);
-      /* Until we make use of explicit uniform location or eliminate all
-       * sampler manually changing. */
-      if (true || !GLContext::explicit_location_support) {
-        input->location = glGetUniformLocation(program, res.sampler.name.c_str());
-        glUniform1i(input->location, res.slot);
-      }
       input->binding = res.slot;
       enabled_tex_mask_ |= (1ull << input->binding);
       input++;
     }
     else if (res.bind_type == ShaderCreateInfo::Resource::BindType::IMAGE) {
       copy_input_name(input, res.image.name, name_buffer_, name_buffer_offset);
-      /* Until we make use of explicit uniform location. */
-      if (true || !GLContext::explicit_location_support) {
-        input->location = glGetUniformLocation(program, res.image.name.c_str());
-        glUniform1i(input->location, res.slot);
-      }
       input->binding = res.slot;
       enabled_ima_mask_ |= (1 << input->binding);
       input++;

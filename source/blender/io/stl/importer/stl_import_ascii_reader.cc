@@ -6,11 +6,13 @@
  * \ingroup stl
  */
 
+#include <cstring>
 #include <system_error>
 
-#include "BLI_fileops.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_memory_utils.hh"
+#include "BLI_span.hh"
+#include "BLI_utildefines.hh"
+#include "BLI_vector.hh"
 
 #include "DNA_mesh_types.h"
 
@@ -26,21 +28,15 @@
 #include "stl_import_ascii_reader.hh"
 #include "stl_import_mesh.hh"
 
-#include "CLG_log.h"
-
-namespace blender {
-
-static CLG_LogRef LOG = {"io.stl"};
-
-namespace io::stl {
+namespace blender::io::stl {
 
 class StringBuffer {
  private:
-  char *start;
+  const char *start;
   const char *end;
 
  public:
-  StringBuffer(char *buf, size_t len)
+  StringBuffer(const char *buf, size_t len)
   {
     start = buf;
     end = start + len;
@@ -96,16 +92,16 @@ class StringBuffer {
 
   void parse_float(float &out)
   {
-    drop_leading_control_chars();
-    /* Skip '+' */
-    if (start < end && *start == '+') {
-      start++;
-    }
-    fast_float::from_chars_result res = fast_float::from_chars(start, end, out);
+    fast_float::from_chars_result res = fast_float::from_chars(
+        start,
+        end,
+        out,
+        fast_float::chars_format::general | fast_float::chars_format::skip_white_space |
+            fast_float::chars_format::allow_leading_plus);
     if (ELEM(res.ec, std::errc::invalid_argument, std::errc::result_out_of_range)) {
       out = 0.0f;
     }
-    start = const_cast<char *>(res.ptr);
+    start = res.ptr;
   }
 };
 
@@ -116,46 +112,43 @@ static inline void parse_float3(StringBuffer &buf, float3 &out)
   }
 }
 
-Mesh *read_stl_ascii(const char *filepath, const bool use_custom_normals)
+static Vector<PackedTriangle> read_ascii_triangles(const Span<char> data)
 {
-  size_t buffer_len;
-  char *buffer = BLI_file_read_text_as_mem(filepath, 0, &buffer_len);
-  if (buffer == nullptr) {
-    CLOG_ERROR(&LOG, "STL Importer: cannot read from ASCII STL file: '%s'", filepath);
-    return nullptr;
-  }
-  BLI_SCOPED_DEFER([&]() { MEM_delete(buffer); });
+  Vector<PackedTriangle> tris;
+  /* The smallest facet with single digit numbers and single separators takes 86 bytes, so this
+   * reserves enough for any well-formed file. Unused capacity is never written to. */
+  tris.reserve(data.size() / 86);
 
-  constexpr int num_reserved_tris = 1024;
-
-  StringBuffer str_buf(buffer, buffer_len);
-  STLMeshHelper stl_mesh(num_reserved_tris, use_custom_normals);
-
-  PackedTriangle data{};
+  StringBuffer str_buf(data.data(), data.size());
+  PackedTriangle tri{};
   str_buf.drop_line(); /* Skip header line */
   while (!str_buf.is_empty()) {
     if (str_buf.parse_token("vertex", 6)) {
-      parse_float3(str_buf, data.vertices[0]);
+      parse_float3(str_buf, tri.vertices[0]);
       if (str_buf.parse_token("vertex", 6)) {
-        parse_float3(str_buf, data.vertices[1]);
+        parse_float3(str_buf, tri.vertices[1]);
       }
       if (str_buf.parse_token("vertex", 6)) {
-        parse_float3(str_buf, data.vertices[2]);
+        parse_float3(str_buf, tri.vertices[2]);
       }
 
-      stl_mesh.add_triangle(data);
+      tris.append(tri);
     }
     else if (str_buf.parse_token("facet", 5)) {
       str_buf.drop_token(); /* Expecting "normal" */
-      parse_float3(str_buf, data.normal);
+      parse_float3(str_buf, tri.normal);
     }
     else {
       str_buf.drop_token();
     }
   }
-
-  return stl_mesh.to_mesh();
+  return tris;
 }
 
-}  // namespace io::stl
-}  // namespace blender
+Mesh *read_stl_ascii(const Span<char> data, const bool use_custom_normals)
+{
+  const Vector<PackedTriangle> tris = read_ascii_triangles(data);
+  return stl_mesh_from_triangles(tris, use_custom_normals);
+}
+
+}  // namespace blender::io::stl

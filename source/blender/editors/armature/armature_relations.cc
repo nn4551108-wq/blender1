@@ -27,10 +27,11 @@
 
 #include "BKE_action.hh"
 #include "BKE_anim_data.hh"
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_armature.hh"
 #include "BKE_constraint.h"
 #include "BKE_context.hh"
+#include "BKE_fcurve.hh"
 #include "BKE_fcurve_driver.h"
 #include "BKE_idprop.hh"
 #include "BKE_layer.hh"
@@ -41,7 +42,9 @@
 #include "DEG_depsgraph_build.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
+#include "RNA_prototypes.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
@@ -57,6 +60,7 @@
 
 #include "ANIM_armature.hh"
 #include "ANIM_bone_collections.hh"
+#include "ANIM_rna.hh"
 
 #include "armature_intern.hh"
 
@@ -112,8 +116,6 @@ static void joined_armature_fix_links_constraints(Main *bmain,
                                     "pose.bones",
                                     pchan->name,
                                     curbone->name,
-                                    0,
-                                    0,
                                     false);
 
         DEG_id_tag_update_ex(bmain, &data->act->id, ID_RECALC_SYNC_TO_EVAL);
@@ -141,18 +143,21 @@ static void joined_armature_fix_animdata_cb(
   bool changed = false;
 
   /* Fix paths - If this is the target object, it will have some "dirty" paths */
-  if ((id == src_id) && strstr(fcu->rna_path, "pose.bones[")) {
+  const StringRefNull rna_path = fcu->rna_path();
+  if ((id == src_id) && strstr(rna_path.c_str(), "pose.bones[")) {
     GHASH_ITER (gh_iter, names_map) {
       const char *old_name = static_cast<const char *>(BLI_ghashIterator_getKey(&gh_iter));
       const char *new_name = static_cast<const char *>(BLI_ghashIterator_getValue(&gh_iter));
 
       /* only remap if changed; this still means there will be some
        * waste if there aren't many drivers/keys */
-      if (!STREQ(old_name, new_name) && strstr(fcu->rna_path, old_name)) {
-        fcu->rna_path = BKE_animsys_fix_rna_path_rename(
-            id, fcu->rna_path, "pose.bones", old_name, new_name, 0, 0, false);
-
-        changed = true;
+      if (!STREQ(old_name, new_name) && strstr(rna_path.c_str(), old_name)) {
+        if (char *new_path = BKE_animsys_fix_rna_path_rename(
+                id, rna_path.c_str(), "pose.bones", old_name, new_name))
+        {
+          fcu->rna_path_set_move(new_path);
+          changed = true;
+        }
 
         /* we don't want to apply a second remapping on this driver now,
          * so stop trying names, but keep fixing drivers
@@ -168,7 +173,6 @@ static void joined_armature_fix_animdata_cb(
 
     /* Ensure that invalid drivers gets re-evaluated in case they become valid once the join
      * operation is finished. */
-    fcu->flag &= ~FCURVE_DISABLED;
     driver->flag &= ~DRIVER_FLAG_INVALID;
 
     /* Fix driver references to invalid ID's */
@@ -195,8 +199,13 @@ static void joined_armature_fix_animdata_cb(
               if (!STREQ(old_name, new_name)) {
                 if ((dtar->rna_path) && strstr(dtar->rna_path, old_name)) {
                   /* Fix up path */
-                  dtar->rna_path = BKE_animsys_fix_rna_path_rename(
-                      id, dtar->rna_path, "pose.bones", old_name, new_name, 0, 0, false);
+                  if (char *new_path = BKE_animsys_fix_rna_path_rename(
+                          id, dtar->rna_path, "pose.bones", old_name, new_name))
+                  {
+                    MEM_delete(dtar->rna_path);
+                    dtar->rna_path = new_path;
+                    changed = true;
+                  }
                   break; /* no need to try any more names for bone path */
                 }
                 if (STREQ(dtar->pchan_name, old_name)) {
@@ -234,9 +243,7 @@ static void joined_armature_fix_links(
   }
 
   /* let's go through all objects in database */
-  for (ob = static_cast<Object *>(bmain->objects.first); ob;
-       ob = static_cast<Object *>(ob->id.next))
-  {
+  for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
     /* do some object-type specific things */
     if (ob->type == OB_ARMATURE) {
       pose = ob->pose;
@@ -429,7 +436,7 @@ wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op)
       mul_m4_m4m4(mat, oimat, ob_iter->object_to_world().ptr());
 
       /* Copy bones and pose-channels from the object to the edit armature. */
-      for (pchan = static_cast<bPoseChannel *>(opose->chanbase.first); pchan; pchan = pchann) {
+      for (pchan = opose->chanbase.first(); pchan; pchan = pchann) {
         pchann = pchan->next;
         curbone = ED_armature_ebone_find_name(curarm->edbo, pchan->name);
 
@@ -571,9 +578,7 @@ static void separated_armature_fix_links(Main *bmain, Object *origArm, Object *n
   npchans = &newArm->pose->chanbase;
 
   /* let's go through all objects in database */
-  for (ob = static_cast<Object *>(bmain->objects.first); ob;
-       ob = static_cast<Object *>(ob->id.next))
-  {
+  for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
     /* do some object-type specific things */
     if (ob->type == OB_ARMATURE) {
       for (bPoseChannel &pchan : ob->pose->chanbase) {
@@ -666,9 +671,9 @@ static void separate_armature_bones(Main *bmain, Object *ob, const bool is_selec
 
   /* make local set of edit-bones to manipulate here */
   ED_armature_to_edit(arm);
-
+  Set<std::string> freed_bone_names;
   /* go through pose-channels, checking if a bone should be removed */
-  for (pchan = static_cast<bPoseChannel *>(ob->pose->chanbase.first); pchan; pchan = pchann) {
+  for (pchan = ob->pose->chanbase.first(); pchan; pchan = pchann) {
     pchann = pchan->next;
     curbone = ED_armature_ebone_find_name(arm->edbo, pchan->name);
 
@@ -699,12 +704,32 @@ static void separate_armature_bones(Main *bmain, Object *ob, const bool is_selec
       }
 
       /* Free any of the extra-data this pchan might have. */
+      freed_bone_names.add(pchan->name);
       BKE_pose_channel_free(pchan);
       BKE_pose_channels_hash_free(ob->pose);
 
       /* get rid of unneeded bone */
       bone_free(arm, curbone);
       BLI_freelinkN(&ob->pose->chanbase, pchan);
+    }
+  }
+
+  if (ob->adt) {
+    /* Also delete any drivers that point to bones which no longer exist. */
+    PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_Object, ob);
+    PathResolvedRNA resolved_rna;
+    for (FCurve &fcurve : ob->adt->drivers.items_mutable()) {
+      const ParsedRNAPathRef rna_path = fcurve.rna_path_parsed();
+      if (rna_path.is_empty()) {
+        continue;
+      }
+      std::optional<std::string> bone_name = animrig::pose_bone_name_from_rna_path(rna_path);
+      if (!bone_name.has_value() || !freed_bone_names.contains(bone_name.value())) {
+        continue;
+      }
+      /* If the driver path cannot be resolved, we can assume that the bone no longer exists. */
+      BLI_remlink(&ob->adt->drivers, &fcurve);
+      BKE_fcurve_free(&fcurve);
     }
   }
 
@@ -907,7 +932,6 @@ static void bone_connect_to_new_parent(ListBaseT<EditBone> *edbo,
 static const EnumPropertyItem prop_editarm_make_parent_types[] = {
     {ARM_PAR_CONNECT, "CONNECTED", 0, "Connected", ""},
     {ARM_PAR_OFFSET, "OFFSET", 0, "Keep Offset", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus armature_parent_set_exec(bContext *C, wmOperator *op)
@@ -1064,14 +1088,16 @@ void ARMATURE_OT_parent_set(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_enum(
-      ot->srna, "type", prop_editarm_make_parent_types, 0, "Parent Type", "Type of parenting");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Parent Type")
+      .description("Type of parenting")
+      .items(prop_editarm_make_parent_types);
 }
 
 static const EnumPropertyItem prop_editarm_clear_parent_types[] = {
     {ARM_PAR_CLEAR, "CLEAR", 0, "Clear Parent", ""},
     {ARM_PAR_CLEAR_DISCONNECT, "DISCONNECT", 0, "Disconnect Bone", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void editbone_clear_parent(EditBone *ebone, int mode)
@@ -1186,12 +1212,11 @@ void ARMATURE_OT_parent_clear(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          prop_editarm_clear_parent_types,
-                          0,
-                          "Clear Type",
-                          "What way to clear parenting");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Clear Type")
+                 .description("What way to clear parenting")
+                 .items(prop_editarm_clear_parent_types);
 }
 
 /** \} */

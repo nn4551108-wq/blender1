@@ -54,6 +54,7 @@
 #include "sculpt_undo.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "GPU_immediate.hh"
@@ -198,18 +199,17 @@ IndexMask brush_affected_nodes_gather(const Object &object,
 
   switch (brush.cloth_simulation_area_type) {
     case BRUSH_CLOTH_SIMULATION_AREA_LOCAL: {
-      const float radius_squared = math::square(ss.cache->initial_radius *
-                                                (1.0 + brush.cloth_sim_limit));
+      const float radius = ss.cache->initial_radius * (1.0 + brush.cloth_sim_limit);
       return bke::pbvh::search_nodes(pbvh, memory, [&](const bke::pbvh::Node &node) {
-        return node_in_sphere(node, ss.cache->initial_location_symm, radius_squared, false);
+        return node_in_sphere(node, ss.cache->initial_location_symm, radius, false);
       });
     }
     case BRUSH_CLOTH_SIMULATION_AREA_GLOBAL:
       return bke::pbvh::all_leaf_nodes(pbvh, memory);
     case BRUSH_CLOTH_SIMULATION_AREA_DYNAMIC: {
-      const float radius_squared = math::square(ss.cache->radius * (1.0 + brush.cloth_sim_limit));
+      const float radius = ss.cache->radius * (1.0 + brush.cloth_sim_limit);
       return bke::pbvh::search_nodes(pbvh, memory, [&](const bke::pbvh::Node &node) {
-        return node_in_sphere(node, ss.cache->location_symm, radius_squared, false);
+        return node_in_sphere(node, ss.cache->location_symm, radius, false);
       });
     }
   }
@@ -509,7 +509,6 @@ void ensure_nodes_constraints(const Sculpt &sd,
 
   IndexMaskMemory memory;
   Set<OrderedEdge> created_length_constraints;
-  Vector<int> vert_indices;
   Vector<int> neighbor_offsets;
   Vector<int> neighbor_data;
   switch (pbvh.type()) {
@@ -543,6 +542,7 @@ void ensure_nodes_constraints(const Sculpt &sd,
         init_positions = persistent_position;
       }
       uninitialized_nodes.foreach_index([&](const int i) {
+        Vector<int, bke::pbvh::MESH_LEAF_LIMIT> vert_indices;
         const Span<int> verts = hide::node_visible_verts(nodes[i], hide_vert, vert_indices);
         const GroupedSpan<int> neighbors = calc_vert_neighbors(faces,
                                                                corner_verts,
@@ -588,6 +588,7 @@ void ensure_nodes_constraints(const Sculpt &sd,
       else {
         init_positions = persistent_position;
       }
+      Vector<int> vert_indices;
       uninitialized_nodes.foreach_index([&](const int i) {
         const Span<int> verts = calc_visible_vert_indices_grids(
             key, grid_hidden, nodes[i].grids(), vert_indices);
@@ -615,6 +616,7 @@ void ensure_nodes_constraints(const Sculpt &sd,
           });
       BMesh &bm = *ss.bm;
       vert_random_access_ensure(object);
+      Vector<int> vert_indices;
       uninitialized_nodes.foreach_index([&](const int i) {
         const Set<BMVert *, 0> &bm_verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
         const Span<int> verts = calc_visible_vert_indices_bmesh(bm_verts, vert_indices);
@@ -776,30 +778,29 @@ static void calc_forces_mesh(const Depsgraph &depsgraph,
                              const MeshAttributeData &attribute_data,
                              const Span<float3> positions_eval,
                              const Span<float3> vert_normals,
-                             const bke::pbvh::MeshNode &node,
-                             LocalData &tls)
+                             const bke::pbvh::MeshNode &node)
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
   SimulationData &cloth_sim = *ss.cache->cloth_sim;
   const StrokeCache &cache = *ss.cache;
 
   const Span<int> verts = node.verts();
-  const MutableSpan positions = gather_data_mesh(positions_eval, verts, tls.positions);
-  const MutableSpan init_positions = gather_data_mesh(
-      cloth_sim.init_pos.as_span(), verts, tls.init_positions);
+  Array<float3, bke::pbvh::MESH_LEAF_LIMIT> positions(verts.size());
+  gather_data_mesh(positions_eval, verts, positions.as_mutable_span());
+
+  Array<float3, bke::pbvh::MESH_LEAF_LIMIT> init_positions(verts.size());
+  gather_data_mesh(cloth_sim.init_pos.as_span(), verts, init_positions.as_mutable_span());
   const Span<float3> current_positions = brush.cloth_deform_type == BRUSH_CLOTH_DEFORM_GRAB ?
                                              init_positions :
                                              positions;
 
-  tls.factors.resize(verts.size());
-  const MutableSpan<float> factors = tls.factors;
+  Array<float, bke::pbvh::MESH_LEAF_LIMIT> factors(verts.size());
   fill_factor_from_hide_and_mask(attribute_data.hide_vert, attribute_data.mask, verts, factors);
   filter_region_clip_factors(ss, current_positions, factors);
 
   calc_brush_simulation_falloff(brush, cache.radius, sim_location, positions, factors);
 
-  tls.translations.resize(verts.size());
-  const MutableSpan<float3> forces = tls.translations;
+  Array<float3, bke::pbvh::MESH_LEAF_LIMIT> forces(verts.size());
 
   /* Apply gravity in the entire simulation area before brush distances are taken into account. */
   if (!math::is_zero(gravity)) {
@@ -811,8 +812,7 @@ static void calc_forces_mesh(const Depsgraph &depsgraph,
     calc_front_face(cache.view_normal_symm, vert_normals, verts, factors);
   }
 
-  tls.distances.resize(verts.size());
-  const MutableSpan<float> distances = tls.distances;
+  Array<float, bke::pbvh::MESH_LEAF_LIMIT> distances(verts.size());
   if (falloff_plane) {
     calc_distances_to_plane(current_positions, falloff_plane->plane, distances);
   }
@@ -827,7 +827,7 @@ static void calc_forces_mesh(const Depsgraph &depsgraph,
   const auto_mask::Cache *automask = auto_mask::active_cache_get(ss);
   auto_mask::calc_vert_factors(depsgraph, ob, automask, node, verts, factors);
 
-  calc_brush_texture_factors(ss, brush, current_positions, factors);
+  calc_brush_texture_factors(PaintMode::Sculpt, ss, brush, current_positions, factors);
 
   scale_factors(factors, cache.bstrength);
 
@@ -865,7 +865,7 @@ static void calc_forces_mesh(const Depsgraph &depsgraph,
       break;
     }
     case BRUSH_CLOTH_DEFORM_INFLATE:
-      gather_data_mesh(vert_normals, verts, forces);
+      gather_data_mesh(vert_normals, verts, forces.as_mutable_span());
       scale_translations(forces, factors);
       apply_forces(cloth_sim, forces, verts);
       break;
@@ -938,7 +938,7 @@ static void calc_forces_grids(const Depsgraph &depsgraph,
   const auto_mask::Cache *automask = auto_mask::active_cache_get(ss);
   auto_mask::calc_grids_factors(depsgraph, ob, automask, node, grids, factors);
 
-  calc_brush_texture_factors(ss, brush, current_positions, factors);
+  calc_brush_texture_factors(PaintMode::Sculpt, ss, brush, current_positions, factors);
 
   scale_factors(factors, cache.bstrength);
 
@@ -1047,7 +1047,7 @@ static void calc_forces_bmesh(const Depsgraph &depsgraph,
   const auto_mask::Cache *automask = auto_mask::active_cache_get(ss);
   auto_mask::calc_vert_factors(depsgraph, ob, automask, node, bm_verts, factors);
 
-  calc_brush_texture_factors(ss, brush, current_positions, factors);
+  calc_brush_texture_factors(PaintMode::Sculpt, ss, brush, current_positions, factors);
 
   scale_factors(factors, cache.bstrength);
 
@@ -1644,7 +1644,6 @@ static void cloth_brush_apply_brush_forces(const Depsgraph &depsgraph,
       MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
       node_mask.foreach_index(
           [&](const int i) {
-            LocalData &tls = all_tls.local();
             calc_forces_mesh(depsgraph,
                              ob,
                              brush,
@@ -1656,8 +1655,7 @@ static void cloth_brush_apply_brush_forces(const Depsgraph &depsgraph,
                              attribute_data,
                              positions_eval,
                              vert_normals,
-                             nodes[i],
-                             tls);
+                             nodes[i]);
           },
           exec_mode::grain_size(1));
       break;
@@ -1961,13 +1959,14 @@ void simulation_limits_draw(const uint gpuattr,
 }
 
 void plane_falloff_preview_draw(const uint gpuattr,
+                                Brush &brush,
                                 SculptSession &ss,
                                 const float outline_col[3],
                                 float outline_alpha)
 {
   float4x4 local_mat = ss.cache->stroke_local_mat;
 
-  if (ss.cache->brush->cloth_deform_type == BRUSH_CLOTH_DEFORM_GRAB) {
+  if (brush.cloth_deform_type == BRUSH_CLOTH_DEFORM_GRAB) {
     add_v3_v3v3(local_mat[3], ss.cache->location, ss.cache->grab_delta);
   }
 
@@ -2006,7 +2005,7 @@ enum class ClothFilterType {
   Scale,
 };
 
-static EnumPropertyItem prop_cloth_filter_type[] = {
+static const EnumPropertyItem prop_cloth_filter_type[] = {
     {int(ClothFilterType::Gravity), "GRAVITY", 0, "Gravity", "Applies gravity to the simulation"},
     {int(ClothFilterType::Inflate), "INFLATE", 0, "Inflate", "Inflates the cloth"},
     {int(ClothFilterType::Expand), "EXPAND", 0, "Expand", "Expands the cloth's dimensions"},
@@ -2020,10 +2019,9 @@ static EnumPropertyItem prop_cloth_filter_type[] = {
      0,
      "Scale",
      "Scales the mesh as a soft body using the origin of the object as scale"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
-static EnumPropertyItem prop_cloth_filter_orientation_items[] = {
+static const EnumPropertyItem prop_cloth_filter_orientation_items[] = {
     {int(filter::FilterOrientation::Local),
      "LOCAL",
      0,
@@ -2039,7 +2037,6 @@ static EnumPropertyItem prop_cloth_filter_orientation_items[] = {
      0,
      "View",
      "Use the view axis to limit the force and set the gravity direction"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 enum eClothFilterForceAxis {
@@ -2048,11 +2045,10 @@ enum eClothFilterForceAxis {
   CLOTH_FILTER_FORCE_Z = 1 << 2,
 };
 
-static EnumPropertyItem prop_cloth_filter_force_axis_items[] = {
+static const EnumPropertyItem prop_cloth_filter_force_axis_items[] = {
     {CLOTH_FILTER_FORCE_X, "X", 0, "X", "Apply force in the X axis"},
     {CLOTH_FILTER_FORCE_Y, "Y", 0, "Y", "Apply force in the Y axis"},
     {CLOTH_FILTER_FORCE_Z, "Z", 0, "Z", "Apply force in the Z axis"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static bool cloth_filter_is_deformation_filter(ClothFilterType filter_type)
@@ -2324,7 +2320,7 @@ static wmOperatorStatus sculpt_cloth_filter_modal(bContext *C,
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
   SculptSession &ss = *object.runtime->sculpt_session;
   const Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
-  const ClothFilterType filter_type = ClothFilterType(RNA_enum_get(op->ptr, "type"));
+  const ClothFilterType filter_type = RNA_enum_get<ClothFilterType>(op->ptr, "type");
   float filter_strength = RNA_float_get(op->ptr, "strength");
 
   if (event->type == LEFTMOUSE && event->val == KM_RELEASE) {
@@ -2344,7 +2340,7 @@ static wmOperatorStatus sculpt_cloth_filter_modal(bContext *C,
 
   vert_random_access_ensure(object);
 
-  BKE_sculpt_update_object_for_edit(depsgraph, &object, false);
+  BKE_sculptsession_update_for_edit(depsgraph, &object, false);
 
   brush_store_simulation_state(*depsgraph, object, *ss.filter_cache->cloth_sim);
 
@@ -2461,14 +2457,14 @@ static wmOperatorStatus sculpt_cloth_filter_invoke(bContext *C,
     return OPERATOR_CANCELLED;
   }
 
-  const ClothFilterType filter_type = ClothFilterType(RNA_enum_get(op->ptr, "type"));
+  const ClothFilterType filter_type = RNA_enum_get<ClothFilterType>(op->ptr, "type");
 
   /* Update the active vertex */
   float2 mval_fl{float(event->mval[0]), float(event->mval[1])};
   cursor_geometry_info_update(C, mval_fl, false);
 
   /* Needs mask data to be available as it is used when solving the constraints. */
-  BKE_sculpt_update_object_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
 
   if (!shape_key_check(ob, op->reports)) {
     return OPERATOR_CANCELLED;
@@ -2518,7 +2514,7 @@ static wmOperatorStatus sculpt_cloth_filter_invoke(bContext *C,
   ss.filter_cache->enabled_axis[1] = force_axis & CLOTH_FILTER_FORCE_Y;
   ss.filter_cache->enabled_axis[2] = force_axis & CLOTH_FILTER_FORCE_Z;
 
-  ss.filter_cache->orientation = filter::FilterOrientation(RNA_enum_get(op->ptr, "orientation"));
+  ss.filter_cache->orientation = RNA_enum_get<filter::FilterOrientation>(op->ptr, "orientation");
 
   WM_event_add_modal_handler(C, op);
   return OPERATOR_RUNNING_MODAL;
@@ -2538,53 +2534,41 @@ void SCULPT_OT_cloth_filter(wmOperatorType *ot)
 
   filter::register_operator_props(ot);
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          prop_cloth_filter_type,
-                          int(ClothFilterType::Gravity),
-                          "Filter Type",
-                          "Operation that is going to be applied to the mesh");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
-  RNA_def_enum_flag(ot->srna,
-                    "force_axis",
-                    prop_cloth_filter_force_axis_items,
-                    CLOTH_FILTER_FORCE_X | CLOTH_FILTER_FORCE_Y | CLOTH_FILTER_FORCE_Z,
-                    "Force Axis",
-                    "Apply the force in the selected axis");
-  RNA_def_enum(ot->srna,
-               "orientation",
-               prop_cloth_filter_orientation_items,
-               int(filter::FilterOrientation::Local),
-               "Orientation",
-               "Orientation of the axis to limit the filter force");
-  RNA_def_float(ot->srna,
-                "cloth_mass",
-                1.0f,
-                0.0f,
-                2.0f,
-                "Cloth Mass",
-                "Mass of each simulation particle",
-                0.0f,
-                1.0f);
-  RNA_def_float(ot->srna,
-                "cloth_damping",
-                0.0f,
-                0.0f,
-                1.0f,
-                "Cloth Damping",
-                "How much the applied forces are propagated through the cloth",
-                0.0f,
-                1.0f);
-  ot->prop = RNA_def_boolean(ot->srna,
-                             "use_face_sets",
-                             false,
-                             "Use Face Sets",
-                             "Apply the filter only to the face set under the cursor");
-  ot->prop = RNA_def_boolean(ot->srna,
-                             "use_collisions",
-                             false,
-                             "Use Collisions",
-                             "Collide with other collider objects in the scene");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Filter Type")
+                 .description("Operation that is going to be applied to the mesh")
+                 .items(prop_cloth_filter_type)
+                 .default_value(int(ClothFilterType::Gravity))
+                 .translation_context(BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  srna.add_enum_flag("force_axis")
+      .label("Force Axis")
+      .description("Apply the force in the selected axis")
+      .items(prop_cloth_filter_force_axis_items)
+      .default_value(CLOTH_FILTER_FORCE_X | CLOTH_FILTER_FORCE_Y | CLOTH_FILTER_FORCE_Z);
+  srna.add_enum("orientation")
+      .label("Orientation")
+      .description("Orientation of the axis to limit the filter force")
+      .items(prop_cloth_filter_orientation_items)
+      .default_value(int(filter::FilterOrientation::Local));
+  srna.add_float("cloth_mass")
+      .label("Cloth Mass")
+      .description("Mass of each simulation particle")
+      .default_value(1.0f)
+      .range(0.0f, 2.0f)
+      .soft_range(0.0f, 1.0f)
+      .step(1);
+  srna.add_float("cloth_damping")
+      .label("Cloth Damping")
+      .description("How much the applied forces are propagated through the cloth")
+      .range(0.0f, 1.0f)
+      .step(1);
+  ot->prop = srna.add_bool("use_face_sets")
+                 .label("Use Face Sets")
+                 .description("Apply the filter only to the face set under the cursor");
+  ot->prop = srna.add_bool("use_collisions")
+                 .label("Use Collisions")
+                 .description("Collide with other collider objects in the scene");
 }
 
 }  // namespace blender::ed::sculpt_paint::cloth

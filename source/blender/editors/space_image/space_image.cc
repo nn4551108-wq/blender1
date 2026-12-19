@@ -16,6 +16,7 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "BKE_compositor.hh"
 #include "BLI_listbase.hh"
 #include "BLI_string_utf8.hh"
 #include "BLI_threads.hh"
@@ -36,10 +37,13 @@
 #include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
 
+#include "RE_pipeline.h"
+
 #include "ED_asset_shelf.hh"
 #include "ED_image.hh"
 #include "ED_mask.hh"
 #include "ED_node.hh"
+#include "ED_paint.hh"
 #include "ED_render.hh"
 #include "ED_screen.hh"
 #include "ED_space_api.hh"
@@ -55,6 +59,8 @@
 #include "UI_interface.hh"
 #include "UI_view2d.hh"
 
+#include "DEG_depsgraph.hh"
+
 #include "BLO_read_write.hh"
 
 #include "DRW_engine.hh"
@@ -67,7 +73,7 @@ namespace blender {
 
 static void image_scopes_tag_refresh(ScrArea *area)
 {
-  SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
 
   /* only while histogram is visible */
   for (ARegion &region : area->regionbase) {
@@ -81,19 +87,24 @@ static void image_scopes_tag_refresh(ScrArea *area)
 
 static void image_user_refresh_scene(const bContext *C, SpaceImage *sima)
 {
-  /* Update scene image user for acquiring render results. */
+  /* Update the scene of the editor, for the Render Viewer. The sequence stage shows the sequencer
+   * scene, other stages the window scene as the compositor is only computed for that. A window
+   * scene that uses the sequencer is shown in the sequence stage too, as that is what it renders.
+   */
+  Scene *scene = CTX_data_scene(C);
   Scene *sequencer_scene = CTX_data_sequencer_scene(C);
-  sima->iuser.scene = (sima->iuser.flag & IMA_SHOW_SEQUENCER_SCENE) && sequencer_scene ?
-                          sequencer_scene :
-                          CTX_data_scene(C);
+  const bool use_sequencer_scene = (sima->flag & SI_RENDER_VIEWER) &&
+                                   sima->iuser.render_stage == IMA_RENDER_STAGE_SEQUENCER &&
+                                   sequencer_scene &&
+                                   !(scene && RE_seq_render_active(scene, &scene->r));
+  sima->iuser_scene = use_sequencer_scene ? sequencer_scene : scene;
 
-  if (sima->image && sima->image->type == IMA_TYPE_R_RESULT) {
-    /* While rendering, prefer scene that is being rendered. */
+  if ((sima->flag & SI_RENDER_VIEWER) && !BKE_image_space_shows_viewer(sima)) {
+    /* While rendering, prefer scene that is being rendered. This may be another scene used by the
+     * compositor, which needs its own render image to show progress. */
     Scene *render_scene = ED_render_job_get_current_scene(C);
     if (render_scene) {
-      sima->iuser.scene = render_scene;
-      SET_FLAG_FROM_TEST(
-          sima->iuser.flag, render_scene == CTX_data_sequencer_scene(C), IMA_SHOW_SEQUENCER_SCENE);
+      sima->iuser_scene = render_scene;
     }
   }
 
@@ -253,7 +264,7 @@ static void image_operatortypes()
 
   WM_operatortype_append(IMAGE_OT_cycle_render_slot);
   WM_operatortype_append(IMAGE_OT_clear_render_slot);
-  WM_operatortype_append(IMAGE_OT_add_render_slot);
+  WM_operatortype_append(IMAGE_OT_snapshot_render_slot);
   WM_operatortype_append(IMAGE_OT_remove_render_slot);
 
   WM_operatortype_append(IMAGE_OT_sample);
@@ -283,11 +294,14 @@ static void image_dropboxes() {}
 static void image_refresh(const bContext *C, ScrArea *area)
 {
   Scene *scene = CTX_data_scene(C);
-  SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
   Image *ima;
 
   ima = ED_space_image(sima);
-  BKE_image_user_frame_calc(ima, &sima->iuser, scene->r.cfra);
+  /* Match #BKE_image_editors_update_frame, which keeps the stored frame without Auto Refresh. */
+  if (sima->iuser.flag & (IMA_ANIM_ALWAYS | IMA_NEED_FRAME_RECALC)) {
+    BKE_image_user_frame_calc(ima, &sima->iuser, scene->r.cfra);
+  }
 }
 
 static void image_listener(const wmSpaceTypeListenerParams *params)
@@ -295,7 +309,7 @@ static void image_listener(const wmSpaceTypeListenerParams *params)
   wmWindow *win = params->window;
   ScrArea *area = params->area;
   const wmNotifier *wmn = params->notifier;
-  SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
 
   /* context changes */
   switch (wmn->category) {
@@ -327,9 +341,8 @@ static void image_listener(const wmSpaceTypeListenerParams *params)
         case ND_RENDER_RESULT:
         case ND_RENDER_OPTIONS:
         case ND_COMPO_RESULT:
-          if (ED_space_image_show_render(sima)) {
+          if (sima->flag & SI_RENDER_VIEWER) {
             image_scopes_tag_refresh(area);
-            BKE_image_partial_update_mark_full_update(sima->image);
           }
           ED_area_tag_redraw(area);
           const ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
@@ -338,7 +351,12 @@ static void image_listener(const wmSpaceTypeListenerParams *params)
       }
       break;
     case NC_IMAGE:
-      if (wmn->reference == sima->image || !wmn->reference) {
+      /* The Render Viewer may display another image than the render result, like
+       * a viewer, which still depends on the render result and its active slot. */
+      if (wmn->reference == ED_space_image(sima) || !wmn->reference ||
+          ((sima->flag & SI_RENDER_VIEWER) && sima->iuser_scene &&
+           wmn->reference == BKE_image_scene_render_get(sima->iuser_scene)))
+      {
         if (wmn->action != NA_PAINTING) {
           image_scopes_tag_refresh(area);
           ED_area_tag_refresh(area);
@@ -509,7 +527,7 @@ static void IMAGE_GGT_gizmo2d_resize(wmGizmoGroupType *gzgt)
 
 static void IMAGE_GGT_gizmo2d_rotate(wmGizmoGroupType *gzgt)
 {
-  gzgt->name = "UV Transform Gizmo Resize";
+  gzgt->name = "UV Transform Gizmo Rotate";
   gzgt->idname = "IMAGE_GGT_gizmo2d_rotate";
 
   gzgt->flag |= (WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
@@ -610,6 +628,48 @@ static void IMAGE_GGT_compositor_split(wmGizmoGroupType *gzgt)
   gzgt->refresh = nodes::gizmos::split_refresh;
 }
 
+static void IMAGE_GGT_compositor_translate(wmGizmoGroupType *gzgt)
+{
+  gzgt->name = "Translate Widget";
+  gzgt->idname = "IMAGE_GGT_compositor_translate";
+
+  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
+
+  gzgt->poll = nodes::gizmos::translate_poll_space_image;
+  gzgt->setup = nodes::gizmos::translate_setup;
+  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
+  gzgt->refresh = nodes::gizmos::translate_refresh;
+}
+
+static void IMAGE_GGT_compositor_transform(wmGizmoGroupType *gzgt)
+{
+  gzgt->name = "Transform Widget";
+  gzgt->idname = "IMAGE_GGT_compositor_transform";
+
+  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
+
+  gzgt->poll = nodes::gizmos::transform_poll_space_image;
+  gzgt->setup = nodes::gizmos::transform_setup;
+  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
+  gzgt->refresh = nodes::gizmos::transform_refresh;
+}
+
+static void IMAGE_GGT_compositor_scale(wmGizmoGroupType *gzgt)
+{
+  gzgt->name = "Transform Widget";
+  gzgt->idname = "IMAGE_GGT_compositor_scale";
+
+  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
+
+  gzgt->poll = nodes::gizmos::scale_poll_space_image;
+  gzgt->setup = nodes::gizmos::scale_setup;
+  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
+  gzgt->refresh = nodes::gizmos::scale_refresh;
+}
+
 static void image_widgets()
 {
   const wmGizmoMapType_Params params{SPACE_IMAGE, RGN_TYPE_WINDOW};
@@ -628,6 +688,9 @@ static void image_widgets()
   WM_gizmogrouptype_append_and_link(gzmap_type, IMAGE_GGT_compositor_corner_pin);
   WM_gizmogrouptype_append_and_link(gzmap_type, IMAGE_GGT_compositor_ellipse_mask);
   WM_gizmogrouptype_append_and_link(gzmap_type, IMAGE_GGT_compositor_split);
+  WM_gizmogrouptype_append_and_link(gzmap_type, IMAGE_GGT_compositor_translate);
+  WM_gizmogrouptype_append_and_link(gzmap_type, IMAGE_GGT_compositor_transform);
+  WM_gizmogrouptype_append_and_link(gzmap_type, IMAGE_GGT_compositor_scale);
 }
 
 /************************** main region ***************************/
@@ -698,9 +761,6 @@ static void image_main_region_init(wmWindowManager *wm, ARegion *region)
   WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
 
   /* image paint polls for mode */
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Curve", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
-
   keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Paint Curve", SPACE_EMPTY, RGN_TYPE_WINDOW);
   WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
 
@@ -727,6 +787,10 @@ static void image_main_region_draw(const bContext *C, ARegion *region)
   Mask *mask = nullptr;
   Scene *scene = CTX_data_scene(C);
   View2D *v2d = &region->v2d;
+
+  /* Refresh first, it may change the image shown. */
+  image_user_refresh_scene(C, sima);
+
   Image *image = ED_space_image(sima);
   /* Typically a render result or viewer image from the compositor. */
   const bool show_viewer = (image && image->source == IMA_SRC_VIEWER);
@@ -744,8 +808,6 @@ static void image_main_region_draw(const bContext *C, ARegion *region)
 
   /* XXX not supported yet, disabling for now */
   scene->r.scemode &= ~R_COMP_CROP;
-
-  image_user_refresh_scene(C, sima);
 
   /* we set view2d from own zoom and offset each time */
   image_main_region_set_view2d(sima, region);
@@ -819,7 +881,7 @@ static void image_main_region_draw(const bContext *C, ARegion *region)
     int viewer_size_x, viewer_size_y;
     ED_space_image_get_size(sima, &viewer_size_x, &viewer_size_y);
 
-    ED_region_image_overlay_info_text_draw(
+    ED_region_overlay_info_text_draw(
         render_size_x, render_size_y, viewer_size_x, viewer_size_y, xoffset, yoffset);
   }
 
@@ -871,12 +933,16 @@ static void image_main_region_draw(const bContext *C, ARegion *region)
 
 static void image_main_region_listener(const wmRegionListenerParams *params)
 {
-  ScrArea *area = params->area;
   ARegion *region = params->region;
   const wmNotifier *wmn = params->notifier;
 
   /* context changes */
   switch (wmn->category) {
+    case NC_SCENE:
+      if (wmn->data == ND_TOOLSETTINGS) {
+        ED_region_tag_redraw(region);
+      }
+      break;
     case NC_GEOM:
       if (ELEM(wmn->data, ND_DATA, ND_SELECT)) {
         WM_gizmomap_tag_refresh(region->runtime->gizmo_map);
@@ -906,11 +972,8 @@ static void image_main_region_listener(const wmRegionListenerParams *params)
       break;
     case NC_MATERIAL:
       if (wmn->data == ND_SHADING_LINKS) {
-        SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
-
-        if (sima->iuser.scene &&
-            (sima->iuser.scene->toolsettings->uv_flag & UV_FLAG_SHOW_SAME_IMAGE))
-        {
+        const Scene *scene = params->scene;
+        if (scene && (scene->toolsettings->uv_flag & UV_FLAG_SHOW_SAME_IMAGE)) {
           ED_region_tag_redraw(region);
         }
       }
@@ -927,6 +990,17 @@ static void image_main_region_listener(const wmRegionListenerParams *params)
       }
       if (wmn->action == NA_EDITED) {
         ED_region_tag_redraw(region);
+      }
+      /* If a new workspace was chosen, execute the compositor if its viewer result is visible. */
+      if (wmn->data == ND_LAYOUTSET &&
+          bke::compositor::is_compositor_viewer_visible(*params->area))
+      {
+        Scene *scene = WM_window_get_active_scene(params->window);
+        ViewLayer *view_layer = WM_window_get_active_view_layer(params->window);
+        Depsgraph *depsgraph = BKE_scene_get_depsgraph(scene, view_layer);
+        if (depsgraph) {
+          DEG_id_tag_update_for_side_effect_request(depsgraph, &scene->id, ID_RECALC_COMPOSITOR);
+        }
       }
       break;
   }
@@ -947,12 +1021,12 @@ static void image_buttons_region_init(wmWindowManager *wm, ARegion *region)
   WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
 }
 
-static void image_buttons_region_layout(const bContext *C, ARegion *region)
+std::array<const char *, 4> ED_image_buttons_contexts(const bContext *C)
 {
   const enum eContextObjectMode mode = CTX_data_mode_enum(C);
-  const char *contexts_base[3] = {nullptr};
+  std::array<const char *, 4> contexts_base = {nullptr};
 
-  const char **contexts = contexts_base;
+  const char **contexts = contexts_base.data();
 
   SpaceImage *sima = CTX_wm_space_image(C);
   switch (sima->mode) {
@@ -969,12 +1043,18 @@ static void image_buttons_region_layout(const bContext *C, ARegion *region)
       }
       break;
   }
+  return contexts_base;
+}
+
+static void image_buttons_region_layout(const bContext *C, ARegion *region)
+{
+  std::array<const char *, 4> contexts = ED_image_buttons_contexts(C);
 
   ED_region_panels_layout_ex(C,
                              region,
                              &region->runtime->type->paneltypes,
                              wm::OpCallContext::InvokeRegionWin,
-                             contexts_base,
+                             contexts.data(),
                              nullptr);
 }
 
@@ -995,7 +1075,7 @@ static void image_buttons_region_draw(const bContext *C, ARegion *region)
         BKE_histogram_update_sample_line(
             &sima->sample_line_hist, ibuf, &scene->view_settings, &scene->display_settings);
       }
-      if (sima->image->flag & IMA_VIEW_AS_RENDER) {
+      if (ED_space_image(sima)->flag & IMA_VIEW_AS_RENDER) {
         ED_space_image_scopes_update(C, sima, ibuf, true);
       }
       else {
@@ -1115,7 +1195,7 @@ static void image_tools_region_listener(const wmRegionListenerParams *params)
 static void image_tools_header_region_draw(const bContext *C, ARegion *region)
 {
   ScrArea *area = CTX_wm_area(C);
-  SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
 
   image_user_refresh_scene(C, sima);
 
@@ -1138,7 +1218,7 @@ static void image_header_region_init(wmWindowManager * /*wm*/, ARegion *region)
 static void image_header_region_draw(const bContext *C, ARegion *region)
 {
   ScrArea *area = CTX_wm_area(C);
-  SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
 
   image_user_refresh_scene(C, sima);
 
@@ -1157,6 +1237,12 @@ static void image_header_region_listener(const wmRegionListenerParams *params)
         case ND_MODE:
         case ND_TOOLSETTINGS:
           ED_region_tag_redraw(region);
+          break;
+        case ND_RENDER_RESULT:
+          /* Render progress in the Render Viewer status. */
+          if (params->area->spacedata.first_as<SpaceImage>()->flag & SI_RENDER_VIEWER) {
+            ED_region_tag_redraw(region);
+          }
           break;
       }
       break;
@@ -1201,11 +1287,14 @@ static void image_id_remap(ScrArea * /*area*/,
 {
   SpaceImage *simg = reinterpret_cast<SpaceImage *>(slink);
 
-  if (!mappings.contains_mappings_for_any(FILTER_ID_IM | FILTER_ID_GD_LEGACY | FILTER_ID_MSK)) {
+  if (!mappings.contains_mappings_for_any(FILTER_ID_IM | FILTER_ID_GD_LEGACY | FILTER_ID_MSK |
+                                          FILTER_ID_SCE))
+  {
     return;
   }
 
   mappings.apply(reinterpret_cast<ID **>(&simg->image), ID_REMAP_APPLY_ENSURE_REAL);
+  mappings.apply(reinterpret_cast<ID **>(&simg->iuser_scene), ID_REMAP_APPLY_DEFAULT);
   mappings.apply(reinterpret_cast<ID **>(&simg->gpd), ID_REMAP_APPLY_UPDATE_REFCOUNT);
   mappings.apply(reinterpret_cast<ID **>(&simg->mask_info.mask), ID_REMAP_APPLY_ENSURE_REAL);
 }
@@ -1218,7 +1307,7 @@ static void image_foreach_id(SpaceLink *space_link, LibraryForeachIDData *data)
 
   BKE_LIB_FOREACHID_PROCESS_IDSUPER(
       data, simg->image, IDWALK_CB_USER_ONE | IDWALK_CB_DIRECT_WEAK_LINK);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, simg->iuser.scene, IDWALK_CB_DIRECT_WEAK_LINK);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, simg->iuser_scene, IDWALK_CB_DIRECT_WEAK_LINK);
   BKE_LIB_FOREACHID_PROCESS_IDSUPER(
       data, simg->mask_info.mask, IDWALK_CB_USER_ONE | IDWALK_CB_DIRECT_WEAK_LINK);
   BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, simg->gpd, IDWALK_CB_USER | IDWALK_CB_DIRECT_WEAK_LINK);
@@ -1229,63 +1318,73 @@ static void image_foreach_id(SpaceLink *space_link, LibraryForeachIDData *data)
 
 /**
  * \note Used for splitting out a subset of modes is more involved,
- * The previous non-uv-edit mode is stored so switching back to the
- * image doesn't always reset the sub-mode.
+ * The previous Image Editor mode is stored so switching back from the
+ * UV Editor or Render Viewer doesn't always reset the sub-mode.
  */
+static int image_space_subtype_get(const SpaceImage *sima)
+{
+  if (sima->flag & SI_RENDER_VIEWER) {
+    return SI_SUBTYPE_RENDER_VIEWER;
+  }
+  return sima->mode == SI_MODE_UV ? SI_SUBTYPE_UV : SI_SUBTYPE_IMAGE;
+}
+
 static int image_space_subtype_get(ScrArea *area)
 {
-  SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
-  return sima->mode == SI_MODE_UV ? SI_MODE_UV : SI_MODE_VIEW;
+  return image_space_subtype_get(area->spacedata.first_as<SpaceImage>());
 }
 
 static void image_space_subtype_set(ScrArea *area, int value)
 {
-  SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
-  if (value == SI_MODE_UV) {
-    if (sima->mode != SI_MODE_UV) {
-      sima->mode_prev = sima->mode;
-    }
-    sima->mode = eSpaceImage_Mode(value);
-  }
-  else {
-    sima->mode = sima->mode_prev;
+  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+  switch (value) {
+    case SI_SUBTYPE_UV:
+      ED_space_image_render_viewer_set(sima, false);
+      if (sima->mode != SI_MODE_UV) {
+        sima->mode_prev = sima->mode;
+        sima->mode = SI_MODE_UV;
+      }
+      break;
+    case SI_SUBTYPE_RENDER_VIEWER:
+      ED_space_image_render_viewer_set(sima, true);
+      break;
+    default:
+      ED_space_image_render_viewer_set(sima, false);
+      if (sima->mode == SI_MODE_UV) {
+        sima->mode = sima->mode_prev;
+      }
+      break;
   }
 }
 
-static void image_space_subtype_item_extend(bContext * /*C*/,
-                                            EnumPropertyItem **item,
-                                            int *totitem)
+static void image_space_subtype_item_extend(bContext * /*C*/, Vector<EnumPropertyItem> &item)
 {
-  RNA_enum_items_add(item, totitem, rna_enum_space_image_mode_items);
+  item.extend(rna_enum_space_image_subtype_items);
+}
+
+static const EnumPropertyItem &image_space_subtype_item(const ScrArea *area)
+{
+  const SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+  const int index = RNA_enum_from_value(rna_enum_space_image_subtype_items,
+                                        image_space_subtype_get(sima));
+  return rna_enum_space_image_subtype_items[std::max(index, 0)];
 }
 
 static StringRefNull image_space_name_get(const ScrArea *area)
 {
-  SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
-  int index = RNA_enum_from_value(rna_enum_space_image_mode_items, sima->mode);
-  if (index < 0) {
-    index = SI_MODE_VIEW;
-  }
-  const EnumPropertyItem item = rna_enum_space_image_mode_items[index];
-  return item.name;
+  return image_space_subtype_item(area).name;
 }
 
 static int image_space_icon_get(const ScrArea *area)
 {
-  SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
-  int index = RNA_enum_from_value(rna_enum_space_image_mode_items, sima->mode);
-  if (index < 0) {
-    index = SI_MODE_VIEW;
-  }
-  const EnumPropertyItem item = rna_enum_space_image_mode_items[index];
-  return item.icon;
+  return image_space_subtype_item(area).icon;
 }
 
 static void image_space_blend_read_data(BlendDataReader * /*reader*/, SpaceLink *sl)
 {
   SpaceImage *sima = reinterpret_cast<SpaceImage *>(sl);
 
-  sima->iuser.scene = nullptr;
+  sima->iuser_scene = nullptr;
   sima->scopes.waveform_1 = nullptr;
   sima->scopes.waveform_2 = nullptr;
   sima->scopes.waveform_3 = nullptr;
@@ -1299,14 +1398,14 @@ static void image_space_blend_read_data(BlendDataReader * /*reader*/, SpaceLink 
 #if 0
   sima->gpd = newdataadr(fd, sima->gpd);
   if (sima->gpd) {
-    BKE_gpencil_blend_read_data(fd, sima->gpd);
+    BKE_annotations_blend_read_data(fd, sima->gpd);
   }
 #endif
 }
 
-static void image_space_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void image_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
-  writer->write_struct_cast<SpaceImage>(sl);
+  screen_writer.writer->write_struct_cast<SpaceImage>(sl);
 }
 
 /**************************** spacetype *****************************/
@@ -1319,6 +1418,7 @@ void ED_spacetype_image()
 
   st->spaceid = SPACE_IMAGE;
   STRNCPY_UTF8(st->name, "Image");
+  st->struct_size = sizeof(SpaceImage);
 
   st->create = image_create;
   st->free = image_free;
@@ -1355,6 +1455,7 @@ void ED_spacetype_image()
   /* regions: list-view/buttons/scopes */
   art = MEM_new_zeroed<ARegionType>("spacetype image region");
   art->regionid = RGN_TYPE_UI;
+  art->flag = ARegionTypeFlag::UsePanelCategoriesSearch;
   art->prefsizex = UI_SIDEBAR_PANEL_WIDTH;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_FRAMES;
   art->listener = image_buttons_region_listener;

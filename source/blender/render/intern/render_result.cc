@@ -6,6 +6,7 @@
  * \ingroup render
  */
 
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -15,8 +16,10 @@
 
 #include "BLI_hash_md5.hh"
 #include "BLI_listbase.hh"
+#include "BLI_memory_utils.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_rect.hh"
+#include "BLI_string.hh"
 #include "BLI_string_utf8.hh"
 #include "BLI_string_utils.hh"
 #include "BLI_utildefines.hh"
@@ -37,13 +40,18 @@
 #include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
 #include "IMB_openexr.hh"
-
-#include "GPU_texture.hh"
+#include "IMB_partial_update.hh"
 
 #include "render_result.h"
 #include "render_types.h"
 
 namespace blender {
+
+uint64_t render_result_layers_version_new()
+{
+  static std::atomic<uint64_t> counter = 0;
+  return counter.fetch_add(1, std::memory_order_relaxed) + 1;
+}
 
 /* -------------------------------------------------------------------- */
 /** \name Free
@@ -51,8 +59,8 @@ namespace blender {
 
 static void render_result_views_free(RenderResult *rr)
 {
-  while (rr->views.first) {
-    RenderView *rv = static_cast<RenderView *>(rr->views.first);
+  while (rr->views.first()) {
+    RenderView *rv = rr->views.first();
     BLI_remlink(&rr->views, rv);
 
     IMB_freeImBuf(rv->ibuf);
@@ -78,11 +86,11 @@ void render_result_free(RenderResult *rr)
     return;
   }
 
-  while (rr->layers.first) {
-    RenderLayer *rl = static_cast<RenderLayer *>(rr->layers.first);
+  while (rr->layers.first()) {
+    RenderLayer *rl = rr->layers.first();
 
-    while (rl->passes.first) {
-      RenderPass *rpass = static_cast<RenderPass *>(rl->passes.first);
+    while (rl->passes.first()) {
+      RenderPass *rpass = rl->passes.first();
 
       IMB_freeImBuf(rpass->ibuf);
 
@@ -115,7 +123,7 @@ void render_result_free_list(ListBaseT<RenderResult> *lb, RenderResult *rr)
   for (; rr; rr = rrnext) {
     rrnext = rr->next;
 
-    if (lb && lb->first) {
+    if (lb && lb->first_) {
       BLI_remlink(lb, rr);
     }
 
@@ -162,8 +170,8 @@ void render_result_views_shallowdelete(RenderResult *rr)
     return;
   }
 
-  while (rr->views.first) {
-    RenderView *rv = static_cast<RenderView *>(rr->views.first);
+  while (rr->views.first()) {
+    RenderView *rv = rr->views.first();
     BLI_remlink(&rr->views, rv);
     MEM_delete(rv);
   }
@@ -198,9 +206,9 @@ static void render_layer_allocate_pass(RenderResult *rr, RenderPass *rp)
   float *buffer_data = MEM_new_array_zeroed<float>(rectsize, rp->name);
 
   rp->ibuf = IMB_allocImBuf(rr->rectx, rr->recty, ImBufFlags::Zero);
-  rp->ibuf->color_mode = IMB_color_mode_from_channels(rp->channels);
+  rp->ibuf->color_mode = IMB_color_mode_from_channels(rp->channels, rp->chan_id);
   rp->ibuf->channels = rp->channels;
-  copy_v2_v2_db(rp->ibuf->ppm, rr->ppm);
+  rp->ibuf->meta = rr->meta;
   rp->ibuf->assign_float_data(buffer_data);
   assign_render_pass_ibuf_colorspace(*rp);
 
@@ -240,6 +248,7 @@ RenderPass *render_layer_add_pass(RenderResult *rr,
       rpass->fullname, nullptr, rpass->name, rpass->view, rpass->chan_id, -1);
 
   BLI_addtail(&rl->passes, rpass);
+  rr->layers_version = render_result_layers_version_new();
 
   if (allocate) {
     render_layer_allocate_pass(rr, rpass);
@@ -269,10 +278,12 @@ RenderResult *render_result_new(Render *re,
   }
 
   rr = MEM_new<RenderResult>("new render result");
+  rr->layers_version = render_result_layers_version_new();
   rr->rectx = rectx;
   rr->recty = recty;
+  rr->framenr = re->r.cfra;
 
-  BKE_scene_ppm_get(&re->r, rr->ppm);
+  BKE_scene_image_metadata_get(&re->r, &rr->meta);
 
   /* tilerect is relative coordinates within render disprect. do not subtract crop yet */
   rr->tilerect.xmin = partrct->xmin - re->disprect.xmin;
@@ -431,48 +442,7 @@ void RE_pass_set_buffer_data(RenderPass *pass, float *data)
   ImBuf *ibuf = RE_RenderPassEnsureImBuf(pass);
 
   ibuf->assign_float_data(data);
-}
-
-gpu::Texture *RE_pass_ensure_gpu_texture_cache(Render *re, RenderPass *rpass)
-{
-  ImBuf *ibuf = rpass->ibuf;
-
-  if (!ibuf) {
-    /* No existing GPU texture, but also no CPU side data to create it from. */
-    return nullptr;
-  }
-
-  if (ibuf->gpu.texture) {
-    /* Return existing GPU texture, regardless whether it also exists on CPU or not. */
-    return ibuf->gpu.texture;
-  }
-
-  if (ibuf->float_data() == nullptr) {
-    /* No CPU side data to create the texture from. */
-    return nullptr;
-  }
-
-  const gpu::TextureFormat format = (rpass->channels == 1) ?
-                                        gpu::TextureFormat::SFLOAT_32 :
-                                    (rpass->channels == 3) ?
-                                        gpu::TextureFormat::SFLOAT_32_32_32 :
-                                        gpu::TextureFormat::SFLOAT_32_32_32_32;
-
-  gpu::Texture *texture = GPU_texture_create_2d("RenderBuffer.gpu_texture",
-                                                rpass->rectx,
-                                                rpass->recty,
-                                                1,
-                                                format,
-                                                GPU_TEXTURE_USAGE_GENERAL,
-                                                nullptr);
-  if (texture) {
-    GPU_texture_update(texture, GPU_DATA_FLOAT, ibuf->float_data());
-    re->result_has_gpu_texture_caches = true;
-  }
-
-  IMB_assign_gpu_texture(ibuf, texture);
-
-  return ibuf->gpu.texture;
+  IMB_partial_update_mark_full(ibuf);
 }
 
 void RE_render_result_full_channel_name(char *fullname,
@@ -502,7 +472,8 @@ void RE_render_result_full_channel_name(char *fullname,
     strings[strings_len++] = token;
   }
 
-  BLI_string_join_array_by_sep_char(fullname, EXR_PASS_MAXNAME, '.', strings, strings_len);
+  BLI_string_join_array_by_sep_char(
+      MutableCStr(fullname, EXR_PASS_MAXNAME), '.', strings, strings_len);
 }
 
 static int passtype_from_name(const char *name)
@@ -574,38 +545,34 @@ static void render_result_add_view(RenderResult *rr, const char *name)
   }
 }
 
-static int order_render_passes(const void *a, const void *b)
+int RE_pass_name_compare(const char *name_a, const char *name_b)
 {
-  /* 1 if `a` is after `b`. */
-  const RenderPass *rpa = static_cast<const RenderPass *>(a);
-  const RenderPass *rpb = static_cast<const RenderPass *>(b);
-  uint passtype_a = passtype_from_name(rpa->name);
-  uint passtype_b = passtype_from_name(rpb->name);
+  const uint passtype_a = passtype_from_name(name_a);
+  const uint passtype_b = passtype_from_name(name_b);
 
   /* Render passes with default type always go first. */
   if (passtype_b && !passtype_a) {
     return 1;
   }
   if (passtype_a && !passtype_b) {
-    return 0;
+    return -1;
   }
 
   if (passtype_a && passtype_b) {
-    if (passtype_a > passtype_b) {
-      return 1;
-    }
-    if (passtype_a < passtype_b) {
-      return 0;
-    }
+    return (passtype_a > passtype_b) - (passtype_a < passtype_b);
   }
-  else {
-    int cmp = strncmp(rpa->name, rpb->name, EXR_PASS_MAXNAME);
-    if (cmp > 0) {
-      return 1;
-    }
-    if (cmp < 0) {
-      return 0;
-    }
+  return strncmp(name_a, name_b, EXR_PASS_MAXNAME);
+}
+
+static int order_render_passes(const void *a, const void *b)
+{
+  /* 1 if `a` is after `b`. */
+  const RenderPass *rpa = static_cast<const RenderPass *>(a);
+  const RenderPass *rpb = static_cast<const RenderPass *>(b);
+
+  const int cmp = RE_pass_name_compare(rpa->name, rpb->name);
+  if (cmp != 0) {
+    return cmp > 0;
   }
 
   /* they have the same type */
@@ -629,16 +596,82 @@ static int order_render_passes(const void *a, const void *b)
   return (rpa->view_id < rpb->view_id);
 }
 
-RenderResult *render_result_new_from_exr(
-    ExrReadHandle *exrhandle, const char *colorspace, bool predivide, int rectx, int recty)
+/** The image buffer of \a rr that a pass in an EXR file is read into, if any. */
+static ImBuf **render_result_exr_entry_ibuf(RenderResult *rr, const ExrPassInfo &entry)
 {
+  const int view_id = entry.view.is_empty() ? 0 :
+                                              BLI_findstringindex(&rr->views,
+                                                                  entry.view.c_str(),
+                                                                  offsetof(RenderView, name));
+
+  /* The compositing result is in the views. */
+  if (entry.layer == RE_EXR_COMPOSITE_LAYER) {
+    RenderView *rv = static_cast<RenderView *>(BLI_findlink(&rr->views, view_id));
+    return (rv && entry.pass == RE_PASSNAME_COMBINED) ? &rv->ibuf : nullptr;
+  }
+
+  RenderLayer *rl = RE_GetRenderLayer(rr, entry.layer.c_str());
+  if (rl == nullptr) {
+    return nullptr;
+  }
+  for (RenderPass &rpass : rl->passes) {
+    if (entry.pass == rpass.name && rpass.view_id == view_id) {
+      return &rpass.ibuf;
+    }
+  }
+  return nullptr;
+}
+
+static void render_result_exr_read_pass(ExrReadHandle *exrhandle, RenderResult *rr, ImBuf **ibuf)
+{
+  /* Find the EXR part corresponding to this image buffer pointer. */
+  const Vector<ExrPassInfo> entries = IMB_exr_get_passes(exrhandle);
+  int part = -1;
+  if (ibuf) {
+    for (const ExrPassInfo &entry : entries) {
+      if (render_result_exr_entry_ibuf(rr, entry) == ibuf) {
+        part = entry.part;
+        break;
+      }
+    }
+    if (part == -1) {
+      return;
+    }
+  }
+
+  /* Read all the passes in this part. */
+  Vector<ExrPassInfo> read_entries;
+  Vector<ImBuf **> read_ibufs;
+  for (const ExrPassInfo &entry : entries) {
+    ImBuf **entry_ibuf = render_result_exr_entry_ibuf(rr, entry);
+    if (entry_ibuf == nullptr || *entry_ibuf != nullptr || (ibuf && entry.part != part)) {
+      continue;
+    }
+    read_entries.append(entry);
+    read_ibufs.append(entry_ibuf);
+  }
+
+  const char *colorspace = IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_SCENE_LINEAR);
+  IMB_exr_read_passes(exrhandle, read_entries, colorspace, false);
+  for (const int i : read_entries.index_range()) {
+    *read_ibufs[i] = read_entries[i].ibuf;
+  }
+}
+
+RenderResult *RE_ReadRenderResultEXR(const char *filepath, const bool read_pixels)
+{
+  ExrReadHandle *exrhandle = IMB_exr_open(filepath);
+  if (exrhandle == nullptr) {
+    return nullptr;
+  }
+  BLI_SCOPED_DEFER([&]() { IMB_exr_close(exrhandle); });
+
+  const int2 size = IMB_exr_get_size(exrhandle);
   RenderResult *rr = MEM_new<RenderResult>(__func__);
-
-  rr->rectx = rectx;
-  rr->recty = recty;
-  IMB_exr_get_ppm(exrhandle, rr->ppm);
-
-  Vector<ExrPassInfo> entries = IMB_exr_get_passes(exrhandle);
+  rr->layers_version = render_result_layers_version_new();
+  rr->rectx = size.x;
+  rr->recty = size.y;
+  IMB_exr_get_image_metadata(exrhandle, &rr->meta);
 
   /* Create views. */
   VectorSet<std::string> view_names;
@@ -652,33 +685,29 @@ RenderResult *render_result_new_from_exr(
     render_result_add_view(rr, name.c_str());
   }
 
-  /* Read all passes. */
-  IMB_exr_read_passes(exrhandle, entries, colorspace, predivide);
-
-  /* Create corresponding render layers and render passes. */
-  for (ExrPassInfo &entry : entries) {
-    if (entry.ibuf == nullptr) {
+  /* Create render layers and passes. */
+  for (const ExrPassInfo &entry : IMB_exr_get_passes(exrhandle)) {
+    if (entry.layer == RE_EXR_COMPOSITE_LAYER) {
+      rr->have_combined |= entry.pass == RE_PASSNAME_COMBINED;
       continue;
     }
 
     /* Find or create render layer. */
-    RenderLayer *rl = static_cast<RenderLayer *>(
-        BLI_findstring(&rr->layers, entry.layer.c_str(), offsetof(RenderLayer, name)));
-
+    RenderLayer *rl = RE_GetRenderLayer(rr, entry.layer.c_str());
     if (rl == nullptr) {
       rl = MEM_new<RenderLayer>(__func__);
       BLI_addtail(&rr->layers, rl);
       BLI_strncpy(rl->name, entry.layer.c_str(), EXR_LAY_MAXNAME);
-      rl->rectx = rectx;
-      rl->recty = recty;
+      rl->rectx = size.x;
+      rl->recty = size.y;
     }
 
     /* Create render pass. */
     RenderPass *rpass = MEM_new<RenderPass>(__func__);
     BLI_addtail(&rl->passes, rpass);
-    rpass->rectx = rectx;
-    rpass->recty = recty;
-    rpass->channels = entry.ibuf->channels;
+    rpass->rectx = size.x;
+    rpass->recty = size.y;
+    rpass->channels = entry.channels;
     STRNCPY(rpass->chan_id, entry.chan_id.c_str());
     STRNCPY(rpass->name, entry.pass.c_str());
     STRNCPY(rpass->view, entry.view.c_str());
@@ -688,9 +717,6 @@ RenderResult *render_result_new_from_exr(
     rpass->view_id = (rpass->view[0] != '\0') ?
                          BLI_findstringindex(&rr->views, rpass->view, offsetof(RenderView, name)) :
                          0;
-
-    /* Transfer image buffer. */
-    rpass->ibuf = entry.ibuf;
   }
 
   /* Render result passes are sorted within a layer. */
@@ -698,7 +724,21 @@ RenderResult *render_result_new_from_exr(
     BLI_listbase_sort(&rl.passes, order_render_passes);
   }
 
+  if (read_pixels) {
+    render_result_exr_read_pass(exrhandle, rr, nullptr);
+  }
+
   return rr;
+}
+
+void RE_ReadRenderResultEXRPass(const char *filepath, RenderResult *rr, ImBuf **ibuf)
+{
+  ExrReadHandle *exrhandle = IMB_exr_open(filepath);
+  if (exrhandle == nullptr) {
+    return;
+  }
+  render_result_exr_read_pass(exrhandle, rr, ibuf);
+  IMB_exr_close(exrhandle);
 }
 
 void render_result_view_new(RenderResult *rr, const char *viewname)
@@ -760,14 +800,19 @@ static void do_merge_tile(
 
 void render_result_merge(RenderResult *rr, RenderResult *rrpart)
 {
+  rcti tile_region;
+  BLI_rcti_init(&tile_region,
+                rrpart->tilerect.xmin,
+                rrpart->tilerect.xmin + rrpart->rectx,
+                rrpart->tilerect.ymin,
+                rrpart->tilerect.ymin + rrpart->recty);
+
   for (RenderLayer &rl : rr->layers) {
     RenderLayer *rlp = RE_GetRenderLayer(rrpart, rl.name);
 
     if (rlp) {
       /* Passes are allocated in sync. */
-      for (RenderPass *rpass = static_cast<RenderPass *>(rl.passes.first),
-                      *rpassp = static_cast<RenderPass *>(rlp->passes.first);
-           rpass && rpassp;
+      for (RenderPass *rpass = rl.passes.first(), *rpassp = rlp->passes.first(); rpass && rpassp;
            rpass = rpass->next)
       {
         /* For save buffers, skip any passes that are only saved to disk. */
@@ -787,6 +832,8 @@ void render_result_merge(RenderResult *rr, RenderResult *rrpart)
                       rpass->ibuf->float_data_for_write(),
                       rpassp->ibuf->float_data_for_write(),
                       rpass->channels);
+
+        IMB_partial_update_mark_region(rpass->ibuf, tile_region);
 
         /* manually get next render pass */
         rpassp = rpassp->next;
@@ -826,7 +873,7 @@ void render_result_single_layer_end(Render *re)
   if (re->pushedresult->rectx == re->result->rectx && re->pushedresult->recty == re->result->recty)
   {
     /* find which layer in re->pushedresult should be replaced */
-    RenderLayer *rl = static_cast<RenderLayer *>(re->result->layers.first);
+    RenderLayer *rl = re->result->layers.first();
 
     /* render result should be empty after this */
     BLI_remlink(&re->result->layers, rl);
@@ -844,6 +891,8 @@ void render_result_single_layer_end(Render *re)
         }
       }
     }
+
+    re->result->layers_version = render_result_layers_version_new();
   }
 
   RE_FreeRenderResult(re->pushedresult);
@@ -946,6 +995,9 @@ bool render_result_exr_file_read_path(RenderResult *rr,
   }
 
   IMB_exr_read_passes(exrhandle, requests);
+  for (const auto &request : requests) {
+    IMB_partial_update_mark_full(request.ibuf);
+  }
   IMB_exr_close(exrhandle);
 
   return true;
@@ -953,9 +1005,7 @@ bool render_result_exr_file_read_path(RenderResult *rr,
 
 #define FILE_CACHE_MAX (FILE_MAXDIR + FILE_MAXFILE + MAX_ID_NAME + 100)
 
-static void render_result_exr_file_cache_path(Scene *sce,
-                                              const char *root,
-                                              char r_path[FILE_CACHE_MAX])
+static void render_result_exr_file_cache_path(Scene *sce, const char *root, MutableCStr r_path)
 {
   char filename_full[FILE_MAXFILE + MAX_ID_NAME + 100];
   char filename[FILE_MAXFILE];
@@ -966,7 +1016,7 @@ static void render_result_exr_file_cache_path(Scene *sce,
   /* If root is relative, use either current .blend file dir, or temp one if not saved. */
   const char *blendfile_path = BKE_main_blendfile_path_from_global();
   if (blendfile_path[0] != '\0') {
-    BLI_path_split_dir_file(blendfile_path, dirname, sizeof(dirname), filename, sizeof(filename));
+    BLI_path_split_dir_file(blendfile_path, dirname, filename);
     BLI_path_extension_strip(filename); /* Strip `.blend`. */
     BLI_hash_md5_buffer(blendfile_path, strlen(blendfile_path), path_digest);
   }
@@ -994,7 +1044,7 @@ static void render_result_exr_file_cache_path(Scene *sce,
    */
   SNPRINTF(filename_full, "cached_RR_%s_%s_%s.exr", filename, sce->id.name + 2, path_hexdigest);
 
-  BLI_path_join(r_path, FILE_CACHE_MAX, root, filename_full);
+  BLI_path_join(r_path, root, filename_full);
 }
 
 void render_result_exr_file_cache_write(Render *re)
@@ -1008,7 +1058,7 @@ void render_result_exr_file_cache_write(Render *re)
   render_result_exr_file_cache_path(re->scene, root, str);
   printf("Caching exr file, %dx%d, %s\n", rr->rectx, rr->recty, str);
 
-  BKE_image_render_write_exr(nullptr, rr, str, nullptr, true, nullptr, -1);
+  BKE_image_render_write_exr(nullptr, rr, str, nullptr, nullptr, nullptr);
 }
 
 bool render_result_exr_file_cache_read(Render *re)
@@ -1020,22 +1070,14 @@ bool render_result_exr_file_cache_read(Render *re)
 
   printf("read exr cache file: %s\n", filepath);
 
-  /* Try opening the file. */
-  ExrReadHandle *exrhandle = IMB_exr_open(filepath);
-  if (exrhandle == nullptr) {
+  RenderResult *rr = RE_ReadRenderResultEXR(filepath);
+  if (rr == nullptr) {
     printf("cannot read: %s\n", filepath);
     return false;
   }
 
-  const int2 size = IMB_exr_get_size(exrhandle);
-
-  /* Read file contents into render result. */
-  const char *colorspace = IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_SCENE_LINEAR);
   RE_FreeRenderResult(re->result);
-
-  re->result = render_result_new_from_exr(exrhandle, colorspace, false, size.x, size.y);
-
-  IMB_exr_close(exrhandle);
+  re->result = rr;
 
   return true;
 }
@@ -1068,7 +1110,7 @@ ImBuf *RE_render_result_rect_to_ibuf(RenderResult *rr,
   /* float factor for random dither, imbuf takes care of it */
   ibuf->dither = dither;
 
-  copy_v2_v2_db(ibuf->ppm, rr->ppm);
+  ibuf->meta = rr->meta;
 
   /* prepare to gamma correct to sRGB color space
    * note that sequence editor can generate 8bpc render buffers
@@ -1089,9 +1131,11 @@ ImBuf *RE_render_result_rect_to_ibuf(RenderResult *rr,
     }
   }
 
-  /* Color -> gray-scale. */
+  /* Color -> gray-scale, in scene linear space before the view transform is applied.
+   * Otherwise writers compute luminance from display values. */
   /* editing directly would alter the render view */
-  if (imf->color_mode == ImColorMode::BW && imf->imtype != R_IMF_IMTYPE_MULTILAYER &&
+  if (ELEM(imf->color_mode, ImColorMode::BW, ImColorMode::BW_A) &&
+      imf->imtype != R_IMF_IMTYPE_MULTILAYER &&
       !(ibuf->float_data() && !ibuf->byte_data() && ibuf->channels == 1))
   {
     ImBuf *ibuf_bw = IMB_dupImBuf(ibuf);
@@ -1126,6 +1170,8 @@ void RE_render_result_rect_from_ibuf(RenderResult *rr, const ImBuf *ibuf, const 
     /* Same things as above, old rectf can hang around from previous render. */
     IMB_free_float_pixels(rv_ibuf);
   }
+
+  IMB_partial_update_mark_full(rv_ibuf);
 }
 
 void render_result_rect_fill_zero(RenderResult *rr, const int view_id)
@@ -1137,6 +1183,7 @@ void render_result_rect_fill_zero(RenderResult *rr, const int view_id)
   if (!ibuf->float_data() && !ibuf->byte_data()) {
     ibuf->assign_byte_data(
         MEM_new_array_zeroed<uint8_t>(4 * size_t(rr->rectx) * size_t(rr->recty), __func__));
+    IMB_partial_update_mark_full(ibuf);
     return;
   }
 
@@ -1147,6 +1194,8 @@ void render_result_rect_fill_zero(RenderResult *rr, const int view_id)
   if (ibuf->byte_data()) {
     memset(ibuf->byte_data_for_write(), 0, 4 * rr->rectx * rr->recty);
   }
+
+  IMB_partial_update_mark_full(ibuf);
 }
 
 void render_result_rect_get_pixels(RenderResult *rr,
@@ -1180,20 +1229,6 @@ void render_result_rect_get_pixels(RenderResult *rr,
 /** \name Multi-View Functions
  * \{ */
 
-bool RE_HasCombinedLayer(const RenderResult *result)
-{
-  if (result == nullptr) {
-    return false;
-  }
-
-  const RenderView *rv = static_cast<RenderView *>(result->views.first);
-  if (rv == nullptr) {
-    return false;
-  }
-
-  return (rv->ibuf);
-}
-
 bool RE_HasFloatPixels(const RenderResult *result)
 {
   for (const RenderView &rview : result->views) {
@@ -1225,16 +1260,16 @@ bool RE_RenderResult_is_stereo(const RenderResult *result)
 RenderView *RE_RenderViewGetById(RenderResult *rr, const int view_id)
 {
   RenderView *rv = static_cast<RenderView *>(BLI_findlink(&rr->views, view_id));
-  BLI_assert(rr->views.first);
-  return rv ? rv : static_cast<RenderView *>(rr->views.first);
+  BLI_assert(rr->views.first());
+  return rv ? rv : rr->views.first();
 }
 
 RenderView *RE_RenderViewGetByName(RenderResult *rr, const char *viewname)
 {
   RenderView *rv = static_cast<RenderView *>(
       BLI_findstring(&rr->views, viewname, offsetof(RenderView, name)));
-  BLI_assert(rr->views.first);
-  return rv ? rv : static_cast<RenderView *>(rr->views.first);
+  BLI_assert(rr->views.first());
+  return rv ? rv : rr->views.first();
 }
 
 static RenderPass *duplicate_render_pass(RenderPass *rpass)
@@ -1251,7 +1286,7 @@ static RenderLayer *duplicate_render_layer(RenderLayer *rl)
 {
   RenderLayer *new_rl = MEM_new<RenderLayer>("new render layer", *rl);
   new_rl->next = new_rl->prev = nullptr;
-  new_rl->passes.first = new_rl->passes.last = nullptr;
+  new_rl->passes.first_ = new_rl->passes.last_ = nullptr;
   for (RenderPass &rpass : rl->passes) {
     RenderPass *new_rpass = duplicate_render_pass(&rpass);
     BLI_addtail(&new_rl->passes, new_rpass);
@@ -1272,8 +1307,11 @@ RenderResult *RE_DuplicateRenderResult(RenderResult *rr)
 {
   RenderResult *new_rr = MEM_new<RenderResult>("new duplicated render result", *rr);
   new_rr->next = new_rr->prev = nullptr;
-  new_rr->layers.first = new_rr->layers.last = nullptr;
-  new_rr->views.first = new_rr->views.last = nullptr;
+  new_rr->user_counter = 0;
+  new_rr->text = rr->text ? BLI_strdup(rr->text) : nullptr;
+  new_rr->error = rr->error ? BLI_strdup(rr->error) : nullptr;
+  new_rr->layers.first_ = new_rr->layers.last_ = nullptr;
+  new_rr->views.first_ = new_rr->views.last_ = nullptr;
   for (RenderLayer &rl : rr->layers) {
     RenderLayer *new_rl = duplicate_render_layer(&rl);
     BLI_addtail(&new_rr->layers, new_rl);
@@ -1287,7 +1325,7 @@ RenderResult *RE_DuplicateRenderResult(RenderResult *rr)
 
   new_rr->stamp_data = BKE_stamp_data_copy(new_rr->stamp_data);
 
-  copy_v2_v2_db(new_rr->ppm, rr->ppm);
+  new_rr->meta = rr->meta;
 
   return new_rr;
 }
@@ -1296,7 +1334,8 @@ ImBuf *RE_RenderPassEnsureImBuf(RenderPass *render_pass)
 {
   if (!render_pass->ibuf) {
     render_pass->ibuf = IMB_allocImBuf(render_pass->rectx, render_pass->recty, ImBufFlags::Zero);
-    render_pass->ibuf->color_mode = IMB_color_mode_from_channels(render_pass->channels);
+    render_pass->ibuf->color_mode = IMB_color_mode_from_channels(render_pass->channels,
+                                                                 render_pass->chan_id);
     render_pass->ibuf->channels = render_pass->channels;
     assign_render_pass_ibuf_colorspace(*render_pass);
   }

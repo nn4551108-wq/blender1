@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup nodes
+ */
+
 #pragma once
 
 #include "BKE_node.hh"
@@ -44,6 +48,7 @@ class ClosureSignature {
   static ClosureSignature from_evaluate_closure_node(const bNode &node,
                                                      bool allow_auto_structure_type);
   static ClosureSignature from_closure_to_list_node(const bNode &node);
+  static std::shared_ptr<ClosureSignature> from_builtin(const ClosureSocketValueType type);
 
   void set_auto_structure_types();
 };

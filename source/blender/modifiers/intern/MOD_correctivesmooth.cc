@@ -26,6 +26,7 @@
 
 #include "BKE_deform.hh"
 #include "BKE_editmesh.hh"
+#include "BKE_mesh_wrapper.hh"
 
 #include "UI_interface_layout.hh"
 #include "UI_resources.hh"
@@ -52,21 +53,19 @@
 
 namespace blender {
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  CorrectiveSmoothModifierData *csmd = reinterpret_cast<CorrectiveSmoothModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(csmd, modifier);
+  CorrectiveSmoothModifierData *csmd = MEM_new<CorrectiveSmoothModifierData>(__func__);
 
   csmd->delta_cache.deltas = nullptr;
+  return &csmd->modifier;
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static ModifierData *copy_data(const ModifierData *md, const int /*flag*/)
 {
   const CorrectiveSmoothModifierData *csmd =
       reinterpret_cast<const CorrectiveSmoothModifierData *>(md);
-  CorrectiveSmoothModifierData *tcsmd = reinterpret_cast<CorrectiveSmoothModifierData *>(target);
-
-  BKE_modifier_copydata_generic(md, target, flag);
+  CorrectiveSmoothModifierData *tcsmd = MEM_new<CorrectiveSmoothModifierData>(__func__, *csmd);
 
   implicit_sharing::copy_shared_pointer(csmd->bind_coords,
                                         csmd->bind_coords_sharing_info,
@@ -75,6 +74,7 @@ static void copy_data(const ModifierData *md, ModifierData *target, const int fl
 
   tcsmd->delta_cache.deltas = nullptr;
   tcsmd->delta_cache.deltas_num = 0;
+  return &tcsmd->modifier;
 }
 
 static void freeBind(CorrectiveSmoothModifierData *csmd)
@@ -89,6 +89,7 @@ static void free_data(ModifierData *md)
 {
   CorrectiveSmoothModifierData *csmd = reinterpret_cast<CorrectiveSmoothModifierData *>(md);
   freeBind(csmd);
+  MEM_delete(csmd);
 }
 
 static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
@@ -546,12 +547,8 @@ static void calc_deltas(CorrectiveSmoothModifierData *csmd,
   MEM_SAFE_DELETE(tangent_spaces);
 }
 
-static void correctivesmooth_modifier_do(ModifierData *md,
-                                         Depsgraph *depsgraph,
-                                         Object *ob,
-                                         Mesh *mesh,
-                                         MutableSpan<float3> vertexCos,
-                                         BMEditMesh *em)
+static void correctivesmooth_modifier_do(
+    ModifierData *md, Depsgraph *depsgraph, Object *ob, Mesh *mesh, MutableSpan<float3> vertexCos)
 {
   CorrectiveSmoothModifierData *csmd = reinterpret_cast<CorrectiveSmoothModifierData *>(md);
 
@@ -628,13 +625,15 @@ static void correctivesmooth_modifier_do(ModifierData *md,
       goto error;
     }
     else {
-      const int me_numVerts = (em) ? em->bm->totvert : (id_cast<Mesh *>(ob->data))->verts_num;
+      const Mesh *orig_mesh = id_cast<const Mesh *>(ob->data);
+      const BMesh *orig_bm = BKE_editmesh_bmesh_get(orig_mesh);
+      const int orig_verts_num = orig_bm ? orig_bm->totvert : orig_mesh->verts_num;
 
-      if (me_numVerts != vertexCos.size()) {
+      if (orig_verts_num != vertexCos.size()) {
         BKE_modifier_set_error(ob,
                                md,
                                "Original vertex count mismatch: %u to %u",
-                               uint(me_numVerts),
+                               uint(orig_verts_num),
                                uint(vertexCos.size()));
         goto error;
       }
@@ -656,13 +655,13 @@ static void correctivesmooth_modifier_do(ModifierData *md,
       rest_coords = {reinterpret_cast<const float3 *>(csmd->bind_coords), csmd->bind_coords_num};
     }
     else {
-      if (em) {
-        rest_coords_alloc = BKE_editmesh_vert_coords_alloc_orco(em);
+      const Mesh *orig_mesh = id_cast<const Mesh *>(ob->data);
+      if (const BMesh *bm = BKE_editmesh_bmesh_get(orig_mesh)) {
+        rest_coords_alloc = BKE_editmesh_vert_coords_alloc_orco(bm);
         rest_coords = rest_coords_alloc;
       }
       else {
-        const Mesh *object_mesh = id_cast<const Mesh *>(ob->data);
-        rest_coords = object_mesh->vert_positions();
+        rest_coords = orig_mesh->vert_positions();
       }
     }
 
@@ -739,7 +738,7 @@ static void deform_verts(ModifierData *md,
                          Mesh *mesh,
                          MutableSpan<float3> positions)
 {
-  correctivesmooth_modifier_do(md, ctx->depsgraph, ctx->object, mesh, positions, nullptr);
+  correctivesmooth_modifier_do(md, ctx->depsgraph, ctx->object, mesh, positions);
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
@@ -778,34 +777,35 @@ static void panel_register(ARegionType *region_type)
 
 static void blend_write(BlendWriter *writer, const ID *id_owner, const ModifierData *md)
 {
-  CorrectiveSmoothModifierData csmd = *reinterpret_cast<const CorrectiveSmoothModifierData *>(md);
-  const bool is_undo = BLO_write_is_undo(writer);
-
-  if (ID_IS_OVERRIDE_LIBRARY(id_owner) && !is_undo) {
+  const CorrectiveSmoothModifierData *csmd =
+      reinterpret_cast<const CorrectiveSmoothModifierData *>(md);
+  const bool is_undo = writer->is_undo();
+  const bool without_bind_data = ID_IS_OVERRIDE_LIBRARY(id_owner) && !is_undo &&
+                                 (md->flag & eModifierFlag_OverrideLibrary_Local) == 0;
+  if (without_bind_data) {
+    /* Modifier coming from linked data cannot be bound from an override, so we can remove all
+     * binding data, can save a significant amount of memory. */
     BLI_assert(!ID_IS_LINKED(id_owner));
-    const bool is_local = (md->flag & eModifierFlag_OverrideLibrary_Local) != 0;
-    if (!is_local) {
-      /* Modifier coming from linked data cannot be bound from an override, so we can remove all
-       * binding data, can save a significant amount of memory. */
-      csmd.bind_coords_num = 0;
-      csmd.bind_coords = nullptr;
-      csmd.bind_coords_sharing_info = nullptr;
-    }
+    writer->write_struct(csmd, [](BlendStructWriter<CorrectiveSmoothModifierData> &struct_writer) {
+      struct_writer.shallow_data.bind_coords_num = 0;
+      struct_writer.shallow_data.bind_coords = nullptr;
+      struct_writer.shallow_data.bind_coords_sharing_info = nullptr;
+    });
+    return;
   }
 
-  if (csmd.bind_coords != nullptr) {
-    BLO_write_shared(writer,
-                     csmd.bind_coords,
-                     sizeof(float[3]) * csmd.bind_coords_num,
-                     csmd.bind_coords_sharing_info,
-                     [&]() {
-                       writer->write_float3_array(
-                           csmd.bind_coords_num,
-                           reinterpret_cast<const float *>(csmd.bind_coords));
-                     });
+  if (csmd->bind_coords != nullptr) {
+    writer->write_shared(csmd->bind_coords,
+                         sizeof(float[3]) * csmd->bind_coords_num,
+                         csmd->bind_coords_sharing_info,
+                         [&]() {
+                           writer->write_float3_array(
+                               csmd->bind_coords_num,
+                               reinterpret_cast<const float *>(csmd->bind_coords));
+                         });
   }
 
-  writer->write_struct_at_address(md, &csmd);
+  writer->write_struct(csmd);
 }
 
 static void blend_read(BlendDataReader *reader, ModifierData *md)
@@ -835,7 +835,9 @@ ModifierTypeInfo modifierType_CorrectiveSmooth = {
     /*flags*/ eModifierTypeFlag_AcceptsMesh | eModifierTypeFlag_SupportsEditmode,
     /*icon*/ ICON_MOD_SMOOTH,
 
+    /*new_data*/ new_data,
     /*copy_data*/ copy_data,
+    /*free_data*/ free_data,
 
     /*deform_verts*/ deform_verts,
     /*deform_matrices*/ nullptr,
@@ -844,9 +846,7 @@ ModifierTypeInfo modifierType_CorrectiveSmooth = {
     /*modify_mesh*/ nullptr,
     /*modify_geometry_set*/ nullptr,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ required_data_mask,
-    /*free_data*/ free_data,
     /*is_disabled*/ nullptr,
     /*update_depsgraph*/ nullptr,
     /*depends_on_time*/ nullptr,

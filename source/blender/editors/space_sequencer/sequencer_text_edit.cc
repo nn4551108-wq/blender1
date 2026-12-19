@@ -7,10 +7,9 @@
  */
 
 #include <cstddef>
+#include <string>
 
 #include "DNA_sequence_types.h"
-
-#include "BLF_api.hh"
 
 #include "BLI_math_matrix.hh"
 #include "BLI_math_vector.hh"
@@ -27,6 +26,7 @@
 
 #include "WM_api.hh"
 
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "UI_view2d.hh"
@@ -36,6 +36,8 @@
 #include "sequencer_intern.hh"
 
 namespace blender::ed::vse {
+
+static bool text_insert(TextVars *data, const char *buf, size_t buf_len);
 
 /* -------------------------------------------------------------------- */
 /** \name Text Edit Polls
@@ -77,6 +79,37 @@ bool sequencer_text_editing_active_poll(bContext *C)
   const Strip *strip = seq::select_active_get(scene);
 
   return (strip->flag & SEQ_FLAG_TEXT_EDITING_ACTIVE) != 0;
+}
+
+const Strip *sequencer_text_editing_cursor_strip_get(const Scene *scene)
+{
+  Strip *strip = seq::select_active_get(scene);
+  if (strip && (strip->type == STRIP_TYPE_TEXT) && (strip->flag & SEQ_FLAG_TEXT_EDITING_ACTIVE)) {
+    return strip;
+  }
+  return nullptr;
+}
+std::optional<int2> sequencer_text_editing_cursor_region_xy_get(const Scene *scene,
+                                                                const ARegion *region,
+                                                                const Strip *strip)
+{
+  BLI_assert(strip == sequencer_text_editing_cursor_strip_get(scene));
+  const TextVars *data = static_cast<const TextVars *>(strip->effectdata);
+  if (strip->intersects_frame(scene, BKE_scene_frame_get(scene)) && data && data->runtime &&
+      !data->runtime->lines.is_empty())
+  {
+    const seq::TextVarsRuntime *runtime = data->runtime;
+    const int2 cursor_pos = strip_text_cursor_offset_to_position(runtime, data->cursor_offset);
+    float2 co = runtime->lines[cursor_pos.y].characters[cursor_pos.x].position;
+    co += float2(0.0f, float(runtime->font_descender));
+    co += float2(-scene->r.xsch / 2.0f, -scene->r.ysch / 2.0f);
+    co = math::transform_point(seq::image_transform_matrix_get(scene, strip), co);
+
+    int2 r;
+    ui::view2d_view_to_region(&region->v2d, co.x, co.y, &r.x, &r.y);
+    return r;
+  }
+  return std::nullopt;
 }
 
 /** \} */
@@ -151,7 +184,6 @@ static void text_runtime_update(TextVars &text)
 {
   std::scoped_lock runtime_lock(seq::text_runtime_mutex_get());
   seq::text_effect_update_runtime(nullptr, text, text.runtime->image_size);
-  BLF_disable(text.runtime->font, BLF_BOLD | BLF_ITALIC);
 }
 
 static void delete_selected_text(TextVars *data)
@@ -273,11 +305,8 @@ static void text_edit_copy(TextVars *data)
   BLI_assert(offset_start <= offset_end);
 
   const size_t len = offset_end - offset_start;
-  char *buf = MEM_new_array_uninitialized<char>(len + 1, "text clipboard");
-  memcpy(buf, data->text_ptr + offset_start, len);
-  buf[len] = 0;
-  WM_clipboard_text_set(buf, false);
-  MEM_delete(buf);
+  const std::string text(data->text_ptr + offset_start, len);
+  WM_clipboard_text_set(text.c_str(), false);
 
   text_runtime_update(*data);
 }
@@ -358,7 +387,6 @@ static wmOperatorStatus sequencer_text_edit_paste_exec(bContext *C, wmOperator *
 {
   const Strip *strip = seq::select_active_get(CTX_data_sequencer_scene(C));
   TextVars *data = static_cast<TextVars *>(strip->effectdata);
-  const seq::TextVarsRuntime *runtime = data->runtime;
 
   int buf_len;
   char *buf = WM_clipboard_text_get(false, true, &buf_len);
@@ -367,26 +395,10 @@ static wmOperatorStatus sequencer_text_edit_paste_exec(bContext *C, wmOperator *
     return OPERATOR_CANCELLED;
   }
 
-  delete_selected_text(data);
-  size_t needed_size = data->text_len_bytes + buf_len + 1;
-  char *new_text = MEM_new_array_uninitialized<char>(needed_size, "text");
-
-  const seq::CharInfo cur_char = character_at_cursor_offset_get(runtime, data->cursor_offset);
-  BLI_assert(cur_char.offset >= 0 && cur_char.offset <= data->text_len_bytes);
-  std::memcpy(new_text, data->text_ptr, cur_char.offset);
-  std::memcpy(new_text + cur_char.offset, buf, buf_len);
-  std::memcpy(new_text + cur_char.offset + buf_len,
-              data->text_ptr + cur_char.offset,
-              data->text_len_bytes - cur_char.offset + 1);
-  data->text_len_bytes += buf_len;
-  MEM_delete(data->text_ptr);
-  data->text_ptr = new_text;
-
-  data->cursor_offset += BLI_strlen_utf8(buf);
+  text_insert(data, buf, buf_len);
 
   MEM_delete(buf);
 
-  text_runtime_update(*data);
   text_editing_update(C);
   return OPERATOR_FINISHED;
 }
@@ -436,7 +448,6 @@ static const EnumPropertyItem move_type_items[] = {
     {NEXT_WORD, "NEXT_WORD", 0, "Next Word", ""},
     {PREV_LINE, "PREVIOUS_LINE", 0, "Previous Line", ""},
     {NEXT_LINE, "NEXT_LINE", 0, "Next Line", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static int2 cursor_move_by_character(int2 cursor_position,
@@ -623,16 +634,17 @@ void SEQUENCER_OT_text_cursor_move(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(ot->srna,
-               "type",
-               move_type_items,
-               LINE_BEGIN,
-               "Type",
-               "Where to move cursor to, to make a selection");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Where to move cursor to, to make a selection")
+      .items(move_type_items)
+      .default_value(LINE_BEGIN);
 
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "select_text", false, "Select Text", "Select text while moving cursor");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("select_text")
+      .label("Select Text")
+      .description("Select text while moving cursor")
+      .skip_save();
 }
 
 /** \} */
@@ -645,7 +657,6 @@ enum { DEL_NEXT_SEL, DEL_PREV_SEL };
 static const EnumPropertyItem delete_type_items[] = {
     {DEL_NEXT_SEL, "NEXT_OR_SELECTION", 0, "Next or Selection", ""},
     {DEL_PREV_SEL, "PREVIOUS_OR_SELECTION", 0, "Previous or Selection", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void delete_character(const seq::CharInfo character, TextVars *data)
@@ -662,6 +673,12 @@ static void delete_character(const seq::CharInfo character, TextVars *data)
 
 static wmOperatorStatus sequencer_text_delete_exec(bContext *C, wmOperator *op)
 {
+#ifdef WITH_INPUT_IME
+  if (const std::optional<wmOperatorStatus> status = WM_operator_IME_edit_maybe(C)) {
+    return *status;
+  }
+#endif
+
   const Strip *strip = seq::select_active_get(CTX_data_sequencer_scene(C));
   TextVars *data = static_cast<TextVars *>(strip->effectdata);
   const seq::TextVarsRuntime *runtime = data->runtime;
@@ -709,12 +726,12 @@ void SEQUENCER_OT_text_delete(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(ot->srna,
-               "type",
-               delete_type_items,
-               DEL_NEXT_SEL,
-               "Type",
-               "Which part of the text to delete");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Type")
+      .description("Which part of the text to delete")
+      .items(delete_type_items)
+      .default_value(DEL_NEXT_SEL);
 }
 
 /** \} */
@@ -744,7 +761,7 @@ static bool text_insert(TextVars *data, const char *buf, const size_t buf_len)
   MEM_delete(data->text_ptr);
   data->text_ptr = new_text;
 
-  data->cursor_offset += 1;
+  data->cursor_offset += BLI_strlen_utf8(buf);
 
   text_runtime_update(*data);
   return true;
@@ -775,7 +792,15 @@ static wmOperatorStatus sequencer_text_insert_invoke(bContext *C,
                                                      wmOperator *op,
                                                      const wmEvent *event)
 {
-  char str[6];
+#ifdef WITH_INPUT_IME
+  if (const std::optional<wmOperatorStatus> status = WM_operator_IME_insert_maybe(
+          C, op, event, "string"))
+  {
+    return *status;
+  }
+#endif
+
+  char str[BLI_UTF8_MAX + 1];
   BLI_strncpy_utf8(str, event->utf8_buf, BLI_str_utf8_size_safe(event->utf8_buf) + 1);
   RNA_string_set(op->ptr, "string", str);
   return sequencer_text_insert_exec(C, op);
@@ -797,8 +822,11 @@ void SEQUENCER_OT_text_insert(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_string(
-      ot->srna, "string", nullptr, 512, "String", "String to be inserted at cursor position");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("string")
+      .label("String")
+      .description("String to be inserted at cursor position")
+      .maxlength(512);
 }
 
 /** \} */
@@ -874,13 +902,9 @@ static void cursor_set_by_mouse_position(const bContext *C, const wmEvent *event
 
   /* Convert cursor coordinates to domain of CharInfo::position. */
   const float2 view_offs{-scene->r.xsch / 2.0f, -scene->r.ysch / 2.0f};
-  const float view_aspect = scene->r.xasp / scene->r.yasp;
   float3x3 transform_mat = seq::image_transform_matrix_get(CTX_data_sequencer_scene(C), strip);
-  // MSVC 2019 can't decide here for some reason, pick the template for it.
-  transform_mat = math::invert<float, 3>(transform_mat);
 
-  mouse_loc.x /= view_aspect;
-  mouse_loc = math::transform_point(transform_mat, mouse_loc);
+  mouse_loc = math::transform_point(math::invert(transform_mat), mouse_loc);
   mouse_loc -= view_offs;
   data->cursor_offset = find_closest_cursor_offset(data, float2(mouse_loc));
 }
@@ -968,9 +992,11 @@ void SEQUENCER_OT_text_cursor_set(wmOperatorType *ot)
 
   /* properties */
 
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "select_text", false, "Select Text", "Select text while moving cursor");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("select_text")
+      .label("Select Text")
+      .description("Select text while moving cursor")
+      .skip_save();
 }
 
 /** \} */

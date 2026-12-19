@@ -29,6 +29,7 @@
 #include "DEG_depsgraph.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -55,6 +56,9 @@ namespace blender {
 #ifdef DEBUG_TIME
 #  include "BLI_time_utildefines.hh"
 #endif
+/* -------------------------------------------------------------------- */
+/** \name Pose Mode Enter/Exit
+ * \{ */
 
 Object *ED_pose_object_from_context(bContext *C)
 {
@@ -134,10 +138,13 @@ bool ED_object_posemode_exit(bContext *C, Object *ob)
   return ok;
 }
 
-/* ********************************************** */
-/* Motion Paths */
+/** \} */
 
-void ED_pose_recalculate_paths(bContext *C, Scene *scene, Object *ob, eAnimvizCalcRange range)
+/* -------------------------------------------------------------------- */
+/** \name Motion Paths
+ * \{ */
+
+void ED_pose_recalculate_paths(bContext *C, Scene *scene, Object *ob)
 {
   /* Transform doesn't always have context available to do update. */
   if (C == nullptr) {
@@ -147,7 +154,7 @@ void ED_pose_recalculate_paths(bContext *C, Scene *scene, Object *ob, eAnimvizCa
   Main *bmain = CTX_data_main(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
-  Vector<MPathTarget *> targets;
+  Vector<MPathTarget> targets;
   /* set flag to force recalc, then grab the relevant bones to target */
   ob->pose->avs.recalc |= ANIMVIZ_RECALC_PATHS;
   animviz_build_motionpath_targets(ob, targets);
@@ -158,13 +165,12 @@ void ED_pose_recalculate_paths(bContext *C, Scene *scene, Object *ob, eAnimvizCa
 #endif
 
   Depsgraph *depsgraph = animviz_depsgraph_build(bmain, scene, view_layer, targets);
-  animviz_calc_motionpaths(depsgraph, scene, targets, range);
+  animviz_calc_motionpaths(depsgraph, scene, targets, BKE_scene_frame_get(scene));
 
 #ifdef DEBUG_TIME
   TIMEIT_END(pose_path_calc);
 #endif
 
-  animviz_free_motionpath_targets(targets);
   DEG_id_tag_update(&ob->id, ID_RECALC_SYNC_TO_EVAL);
 
   /* Free temporary depsgraph. */
@@ -215,8 +221,8 @@ static wmOperatorStatus pose_calculate_paths_exec(bContext *C, wmOperator *op)
   {
     bAnimVizSettings *avs = &ob->pose->avs;
 
-    avs->path_type = eMotionPaths_Types(RNA_enum_get(op->ptr, "display_type"));
-    avs->path_range = eMotionPath_Ranges(RNA_enum_get(op->ptr, "range"));
+    avs->path_type = RNA_enum_get<eMotionPaths_Types>(op->ptr, "display_type");
+    avs->path_range = RNA_enum_get<eMotionPath_Ranges>(op->ptr, "range");
     animviz_motionpath_compute_range(ob, scene);
 
     PointerRNA avs_ptr = RNA_pointer_create_discrete(nullptr, RNA_AnimVizMotionPaths, avs);
@@ -226,7 +232,10 @@ static wmOperatorStatus pose_calculate_paths_exec(bContext *C, wmOperator *op)
   /* set up path data for bones being calculated */
   CTX_DATA_BEGIN (C, bPoseChannel *, pchan, selected_pose_bones_from_active_object) {
     /* verify makes sure that the selected bone has a bone with the appropriate settings */
-    animviz_verify_motionpaths(op->reports, scene, ob, pchan);
+    bke::motionpath::ensure(op->reports, scene, ob, pchan);
+    if (pchan->mpath) {
+      ed::motionpath::tag_for_recalc(*pchan->mpath);
+    }
   }
   CTX_DATA_END;
 
@@ -236,7 +245,7 @@ static wmOperatorStatus pose_calculate_paths_exec(bContext *C, wmOperator *op)
 
   /* Calculate the bones that now have motion-paths. */
   /* TODO: only make for the selected bones? */
-  ED_pose_recalculate_paths(C, scene, ob, ANIMVIZ_CALC_RANGE_FULL);
+  ED_pose_recalculate_paths(C, scene, ob);
 
 #ifdef DEBUG_TIME
   TIMEIT_END(recalc_pose_paths);
@@ -264,25 +273,21 @@ void POSE_OT_paths_calculate(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(ot->srna,
-               "display_type",
-               rna_enum_motionpath_display_type_items,
-               MOTIONPATH_TYPE_RANGE,
-               "Display Type",
-               "");
-  RNA_def_enum(ot->srna,
-               "range",
-               rna_enum_motionpath_range_items,
-               MOTIONPATH_RANGE_SCENE,
-               "Computation Range",
-               "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("display_type")
+      .label("Display Type")
+      .items(rna_enum_motionpath_display_type_items)
+      .default_value(MOTIONPATH_TYPE_RANGE);
+  srna.add_enum("range")
+      .label("Computation Range")
+      .items(rna_enum_motionpath_range_items)
+      .default_value(MOTIONPATH_RANGE_SCENE);
 
-  RNA_def_enum(ot->srna,
-               "bake_location",
-               rna_enum_motionpath_bake_location_items,
-               MOTIONPATH_BAKE_HEADS,
-               "Bake Location",
-               "Which point on the bones is used when calculating paths");
+  srna.add_enum("bake_location")
+      .label("Bake Location")
+      .description("Which point on the bones is used when calculating paths")
+      .items(rna_enum_motionpath_bake_location_items)
+      .default_value(MOTIONPATH_BAKE_HEADS);
 }
 
 /* --------- */
@@ -309,13 +314,17 @@ static wmOperatorStatus pose_update_paths_exec(bContext *C, wmOperator *op)
 
   /* set up path data for bones being calculated */
   CTX_DATA_BEGIN (C, bPoseChannel *, pchan, selected_pose_bones_from_active_object) {
-    animviz_verify_motionpaths(op->reports, scene, ob, pchan);
+    bke::motionpath::ensure(op->reports, scene, ob, pchan);
+    if (pchan->mpath) {
+      /* We enforce a full update since this is a direct user action. */
+      ed::motionpath::tag_for_recalc(*pchan->mpath);
+    }
   }
   CTX_DATA_END;
 
   /* Calculate the bones that now have motion-paths. */
   /* TODO: only make for the selected bones? */
-  ED_pose_recalculate_paths(C, scene, ob, ANIMVIZ_CALC_RANGE_FULL);
+  ED_pose_recalculate_paths(C, scene, ob);
 
   /* notifiers for updates */
   WM_event_add_notifier(C, NC_OBJECT | ND_DRAW_ANIMVIZ, ob);
@@ -353,7 +362,7 @@ static void pose_clear_paths(Object *ob, bool only_selected)
   for (bPoseChannel &pchan : ob->pose->chanbase) {
     if (pchan.mpath) {
       if ((only_selected == false) || (pchan.flag & POSE_SELECTED)) {
-        animviz_free_motionpath(pchan.mpath);
+        bke::motionpath::free(pchan.mpath);
         pchan.mpath = nullptr;
       }
       else {
@@ -417,12 +426,11 @@ void POSE_OT_paths_clear(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_boolean(ot->srna,
-                             "only_selected",
-                             false,
-                             "Only Selected",
-                             "Only clear motion paths of selected bones");
-  RNA_def_property_flag(ot->prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_bool("only_selected")
+                 .label("Only Selected")
+                 .description("Only clear motion paths of selected bones")
+                 .skip_save();
 }
 
 /* --------- */
@@ -462,7 +470,11 @@ void POSE_OT_paths_range_update(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 }
 
-/* ********************************************** */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Bone Name Operators
+ * \{ */
 
 static wmOperatorStatus pose_flip_names_exec(bContext *C, wmOperator *op)
 {
@@ -511,12 +523,12 @@ void POSE_OT_flip_names(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "do_strip_numbers",
-                  false,
-                  "Strip Numbers",
-                  "Try to remove right-most dot-number from flipped names.\n"
-                  "Warning: May result in incoherent naming in some cases");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("do_strip_numbers")
+      .label("Strip Numbers")
+      .description(
+          "Try to remove right-most dot-number from flipped names.\n"
+          "Warning: May result in incoherent naming in some cases");
 }
 
 /* ------------------ */
@@ -558,7 +570,6 @@ void POSE_OT_autoside_names(wmOperatorType *ot)
       {0, "XAXIS", 0, "X-Axis", "Left/Right"},
       {1, "YAXIS", 0, "Y-Axis", "Front/Back"},
       {2, "ZAXIS", 0, "Z-Axis", "Top/Bottom"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -577,14 +588,23 @@ void POSE_OT_autoside_names(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* settings */
-  ot->prop = RNA_def_enum(ot->srna, "axis", axis_items, 0, "Axis", "Axis to tag names with");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop =
+      srna.add_enum("axis").label("Axis").description("Axis to tag names with").items(axis_items);
 }
 
-/* ********************************************** */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Set Rotation Mode Operator
+ * \{ */
 
 static wmOperatorStatus pose_bone_rotmode_exec(bContext *C, wmOperator *op)
 {
-  const eRotationModes mode = eRotationModes(RNA_enum_get(op->ptr, "type"));
+  BKE_report(op->reports,
+             RPT_WARNING,
+             "pose.rotation_mode_set is deprecated. Use anim.rotation_mode_convert instead");
+  const eRotationModes mode = RNA_enum_get<eRotationModes>(op->ptr, "type");
   Object *prev_ob = nullptr;
 
   /* Set rotation mode of selected bones. */
@@ -625,12 +645,16 @@ void POSE_OT_rotation_mode_set(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_object_rotation_mode_items, 0, "Rotation Mode", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop =
+      srna.add_enum("type").label("Rotation Mode").items(rna_enum_object_rotation_mode_items);
 }
 
-/* ********************************************** */
-/* Show/Hide Bones */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Show/Hide Bones
+ * \{ */
 
 /* active object is armature in posemode, poll checked */
 static wmOperatorStatus pose_hide_exec(bContext *C, wmOperator *op)
@@ -684,7 +708,8 @@ void POSE_OT_hide(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_boolean(ot->srna, "unselected", false, "Unselected", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("unselected").label("Unselected");
 }
 
 /* active object is armature in posemode, poll checked */
@@ -741,8 +766,11 @@ void POSE_OT_reveal(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna, "select", true, "Select", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("select").label("Select").default_value(true);
 }
+
+/** \} */
 
 /* -------------------------------------------------------------------- */
 /** \name Flip Quaternions

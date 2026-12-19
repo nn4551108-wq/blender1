@@ -2,8 +2,13 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup bke
+ */
+
 #pragma once
 
+#include <memory>
 #include <optional>
 
 #include "BLI_array.hh"
@@ -13,6 +18,8 @@
 #include "BKE_sound.hh"
 
 namespace blender::bke {
+
+class SoundReaderCache;
 
 /**
  * This class allows efficiently sampling an arbitrary frequency range at an arbitrary point in
@@ -79,8 +86,8 @@ class bSoundFrequencySampler {
     mutable std::optional<Array<float, 0>> cumulative_amplitudes;
   };
 
-  AUD_Sound sound_;
   Key key_;
+  std::shared_ptr<SoundReaderCache> reader_cache_;
   /** Derived from the sound. */
   int samples_per_second_;
   /**
@@ -96,11 +103,9 @@ class bSoundFrequencySampler {
   const WindowWeights &window_weights_;
 
  public:
-  /** Construct a new sampler, prefer using #get_cached instead. */
-  bSoundFrequencySampler(AUD_Sound sound, const Key &key);
-
   /** Access a reusable frequency sampler for the given sound.  */
-  static const bSoundFrequencySampler *get_cached(const bSound &sound, const Key &key);
+  static std::shared_ptr<const bSoundFrequencySampler> get_cached(const bSound &sound,
+                                                                  const Key &key);
 
   /** Sample the amplitude a the given time and frequency range. */
   float sample(float time,
@@ -110,6 +115,10 @@ class bSoundFrequencySampler {
                InterpolationMethod frequency_interpolation) const;
 
  private:
+  /** Construct a sampler sharing the reader cache of its runtime generation. */
+  bSoundFrequencySampler(const SoundInfo &info,
+                         std::shared_ptr<SoundReaderCache> reader_cache,
+                         const Key &key);
   float sample_frequency_range_in_window(int window_i,
                                          float low,
                                          float high,

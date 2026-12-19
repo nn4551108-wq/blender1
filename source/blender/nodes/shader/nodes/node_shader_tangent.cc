@@ -2,12 +2,18 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup shdnodes
+ */
+
 #include "node_shader_util.hh"
 #include "node_util.hh"
 
 #include "BKE_context.hh"
 
 #include "DEG_depsgraph_query.hh"
+
+#include "ED_node.hh"
 
 #include "RNA_access.hh"
 
@@ -17,6 +23,8 @@
 namespace blender {
 
 namespace nodes::node_shader_tangent_cc {
+
+NODE_STORAGE_FUNCS(NodeShaderTangent)
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
@@ -28,8 +36,7 @@ static void node_shader_buts_tangent(ui::Layout &layout, bContext *C, PointerRNA
   layout.prop(ptr, "direction_type", ui::ITEM_R_SPLIT_EMPTY_NAME, "", ICON_NONE);
 
   if (RNA_enum_get(ptr, "direction_type") == SHD_TANGENT_UVMAP) {
-    PointerRNA obptr = CTX_data_pointer_get(C, "active_object");
-    Object *object = static_cast<Object *>(obptr.data);
+    Object *object = ed::space_node::get_space_editor_object(C);
 
     if (object && object->type == OB_MESH) {
       Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
@@ -82,7 +89,28 @@ static int node_shader_gpu_tangent(GPUMaterial *mat,
     GPU_link(mat, "tangent_orco_z", orco, &orco);
   }
 
-  return GPU_stack_link(mat, node, "node_tangent", in, out, orco);
+  return GPU_stack_link(
+      mat, node, "node_tangent", in, out, orco, GPU_kernel_globals(), GPU_shading_data());
+}
+
+static bool node_deduplicate_equal(const bNode &node_a, const bNode &node_b)
+{
+  if (!bke::node_equal_no_storage(node_a, node_b)) {
+    return false;
+  }
+  const NodeShaderTangent &storage_a = node_storage(node_a);
+  const NodeShaderTangent &storage_b = node_storage(node_b);
+  return storage_a.direction_type == storage_b.direction_type &&
+         storage_a.axis == storage_b.axis && STREQ(storage_a.uv_map, storage_b.uv_map);
+}
+
+static uint64_t node_deduplicate_hash(const bNode &node)
+{
+  const NodeShaderTangent &storage = node_storage(node);
+  return get_default_hash(bke::node_hash_no_storage(node),
+                          storage.direction_type,
+                          storage.axis,
+                          StringRef(storage.uv_map));
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -113,9 +141,13 @@ void register_node_type_sh_tangent()
   ntype.default_width = bke::NodeWidth::_160;
   ntype.initfunc = file_ns::node_shader_init_tangent;
   ntype.gpu_fn = file_ns::node_shader_gpu_tangent;
-  bke::node_type_storage(
-      ntype, "NodeShaderTangent", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeShaderTangent",
+                         node_free_standard_storage<NodeShaderTangent>,
+                         node_copy_standard_storage<NodeShaderTangent>);
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.deduplicate_equal = file_ns::node_deduplicate_equal;
+  ntype.deduplicate_hash = file_ns::node_deduplicate_hash;
 
   bke::node_register_type(ntype);
 }

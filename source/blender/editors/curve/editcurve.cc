@@ -16,7 +16,6 @@
 #include "MEM_guardedalloc.h"
 
 #include "BLI_array_utils_c.hh"
-#include "BLI_ghash.hh"
 #include "BLI_listbase_wrapper.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix_c.hh"
@@ -74,6 +73,7 @@ extern "C" {
 #include "UI_resources.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -146,25 +146,27 @@ void printknots(Object *obedit)
 /** \name Shape keys
  * \{ */
 
-static CVKeyIndex *init_cvKeyIndex(
-    void *cv, int key_index, int nu_index, int pt_index, int vertex_index)
+static CVKeyIndex *init_cvKeyIndex(const std::variant<BezTriple, BPoint> &orig_cv,
+                                   int key_index,
+                                   int nu_index,
+                                   int pt_index,
+                                   int vertex_index)
 {
-  CVKeyIndex *cvIndex = MEM_new_zeroed<CVKeyIndex>(__func__);
+  CVKeyIndex *cvIndex = MEM_new<CVKeyIndex>(__func__);
 
-  cvIndex->orig_cv = cv;
+  cvIndex->orig_cv = orig_cv;
   cvIndex->key_index = key_index;
   cvIndex->nu_index = nu_index;
   cvIndex->pt_index = pt_index;
   cvIndex->vertex_index = vertex_index;
-  cvIndex->switched = false;
 
   return cvIndex;
 }
 
 static void init_editNurb_keyIndex(EditNurb *editnurb, ListBaseT<Nurb> *origBase)
 {
-  Nurb *nu = static_cast<Nurb *>(editnurb->nurbs.first);
-  Nurb *orignu = static_cast<Nurb *>(origBase->first);
+  Nurb *nu = editnurb->nurbs.first();
+  Nurb *orignu = origBase->first();
   BezTriple *bezt, *origbezt;
   BPoint *bp, *origbp;
   CVKeyIndex *keyIndex;
@@ -183,13 +185,7 @@ static void init_editNurb_keyIndex(EditNurb *editnurb, ListBaseT<Nurb> *origBase
       origbezt = orignu->bezt;
       pt_index = 0;
       while (a--) {
-        /* We cannot keep *any* reference to curve obdata,
-         * it might be replaced and freed while editcurve remain in use
-         * (in viewport render case e.g.). Note that we could use a pool to avoid
-         * lots of allocations here, but... not really a problem for now. */
-        BezTriple *origbezt_cpy = MEM_new_uninitialized<BezTriple>(__func__);
-        *origbezt_cpy = *origbezt;
-        keyIndex = init_cvKeyIndex(origbezt_cpy, key_index, nu_index, pt_index, vertex_index);
+        keyIndex = init_cvKeyIndex(*origbezt, key_index, nu_index, pt_index, vertex_index);
         gh->add(bezt, keyIndex);
         key_index += KEYELEM_FLOAT_LEN_BEZTRIPLE;
         vertex_index += 3;
@@ -204,13 +200,7 @@ static void init_editNurb_keyIndex(EditNurb *editnurb, ListBaseT<Nurb> *origBase
       origbp = orignu->bp;
       pt_index = 0;
       while (a--) {
-        /* We cannot keep *any* reference to curve obdata,
-         * it might be replaced and freed while editcurve remain in use
-         * (in viewport render case e.g.). Note that we could use a pool to avoid
-         * lots of malloc's here, but... not really a problem for now. */
-        BPoint *origbp_cpy = MEM_new_uninitialized<BPoint>(__func__);
-        *origbp_cpy = *origbp;
-        keyIndex = init_cvKeyIndex(origbp_cpy, key_index, nu_index, pt_index, vertex_index);
+        keyIndex = init_cvKeyIndex(*origbp, key_index, nu_index, pt_index, vertex_index);
         gh->add(bp, keyIndex);
         key_index += KEYELEM_FLOAT_LEN_BPOINT;
         bp++;
@@ -246,7 +236,7 @@ static BezTriple *getKeyIndexOrig_bezt(EditNurb *editnurb, const BezTriple *bezt
     return nullptr;
   }
 
-  return static_cast<BezTriple *>(index->orig_cv);
+  return std::get_if<BezTriple>(&index->orig_cv);
 }
 
 static BPoint *getKeyIndexOrig_bp(EditNurb *editnurb, BPoint *bp)
@@ -257,7 +247,7 @@ static BPoint *getKeyIndexOrig_bp(EditNurb *editnurb, BPoint *bp)
     return nullptr;
   }
 
-  return static_cast<BPoint *>(index->orig_cv);
+  return std::get_if<BPoint>(&index->orig_cv);
 }
 
 static int getKeyIndexOrig_keyIndex(EditNurb *editnurb, void *cv)
@@ -561,11 +551,7 @@ CVKeyIndexMap *ED_curve_keyindex_hash_duplicate(CVKeyIndexMap *keyindex)
   for (const auto &item : keyindex->items()) {
     const void *cv = item.key;
     CVKeyIndex *index = item.value;
-    CVKeyIndex *newIndex = MEM_new_uninitialized<CVKeyIndex>("dupli_keyIndexHash index");
-
-    memcpy(newIndex, index, sizeof(CVKeyIndex));
-    newIndex->orig_cv = MEM_dupalloc_void(index->orig_cv);
-
+    CVKeyIndex *newIndex = MEM_new<CVKeyIndex>("dupli_keyIndexHash index", *index);
     gh->add(cv, newIndex);
   }
 
@@ -595,6 +581,12 @@ static void calc_keyHandles(ListBaseT<Nurb> *nurb, float *key)
 
   for (Nurb &nu : *nurb) {
     if (nu.bezt) {
+      if (nu.pntsu < 2) {
+        /* Single point, no need to calculate handles, proceed to th next Nurb. */
+        fp += nu.pntsu * KEYELEM_FLOAT_LEN_BEZTRIPLE;
+        continue;
+      }
+
       BezTriple *prevp, *nextp;
       BezTriple cur, prev, next;
       float *startfp, *prevfp, *nextfp;
@@ -612,14 +604,8 @@ static void calc_keyHandles(ListBaseT<Nurb> *nurb, float *key)
         prevfp = nullptr;
       }
 
-      if (nu.pntsu > 1) {
-        nextp = bezt + 1;
-        nextfp = fp + KEYELEM_FLOAT_LEN_BEZTRIPLE;
-      }
-      else {
-        nextp = nullptr;
-        nextfp = nullptr;
-      }
+      nextp = bezt + 1;
+      nextfp = fp + KEYELEM_FLOAT_LEN_BEZTRIPLE;
 
       while (a--) {
         key_to_bezt(fp, bezt, &cur);
@@ -748,15 +734,14 @@ static void calc_shapeKeys(Object *obedit, ListBaseT<Nurb> *newnurbs)
   for (const auto [currkey_i, currkey] : cu->key->block.enumerate()) {
     const bool apply_offset = (ofs && (&currkey != actkey) && (*dependent)[currkey_i]);
 
-    float *fp = newkey = static_cast<float *>(
-        MEM_new_zeroed(cu->key->elemsize * totvert, "currkey->data"));
+    float *fp = newkey = MEM_new_array_zeroed<float>(KEYELEM_ELEM_SIZE_CURVE * totvert, __func__);
     ofp = oldkey = static_cast<float *>(currkey.data);
 
-    Nurb *nu = static_cast<Nurb *>(editnurb->nurbs.first);
+    Nurb *nu = editnurb->nurbs.first();
     /* We need to restore to original curve into newnurb, *not* editcurve's nurbs.
      * Otherwise, in case we update obdata *without* leaving editmode (e.g. viewport render),
      * we would invalidate editcurve. */
-    newnu = static_cast<Nurb *>(newnurbs->first);
+    newnu = newnurbs->first();
     i = 0;
     while (nu) {
       if (&currkey == actkey) {
@@ -903,9 +888,7 @@ static void calc_shapeKeys(Object *obedit, ListBaseT<Nurb> *newnurbs)
     }
 
     currkey.totelem = totvert;
-    if (currkey.data) {
-      MEM_delete_void(currkey.data);
-    }
+    MEM_delete(static_cast<float3 *>(currkey.data));
     currkey.data = newkey;
   }
 
@@ -922,7 +905,7 @@ static bool curve_is_animated(Curve *cu)
 {
   AnimData *ad = BKE_animdata_from_id(&cu->id);
 
-  return ad && (ad->action || ad->drivers.first);
+  return ad && (ad->action || ad->drivers.first_);
 }
 
 /**
@@ -939,16 +922,15 @@ static void fcurve_path_rename(const char *orig_rna_path,
     if (processed_fcurves.contains(fcu)) {
       continue;
     }
-    if (!STREQLEN(fcu->rna_path, orig_rna_path, len)) {
+    if (!STREQLEN(fcu->rna_path().c_str(), orig_rna_path, len)) {
       continue;
     }
 
     processed_fcurves.add(fcu);
 
-    const char *suffix = fcu->rna_path + len;
+    const char *suffix = fcu->rna_path().c_str() + len;
     char *new_rna_path = BLI_sprintfN("%s%s", rna_path, suffix);
-    MEM_SAFE_DELETE(fcu->rna_path);
-    fcu->rna_path = new_rna_path;
+    fcu->rna_path_set_move(new_rna_path);
   }
 }
 
@@ -1062,8 +1044,8 @@ static void fcurve_path_rename(const char *orig_rna_path,
       continue;
     }
 
-    if (STRPREFIX(fcu->rna_path, "splines")) {
-      const char *ch = strchr(fcu->rna_path, '.');
+    if (STRPREFIX(fcu->rna_path().c_str(), "splines")) {
+      const char *ch = strchr(fcu->rna_path().c_str(), '.');
 
       if (ch && (STRPREFIX(ch, ".bezier_points") || STRPREFIX(ch, ".points"))) {
         fcurves_to_remove.append(fcu);
@@ -1096,7 +1078,7 @@ static void fcurve_path_rename(const char *orig_rna_path,
     if (processed_fcurves.contains(fcu)) {
       continue;
     }
-    if (STRPREFIX(fcu->rna_path, "splines")) {
+    if (STRPREFIX(fcu->rna_path().c_str(), "splines")) {
       fcurves_to_remove.append(fcu);
       /* Not strictly necessary, because `orig_curves` shouldn't contain any duplicates, and this
        * is the last loop that can add anything to `fcurves_to_remove`. However, the line below
@@ -2734,7 +2716,12 @@ void CURVE_OT_spline_weight_set(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_float_factor(ot->srna, "weight", 1.0f, 0.0f, 1.0f, "Weight", "", 0.0f, 1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("weight", PROP_FACTOR)
+      .label("Weight")
+      .default_value(1.0f)
+      .range(0.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */
@@ -2807,8 +2794,13 @@ void CURVE_OT_radius_set(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_float(
-      ot->srna, "radius", 1.0f, 0.0f, OBJECT_ADD_SIZE_MAXF, "Radius", "", 0.0001f, 10.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("radius")
+      .label("Radius")
+      .default_value(1.0f)
+      .range(0.0f, OBJECT_ADD_SIZE_MAXF)
+      .soft_range(0.0001f, 10.0f)
+      .step(1);
 }
 
 /** \} */
@@ -3399,8 +3391,10 @@ void CURVE_OT_hide(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_boolean(
-      ot->srna, "unselected", false, "Unselected", "Hide unselected rather than selected");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("unselected")
+      .label("Unselected")
+      .description("Hide unselected rather than selected");
 }
 
 /** \} */
@@ -3478,7 +3472,8 @@ void CURVE_OT_reveal(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna, "select", true, "Select", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("select").label("Select").default_value(true);
 }
 
 /** \} */
@@ -3493,9 +3488,9 @@ static void interp_bpoint(BPoint *bp_target,
                           const float factor)
 {
   interp_v4_v4v4(bp_target->vec, bp_a->vec, bp_b->vec, factor);
-  bp_target->tilt = interpf(bp_a->tilt, bp_b->tilt, factor);
-  bp_target->weight = interpf(bp_a->weight, bp_b->weight, factor);
-  bp_target->radius = interpf(bp_a->radius, bp_b->radius, factor);
+  bp_target->tilt = math::interpolate(bp_a->tilt, bp_b->tilt, factor);
+  bp_target->weight = math::interpolate(bp_a->weight, bp_b->weight, factor);
+  bp_target->radius = math::interpolate(bp_a->radius, bp_b->radius, factor);
 }
 
 /**
@@ -3594,9 +3589,11 @@ static void subdividenurb(Object *obedit, View3D *v3d, int number_cuts)
                 copy_v3_v3(nextbezt->vec[0], vec + 6);
               }
 
-              beztn->tilt = prev_tilt = interpf(nextbezt->tilt, prev_tilt, factor);
-              beztn->radius = prev_radius = interpf(nextbezt->radius, prev_radius, factor);
-              beztn->weight = prev_weight = interpf(nextbezt->weight, prev_weight, factor);
+              beztn->tilt = prev_tilt = math::interpolate(prev_tilt, nextbezt->tilt, factor);
+              beztn->radius = prev_radius = math::interpolate(
+                  prev_radius, nextbezt->radius, factor);
+              beztn->weight = prev_weight = math::interpolate(
+                  prev_weight, nextbezt->weight, factor);
 
               memcpy(prevvec, beztn->vec, sizeof(float[9]));
 
@@ -3931,8 +3928,6 @@ static wmOperatorStatus subdivide_exec(bContext *C, wmOperator *op)
 
 void CURVE_OT_subdivide(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Subdivide";
   ot->description = "Subdivide selected segments";
@@ -3945,10 +3940,15 @@ void CURVE_OT_subdivide(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_int(ot->srna, "number_cuts", 1, 1, 1000, "Number of Cuts", "", 1, 10);
-  /* Avoid re-using last var because it can cause _very_ high poly meshes
-   * and annoy users (or worse crash). */
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("number_cuts")
+      .label("Number of Cuts")
+      .default_value(1)
+      .range(1, 1000)
+      .soft_range(1, 10)
+      /* Avoid re-using last var because it can cause _very_ high poly meshes
+       * and annoy users (or worse crash). */
+      .skip_save();
 }
 
 /** \} */
@@ -4017,7 +4017,6 @@ void CURVE_OT_spline_type_set(wmOperatorType *ot)
       {CU_POLY, "POLY", 0, "Poly", ""},
       {CU_BEZIER, "BEZIER", 0, "Bézier", ""},
       {CU_NURBS, "NURBS", 0, "NURBS", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -4034,12 +4033,15 @@ void CURVE_OT_spline_type_set(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", type_items, CU_POLY, "Type", "Spline type");
-  RNA_def_boolean(ot->srna,
-                  "use_handles",
-                  false,
-                  "Handles",
-                  "Use handles when converting Bézier curves into polygons");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .description("Spline type")
+                 .items(type_items)
+                 .default_value(CU_POLY);
+  srna.add_bool("use_handles")
+      .label("Handles")
+      .description("Use handles when converting Bézier curves into polygons");
 }
 
 /** \} */
@@ -4054,7 +4056,7 @@ static wmOperatorStatus set_handle_type_exec(bContext *C, wmOperator *op)
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   View3D *v3d = CTX_wm_view3d(C);
-  const eBezTriple_Handle handle_type = eBezTriple_Handle(RNA_enum_get(op->ptr, "type"));
+  const eBezTriple_Handle handle_type = RNA_enum_get<eBezTriple_Handle>(op->ptr, "type");
   const bool hide_handles = (v3d && (v3d->overlay.handle_display == CURVE_HANDLE_NONE));
   const eNurbHandleTest_Mode handle_mode = hide_handles ? NURB_HANDLE_TEST_KNOT_ONLY :
                                                           NURB_HANDLE_TEST_KNOT_OR_EACH;
@@ -4086,7 +4088,6 @@ void CURVE_OT_handle_type_set(wmOperatorType *ot)
       {5, "ALIGNED", ICON_HANDLE_ALIGNED, "Aligned", ""},
       {6, "FREE_ALIGN", ICON_HANDLE_FREE, "Free", ""},
       {3, "TOGGLE_FREE_ALIGN", 0, "Toggle Free/Align", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -4103,7 +4104,12 @@ void CURVE_OT_handle_type_set(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", editcurve_handle_type_items, 1, "Type", "Spline type");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .description("Spline type")
+                 .items(editcurve_handle_type_items)
+                 .default_value(1);
 }
 
 /** \} */
@@ -4163,7 +4169,8 @@ void CURVE_OT_normals_make_consistent(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_boolean(ot->srna, "calc_length", false, "Length", "Recalculate handle length");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("calc_length").label("Length").description("Recalculate handle length");
 }
 
 /** \} */
@@ -4294,25 +4301,25 @@ static void make_selection_list_nurb(View3D *v3d,
   }
 
   /* just add the first one */
-  nus = static_cast<NurbSort *>(nbase.first);
+  nus = nbase.first();
   BLI_remlink(&nbase, nus);
   BLI_addtail(nsortbase, nus);
 
   /* now add, either at head or tail, the closest one */
-  while (nbase.first) {
+  while (nbase.first_) {
 
     headdist = taildist = 1.0e30;
     headdo = taildo = nullptr;
 
-    nustest = static_cast<NurbSort *>(nbase.first);
+    nustest = nbase.first();
     while (nustest) {
-      dist = len_v3v3(nustest->vec, (static_cast<NurbSort *>(nsortbase->first))->vec);
+      dist = len_v3v3(nustest->vec, (nsortbase->first())->vec);
 
       if (dist < headdist) {
         headdist = dist;
         headdo = nustest;
       }
-      dist = len_v3v3(nustest->vec, (static_cast<NurbSort *>(nsortbase->last))->vec);
+      dist = len_v3v3(nustest->vec, (nsortbase->last())->vec);
 
       if (dist < taildist) {
         taildist = dist;
@@ -4508,12 +4515,12 @@ static int merge_nurb(View3D *v3d, Object *obedit)
 
   make_selection_list_nurb(v3d, editnurb, &nsortbase);
 
-  if (nsortbase.first == nsortbase.last) {
+  if (nsortbase.first_ == nsortbase.last()) {
     nsortbase.free_no_destruct();
     return CURVE_MERGE_ERR_FEW_SELECTION;
   }
 
-  nus1 = static_cast<NurbSort *>(nsortbase.first);
+  nus1 = nsortbase.first();
   nus2 = nus1->next;
 
   /* resolution match, to avoid uv rotations */
@@ -4593,7 +4600,7 @@ static wmOperatorStatus make_segment_exec(bContext *C, wmOperator *op)
 
     /* first decide if this is a surface merge! */
     if (obedit->type == OB_SURF) {
-      nu = static_cast<Nurb *>(nubase->first);
+      nu = nubase->first();
     }
     else {
       nu = nullptr;
@@ -5244,18 +5251,18 @@ void CURVE_OT_spin(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_float_vector_xyz(ot->srna,
-                           "center",
-                           3,
-                           nullptr,
-                           -OBJECT_ADD_SIZE_MAXF,
-                           OBJECT_ADD_SIZE_MAXF,
-                           "Center",
-                           "Center in global view space",
-                           -1000.0f,
-                           1000.0f);
-  RNA_def_float_vector(
-      ot->srna, "axis", 3, nullptr, -1.0f, 1.0f, "Axis", "Axis in global view space", -1.0f, 1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("center", 3, PROP_XYZ_LENGTH)
+      .label("Center")
+      .description("Center in global view space")
+      .range(-OBJECT_ADD_SIZE_MAXF, OBJECT_ADD_SIZE_MAXF)
+      .soft_range(-1000.0f, 1000.0f)
+      .step(1);
+  srna.add_float_array("axis", 3, PROP_XYZ)
+      .label("Axis")
+      .description("Axis in global view space")
+      .range(-1.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */
@@ -5798,16 +5805,13 @@ void CURVE_OT_vertex_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
 
   /* properties */
-  RNA_def_float_vector_xyz(ot->srna,
-                           "location",
-                           3,
-                           nullptr,
-                           -OBJECT_ADD_SIZE_MAXF,
-                           OBJECT_ADD_SIZE_MAXF,
-                           "Location",
-                           "Location to add new vertex at",
-                           -1.0e4f,
-                           1.0e4f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("location", 3, PROP_XYZ_LENGTH)
+      .label("Location")
+      .description("Location to add new vertex at")
+      .range(-OBJECT_ADD_SIZE_MAXF, OBJECT_ADD_SIZE_MAXF)
+      .soft_range(-1.0e4f, 1.0e4f)
+      .step(1);
 }
 
 /** \} */
@@ -5868,12 +5872,11 @@ void CURVE_OT_extrude(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* to give to transform */
-  RNA_def_enum(ot->srna,
-               "mode",
-               rna_enum_transform_mode_type_items,
-               ed::transform::TFM_TRANSLATION,
-               "Mode",
-               "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("mode")
+      .label("Mode")
+      .items(rna_enum_transform_mode_type_items)
+      .default_value(ed::transform::TFM_TRANSLATION);
 }
 
 /** \} */
@@ -6018,7 +6021,6 @@ void CURVE_OT_cyclic_toggle(wmOperatorType *ot)
   static const EnumPropertyItem direction_items[] = {
       {0, "CYCLIC_U", 0, "Cyclic U", ""},
       {1, "CYCLIC_V", 0, "Cyclic V", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -6035,12 +6037,11 @@ void CURVE_OT_cyclic_toggle(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(ot->srna,
-               "direction",
-               direction_items,
-               0,
-               "Direction",
-               "Direction to make surface cyclic in");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .description("Direction to make surface cyclic in")
+      .items(direction_items);
 }
 
 /** \} */
@@ -6558,7 +6559,7 @@ static wmOperatorStatus curve_delete_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   View3D *v3d = CTX_wm_view3d(C);
-  eCurveElem_Types type = eCurveElem_Types(RNA_enum_get(op->ptr, "type"));
+  eCurveElem_Types type = RNA_enum_get<eCurveElem_Types>(op->ptr, "type");
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
@@ -6606,27 +6607,21 @@ static wmOperatorStatus curve_delete_exec(bContext *C, wmOperator *op)
 static const EnumPropertyItem curve_delete_type_items[] = {
     {CURVE_VERTEX, "VERT", 0, "Vertices", ""},
     {CURVE_SEGMENT, "SEGMENT", 0, "Segments", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
-static const EnumPropertyItem *rna_curve_delete_type_itemf(bContext *C,
-                                                           PointerRNA * /*ptr*/,
-                                                           PropertyRNA * /*prop*/,
-                                                           bool *r_free)
+static Span<EnumPropertyItem> rna_curve_delete_type_itemf(bContext *C,
+                                                          PointerRNA * /*ptr*/,
+                                                          PropertyRNA * /*prop*/,
+                                                          Vector<EnumPropertyItem> &r_items)
 {
-  EnumPropertyItem *item = nullptr;
-  int totitem = 0;
-
   if (!C) { /* needed for docs and i18n tools */
     return curve_delete_type_items;
   }
 
-  RNA_enum_items_add_value(&item, &totitem, curve_delete_type_items, CURVE_VERTEX);
-  RNA_enum_items_add_value(&item, &totitem, curve_delete_type_items, CURVE_SEGMENT);
-  RNA_enum_item_end(&item, &totitem);
-  *r_free = true;
+  RNA_enum_items_add_value(r_items, curve_delete_type_items, CURVE_VERTEX);
+  RNA_enum_items_add_value(r_items, curve_delete_type_items, CURVE_SEGMENT);
 
-  return item;
+  return r_items;
 }
 
 void CURVE_OT_delete(wmOperatorType *ot)
@@ -6647,10 +6642,14 @@ void CURVE_OT_delete(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(
-      ot->srna, "type", curve_delete_type_items, 0, "Type", "Which elements to delete");
-  RNA_def_enum_funcs(prop, rna_curve_delete_type_itemf);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("type")
+             .label("Type")
+             .description("Which elements to delete")
+             .items(curve_delete_type_items)
+             .items_func(rna_curve_delete_type_itemf)
+             .hidden()
+             .skip_save();
   ot->prop = prop;
 }
 
@@ -6892,7 +6891,12 @@ void CURVE_OT_decimate(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_float_factor(ot->srna, "ratio", 1.0f, 0.0f, 1.0f, "Ratio", "", 0.0f, 1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("ratio", PROP_FACTOR)
+      .label("Ratio")
+      .default_value(1.0f)
+      .range(0.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */
@@ -7014,7 +7018,7 @@ wmOperatorStatus ED_curve_join_objects_exec(bContext *C, wmOperator *op)
 
         cu = id_cast<Curve *>(ob_iter->data);
 
-        if (cu->nurb.first) {
+        if (cu->nurb.first_) {
           /* watch it: switch order here really goes wrong */
           mul_m4_m4m4(cmat, imat, ob_iter->object_to_world().ptr());
 

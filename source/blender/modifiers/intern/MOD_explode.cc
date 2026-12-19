@@ -10,7 +10,8 @@
 
 #include "BLI_utildefines.hh"
 
-#include "BLI_kdtree.hh"
+#include "BLI_array.hh"
+#include "BLI_kdtree_new.hh"
 #include "BLI_map.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
@@ -48,27 +49,32 @@
 
 namespace blender {
 
-static void init_data(ModifierData *md)
+static Array<int, 0> *facepa_array(ExplodeModifierData *emd)
 {
-  ExplodeModifierData *emd = reinterpret_cast<ExplodeModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(emd, modifier);
+  return static_cast<Array<int, 0> *>(emd->facepa);
+}
+
+static ModifierData *new_data()
+{
+  return &MEM_new<ExplodeModifierData>(__func__)->modifier;
 }
 static void free_data(ModifierData *md)
 {
   ExplodeModifierData *emd = reinterpret_cast<ExplodeModifierData *>(md);
 
-  MEM_SAFE_DELETE(emd->facepa);
+  if (emd->facepa) {
+    MEM_delete(facepa_array(emd));
+    emd->facepa = nullptr;
+  }
+  MEM_delete(emd);
 }
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static ModifierData *copy_data(const ModifierData *md, const int /*flag*/)
 {
-#if 0
-  const ExplodeModifierData *emd = (const ExplodeModifierData *)md;
-#endif
-  ExplodeModifierData *temd = reinterpret_cast<ExplodeModifierData *>(target);
-
-  BKE_modifier_copydata_generic(md, target, flag);
+  ExplodeModifierData *temd = MEM_new<ExplodeModifierData>(
+      __func__, *reinterpret_cast<const ExplodeModifierData *>(md));
 
   temd->facepa = nullptr;
+  return &temd->modifier;
 }
 static bool depends_on_time(Scene * /*scene*/, ModifierData * /*md*/)
 {
@@ -88,9 +94,8 @@ static void createFacepa(ExplodeModifierData *emd, ParticleSystemModifierData *p
   ParticleSystem *psys = psmd->psys;
   MFace *fa = nullptr, *mface = nullptr;
   ParticleData *pa;
-  KDTree<float3> *tree;
   RNG *rng;
-  float center[3], co[3];
+  float center[3];
   int *facepa = nullptr, *vertpa = nullptr, totvert = 0, totface = 0, totpart = 0;
   int i, p, v1, v2, v3, v4 = 0;
   const bool invert_vgroup = (emd->flag & eExplodeFlag_INVERT_VGROUP) != 0;
@@ -105,9 +110,11 @@ static void createFacepa(ExplodeModifierData *emd, ParticleSystemModifierData *p
   rng = BLI_rng_new_srandom(psys->seed);
 
   if (emd->facepa) {
-    MEM_delete(emd->facepa);
+    MEM_delete(facepa_array(emd));
   }
-  facepa = emd->facepa = MEM_new_array_zeroed<int>(totface, __func__);
+  auto *facepa_array = MEM_new<Array<int, 0>>(__func__, totface, 0);
+  emd->facepa = facepa_array;
+  facepa = facepa_array->data();
 
   vertpa = MEM_new_array_zeroed<int>(totvert, __func__);
 
@@ -137,7 +144,7 @@ static void createFacepa(ExplodeModifierData *emd, ParticleSystemModifierData *p
   }
 
   /* make tree of emitter locations */
-  tree = kdtree_new<float3>(totpart);
+  Array<float3> emitter_positions(totpart);
   for (p = 0, pa = psys->particles; p < totpart; p++, pa++) {
     psys_particle_on_emitter(psmd,
                              psys->part->from,
@@ -145,14 +152,13 @@ static void createFacepa(ExplodeModifierData *emd, ParticleSystemModifierData *p
                              pa->num_dmcache,
                              pa->fuv,
                              pa->foffset,
-                             co,
+                             emitter_positions[p],
                              nullptr,
                              nullptr,
                              nullptr,
                              nullptr);
-    kdtree_insert<float3>(tree, p, co);
   }
-  kdtree_balance<float3>(tree);
+  const KDTree<float3> tree(emitter_positions);
 
   /* set face-particle-indexes to nearest particle to face center */
   for (i = 0, fa = mface; i < totface; i++, fa++) {
@@ -166,7 +172,7 @@ static void createFacepa(ExplodeModifierData *emd, ParticleSystemModifierData *p
       mul_v3_fl(center, 1.0f / 3.0f);
     }
 
-    p = kdtree_find_nearest<float3>(tree, center, nullptr);
+    p = tree.find_nearest(center);
 
     v1 = vertpa[fa->v1];
     v2 = vertpa[fa->v2];
@@ -196,7 +202,6 @@ static void createFacepa(ExplodeModifierData *emd, ParticleSystemModifierData *p
   if (vertpa) {
     MEM_delete(vertpa);
   }
-  kdtree_free<float3>(tree);
 
   BLI_rng_free(rng);
 }
@@ -657,7 +662,7 @@ static Mesh *cutEdges(ExplodeModifierData *emd, Mesh *mesh)
 
   int *facesplit = MEM_new_array_zeroed<int>(totface, __func__);
   int *vertpa = MEM_new_array_zeroed<int>(totvert, __func__);
-  int *facepa = emd->facepa;
+  int *facepa = facepa_array(emd)->data();
   int *fs, totfsplit = 0, curdupface = 0;
   int i, v1, v2, v3, v4, v[4] = {0, 0, 0, 0}, /* To quite gcc barking... */
       uv[4] = {0, 0, 0, 0};                   /* To quite gcc barking... */
@@ -746,9 +751,11 @@ static Mesh *cutEdges(ExplodeModifierData *emd, Mesh *mesh)
    * later interpreted as triangles, for this to work right I think we probably
    * have to stop using tessface. */
 
-  facepa = MEM_new_array_zeroed<int>(size_t(totface) + (size_t(totfsplit) * 2), __func__);
+  auto *facepa_array = MEM_new<Array<int, 0>>(
+      __func__, size_t(totface) + (size_t(totfsplit) * 2), 0);
+  facepa = facepa_array->data();
   // memcpy(facepa, emd->facepa, totface*sizeof(int));
-  emd->facepa = facepa;
+  emd->facepa = facepa_array;
 
   /* create new verts */
   for (const auto [edge, esplit] : edgehash.items()) {
@@ -903,7 +910,7 @@ static Mesh *explodeMesh(ExplodeModifierData *emd,
   float rot[4];
   float ctime;
   // float timestep;
-  const int *facepa = emd->facepa;
+  const int *facepa = facepa_array(emd)->data();
   int totdup = 0, totvert = 0, totface = 0, totpart = 0, delface = 0;
   int i, u;
   uint mindex = 0;
@@ -1099,7 +1106,7 @@ static ParticleSystemModifierData *findPrecedingParticlesystem(Object *ob, Modif
   ModifierData *md;
   ParticleSystemModifierData *psmd = nullptr;
 
-  for (md = static_cast<ModifierData *>(ob->modifiers.first); emd != md; md = md->next) {
+  for (md = ob->modifiers.first(); emd != md; md = md->next) {
     if (md->type == eModifierType_ParticleSystem) {
       psmd = reinterpret_cast<ParticleSystemModifierData *>(md);
     }
@@ -1128,8 +1135,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 
     /* 1. find faces to be exploded if needed */
     if (emd->facepa == nullptr || psmd->flag & eParticleSystemFlag_Pars ||
-        emd->flag & eExplodeFlag_CalcFaces ||
-        MEM_allocN_len(emd->facepa) / sizeof(int) != mesh->totface_legacy)
+        emd->flag & eExplodeFlag_CalcFaces || facepa_array(emd)->size() != mesh->totface_legacy)
     {
       if (psmd->flag & eParticleSystemFlag_Pars) {
         psmd->flag &= ~eParticleSystemFlag_Pars;
@@ -1142,11 +1148,11 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     /* 2. create new mesh */
     Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
     if (emd->flag & eExplodeFlag_EdgeCut) {
-      int *facepa = emd->facepa;
+      void *facepa = emd->facepa;
       Mesh *split_m = cutEdges(emd, mesh);
       Mesh *explode = explodeMesh(emd, psmd, ctx, scene, split_m);
 
-      MEM_delete(emd->facepa);
+      MEM_delete(facepa_array(emd));
       emd->facepa = facepa;
       BKE_id_free(nullptr, split_m);
       return explode;
@@ -1215,7 +1221,9 @@ ModifierTypeInfo modifierType_Explode = {
     /*type*/ ModifierTypeType::Constructive,
     /*flags*/ eModifierTypeFlag_AcceptsMesh,
     /*icon*/ ICON_MOD_EXPLODE,
+    /*new_data*/ new_data,
     /*copy_data*/ copy_data,
+    /*free_data*/ free_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
@@ -1224,9 +1232,7 @@ ModifierTypeInfo modifierType_Explode = {
     /*modify_mesh*/ modify_mesh,
     /*modify_geometry_set*/ nullptr,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ required_data_mask,
-    /*free_data*/ free_data,
     /*is_disabled*/ nullptr,
     /*update_depsgraph*/ nullptr,
     /*depends_on_time*/ depends_on_time,

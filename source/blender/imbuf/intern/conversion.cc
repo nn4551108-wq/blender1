@@ -24,7 +24,6 @@
 namespace blender {
 
 /* -------------------------------------------------------------------- */
-
 /** \name Generic Buffer Conversion
  * \{ */
 
@@ -64,7 +63,8 @@ void IMB_buffer_byte_from_float(uchar *dest,
     if (src_channels == 1) {
       /* single channel input */
       for (int x = 0; x < width; x++, from++, to += 4) {
-        to[0] = to[1] = to[2] = to[3] = unit_float_to_uchar_clamp(from[0]);
+        to[0] = to[1] = to[2] = unit_float_to_uchar_clamp(from[0]);
+        to[3] = 255;
       }
     }
     else if (src_channels == 3) {
@@ -117,7 +117,8 @@ void IMB_buffer_byte_from_float_mask(uchar *dest,
       /* single channel input */
       for (int x = 0; x < width; x++, from++, to += 4) {
         if (*mask++ == FILTER_MASK_USED) {
-          to[0] = to[1] = to[2] = to[3] = unit_float_to_uchar_clamp(from[0]);
+          to[0] = to[1] = to[2] = unit_float_to_uchar_clamp(from[0]);
+          to[3] = 255;
         }
       }
     }
@@ -173,7 +174,8 @@ void IMB_buffer_float_rgba_from_float(
       float *to = dest + size_t(width) * y * 4;
 
       for (int x = 0; x < width; x++, from++, to += 4) {
-        to[0] = to[1] = to[2] = to[3] = from[0];
+        to[0] = to[1] = to[2] = from[0];
+        to[3] = 1.0f;
       }
     }
   }
@@ -210,7 +212,8 @@ void IMB_buffer_float_rgba_from_float_mask(
 
       for (int x = 0; x < width; x++, from++, to += 4) {
         if (*mask++ == FILTER_MASK_USED) {
-          to[0] = to[1] = to[2] = to[3] = from[0];
+          to[0] = to[1] = to[2] = from[0];
+          to[3] = 1.0f;
         }
       }
     }
@@ -292,7 +295,7 @@ void IMB_byte_from_float(ImBuf *ibuf)
         Array<float, grain_size * 4> buffer(range.size() * ibuf->channels);
         buffer.as_mutable_span().copy_from(
             Span(float_data + range.first() * ibuf->channels, buffer.size()));
-        /* Unpremultiply alpha if needed. */
+        /* Un-premultiply alpha if needed. */
         if (predivide) {
           IMB_unpremultiply_rect_float(buffer.data(), ibuf->channels, range.size(), 1);
         }
@@ -310,9 +313,6 @@ void IMB_byte_from_float(ImBuf *ibuf)
                                    1,
                                    ibuf->x);
       });
-
-  /* ensure user flag is reset */
-  ibuf->userflags &= ~IB_RECT_INVALID;
 }
 
 void IMB_float_from_byte_ex(ImBuf *dst, const ImBuf *src, const rcti *region_to_update)
@@ -322,7 +322,7 @@ void IMB_float_from_byte_ex(ImBuf *dst, const ImBuf *src, const rcti *region_to_
   BLI_assert_msg(src->byte_data() != nullptr, "Source buffer should have a byte buffer assigned.");
   BLI_assert_msg(dst->x == src->x, "Source and destination buffer should have the same dimension");
   BLI_assert_msg(dst->y == src->y, "Source and destination buffer should have the same dimension");
-  BLI_assert_msg(dst->channels = 4, "Destination buffer should have 4 channels.");
+  BLI_assert_msg(dst->channels == 4, "Destination buffer should have 4 channels.");
   BLI_assert_msg(region_to_update->xmin >= 0,
                  "Region to update should be clipped to the given buffers.");
   BLI_assert_msg(region_to_update->ymin >= 0,
@@ -372,6 +372,9 @@ void IMB_float_from_byte(ImBuf *ibuf)
       return;
     }
   }
+
+  /* Pixels get converted to scene linear, so clear colorspace. */
+  ibuf->float_buffer.colorspace = nullptr;
 
   rcti region_to_update;
   BLI_rcti_init(&region_to_update, 0, ibuf->x, 0, ibuf->y);

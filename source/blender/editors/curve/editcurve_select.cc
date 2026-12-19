@@ -6,19 +6,21 @@
  * \ingroup edcurve
  */
 
+#include <optional>
+
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_bitmap.hh"
+#include "BLI_bit_vector.hh"
 #include "BLI_ghash.hh"
 #include "BLI_heap_simple.hh"
-#include "BLI_kdtree.hh"
+#include "BLI_kdtree_new.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_vector_c.hh"
-#include "BLI_rand_c.hh"
+#include "BLI_rand.hh"
 
 #include "BKE_context.hh"
 #include "BKE_curve.hh"
@@ -38,6 +40,7 @@
 #include "curve_intern.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "DEG_depsgraph.hh"
@@ -756,11 +759,10 @@ void CURVE_OT_select_linked_pick(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(ot->srna,
-                  "deselect",
-                  false,
-                  "Deselect",
-                  "Deselect linked control points rather than selecting them");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("deselect")
+      .label("Deselect")
+      .description("Deselect linked control points rather than selecting them");
 }
 
 /** \} */
@@ -930,12 +932,11 @@ static void curve_select_more(Object *obedit)
    * may not be optimal always (example: end of NURBS sphere). */
   if (obedit->type == OB_SURF) {
     for (Nurb &nu : *editnurb) {
-      BLI_bitmap *selbpoints;
       a = nu.pntsu * nu.pntsv;
       bp = nu.bp;
-      selbpoints = BLI_BITMAP_NEW(a + 1, "selectlist");
+      BitVector<> selbpoints(a + 1);
       while (a > 0) {
-        if (!BLI_BITMAP_TEST(selbpoints, a) && (bp->hide == 0) && (bp->f1 & SELECT)) {
+        if (!selbpoints[a] && (bp->hide == 0) && (bp->f1 & SELECT)) {
           /* upper control point */
           if (a % nu.pntsu != 0) {
             tempbp = bp - 1;
@@ -953,7 +954,7 @@ static void curve_select_more(Object *obedit)
             }
             /* make sure selected bpoint is discarded */
             if (sel == 1) {
-              BLI_BITMAP_ENABLE(selbpoints, a - nu.pntsu);
+              selbpoints[a - nu.pntsu].set();
             }
           }
 
@@ -982,8 +983,6 @@ static void curve_select_more(Object *obedit)
         bp++;
         a--;
       }
-
-      MEM_delete(selbpoints);
     }
   }
   else {
@@ -1040,10 +1039,9 @@ static void curve_select_less(Object *obedit)
 
   if (obedit->type == OB_SURF) {
     for (Nurb &nu : *editnurb) {
-      BLI_bitmap *selbpoints;
       a = nu.pntsu * nu.pntsv;
       bp = nu.bp;
-      selbpoints = BLI_BITMAP_NEW(a, "selectlist");
+      BitVector<> selbpoints(a);
       while (a--) {
         if ((bp->hide == 0) && (bp->f1 & SELECT)) {
           sel = 0;
@@ -1055,7 +1053,7 @@ static void curve_select_less(Object *obedit)
           }
           else {
             bp--;
-            if (BLI_BITMAP_TEST(selbpoints, a + 1) || ((bp->hide == 0) && (bp->f1 & SELECT))) {
+            if (selbpoints[a + 1] || ((bp->hide == 0) && (bp->f1 & SELECT))) {
               sel++;
             }
             bp++;
@@ -1077,9 +1075,7 @@ static void curve_select_less(Object *obedit)
           }
           else {
             bp -= nu.pntsu;
-            if (BLI_BITMAP_TEST(selbpoints, a + nu.pntsu) ||
-                ((bp->hide == 0) && (bp->f1 & SELECT)))
-            {
+            if (selbpoints[a + nu.pntsu] || ((bp->hide == 0) && (bp->f1 & SELECT))) {
               sel++;
             }
             bp += nu.pntsu;
@@ -1098,7 +1094,7 @@ static void curve_select_less(Object *obedit)
 
           if (sel != 4) {
             select_bpoint(bp, false, BEZT_FLAG_SELECT, VISIBLE);
-            BLI_BITMAP_ENABLE(selbpoints, a);
+            selbpoints[a].set();
           }
         }
         else {
@@ -1107,8 +1103,6 @@ static void curve_select_less(Object *obedit)
 
         bp++;
       }
-
-      MEM_delete(selbpoints);
     }
   }
   else {
@@ -1292,12 +1286,24 @@ static wmOperatorStatus curve_select_random_exec(bContext *C, wmOperator *op)
       }
     }
 
-    BLI_bitmap *verts_selection_mask = BLI_BITMAP_NEW(totvert, __func__);
+    BitVector<> verts_selection_mask(totvert);
     const int count_select = totvert * randfac;
     for (int i = 0; i < count_select; i++) {
-      BLI_BITMAP_SET(verts_selection_mask, i, true);
+      verts_selection_mask[i].set();
     }
-    BLI_bitmap_randomize(verts_selection_mask, totvert, seed_iter);
+    if (totvert > 1) {
+      RandomNumberGenerator rng(seed_iter);
+      uint i = totvert;
+      while (i--) {
+        const uint j = rng.get_uint32() % totvert;
+        if (i != j) {
+          const bool i_bit = verts_selection_mask[i];
+          const bool j_bit = verts_selection_mask[j];
+          verts_selection_mask[i].set(j_bit);
+          verts_selection_mask[j].set(i_bit);
+        }
+      }
+    }
 
     int bit_index = 0;
     for (Nurb &nu : *editnurb) {
@@ -1307,7 +1313,7 @@ static wmOperatorStatus curve_select_random_exec(bContext *C, wmOperator *op)
 
         while (a--) {
           if (!bezt->hide) {
-            if (BLI_BITMAP_TEST(verts_selection_mask, bit_index)) {
+            if (verts_selection_mask[bit_index]) {
               select_beztriple(bezt, select, BEZT_FLAG_SELECT, VISIBLE);
             }
             bit_index++;
@@ -1321,7 +1327,7 @@ static wmOperatorStatus curve_select_random_exec(bContext *C, wmOperator *op)
 
         while (a--) {
           if (!bp->hide) {
-            if (BLI_BITMAP_TEST(verts_selection_mask, bit_index)) {
+            if (verts_selection_mask[bit_index]) {
               select_bpoint(bp, select, BEZT_FLAG_SELECT, VISIBLE);
             }
             bit_index++;
@@ -1331,7 +1337,6 @@ static wmOperatorStatus curve_select_random_exec(bContext *C, wmOperator *op)
       }
     }
 
-    MEM_delete(verts_selection_mask);
     BKE_curve_nurb_vert_active_validate(id_cast<Curve *>(obedit->data));
     DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
     WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
@@ -1498,8 +1503,6 @@ static const EnumPropertyItem curve_prop_similar_compare_types[] = {
     {SIM_CMP_EQ, "EQUAL", 0, "Equal", ""},
     {SIM_CMP_GT, "GREATER", 0, "Greater", ""},
     {SIM_CMP_LT, "LESS", 0, "Less", ""},
-
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 enum {
@@ -1514,7 +1517,6 @@ static const EnumPropertyItem curve_prop_similar_types[] = {
     {SIMCURHAND_RADIUS, "RADIUS", 0, "Radius", ""},
     {SIMCURHAND_WEIGHT, "WEIGHT", 0, "Weight", ""},
     {SIMCURHAND_DIRECTION, "DIRECTION", 0, "Direction", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void nurb_bezt_direction_worldspace_get(Object *ob,
@@ -1539,7 +1541,7 @@ static void nurb_bpoint_direction_worldspace_get(Object *ob, Nurb *nu, BPoint *b
 }
 
 static void curve_nurb_selected_type_get(
-    Object *ob, Nurb *nu, const int type, KDTree<float> *tree_1d, KDTree<float3> *tree_3d)
+    Object *ob, Nurb *nu, const int type, Map<float, int> &points_1d, Map<float3, int> &points_3d)
 {
   float tree_entry[3] = {0.0f, 0.0f, 0.0f};
 
@@ -1567,11 +1569,15 @@ static void curve_nurb_selected_type_get(
             break;
           }
         }
-        if (tree_1d) {
-          kdtree_insert<float>(tree_1d, tree_index++, tree_entry[0]);
-        }
-        else {
-          kdtree_insert<float3>(tree_3d, tree_index++, tree_entry);
+
+        switch (type) {
+          case SIMCURHAND_RADIUS:
+          case SIMCURHAND_WEIGHT:
+            points_1d.add(tree_entry[0], tree_index++);
+            break;
+          case SIMCURHAND_DIRECTION:
+            points_3d.add(tree_entry, tree_index++);
+            break;
         }
       }
     }
@@ -1599,11 +1605,15 @@ static void curve_nurb_selected_type_get(
             break;
           }
         }
-        if (tree_1d) {
-          kdtree_insert<float>(tree_1d, tree_index++, tree_entry[0]);
-        }
-        else {
-          kdtree_insert<float3>(tree_3d, tree_index++, tree_entry);
+
+        switch (type) {
+          case SIMCURHAND_RADIUS:
+          case SIMCURHAND_WEIGHT:
+            points_1d.add(tree_entry[0], tree_index++);
+            break;
+          case SIMCURHAND_DIRECTION:
+            points_3d.add(tree_entry, tree_index++);
+            break;
         }
       }
     }
@@ -1633,7 +1643,7 @@ static bool curve_nurb_select_similar_type(Object *ob,
           case SIMCURHAND_RADIUS: {
             float radius_ref = bezt->radius;
             if (ED_select_similar_compare_float_tree(
-                    tree_1d, radius_ref, thresh, eSimilarCmp(compare)))
+                    *tree_1d, radius_ref, thresh, eSimilarCmp(compare)))
             {
               select = true;
             }
@@ -1642,7 +1652,7 @@ static bool curve_nurb_select_similar_type(Object *ob,
           case SIMCURHAND_WEIGHT: {
             float weight_ref = bezt->weight;
             if (ED_select_similar_compare_float_tree(
-                    tree_1d, weight_ref, thresh, eSimilarCmp(compare)))
+                    *tree_1d, weight_ref, thresh, eSimilarCmp(compare)))
             {
               select = true;
             }
@@ -1651,9 +1661,9 @@ static bool curve_nurb_select_similar_type(Object *ob,
           case SIMCURHAND_DIRECTION: {
             float dir[3];
             nurb_bezt_direction_worldspace_get(ob, nu, bezt, dir);
-            KDTreeNearest<float3> nearest;
-            if (kdtree_find_nearest<float3>(tree_3d, dir, &nearest) != -1) {
-              float orient = angle_normalized_v3v3(dir, nearest.co);
+            const int nearest = tree_3d->find_nearest(dir);
+            if (nearest != -1) {
+              float orient = angle_normalized_v3v3(dir, tree_3d->points()[nearest]);
               float delta = thresh_cos - fabsf(cosf(orient));
               if (ED_select_similar_compare_float(delta, thresh, eSimilarCmp(compare))) {
                 select = true;
@@ -1682,7 +1692,7 @@ static bool curve_nurb_select_similar_type(Object *ob,
           case SIMCURHAND_RADIUS: {
             float radius_ref = bp->radius;
             if (ED_select_similar_compare_float_tree(
-                    tree_1d, radius_ref, thresh, eSimilarCmp(compare)))
+                    *tree_1d, radius_ref, thresh, eSimilarCmp(compare)))
             {
               select = true;
             }
@@ -1691,7 +1701,7 @@ static bool curve_nurb_select_similar_type(Object *ob,
           case SIMCURHAND_WEIGHT: {
             float weight_ref = bp->weight;
             if (ED_select_similar_compare_float_tree(
-                    tree_1d, weight_ref, thresh, eSimilarCmp(compare)))
+                    *tree_1d, weight_ref, thresh, eSimilarCmp(compare)))
             {
               select = true;
             }
@@ -1700,9 +1710,9 @@ static bool curve_nurb_select_similar_type(Object *ob,
           case SIMCURHAND_DIRECTION: {
             float dir[3];
             nurb_bpoint_direction_worldspace_get(ob, nu, bp, dir);
-            KDTreeNearest<float3> nearest;
-            if (kdtree_find_nearest<float3>(tree_3d, dir, &nearest) != -1) {
-              float orient = angle_normalized_v3v3(dir, nearest.co);
+            const int nearest = tree_3d->find_nearest(dir);
+            if (nearest != -1) {
+              float orient = angle_normalized_v3v3(dir, tree_3d->points()[nearest]);
               float delta = fabsf(cosf(orient)) - thresh_cos;
               if (ED_select_similar_compare_float(delta, thresh, eSimilarCmp(compare))) {
                 select = true;
@@ -1733,33 +1743,28 @@ static wmOperatorStatus curve_select_similar_exec(bContext *C, wmOperator *op)
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   View3D *v3d = CTX_wm_view3d(C);
-  int tot_nurbs_selected_all = 0;
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
+  bool anything_selected = false;
   for (Object *obedit : objects) {
     Curve *cu = id_cast<Curve *>(obedit->data);
-    tot_nurbs_selected_all += ED_curve_select_count(v3d, cu->editnurb);
+    if (!ED_curve_select_count(v3d, cu->editnurb)) {
+      continue;
+    }
+    anything_selected = true;
+    break;
   }
 
-  if (tot_nurbs_selected_all == 0) {
+  if (!anything_selected) {
     BKE_report(op->reports, RPT_ERROR, "No control point selected");
     return OPERATOR_CANCELLED;
   }
 
-  KDTree<float> *tree_1d = nullptr;
-  KDTree<float3> *tree_3d = nullptr;
-  short type_ref = 0;
+  Map<float, int> points_1d;
+  Map<float3, int> points_3d;
 
-  switch (optype) {
-    case SIMCURHAND_RADIUS:
-    case SIMCURHAND_WEIGHT:
-      tree_1d = kdtree_new<float>(tot_nurbs_selected_all);
-      break;
-    case SIMCURHAND_DIRECTION:
-      tree_3d = kdtree_new<float3>(tot_nurbs_selected_all);
-      break;
-  }
+  short type_ref = 0;
 
   /* Get type of selected control points. */
   for (Object *obedit : objects) {
@@ -1778,19 +1783,29 @@ static wmOperatorStatus curve_select_similar_exec(bContext *C, wmOperator *op)
         case SIMCURHAND_RADIUS:
         case SIMCURHAND_WEIGHT:
         case SIMCURHAND_DIRECTION:
-          curve_nurb_selected_type_get(obedit, &nu, optype, tree_1d, tree_3d);
+          curve_nurb_selected_type_get(obedit, &nu, optype, points_1d, points_3d);
           break;
       }
     }
   }
 
-  if (tree_1d != nullptr) {
-    kdtree_deduplicate<float>(tree_1d);
-    kdtree_balance<float>(tree_1d);
-  }
-  if (tree_3d != nullptr) {
-    kdtree_deduplicate<float3>(tree_3d);
-    kdtree_balance<float3>(tree_3d);
+  Vector<float> values_1d;
+  std::optional<KDTree<float>> tree_1d;
+  Vector<float3> dirs;
+  std::optional<KDTree<float3>> tree_3d;
+
+  switch (optype) {
+    case SIMCURHAND_RADIUS:
+    case SIMCURHAND_WEIGHT: {
+      values_1d = Vector<float>(points_1d.keys().begin(), points_1d.keys().end());
+      tree_1d.emplace(values_1d);
+      break;
+    }
+    case SIMCURHAND_DIRECTION: {
+      dirs = Vector<float3>(points_3d.keys().begin(), points_3d.keys().end());
+      tree_3d.emplace(dirs);
+      break;
+    }
   }
 
   /* Select control points with desired type. */
@@ -1810,8 +1825,13 @@ static wmOperatorStatus curve_select_similar_exec(bContext *C, wmOperator *op)
         case SIMCURHAND_RADIUS:
         case SIMCURHAND_WEIGHT:
         case SIMCURHAND_DIRECTION:
-          changed = curve_nurb_select_similar_type(
-              obedit, &nu, optype, tree_1d, tree_3d, thresh, compare);
+          changed = curve_nurb_select_similar_type(obedit,
+                                                   &nu,
+                                                   optype,
+                                                   tree_1d ? &*tree_1d : nullptr,
+                                                   tree_3d ? &*tree_3d : nullptr,
+                                                   thresh,
+                                                   compare);
           break;
       }
     }
@@ -1822,12 +1842,6 @@ static wmOperatorStatus curve_select_similar_exec(bContext *C, wmOperator *op)
     }
   }
 
-  if (tree_1d != nullptr) {
-    kdtree_free<float>(tree_1d);
-  }
-  if (tree_3d != nullptr) {
-    kdtree_free<float3>(tree_3d);
-  }
   return OPERATOR_FINISHED;
 }
 
@@ -1847,10 +1861,21 @@ void CURVE_OT_select_similar(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", curve_prop_similar_types, SIMCURHAND_WEIGHT, "Type", "");
-  RNA_def_enum(ot->srna, "compare", curve_prop_similar_compare_types, SIM_CMP_EQ, "Compare", "");
-  RNA_def_float(ot->srna, "threshold", 0.1, 0.0, FLT_MAX, "Threshold", "", 0.0, 100.0);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(curve_prop_similar_types)
+                 .default_value(SIMCURHAND_WEIGHT);
+  srna.add_enum("compare")
+      .label("Compare")
+      .items(curve_prop_similar_compare_types)
+      .default_value(SIM_CMP_EQ);
+  srna.add_float("threshold")
+      .label("Threshold")
+      .default_value(0.1)
+      .range(0.0, FLT_MAX)
+      .soft_range(0.0, 100.0)
+      .step(1);
 }
 
 /** \} */

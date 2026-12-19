@@ -265,7 +265,7 @@ static PyObject *py_imbuf_resize(Py_ImBuf *self, PyObject *args, PyObject *kw)
   };
   static _PyArg_Parser _parser = {
       "(ii)" /* `size` */
-      "|$"   /* Optional keyword only arguments. */
+      "|$"   /* Optional, keyword only arguments. */
       "O&"   /* `method` */
       ":resize",
       _keywords,
@@ -413,7 +413,7 @@ static PyObject *py_imbuf_with_buffer(Py_ImBuf *self, PyObject *args, PyObject *
       nullptr,
   };
   static _PyArg_Parser _parser = {
-      "|$" /* Optional keyword only arguments. */
+      "|$" /* Optional, keyword only arguments. */
       "O&" /* `write` */
       "O&" /* `region` */
       ":with_buffer",
@@ -589,7 +589,7 @@ static PyObject *py_imbuf_ppm_get(Py_ImBuf *self, void * /*closure*/)
 {
   PY_IMBUF_CHECK_OBJ(self);
   ImBuf *ibuf = self->ibuf;
-  return PyC_Tuple_Pack_F64({ibuf->ppm[0], ibuf->ppm[1]});
+  return PyC_Tuple_Pack_F64({ibuf->meta.ppm[0], ibuf->meta.ppm[1]});
 }
 
 static int py_imbuf_ppm_set(Py_ImBuf *self, PyObject *value, void * /*closure*/)
@@ -607,8 +607,8 @@ static int py_imbuf_ppm_set(Py_ImBuf *self, PyObject *value, void * /*closure*/)
   }
 
   ImBuf *ibuf = self->ibuf;
-  ibuf->ppm[0] = ppm[0];
-  ibuf->ppm[1] = ppm[1];
+  ibuf->meta.ppm[0] = ppm[0];
+  ibuf->meta.ppm[1] = ppm[1];
   return 0;
 }
 
@@ -939,6 +939,12 @@ static int py_imbuf_buffer_traverse(Py_ImBufBuffer *self, visitproc visit, void 
 
 static int py_imbuf_buffer_clear(Py_ImBufBuffer *self)
 {
+  /* Release the buffer lock, dealloc can't once the reference is cleared. */
+  if (self->is_entered && self->py_ibuf) {
+    self->is_entered = false;
+    self->py_ibuf->buffer_users--;
+    BLI_assert(self->py_ibuf->buffer_users >= 0);
+  }
   Py_CLEAR(self->py_ibuf);
   return 0;
 }
@@ -967,6 +973,12 @@ static PyObject *py_imbuf_buffer_enter(Py_ImBufBuffer *self)
   const Py_ssize_t itemsize = is_byte ? 1 : Py_ssize_t(sizeof(float));
   const char *format = is_byte ? "B" : "f";
 
+  /* The image may have been resized or cropped since the context was created. */
+  std::optional<rcti> region_clamped = self->region;
+  if (region_clamped && !py_imbuf_region_sanitize(ibuf, &*region_clamped)) {
+    region_clamped.reset();
+  }
+
   /* `(height, width, channels)` view - the memoryview's natural image shape.
    * The full image is C-contiguous; a region uses the full image's row stride
    * to point at a sub-rectangle without copying. */
@@ -974,12 +986,12 @@ static PyObject *py_imbuf_buffer_enter(Py_ImBufBuffer *self)
   Py_ssize_t strides[3];
   Py_ssize_t offset = 0;
 
-  if (self->region == std::nullopt) {
+  if (region_clamped == std::nullopt) {
     shape[0] = ibuf->y;
     shape[1] = ibuf->x;
   }
   else {
-    const rcti &region = *self->region;
+    const rcti &region = *region_clamped;
     shape[0] = region.ymax - region.ymin;
     shape[1] = region.xmax - region.xmin;
     offset = (Py_ssize_t(region.ymin) * ibuf->x + region.xmin) * channels * itemsize;
@@ -1310,7 +1322,7 @@ static PyObject *M_imbuf_new(PyObject * /*self*/, PyObject *args, PyObject *kw)
   };
   static _PyArg_Parser _parser = {
       "(ii)" /* `size` */
-      "|$"   /* Optional keyword only arguments. */
+      "|$"   /* Optional, keyword only arguments. */
       "i"    /* `planes` */
       "O&"   /* `buffer_type` */
       ":new",
@@ -1493,6 +1505,28 @@ static PyObject *imbuf_write_impl(ImBuf *ibuf, const char *filepath)
   Py_RETURN_NONE;
 }
 
+static PyObject *py_imbuf_write_impl(Py_ImBuf *py_imb, const char *filepath_or_null)
+{
+  if (py_imbuf_valid_check(py_imb) == -1) [[unlikely]] {
+    return nullptr;
+  }
+
+  if ((IMB_ftype_capability_write(py_imb->ibuf->ftype) & eImFileTypeCapability::File) ==
+      eImFileTypeCapability::Zero)
+  {
+    const char *id = py_imbuf_ftype_to_id_with_fallback(py_imb->ibuf->ftype);
+    PyErr_Format(
+        PyExc_ValueError, "write: file type '%.200s' does not support writing to a file", id);
+    return nullptr;
+  }
+
+  if (filepath_or_null == nullptr) {
+    /* Argument omitted, use images path. */
+    filepath_or_null = py_imb->ibuf->filepath.c_str();
+  }
+  return imbuf_write_impl(py_imb->ibuf, filepath_or_null);
+}
+
 PyDoc_STRVAR(
     /* Wrap. */
     M_imbuf_write_doc,
@@ -1516,7 +1550,7 @@ static PyObject *M_imbuf_write(PyObject * /*self*/, PyObject *args, PyObject *kw
   };
   static _PyArg_Parser _parser = {
       "O!" /* `image` */
-      "|$" /* Optional keyword only arguments. */
+      "|$" /* Optional, keyword only arguments. */
       "O&" /* `filepath` */
       ":write",
       _keywords,
@@ -1533,23 +1567,7 @@ static PyObject *M_imbuf_write(PyObject * /*self*/, PyObject *args, PyObject *kw
     return nullptr;
   }
 
-  PY_IMBUF_CHECK_OBJ(py_imb);
-
-  if ((IMB_ftype_capability_write(py_imb->ibuf->ftype) & eImFileTypeCapability::File) ==
-      eImFileTypeCapability::Zero)
-  {
-    const char *id = py_imbuf_ftype_to_id_with_fallback(py_imb->ibuf->ftype);
-    PyErr_Format(
-        PyExc_ValueError, "write: file type '%.200s' does not support writing to a file", id);
-    return nullptr;
-  }
-
-  const char *filepath = filepath_data.value;
-  if (filepath == nullptr) {
-    /* Argument omitted, use images path. */
-    filepath = py_imb->ibuf->filepath.c_str();
-  }
-  PyObject *result = imbuf_write_impl(py_imb->ibuf, filepath);
+  PyObject *result = py_imbuf_write_impl(py_imb, filepath_data.value);
   Py_XDECREF(filepath_data.value_coerce);
   return result;
 }
@@ -1651,7 +1669,7 @@ PyDoc_STRVAR(
     "   :param buffer: A buffer containing image data.\n"
     "   :type buffer: collections.abc.Buffer\n"
     "   :return: The detected file type, or None if unrecognized.\n"
-    "   :rtype: :class:`ImBufFileType` or None\n");
+    "   :rtype: :class:`ImBufFileType` | None\n");
 static PyObject *M_imbuf_file_type_from_buffer(PyObject * /*self*/, PyObject *args, PyObject *kw)
 {
   PyObject *buffer_py_ob;
@@ -1767,6 +1785,10 @@ static PyModuleDef IMB_module_def = {
 
 PyObject *BPyInit_imbuf()
 {
+  if (PyType_Ready(&Py_ImBufFileType_Type) < 0) {
+    return nullptr;
+  }
+
   PyObject *mod;
   PyObject *submodule;
   PyObject *sys_modules = PyImport_GetModuleDict();
@@ -1779,9 +1801,6 @@ PyObject *BPyInit_imbuf()
 
   /* `imbuf.file_types` (read-only dict of supported file type identifiers). */
   {
-    if (PyType_Ready(&Py_ImBufFileType_Type) < 0) {
-      return nullptr;
-    }
     PyObject *dict = _PyDict_NewPresized(IMB_FTYPE_LAST + 1);
     for (int ftype = 0; ftype <= IMB_FTYPE_LAST; ftype++) {
       const char *id = (ftype != IMB_FTYPE_NONE) ? IMB_ftype_to_id(eImbFileType(ftype)) :
@@ -1833,11 +1852,11 @@ static PyModuleDef IMB_types_module_def = {
 
 PyObject *BPyInit_imbuf_types()
 {
-  PyObject *submodule = PyModule_Create(&IMB_types_module_def);
-
   if (PyType_Ready(&Py_ImBuf_Type) < 0) {
     return nullptr;
   }
+
+  PyObject *submodule = PyModule_Create(&IMB_types_module_def);
 
   PyModule_AddType(submodule, &Py_ImBuf_Type);
   PyModule_AddType(submodule, &Py_ImBufBuffer_Type);

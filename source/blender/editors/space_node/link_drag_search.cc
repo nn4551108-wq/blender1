@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup spnode
+ */
+
 #include "AS_asset_library.hh"
 #include "AS_asset_representation.hh"
 
@@ -35,6 +39,7 @@
 #include "ED_screen.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -78,18 +83,12 @@ static void add_reroute_node_fn(nodes::LinkSearchOpParams &params)
 {
   bNode &reroute = params.add_node("NodeReroute"_ustr);
   if (params.socket.in_out == SOCK_IN) {
-    bke::node_add_link(params.node_tree,
-                       reroute,
-                       *static_cast<bNodeSocket *>(reroute.outputs.first),
-                       params.node,
-                       params.socket);
+    bke::node_add_link(
+        params.node_tree, reroute, *reroute.outputs.first(), params.node, params.socket);
   }
   else {
-    bke::node_add_link(params.node_tree,
-                       params.node,
-                       params.socket,
-                       reroute,
-                       *static_cast<bNodeSocket *>(reroute.inputs.first));
+    bke::node_add_link(
+        params.node_tree, params.node, params.socket, reroute, *reroute.inputs.first());
   }
 }
 
@@ -98,6 +97,12 @@ static void add_group_input_node_fn(nodes::LinkSearchOpParams &params)
   /* Add a group input based on the connected socket, and add a new group input node. */
   bNodeTreeInterfaceSocket *socket_iface = bke::node_interface::add_interface_socket_from_node(
       params.node_tree, params.node, params.socket, params.socket.name);
+
+  params.node_tree.tree_interface.foreach_item([&](bNodeTreeInterfaceItem &item) {
+    item.set_selected(false);
+    return true;
+  });
+
   params.node_tree.tree_interface.active_item_set(&socket_iface->item);
 
   bNode &group_input = params.add_node("NodeGroupInput"_ustr);
@@ -156,7 +161,7 @@ static void add_existing_group_input_fn(nodes::LinkSearchOpParams &params,
 }
 
 /**
- * \note This could use #search_link_ops_for_socket_templates, but we have to store the inputs and
+ * \note This could use #search_link_ops_for_declarations, but we have to store the inputs and
  * outputs as IDProperties for assets because of asset indexing, so that's all we have without
  * loading the file.
  */
@@ -179,8 +184,8 @@ static void search_link_ops_for_asset_metadata(const bNodeTree &node_tree,
   if (!properties || properties->type != IDP_GROUP) {
     return;
   }
-  const IDProperty *sockets = IDP_GetPropertyFromGroup(properties,
-                                                       in_out == SOCK_IN ? "inputs" : "outputs");
+  const IDProperty *sockets = IDP_GetPropertyFromGroup(
+      properties, in_out == SOCK_IN ? "inputs" : "output_sockets");
   if (!sockets || sockets->type != IDP_GROUP) {
     return;
   }
@@ -222,6 +227,8 @@ static void search_link_ops_for_asset_metadata(const bNodeTree &node_tree,
              return;
            }
            bNode &node = params.add_node(params.node_tree.typeinfo->group_idname);
+           STRNCPY_UTF8(node.name, BKE_id_name(group->id));
+           bke::node_unique_name(params.node_tree, node);
            node.id = &group->id;
            id_us_plus(node.id);
            BKE_ntree_update_tag_node_property(&params.node_tree, &node);
@@ -320,12 +327,12 @@ static void gather_socket_link_operations(const bContext &C,
           return true;
         }
       }
-      search_link_ops.append({std::string(IFACE_("Group Input")) + " " + UI_MENU_ARROW_SEP +
-                                  (interface_socket.name ? interface_socket.name : ""),
-                              [interface_socket](nodes::LinkSearchOpParams &params) {
-                                add_existing_group_input_fn(params, interface_socket);
-                              },
-                              weight});
+      search_link_ops.append(
+          {std::string(IFACE_("Group Input")) + " " + UI_MENU_ARROW_SEP + interface_socket.name(),
+           [interface_socket](nodes::LinkSearchOpParams &params) {
+             add_existing_group_input_fn(params, interface_socket);
+           },
+           weight});
       weight--;
       return true;
     });
@@ -449,7 +456,6 @@ static ui::Block *create_search_popup_block(bContext *C, ARegion *region, void *
   ui::Button *but = uiDefSearchBut(block,
                                    storage.search,
                                    ICON_VIEWZOOM,
-                                   sizeof(storage.search),
                                    storage.in_out() == SOCK_OUT ? 10 : 10 - ui::searchbox_size_x(),
                                    0,
                                    ui::searchbox_size_x(),
@@ -461,8 +467,8 @@ static ui::Block *create_search_popup_block(bContext *C, ARegion *region, void *
                          nullptr,
                          link_drag_search_update_fn,
                          &storage,
-                         false,
                          link_drag_search_free_fn,
+                         nullptr,
                          link_drag_search_exec_fn,
                          nullptr);
   button_flag_enable(but, ui::BUT_ACTIVATE_ON_INIT);
@@ -501,7 +507,7 @@ static bool link_drag_operation_test_poll(bContext *C)
     return false;
   }
   PointerRNA socket_ptr = CTX_data_pointer_get_type(C, "socket", RNA_NodeSocket);
-  if (!socket_ptr.data) {
+  if (!socket_ptr) {
     return false;
   }
   return true;
@@ -515,7 +521,7 @@ static wmOperatorStatus link_drag_operation_test_exec(bContext *C, wmOperator *o
   }
   bNodeTree &ntree = *snode.edittree;
   PointerRNA socket_ptr = CTX_data_pointer_get_type(C, "socket", RNA_NodeSocket);
-  if (!socket_ptr.data) {
+  if (!socket_ptr) {
     return OPERATOR_CANCELLED;
   }
   bNodeSocket &socket = *socket_ptr.data_as<bNodeSocket>();
@@ -574,21 +580,18 @@ void NODE_OT_link_drag_operation_test(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL;
 
-  RNA_def_boolean(ot->srna,
-                  "find_link_operations",
-                  false,
-                  "Find Link Operations",
-                  "Write link operation names for the context socket the \"link_operation_names\" "
-                  "property of the node tree");
-  RNA_def_int(ot->srna,
-              "link_operation_index",
-              -1,
-              -1,
-              INT_MAX,
-              "Link Operation Index",
-              "Link operation to execute on the context socket",
-              0,
-              INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("find_link_operations")
+      .label("Find Link Operations")
+      .description(
+          "Write link operation names for the context socket the \"link_operation_names\" "
+          "property of the node tree");
+  srna.add_int("link_operation_index")
+      .label("Link Operation Index")
+      .description("Link operation to execute on the context socket")
+      .default_value(-1)
+      .range(-1, INT_MAX)
+      .soft_range(0, INT_MAX);
 }
 
 }  // namespace ed::space_node

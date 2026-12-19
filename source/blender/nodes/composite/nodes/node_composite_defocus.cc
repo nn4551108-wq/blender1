@@ -89,8 +89,8 @@ class DefocusOperation : public NodeOperation {
 
   void execute() override
   {
-    const Result &input = this->get_input("Image");
-    Result &output = this->get_result("Image");
+    const Result &input = this->get_input("Image"_ustr);
+    Result &output = this->get_result("Image"_ustr);
     if (input.is_single_value() || node_storage(node()).maxblur < 1.0f) {
       output.share_data(input);
       return;
@@ -116,8 +116,6 @@ class DefocusOperation : public NodeOperation {
     else {
       this->execute_cpu(input, radius, bokeh_kernel, output, maximum_defocus_radius);
     }
-
-    radius.release();
   }
 
   void execute_gpu(const Result &input,
@@ -133,7 +131,7 @@ class DefocusOperation : public NodeOperation {
 
     input.bind_as_texture(shader, "input_tx");
 
-    radius.bind_as_texture(shader, "radius_tx");
+    gpu::Texture *radius_texture = radius.bind_as_texture_or_single_value(shader, "radius_tx");
 
     GPU_texture_filter_mode(bokeh_kernel, true);
     bokeh_kernel.bind_as_texture(shader, "weights_tx");
@@ -146,7 +144,7 @@ class DefocusOperation : public NodeOperation {
 
     GPU_shader_unbind();
     input.unbind_as_texture();
-    radius.unbind_as_texture();
+    radius.unbind_as_texture_or_single_value(radius_texture);
     bokeh_kernel.unbind_as_texture();
     output.unbind_as_image();
   }
@@ -228,7 +226,7 @@ class DefocusOperation : public NodeOperation {
 
   Result compute_defocus_radius_from_scale()
   {
-    Result &input_depth = get_input("Z");
+    const Result &input_depth = get_input("Z"_ustr);
     if (this->context().use_gpu() && !input_depth.is_single_value()) {
       return compute_defocus_radius_from_scale_gpu();
     }
@@ -243,7 +241,7 @@ class DefocusOperation : public NodeOperation {
     GPU_shader_uniform_1f(shader, "scale", node_storage(node()).scale);
     GPU_shader_uniform_1f(shader, "max_radius", node_storage(node()).maxblur);
 
-    Result &input_depth = get_input("Z");
+    const Result &input_depth = get_input("Z"_ustr);
     input_depth.bind_as_texture(shader, "radius_tx");
 
     Result output_radius = context().create_result(ResultType::Float);
@@ -265,7 +263,7 @@ class DefocusOperation : public NodeOperation {
     const float scale = node_storage(node()).scale;
     const float max_radius = node_storage(node()).maxblur;
 
-    Result &input_depth = get_input("Z");
+    const Result &input_depth = get_input("Z"_ustr);
 
     Result output_radius = context().create_result(ResultType::Float);
 
@@ -292,7 +290,7 @@ class DefocusOperation : public NodeOperation {
 
   Result compute_defocus_radius_from_depth()
   {
-    Result &input_depth = get_input("Z");
+    const Result &input_depth = get_input("Z"_ustr);
     Result output_radius = context().create_result(ResultType::Float);
     if (this->context().use_gpu() && !input_depth.is_single_value()) {
       compute_defocus_radius_from_depth_gpu(output_radius);
@@ -312,7 +310,6 @@ class DefocusOperation : public NodeOperation {
     const float morphological_radius = compute_maximum_defocus_radius();
     Result eroded_radius = context().create_result(ResultType::Float);
     morphological_blur(context(), output_radius, eroded_radius, float2(morphological_radius));
-    output_radius.release();
 
     return eroded_radius;
   }
@@ -329,7 +326,7 @@ class DefocusOperation : public NodeOperation {
     GPU_shader_uniform_1f(shader, "pixels_per_meter", compute_pixels_per_meter());
     GPU_shader_uniform_1f(shader, "distance_to_image_of_focus", distance_to_image_of_focus);
 
-    Result &input_depth = get_input("Z");
+    const Result &input_depth = get_input("Z"_ustr);
     input_depth.bind_as_texture(shader, "depth_tx");
 
     const Domain domain = input_depth.domain();
@@ -351,7 +348,7 @@ class DefocusOperation : public NodeOperation {
     const float pixels_per_meter = this->compute_pixels_per_meter();
     const float distance_to_image_of_focus = this->compute_distance_to_image_of_focus();
 
-    Result &input_depth = get_input("Z");
+    const Result &input_depth = get_input("Z"_ustr);
 
     /* Given a depth value, compute the radius of the circle of confusion in pixels based on
      * equation (8) of the paper:
@@ -525,8 +522,10 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.draw_buttons = node_draw_buttons;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeDefocus", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeDefocus",
+                         node_free_standard_storage<NodeDefocus>,
+                         node_copy_standard_storage<NodeDefocus>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup spnode
+ */
+
 #include "BLI_listbase.hh"
 
 #include "GPU_capabilities.hh"
@@ -9,6 +13,7 @@
 #include "IMB_imbuf.hh"
 
 #include "BKE_callbacks.hh"
+#include "BKE_compositor.hh"
 #include "BKE_context.hh"
 #include "BKE_global.hh"
 #include "BKE_image.hh"
@@ -32,7 +37,7 @@
 #include "ED_node.hh"
 #include "ED_screen.hh"
 
-#include "COM_node_group_operation.hh"
+#include "COM_context.hh"
 
 namespace blender {
 
@@ -41,9 +46,12 @@ struct CompositorJob {
   Main *bmain;
   Scene *scene;
   ViewLayer *view_layer;
-  bNodeTree *evaluated_node_tree;
   Render *render;
-  compositor::NodeGroupOutputTypes needed_outputs;
+  compositor::SideEffectOutputTypes needed_side_effect_outputs;
+  Image *viewer_image = nullptr;
+  /* Identifies if the compositor is executing due to the user making a modification or if it is
+   * executing due to playback or rendering. */
+  bool triggered_by_user = false;
 };
 
 /* Suspend or resume animation playback if animation is playing. */
@@ -84,9 +92,6 @@ static void compositor_job_init(void *compositor_job_data)
    * evaluate_on_framechange. */
   DEG_evaluate_on_refresh(compositor_runtime.preview_depsgraph);
 
-  compositor_job->evaluated_node_tree = DEG_get_evaluated(compositor_runtime.preview_depsgraph,
-                                                          scene->compositing_node_group);
-
   compositor_job->render = RE_NewInteractiveCompositorRender(scene);
   if (scene->r.compositor_device == SCE_COMPOSITOR_DEVICE_GPU) {
     RE_display_ensure_gpu_context(compositor_job->render);
@@ -111,29 +116,25 @@ static void compositor_job_start(void *compositor_job_data, wmJobWorkerStatus *w
 
   bke::CompositorRuntime &compositor_runtime = compositor_job->scene->runtime->compositor;
   Scene *evaluated_scene = DEG_get_evaluated_scene(compositor_runtime.preview_depsgraph);
+  render::CompositorInputData input_data(*compositor_job->render,
+                                         *compositor_job->bmain,
+                                         *evaluated_scene,
+                                         evaluated_scene->r,
+                                         "",
+                                         nullptr,
+                                         compositor_job->needed_side_effect_outputs,
+                                         compositor_job->triggered_by_user,
+                                         compositor_job->viewer_image);
   if (!(evaluated_scene->r.scemode & R_MULTIVIEW)) {
-    RE_compositor_execute(*compositor_job->render,
-                          *compositor_job->bmain,
-                          *evaluated_scene,
-                          evaluated_scene->r,
-                          *compositor_job->evaluated_node_tree,
-                          "",
-                          nullptr,
-                          compositor_job->needed_outputs);
+    RE_compositor_execute(input_data);
   }
   else {
     for (SceneRenderView &scene_render_view : evaluated_scene->r.views) {
       if (!BKE_scene_multiview_is_render_view_active(&evaluated_scene->r, &scene_render_view)) {
         continue;
       }
-      RE_compositor_execute(*compositor_job->render,
-                            *compositor_job->bmain,
-                            *evaluated_scene,
-                            evaluated_scene->r,
-                            *compositor_job->evaluated_node_tree,
-                            scene_render_view.name,
-                            nullptr,
-                            compositor_job->needed_outputs);
+      input_data.view_name = scene_render_view.name;
+      RE_compositor_execute(input_data);
     }
   }
 }
@@ -173,18 +174,6 @@ static void compositor_job_free(void *compositor_job_data)
 
 static bool is_compositing_possible(const Scene *scene)
 {
-  if (G.background) {
-    return false;
-  }
-
-  if (G.is_rendering) {
-    return false;
-  }
-
-  if (!scene->compositing_node_group) {
-    return false;
-  }
-
   /* CPU compositor can always run. */
   if (scene->r.compositor_device != SCE_COMPOSITOR_DEVICE_GPU) {
     return true;
@@ -203,92 +192,109 @@ static bool is_compositing_possible(const Scene *scene)
 
 /* Returns the compositor outputs that need to be computed because their result is visible to the
  * user or required by the render pipeline. */
-static compositor::NodeGroupOutputTypes get_compositor_needed_outputs(
-    const wmWindowManager *window_manager, Scene *scene)
+static compositor::SideEffectOutputTypes get_needed_side_effect_outputs(
+    const wmWindowManager *window_manager)
 {
   if (G.background) {
-    return compositor::NodeGroupOutputTypes::None;
+    return compositor::SideEffectOutputTypes::None;
   }
 
-  compositor::NodeGroupOutputTypes needed_outputs = compositor::NodeGroupOutputTypes::None;
+  compositor::SideEffectOutputTypes needed_side_effect_outputs =
+      compositor::SideEffectOutputTypes::None;
 
   for (wmWindow &window : window_manager->windows) {
     bScreen *screen = WM_window_get_active_screen(&window);
     for (ScrArea &area : screen->areabase) {
-      SpaceLink *space_link = static_cast<SpaceLink *>(area.spacedata.first);
-      if (!space_link || !ELEM(space_link->spacetype, SPACE_NODE, SPACE_IMAGE)) {
-        continue;
+      if (bke::compositor::is_compositor_viewer_visible(area)) {
+        needed_side_effect_outputs |= compositor::SideEffectOutputTypes::ViewerNode;
       }
-      if (space_link->spacetype == SPACE_NODE) {
-        const SpaceNode *space_node = reinterpret_cast<const SpaceNode *>(space_link);
-        if (space_node->flag & SNODE_BACKDRAW) {
-          needed_outputs |= compositor::NodeGroupOutputTypes::ViewerNode;
-        }
-        if (space_node->overlay.flag & SN_OVERLAY_SHOW_PREVIEWS) {
-          needed_outputs |= compositor::NodeGroupOutputTypes::NodePreviews;
-        }
-      }
-      else if (space_link->spacetype == SPACE_IMAGE) {
-        const SpaceImage *space_image = reinterpret_cast<const SpaceImage *>(space_link);
-        Image *image = ED_space_image(space_image);
-        if (!image || image->source != IMA_SRC_VIEWER) {
-          continue;
-        }
-        /* Do not override the Render Result if compositing is disabled in the render pipeline or
-         * if the sequencer is enabled. */
-        if (image->type == IMA_TYPE_R_RESULT && scene->r.scemode & R_DOCOMP &&
-            !RE_seq_render_active(scene, &scene->r))
-        {
-          needed_outputs |= compositor::NodeGroupOutputTypes::GroupOutputNode;
-        }
-        else if (image->type == IMA_TYPE_COMPOSITE) {
-          needed_outputs |= compositor::NodeGroupOutputTypes::ViewerNode;
-        }
+      if (bke::compositor::are_compositor_node_previews_visible(area)) {
+        needed_side_effect_outputs |= compositor::SideEffectOutputTypes::NodePreviews;
       }
 
-      /* All outputs are already needed, return early. */
-      if (needed_outputs == (compositor::NodeGroupOutputTypes::GroupOutputNode |
-                             compositor::NodeGroupOutputTypes::ViewerNode |
-                             compositor::NodeGroupOutputTypes::NodePreviews))
+      /* All possible outputs are already needed, return early. */
+      if (needed_side_effect_outputs == (compositor::SideEffectOutputTypes::ViewerNode |
+                                         compositor::SideEffectOutputTypes::NodePreviews))
       {
-        return needed_outputs;
+        return needed_side_effect_outputs;
       }
     }
   }
 
   /* None of the outputs are needed except node previews but they are a secondary output that needs
    * another output to be computed with, so this is practically none. */
-  if (needed_outputs == compositor::NodeGroupOutputTypes::NodePreviews) {
-    return compositor::NodeGroupOutputTypes::None;
+  if (needed_side_effect_outputs == compositor::SideEffectOutputTypes::NodePreviews) {
+    return compositor::SideEffectOutputTypes::None;
   }
 
-  return needed_outputs;
+  return needed_side_effect_outputs;
 }
 
-void ED_node_compositor_job(Main *bmain, Scene *scene, ViewLayer *view_layer)
+/* Free the data of the compositor viewer image such that it doesn't display a stale result. A
+ * running compositor job is stopped first, since it would write the viewer image when done. */
+static void clear_viewer_image(wmWindowManager &window_manager, Scene &scene)
 {
+  WM_jobs_kill_type(&window_manager, &scene, WM_JOB_TYPE_COMPOSITE);
+
+  Image *image = BKE_image_scene_viewer_get(&scene);
+  BKE_image_free_buffers_ex(image, true);
+  WM_main_add_notifier(NC_SCENE | ND_COMPO_RESULT, nullptr);
+}
+
+static eWM_JobFlag get_job_flags(const bool triggered_by_user)
+{
+  /* Of the job is triggered by the user, report progress. */
+  if (triggered_by_user) {
+    return WM_JOB_EXCL_RENDER | WM_JOB_PROGRESS;
+  }
+
+  return WM_JOB_EXCL_RENDER;
+}
+
+void ED_node_compositor_job(Main *bmain,
+                            Scene *scene,
+                            ViewLayer *view_layer,
+                            const bool triggered_by_user)
+{
+  /* Avoid displaying stale warnings/errors of the previously assigned node group. */
+  scene->runtime->compositor.nodes_evaluation_log.reset();
+
+  if (G.background || G.is_rendering) {
+    return;
+  }
+
+  wmWindowManager *window_manager = bmain->wm.first();
+
+  /* There is nothing to compute if no effect is enabled, but clear the viewer image so it doesn't
+   * keep showing the result from when some effects were enabled. A disabled effect should act as
+   * if it doesn't exist, so the same is done when no effects exist. */
+  if (!bke::compositor::is_enabled(*scene, bke::compositor::ExecutionMode::Preview)) {
+    clear_viewer_image(*window_manager, *scene);
+    return;
+  }
+
   if (!is_compositing_possible(scene)) {
     return;
   }
 
-  wmWindowManager *window_manager = static_cast<wmWindowManager *>(bmain->wm.first);
-  const compositor::NodeGroupOutputTypes needed_outputs = get_compositor_needed_outputs(
-      window_manager, scene);
-  if (needed_outputs == compositor::NodeGroupOutputTypes::None) {
+  const compositor::SideEffectOutputTypes needed_side_effect_outputs =
+      get_needed_side_effect_outputs(window_manager);
+  if (needed_side_effect_outputs == compositor::SideEffectOutputTypes::None) {
     return;
   }
 
-  Image *render_result_image = BKE_image_ensure_viewer(bmain, IMA_TYPE_R_RESULT, "Render Result");
-  BKE_image_backup_render(scene, render_result_image, false);
+  Image *viewer_image = nullptr;
+  if (flag_is_set(needed_side_effect_outputs, compositor::SideEffectOutputTypes::ViewerNode)) {
+    viewer_image = BKE_image_scene_viewer_get(scene);
+  }
 
-  wmWindow *window = window_manager->runtime->winactive ?
-                         window_manager->runtime->winactive :
-                         static_cast<wmWindow *>(window_manager->windows.first);
+  wmWindow *window = window_manager->runtime->winactive ? window_manager->runtime->winactive :
+                                                          window_manager->windows.first();
   wmJob *job = WM_jobs_get(window_manager,
                            window,
                            scene,
                            "Compositing...",
-                           WM_JOB_EXCL_RENDER | WM_JOB_PROGRESS,
+                           get_job_flags(triggered_by_user),
                            WM_JOB_TYPE_COMPOSITE);
 
   CompositorJob *compositor_job = MEM_new<CompositorJob>("Compositor Job");
@@ -296,7 +302,9 @@ void ED_node_compositor_job(Main *bmain, Scene *scene, ViewLayer *view_layer)
   compositor_job->bmain = bmain;
   compositor_job->scene = scene;
   compositor_job->view_layer = view_layer;
-  compositor_job->needed_outputs = needed_outputs;
+  compositor_job->needed_side_effect_outputs = needed_side_effect_outputs;
+  compositor_job->viewer_image = viewer_image;
+  compositor_job->triggered_by_user = triggered_by_user;
 
   WM_jobs_customdata_set(job, compositor_job, compositor_job_free);
   WM_jobs_timer(job, 0.1, 0, 0);

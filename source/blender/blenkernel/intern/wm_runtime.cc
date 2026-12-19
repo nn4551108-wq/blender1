@@ -10,8 +10,8 @@
 #include "BKE_undo_system.hh"
 #include "BKE_wm_runtime.hh"
 
-#include "BLI_ghash.hh"
 #include "BLI_listbase.hh"
+#include "BLI_task_c.hh"
 
 #include "WM_api.hh"
 
@@ -30,21 +30,21 @@ WindowManagerRuntime::~WindowManagerRuntime()
 
   this->notifier_queue.free_no_destruct();
 
-  while (wmOperator *op = static_cast<wmOperator *>(BLI_pophead(&this->operators))) {
+  while (wmOperator *op = BLI_pophead(&this->operators)) {
     WM_operator_free(op);
   }
 
-  this->paintcursors.free_no_destruct();
+  this->cursor_overlays.free_no_destruct();
 
   /* NOTE(@ideasman42): typically timers are associated with windows and timers will have been
    * freed when the windows are removed. However timers can be created which don't have windows
    * and in this case it's necessary to free them on exit, see: #109953. */
-  while (wmTimer *timer = static_cast<wmTimer *>(BLI_pophead(&this->timers))) {
+  while (wmTimer *timer = BLI_pophead(&this->timers)) {
     WM_event_timer_free_data(timer);
     MEM_delete(timer);
   }
 
-  while (wmKeyConfig *keyconf = static_cast<wmKeyConfig *>(BLI_pophead(&this->keyconfigs))) {
+  while (wmKeyConfig *keyconf = BLI_pophead(&this->keyconfigs)) {
     WM_keyconfig_free(keyconf);
   }
 
@@ -57,12 +57,18 @@ WindowManagerRuntime::~WindowManagerRuntime()
   if (this->message_bus != nullptr) {
     WM_msgbus_destroy(this->message_bus);
   }
+
+  for (TaskPool *task_pool : this->job_task_pools.values()) {
+    BLI_task_pool_work_and_wait(task_pool);
+    BLI_task_pool_free(task_pool);
+  }
 }
 
 WindowRuntime::~WindowRuntime()
 {
 #ifdef WITH_INPUT_IME
-  BLI_assert(this->ime_data == nullptr);
+  /* May be null. */
+  MEM_delete(this->ime_data);
 #endif
   /** The event_queue should be freed when the window is freed. */
   BLI_assert(this->event_queue.is_empty());

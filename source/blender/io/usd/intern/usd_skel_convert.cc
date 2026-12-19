@@ -6,7 +6,6 @@
 
 #include "usd_armature_utils.hh"
 #include "usd_blend_shape_utils.hh"
-#include "usd_hash_types.hh"
 
 #include <pxr/usd/usdGeom/primvarsAPI.h>
 #include <pxr/usd/usdSkel/animation.h>
@@ -38,6 +37,7 @@
 #include "BLI_math_vector_c.hh"
 #include "BLI_set.hh"
 #include "BLI_span.hh"
+#include "BLI_string.hh"
 #include "BLI_vector.hh"
 
 #include "ED_armature.hh"
@@ -639,7 +639,8 @@ void import_blendshapes(Main *bmain,
     }
 
     /* Create the curve for this shape key. */
-    const std::string rna_path = "key_blocks[\"" + blendshape_name.GetString() + "\"].value";
+    const std::string rna_path = "key_blocks[\"" + BLI_str_escape(blendshape_name.GetString()) +
+                                 "\"].value";
     FCurve *fcu = create_fcurve(channelbag, {rna_path, 0}, times.size());
     curves.append(fcu);
   }
@@ -1160,6 +1161,23 @@ void import_mesh_skel_bindings(Object *mesh_obj, const pxr::UsdPrim &prim, Repor
   /* Add the armature modifier, if one doesn't exist. */
   if (!BKE_modifiers_findby_type(mesh_obj, eModifierType_Armature)) {
     ModifierData *md = BKE_modifier_new(eModifierType_Armature);
+
+    if (pxr::UsdAttribute skinning_attr = skel_api.GetSkinningMethodAttr()) {
+      pxr::UsdGeomPrimvarsAPI pv_api = pxr::UsdGeomPrimvarsAPI(prim);
+      pxr::UsdGeomPrimvar skinning_pv = pv_api.FindPrimvarWithInheritance(skinning_attr.GetName());
+
+      pxr::TfToken skinning_method;
+      if (skinning_pv.Get(&skinning_method)) {
+        ArmatureModifierData *mod_arm = reinterpret_cast<ArmatureModifierData *>(md);
+        if (skinning_method == pxr::UsdSkelTokens->dualQuaternion) {
+          mod_arm->deformflag |= ARM_DEF_QUATERNION;
+        }
+        else {
+          mod_arm->deformflag &= ~ARM_DEF_QUATERNION;
+        }
+      }
+    }
+
     BLI_addtail(&mesh_obj->modifiers, md);
     BKE_modifiers_persistent_uid_init(*mesh_obj, *md);
   }

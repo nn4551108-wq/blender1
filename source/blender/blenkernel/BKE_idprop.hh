@@ -59,7 +59,7 @@ union IDPropertyTemplate {
  * \note as a start to move away from the stupid #IDP_New function,
  * this type has its own allocation function.
  */
-IDProperty *IDP_NewIDPArray(StringRef name) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+IDProperty *IDP_NewIDPArray(StringRef name) ATTR_WARN_UNUSED_RESULT;
 /**
  * \param flag: the ID creation/copying flags (`LIB_ID_CREATE_...`), same as passed to
  * #BKE_id_copy_ex.
@@ -101,14 +101,22 @@ IDProperty *IDP_NewString(const char *st,
 IDProperty *IDP_NewString(blender::StringRef value,
                           blender::StringRef name,
                           eIDPropertyFlag flags = {}) ATTR_WARN_UNUSED_RESULT;
+
+IDProperty *IDP_NewStringBytes(StringRef value,
+                               StringRef name,
+                               eIDPropertyFlag flags = {}) ATTR_WARN_UNUSED_RESULT;
+
 /**
  * \param st: The string to assign.
  * Doesn't need to be null terminated when clamped by `maxncpy`.
+ * Note that the data is truncated at first null character, if there is any.
+ * Use #IDP_AssignStringBytes to store arbitrary data.
  * \param st_maxncpy: The maximum size of the string (including the `\0` terminator).
  * When zero, this is the equivalent of passing in `strlen(st) + 1`
  */
 void IDP_AssignStringMaxSize(IDProperty *prop, const char *st, size_t st_maxncpy) ATTR_NONNULL();
 void IDP_AssignString(IDProperty *prop, const char *st) ATTR_NONNULL();
+void IDP_AssignStringBytes(IDProperty *prop, StringRef value) ATTR_NONNULL();
 void IDP_FreeString(IDProperty *prop) ATTR_NONNULL();
 
 /*-------- Enum Type -------*/
@@ -118,6 +126,9 @@ const IDPropertyUIDataEnumItem *IDP_EnumItemFind(const IDProperty *prop);
 bool IDP_EnumItemsValidate(const IDPropertyUIDataEnumItem *items,
                            int items_num,
                            void (*error_fn)(const char *));
+
+/** Free the items and their allocated strings. */
+void IDP_EnumItemsFree(IDPropertyUIDataEnumItem *items, int items_num);
 
 /*-------- ID Type -------*/
 
@@ -402,16 +413,17 @@ double IDP_coerce_to_double_or_zero(const IDProperty *prop);
  * Loop through all ID properties in hierarchy of given \a id_property_root included.
  *
  * \note Container types (groups and arrays) are processed after applying the callback on them.
+ * \note Struct ID properties (e.g. CurveMapping) are only processed when there is no filter.
  *
  * \param type_filter: If not 0, only apply callback on properties of matching types, see
- * IDP_TYPE_FILTER_ enum in DNA_ID.h.
+ * #eIDPropertyTypeFilter enum in DNA_ID.h.
  */
 void IDP_foreach_property(IDProperty *id_property_root,
-                          int type_filter,
+                          eIDPropertyTypeFilter type_filter,
                           FunctionRef<void(IDProperty *id_property)> callback);
 
 /* Format IDProperty as strings */
-char *IDP_reprN(const IDProperty *prop, uint *r_len);
+[[nodiscard]] char *IDP_reprN(const IDProperty *prop, uint *r_len) ATTR_MALLOC;
 void IDP_repr_fn(const IDProperty *prop,
                  void (*str_append_fn)(void *user_data, const char *str, uint str_len),
                  void *user_data);
@@ -425,6 +437,39 @@ void IDP_BlendReadData_impl(BlendDataReader *reader,
                             IDProperty **prop,
                             const char *caller_func_id);
 #define IDP_BlendDataRead(reader, prop) IDP_BlendReadData_impl(reader, prop, __func__)
+
+/**
+ * Type information for IDProperty types that own a DNA struct (e.g. IDP_CURVE_MAPPING).
+ */
+struct IDPropertyStructTypeInfo {
+  eIDPropertyType idp_type;
+  /** RNA struct identifier (e.g. CurveMapping or ColorRamp). */
+  std::string rna_identifier;
+
+  void *(*create_default)() = nullptr;
+  void *(*copy)(const void *src, int flag) = nullptr;
+  void (*free)(void *data) = nullptr;
+  void (*blend_write)(BlendWriter *writer, const void *data) = nullptr;
+  void (*blend_read)(BlendDataReader *reader, void **data_p) = nullptr;
+  bool (*equals)(const void *a, const void *b) = nullptr;
+};
+
+/** Register struct type. It must have static storage duration. */
+void IDP_struct_type_register(const IDPropertyStructTypeInfo &type_info);
+
+void IDP_struct_type_init();
+void IDP_struct_type_exit();
+
+/** Get the struct type info for the given type if possible, or null otherwise. */
+const IDPropertyStructTypeInfo *IDP_struct_type_info(eIDPropertyType type);
+/** True if the property or any of its descendants owns a DNA struct. */
+bool IDP_contains_struct_type(IDProperty *prop);
+/** Get the struct type info based on the rna identifier. */
+const IDPropertyStructTypeInfo *IDP_struct_type_find_by_rna_identifier(StringRef rna_identifier);
+
+[[nodiscard]] IDProperty *IDP_NewStruct(StringRef name,
+                                        const IDPropertyStructTypeInfo &type_info,
+                                        eIDPropertyFlag flags = {});
 
 enum eIDPropertyUIDataType {
   /** Other properties types that don't support RNA UI data. */
@@ -467,7 +512,8 @@ namespace bke::idprop {
 /**
  * \brief Convert the given `properties` to `Value` objects for serialization.
  *
- * `IDP_ID` and `IDP_IDPARRAY` are not supported and will be ignored.
+ * `IDP_ID`, `IDP_IDPARRAY`, and struct (e.g. CurveMapping) types are not supported and will be
+ * ignored.
  *
  * UI data such as max/min will not be serialized.
  */
@@ -555,6 +601,15 @@ std::unique_ptr<IDProperty, IDPropertyDeleter> create(StringRef prop_name,
  */
 std::unique_ptr<IDProperty, IDPropertyDeleter> create(StringRef prop_name,
                                                       Span<double> values,
+                                                      eIDPropertyFlag flags = {});
+
+/**
+ * \brief Allocate a new IDProperty of type IDP_ARRAY and sub-type IDP_BOOLEAN.
+ *
+ * \param values: The values will be copied into the IDProperty.
+ */
+std::unique_ptr<IDProperty, IDPropertyDeleter> create(StringRef prop_name,
+                                                      Span<bool> values,
                                                       eIDPropertyFlag flags = {});
 
 /**

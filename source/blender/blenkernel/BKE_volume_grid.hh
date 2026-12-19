@@ -19,6 +19,7 @@
 #  include "BKE_volume_grid_type_traits.hh"
 
 #  include "BLI_cache_mutex.hh"
+#  include "BLI_cpp_type.hh"
 #  include "BLI_implicit_sharing_ptr.hh"
 #  include "BLI_mutex.hh"
 #  include "BLI_string_ref.hh"
@@ -140,10 +141,18 @@ class VolumeGridData : public ImplicitSharingMixin {
 
   friend class VolumeTreeAccessToken;
 
-  /** Private default constructor for internal purposes. */
-  VolumeGridData();
+  /**
+   * Only constructible by #VolumeGridData itself, so the constructor taking it can be public
+   * (allowing it to be used with #MEM_new) while still only being usable internally.
+   */
+  struct PrivateTag {
+    explicit PrivateTag() = default;
+  };
 
  public:
+  /** Constructs a grid without any data, for internal purposes. */
+  explicit VolumeGridData(PrivateTag);
+
   /**
    * Constructs a new volume grid of the given type where all voxels are inactive and the
    * background value is the default value (generally zero).
@@ -238,6 +247,11 @@ class VolumeGridData : public ImplicitSharingMixin {
    * True if the grid is fully loaded (including the meta-data, transform and tree).
    */
   bool is_loaded() const;
+
+  /**
+   * Standard Blender CPPType for the value type (e.g. float3 instead of openvdb::Vec3f).
+   */
+  const CPPType *cpp_type() const;
 
   void count_memory(MemoryCounter &memory) const;
 

@@ -43,8 +43,10 @@ static void node_declare(NodeDeclarationBuilder &b)
       .structure_type(StructureType::Dynamic);
 
   b.add_output<decl::Float>("Value"_ustr, "Float Value"_ustr)
+      .subtype(PROP_PIXEL)
       .structure_type(StructureType::Dynamic);
   b.add_output<decl::Vector>("Value"_ustr, "Vector Value"_ustr)
+      .subtype(PROP_PIXEL)
       .dimensions(2)
       .structure_type(StructureType::Dynamic);
 }
@@ -92,7 +94,6 @@ static void node_rna(StructRNA *srna)
   static const EnumPropertyItem data_type_items[] = {
       {CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_FLOAT, "FLOAT", ICON_NONE, "Float", "Float value"},
       {CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_VECTOR, "VECTOR", ICON_NONE, "Vector", "Vector value"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   RNA_def_node_enum(srna,
@@ -136,7 +137,6 @@ static void node_rna(StructRNA *srna)
        ICON_NONE,
        "Diagonal",
        "The value is relative to the diagonal of the image"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   RNA_def_node_enum(
@@ -163,14 +163,14 @@ class RelativeToPixelOperation : public NodeOperation {
  public:
   RelativeToPixelOperation(Context &context, const bNode &node) : NodeOperation(context, node)
   {
-    InputDescriptor &image_descriptor = this->get_input_descriptor("Image");
+    InputDescriptor &image_descriptor = this->get_input_descriptor("Image"_ustr);
     image_descriptor.skip_type_conversion = true;
   }
 
   void execute() override
   {
     if (this->get_data_type() == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_FLOAT) {
-      const Result &input = this->get_input("Float Value");
+      const Result &input = this->get_input("Float Value"_ustr);
       if (this->get_reference_dimension() !=
           CMP_NODE_RELATIVE_TO_PIXEL_REFERENCE_DIMENSION_PER_DIMENSION)
       {
@@ -191,7 +191,7 @@ class RelativeToPixelOperation : public NodeOperation {
       }
     }
     else {
-      const Result &input = this->get_input("Vector Value");
+      const Result &input = this->get_input("Vector Value"_ustr);
       if (input.is_single_value()) {
         this->execute_vector_single();
       }
@@ -203,12 +203,13 @@ class RelativeToPixelOperation : public NodeOperation {
 
   void execute_float_single()
   {
-    const float input_value = this->get_input("Float Value").get_single_value_default<float>();
+    const float input_value =
+        this->get_input("Float Value"_ustr).get_single_value_default<float>();
     const float2 reference_size = this->compute_reference_size();
 
     const float value_in_pixels = input_value * reference_size.x;
 
-    Result &output = this->get_result("Float Value");
+    Result &output = this->get_result("Float Value"_ustr);
     output.allocate_single_value();
     output.set_single_value(value_in_pixels);
   }
@@ -231,10 +232,10 @@ class RelativeToPixelOperation : public NodeOperation {
     const float reference_size = this->compute_reference_size().x;
     GPU_shader_uniform_1f(shader, "reference_size", reference_size);
 
-    const Result &input = this->get_input("Float Value");
+    const Result &input = this->get_input("Float Value"_ustr);
     input.bind_as_texture(shader, "input_tx");
 
-    Result &output = this->get_result("Float Value");
+    Result &output = this->get_result("Float Value"_ustr);
     output.allocate_texture(input.domain());
     output.bind_as_image(shader, "output_img");
 
@@ -247,10 +248,10 @@ class RelativeToPixelOperation : public NodeOperation {
 
   void execute_float_cpu()
   {
-    const Result &input = this->get_input("Float Value");
+    const Result &input = this->get_input("Float Value"_ustr);
     const float reference_size = this->compute_reference_size().x;
 
-    Result &output = this->get_result("Float Value");
+    Result &output = this->get_result("Float Value"_ustr);
     output.allocate_texture(input.domain());
     parallel_for(input.domain().data_size, [&](const int2 texel) {
       output.store_pixel(texel, input.load_pixel<float>(texel) * reference_size);
@@ -259,12 +260,13 @@ class RelativeToPixelOperation : public NodeOperation {
 
   void execute_float_per_dimension_single()
   {
-    const float input_value = this->get_input("Float Value").get_single_value_default<float>();
+    const float input_value =
+        this->get_input("Float Value"_ustr).get_single_value_default<float>();
     const float2 reference_size = this->compute_reference_size();
 
     const float2 value_in_pixels = input_value * reference_size;
 
-    Result &output = this->get_result("Vector Value");
+    Result &output = this->get_result("Vector Value"_ustr);
     output.allocate_single_value();
     output.set_single_value(value_in_pixels);
   }
@@ -287,10 +289,10 @@ class RelativeToPixelOperation : public NodeOperation {
     const float2 reference_size = this->compute_reference_size();
     GPU_shader_uniform_2fv(shader, "reference_size", reference_size);
 
-    const Result &input = this->get_input("Float Value");
+    const Result &input = this->get_input("Float Value"_ustr);
     input.bind_as_texture(shader, "input_tx");
 
-    Result &output = this->get_result("Vector Value");
+    Result &output = this->get_result("Vector Value"_ustr);
     output.allocate_texture(input.domain());
     output.bind_as_image(shader, "output_img");
 
@@ -303,10 +305,10 @@ class RelativeToPixelOperation : public NodeOperation {
 
   void execute_float_per_dimension_cpu()
   {
-    const Result &input = this->get_input("Float Value");
+    const Result &input = this->get_input("Float Value"_ustr);
     const float2 reference_size = this->compute_reference_size();
 
-    Result &output = this->get_result("Vector Value");
+    Result &output = this->get_result("Vector Value"_ustr);
     output.allocate_texture(input.domain());
     parallel_for(input.domain().data_size, [&](const int2 texel) {
       output.store_pixel(texel, input.load_pixel<float>(texel) * reference_size);
@@ -315,12 +317,13 @@ class RelativeToPixelOperation : public NodeOperation {
 
   void execute_vector_single()
   {
-    const float2 input_value = this->get_input("Vector Value").get_single_value_default<float2>();
+    const float2 input_value =
+        this->get_input("Vector Value"_ustr).get_single_value_default<float2>();
     const float2 reference_size = this->compute_reference_size();
 
     const float2 value_in_pixels = input_value * reference_size;
 
-    Result &output = this->get_result("Vector Value");
+    Result &output = this->get_result("Vector Value"_ustr);
     output.allocate_single_value();
     output.set_single_value(value_in_pixels);
   }
@@ -343,10 +346,10 @@ class RelativeToPixelOperation : public NodeOperation {
     const float2 reference_size = this->compute_reference_size();
     GPU_shader_uniform_2fv(shader, "reference_size", reference_size);
 
-    const Result &input = this->get_input("Vector Value");
+    const Result &input = this->get_input("Vector Value"_ustr);
     input.bind_as_texture(shader, "input_tx");
 
-    Result &output = this->get_result("Vector Value");
+    Result &output = this->get_result("Vector Value"_ustr);
     output.allocate_texture(input.domain());
     output.bind_as_image(shader, "output_img");
 
@@ -359,10 +362,10 @@ class RelativeToPixelOperation : public NodeOperation {
 
   void execute_vector_cpu()
   {
-    const Result &input = this->get_input("Vector Value");
+    const Result &input = this->get_input("Vector Value"_ustr);
     const float2 reference_size = this->compute_reference_size();
 
-    Result &output = this->get_result("Vector Value");
+    Result &output = this->get_result("Vector Value"_ustr);
     output.allocate_texture(input.domain());
     parallel_for(input.domain().data_size, [&](const int2 texel) {
       output.store_pixel(texel, input.load_pixel<float2>(texel) * reference_size);
@@ -371,13 +374,13 @@ class RelativeToPixelOperation : public NodeOperation {
 
   float2 compute_reference_size()
   {
-    const Result &input_image = this->get_input("Image");
+    const Result &input_image = this->get_input("Image"_ustr);
     if (input_image.is_single_value()) {
       return float2(1.0f);
     }
 
     const Domain domain = input_image.domain().realize_transformation();
-    const float2 image_size = float2(domain.display_size);
+    const float2 image_size = float2(domain.display_size) / domain.pixel_size;
     switch (this->get_reference_dimension()) {
       case CMP_NODE_RELATIVE_TO_PIXEL_REFERENCE_DIMENSION_PER_DIMENSION:
         return image_size;
@@ -397,7 +400,7 @@ class RelativeToPixelOperation : public NodeOperation {
     return float2(1.0f);
   }
 
-  CMPNodeRelativeToPixelDataType get_data_type()
+  CMPNodeRelativeToPixelDataType get_data_type() const
   {
     return CMPNodeRelativeToPixelDataType(this->node().custom1);
   }
@@ -405,6 +408,17 @@ class RelativeToPixelOperation : public NodeOperation {
   CMPNodeRelativeToPixelReferenceDimension get_reference_dimension()
   {
     return CMPNodeRelativeToPixelReferenceDimension(this->node().custom2);
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    if (this->get_data_type() == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_FLOAT) {
+      const Result &input = this->get_input("Float Value"_ustr);
+      return !input.is_single_value();
+    }
+
+    const Result &input = this->get_input("Vector Value"_ustr);
+    return !input.is_single_value();
   }
 };
 

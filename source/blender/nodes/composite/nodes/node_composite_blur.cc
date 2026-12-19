@@ -12,9 +12,9 @@
 
 #include "GPU_shader.hh"
 
+#include "COM_algorithm_downsampled_gaussian_blur.hh"
 #include "COM_algorithm_pad.hh"
 #include "COM_algorithm_parallel_reduction.hh"
-#include "COM_algorithm_recursive_gaussian_blur.hh"
 #include "COM_algorithm_symmetric_separable_blur.hh"
 #include "COM_node_operation.hh"
 #include "COM_symmetric_blur_weights.hh"
@@ -25,24 +25,26 @@
 namespace blender::nodes::node_composite_blur_cc {
 
 static const EnumPropertyItem type_items[] = {
-    {CMP_NODE_BLUR_TYPE_BOX, "FLAT", 0, N_("Flat"), "Applies a box blur filter"},
-    {CMP_NODE_BLUR_TYPE_TENT, "TENT", 0, N_("Tent"), "Applies a triangle blur filter"},
-    {CMP_NODE_BLUR_TYPE_QUAD, "QUAD", 0, N_("Quadratic"), "Applies a quadratic blur filter"},
-    {CMP_NODE_BLUR_TYPE_CUBIC, "CUBIC", 0, N_("Cubic"), "Applies a cubic blur filter"},
-    {CMP_NODE_BLUR_TYPE_GAUSS, "GAUSS", 0, N_("Gaussian"), "Applies a Gaussian blur"},
+    {CMP_NODE_BLUR_TYPE_BOX, "FLAT", 0, N_("Flat"), N_("Applies a box blur filter")},
+    {CMP_NODE_BLUR_TYPE_TENT, "TENT", 0, N_("Tent"), N_("Applies a triangle blur filter")},
+    {CMP_NODE_BLUR_TYPE_QUAD, "QUAD", 0, N_("Quadratic"), N_("Applies a quadratic blur filter")},
+    {CMP_NODE_BLUR_TYPE_CUBIC, "CUBIC", 0, N_("Cubic"), N_("Applies a cubic blur filter")},
+    {CMP_NODE_BLUR_TYPE_GAUSS, "GAUSS", 0, N_("Gaussian"), N_("Applies a Gaussian blur")},
     {CMP_NODE_BLUR_TYPE_FAST_GAUSS,
      "FAST_GAUSS",
      0,
      N_("Fast Gaussian"),
-     "Applies a recursive Gaussian blur that can be faster and more accurate in some cases, but "
-     "less accurate in other cases"},
-    {CMP_NODE_BLUR_TYPE_CATROM, "CATROM", 0, N_("Catrom"), "Applies a cubic Catmull-Rom filter"},
+     N_("Applies a Gaussian blur using downsampling for large radii")},
+    {CMP_NODE_BLUR_TYPE_CATROM,
+     "CATROM",
+     0,
+     N_("Catrom"),
+     N_("Applies a cubic Catmull-Rom filter")},
     {CMP_NODE_BLUR_TYPE_MITCH,
      "MITCH",
      0,
      N_("Mitch"),
-     "Applies a cubic Mitchell-Netravali filter"},
-    {0, nullptr, 0, nullptr, nullptr},
+     N_("Applies a cubic Mitchell-Netravali filter")},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -64,7 +66,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       .min(0.0f)
       .structure_type(StructureType::Dynamic);
   b.add_input<decl::Menu>("Type"_ustr)
-      .default_value(CMP_NODE_BLUR_TYPE_GAUSS)
+      .default_value(CMP_NODE_BLUR_TYPE_FAST_GAUSS)
       .static_items(type_items)
       .optional_label();
   b.add_input<decl::Bool>("Extend Bounds"_ustr).default_value(false);
@@ -115,21 +117,21 @@ class BlurOperation : public NodeOperation {
 
   void execute() override
   {
-    const Result &input = this->get_input("Image");
-    Result &output = this->get_result("Image");
+    const Result &input = this->get_input("Image"_ustr);
+    Result &output = this->get_result("Image"_ustr);
     if (this->is_identity()) {
       output.share_data(input);
       return;
     }
 
-    const Result &size = this->get_input("Size");
+    const Result &size = this->get_input("Size"_ustr);
     if (!size.is_single_value()) {
       this->execute_variable_size(input, size, output);
       return;
     }
 
     if (this->get_type() == CMP_NODE_BLUR_TYPE_FAST_GAUSS) {
-      recursive_gaussian_blur(
+      downsampled_gaussian_blur(
           this->context(), input, output, this->get_blur_size(), this->get_extend_bounds());
     }
     else if (use_separable_filter()) {
@@ -160,8 +162,6 @@ class BlurOperation : public NodeOperation {
       else {
         this->execute_constant_size_cpu(padded_input, output);
       }
-
-      padded_input.release();
     }
     else {
       if (this->context().use_gpu()) {
@@ -277,9 +277,6 @@ class BlurOperation : public NodeOperation {
       else {
         this->execute_variable_size_cpu(padded_input, padded_size, output);
       }
-
-      padded_input.release();
-      padded_size.release();
     }
     else {
       if (this->context().use_gpu()) {
@@ -293,12 +290,15 @@ class BlurOperation : public NodeOperation {
 
   void execute_variable_size_gpu(const Result &input, const Result &size_input, Result &output)
   {
-    const float2 blur_radius = this->compute_maximum_blur_size();
+    const float2 pixel_size = input.domain().pixel_size;
+    const float2 blur_radius = this->compute_maximum_blur_size() * pixel_size;
     const Result &weights = context().cache_manager().symmetric_blur_weights.get(
         context(), blur_type_to_kernel(this->get_type()), blur_radius);
 
     gpu::Shader *shader = context().get_shader("compositor_symmetric_blur_variable_size");
     GPU_shader_bind(shader);
+
+    GPU_shader_uniform_2fv(shader, "pixel_size", pixel_size);
 
     input.bind_as_texture(shader, "input_tx");
     weights.bind_as_texture(shader, "weights_tx");
@@ -319,7 +319,8 @@ class BlurOperation : public NodeOperation {
 
   void execute_variable_size_cpu(const Result &input, const Result &size_input, Result &output)
   {
-    const float2 blur_radius = this->compute_maximum_blur_size();
+    const float2 pixel_size = input.domain().pixel_size;
+    const float2 blur_radius = this->compute_maximum_blur_size() * pixel_size;
     const Result &weights = this->context().cache_manager().symmetric_blur_weights.get(
         this->context(), blur_type_to_kernel(this->get_type()), blur_radius);
 
@@ -330,7 +331,8 @@ class BlurOperation : public NodeOperation {
       float4 accumulated_color = float4(0.0f);
       float4 accumulated_weight = float4(0.0f);
 
-      const float2 size = math::max(float2(0.0f), size_input.load_pixel_extended<float2>(texel));
+      const float2 loaded_size = size_input.load_pixel_extended<float2>(texel);
+      const float2 size = math::max(float2(0.0f), loaded_size * pixel_size);
       int2 radius = int2(math::ceil(size));
       float2 coordinates_scale = float2(1.0f) / (size + float2(1.0f));
 
@@ -394,17 +396,17 @@ class BlurOperation : public NodeOperation {
 
   float2 compute_maximum_blur_size()
   {
-    return math::max(float2(0.0f), maximum_float2(this->context(), this->get_input("Size")));
+    return math::max(float2(0.0f), maximum_float2(this->context(), this->get_input("Size"_ustr)));
   }
 
   bool is_identity()
   {
-    const Result &input = this->get_input("Image");
+    const Result &input = this->get_input("Image"_ustr);
     if (input.is_single_value()) {
       return true;
     }
 
-    const Result &size = this->get_input("Size");
+    const Result &size = this->get_input("Size"_ustr);
     if (!size.is_single_value()) {
       return false;
     }
@@ -440,23 +442,26 @@ class BlurOperation : public NodeOperation {
 
   float2 get_blur_size()
   {
-    BLI_assert(this->get_input("Size").is_single_value());
-    return math::max(float2(0.0f), this->get_input("Size").get_single_value<float2>());
+    BLI_assert(this->get_input("Size"_ustr).is_single_value());
+    const float2 size = this->get_input("Size"_ustr).get_single_value<float2>();
+    const float2 pixel_size = this->get_input("Image"_ustr).domain().pixel_size;
+    return math::max(float2(0.0f), size * pixel_size);
   }
 
   bool get_separable()
   {
-    return this->get_input("Separable").get_single_value_default<bool>();
+    return this->get_input("Separable"_ustr).get_single_value_default<bool>();
   }
 
   bool get_extend_bounds()
   {
-    return this->get_input("Extend Bounds").get_single_value_default<bool>();
+    return this->get_input("Extend Bounds"_ustr).get_single_value_default<bool>();
   }
 
   CMPNodeBlurType get_type()
   {
-    return CMPNodeBlurType(this->get_input("Type").get_single_value_default<MenuValue>().value);
+    return CMPNodeBlurType(
+        this->get_input("Type"_ustr).get_single_value_default<MenuValue>().value);
   }
 };
 
@@ -477,8 +482,10 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.flag |= NODE_PREVIEW;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeBlurData", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeBlurData",
+                         node_free_standard_storage<NodeBlurData>,
+                         node_copy_standard_storage<NodeBlurData>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

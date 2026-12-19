@@ -31,6 +31,7 @@ struct bScreen;
 struct CacheFile;
 struct Collection;
 struct Depsgraph;
+struct DynamicOverride;
 struct EditBone;
 struct ID;
 struct Image;
@@ -275,6 +276,7 @@ const char *CTX_wm_operator_poll_msg_get(bContext *C, bool *r_free);
  * will show.
  */
 void CTX_wm_operator_poll_msg_set(bContext *C, const char *msg);
+void CTX_wm_operator_poll_msg_set(bContext *C, StringRef msg);
 void CTX_wm_operator_poll_msg_set_dynamic(bContext *C, const bContextPollMsgDyn_Params *params);
 void CTX_wm_operator_poll_msg_clear(bContext *C);
 
@@ -384,6 +386,7 @@ int ctx_data_list_count(const bContext *C, bool (*func)(const bContext *, Vector
 Main *CTX_data_main(const bContext *C);
 Scene *CTX_data_scene(const bContext *C);
 Scene *CTX_data_sequencer_scene(const bContext *C);
+DynamicOverride *CTX_data_dynamic_override(const bContext *C);
 /**
  * This is tricky. Sometimes the user overrides the render_layer
  * but not the scene_collection. In this case what to do?

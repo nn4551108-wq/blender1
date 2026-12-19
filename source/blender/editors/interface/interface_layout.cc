@@ -36,6 +36,8 @@
 #include "BKE_path_templates.hh"
 #include "BKE_screen.hh"
 
+#include "IMB_imbuf_types.hh"
+
 #include "RNA_access.hh"
 #include "RNA_prototypes.hh"
 
@@ -46,6 +48,8 @@
 #include "WM_api.hh"
 #include "WM_types.hh"
 
+#include "buttons/interface_label.hh"
+#include "buttons/interface_label_markdown.hh"
 #include "buttons/interface_textbox.hh"
 #include "interface_intern.hh"
 
@@ -72,11 +76,9 @@ struct ButtonItem;
   if (ot == nullptr) { \
     item_disabled(this, _opname); \
     RNA_warning_bare("%s: '%s' unknown operator", _caller_fn_name, _opname); \
-    return PointerRNA_NULL; \
+    return {}; \
   } \
   (void)0
-
-#define UI_ITEM_PROP_SEP_DIVIDE 0.4f
 
 /* uiLayoutRoot */
 
@@ -92,6 +94,10 @@ struct LayoutRoot {
   const uiStyle *style;
   Block *block;
   Layout *layout;
+  /** Direction of #ItemType::LayoutRoot layouts, used for resolving the height of multi-line
+   * labels. */
+  LayoutDirection direction;
+  bool use_dynamic_height;
 };
 
 /* Item */
@@ -180,6 +186,7 @@ struct LayoutInternal {
   static Layout *item_prop_split_layout_hack(Layout *layout_parent, Layout *layout_split);
   static void layout_offset_size_set(Layout *layout, int x, int y, int w, int h);
   static void layout_move(Layout *layout, int delta_xmin, int delta_xmax);
+  static void layout_translate_y(Layout *layout, int delta);
   static void layout_space_set(Layout *layout, int space);
   static int layout_space_get(Layout *layout);
 };
@@ -277,20 +284,25 @@ struct LayoutItemBx : public LayoutColumn {
 
   void estimate_impl() override;
   void resolve_impl() override;
+  void resolve_dynamic_height() override;
 };
 
 struct LayoutItemPanelHeader : public Layout {
   PointerRNA open_prop_owner;
   std::string open_prop_name;
+  int index = 0;
   LayoutItemPanelHeader() : Layout(ItemType::LayoutPanelHeader, nullptr) {}
 
   void estimate_impl() override;
   void resolve_impl() override;
+  void resolve_dynamic_height() override;
 };
 
 struct LayoutItemPanelBody : public LayoutColumn {
+  int index = 0;
   LayoutItemPanelBody() : LayoutColumn(ItemType::LayoutPanelBody, nullptr) {}
   void resolve_impl() override;
+  void resolve_dynamic_height() override;
 };
 
 struct LayoutItemSplit : public LayoutRow {
@@ -302,6 +314,8 @@ struct LayoutItemSplit : public LayoutRow {
 };
 
 /** \} */
+
+static void item_disabled(Layout *layout, const char *name);
 
 /* -------------------------------------------------------------------- */
 /** \name Item
@@ -518,6 +532,31 @@ void LayoutInternal::layout_offset_size_set(Layout *layout, int x, int y, int w,
   layout->h_ = h;
 }
 
+void LayoutInternal::layout_translate_y(Layout *layout, int delta)
+{
+  layout->y_ += delta;
+}
+
+static void item_translate_y(Item *item, const int delta)
+{
+  if (delta == 0) {
+    /* Early return for recursive calls. */
+    return;
+  }
+  if (item->type() == ItemType::Button) {
+    const auto *bitem = static_cast<const ButtonItem *>(item);
+    bitem->but->rect.ymin += delta;
+    bitem->but->rect.ymax += delta;
+  }
+  else {
+    auto *layout = static_cast<Layout *>(item);
+    LayoutInternal::layout_translate_y(layout, delta);
+    for (Item *sub : layout->items()) {
+      item_translate_y(sub, delta);
+    }
+  }
+}
+
 static void item_move(Item *item, const int delta_xmin, const int delta_xmax)
 {
   if (item->type() == ItemType::Button) {
@@ -562,8 +601,8 @@ int LayoutInternal::layout_space_get(Layout *layout)
 LayoutDirection Layout::local_direction() const
 {
   switch (this->type()) {
-    case ItemType::LayoutRow:
     case ItemType::LayoutRoot:
+    case ItemType::LayoutRow:
     case ItemType::LayoutOverlap:
     case ItemType::LayoutPanelHeader:
     case ItemType::LayoutGridFlow:
@@ -899,6 +938,8 @@ static void item_enum_expand_elem_exec(Layout *layout,
   if (but_type == ButtonType::Tab) {
     but->flag |= BUT_DRAG_LOCK;
   }
+
+  button_enum_prop_value_set(but, item->value);
 }
 
 static void item_enum_expand_exec(Layout *layout,
@@ -926,16 +967,12 @@ static void item_enum_expand_exec(Layout *layout,
 
   const bool radial = (layout->root()->type == LayoutType::PieMenu);
 
-  bool free;
-  const EnumPropertyItem *item_array;
-  if (radial) {
-    RNA_property_enum_items_gettexted_all(
-        static_cast<bContext *>(block->evil_C), ptr, prop, &item_array, nullptr, &free);
-  }
-  else {
-    RNA_property_enum_items_gettexted(
-        static_cast<bContext *>(block->evil_C), ptr, prop, &item_array, nullptr, &free);
-  }
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> item_array =
+      radial ? RNA_property_enum_items_gettexted_all(
+                   static_cast<bContext *>(block->evil_C), ptr, prop, items_buffer) :
+               RNA_property_enum_items_gettexted(
+                   static_cast<bContext *>(block->evil_C), ptr, prop, items_buffer);
 
   /* We don't want nested rows, cols in menus. */
   Layout *layout_radial = nullptr;
@@ -960,21 +997,24 @@ static void item_enum_expand_exec(Layout *layout,
     block_layout_set_current(block, item_local_sublayout(layout, layout, true));
   }
 
-  for (const EnumPropertyItem *item = item_array; item->identifier; item++) {
-    const bool is_first = item == item_array;
+  if (item_array.is_empty()) {
+    item_disabled(layout, IFACE_("Empty list"));
+  }
 
-    if (!item->identifier[0]) {
-      const EnumPropertyItem *next_item = item + 1;
+  for (const int i : item_array.index_range()) {
+    const EnumPropertyItem &item = item_array[i];
+    const bool is_first = i == 0;
 
+    if (!item.identifier[0]) {
       /* Separate items, potentially with a label. */
-      if (next_item->identifier) {
+      if (i + 1 < item_array.size()) {
         /* Item without identifier but with name:
          * Add group label for the following items. */
-        if (item->name) {
+        if (item.name) {
           if (!is_first) {
             block->curlayout->separator();
           }
-          block->curlayout->label(item->name, item->icon);
+          block->curlayout->label(item.name, item.icon);
         }
         else if (radial && layout_radial) {
           layout_radial->separator();
@@ -987,14 +1027,10 @@ static void item_enum_expand_exec(Layout *layout,
     }
 
     item_enum_expand_elem_exec(
-        layout, block, ptr, prop, uiname, h, but_type, icon_only, item, is_first);
+        layout, block, ptr, prop, uiname, h, but_type, icon_only, &item, is_first);
   }
 
   block_layout_set_current(block, layout);
-
-  if (free) {
-    MEM_delete(item_array);
-  }
 }
 static void item_enum_expand(Layout *layout,
                              Block *block,
@@ -1183,18 +1219,20 @@ static Button *item_with_label(Layout *layout,
       }
     }
 
-    /* #BUTTONS_OT_file_browse calls #context_active_but_prop_get_filebrowser. */
-    uiDefIconButO(block,
-                  ButtonType::But,
-                  subtype == PROP_DIRPATH ? "BUTTONS_OT_directory_browse" :
-                                            "BUTTONS_OT_file_browse",
-                  wm::OpCallContext::InvokeDefault,
-                  RNA_property_editable(ptr, prop) ? ICON_FILEBROWSER : ICON_FOLDER_REDIRECT,
-                  x,
-                  y,
-                  UI_UNIT_X,
-                  h,
-                  std::nullopt);
+    if ((flag & ITEM_R_PATH_NO_OPEN_BUTTON) == 0) {
+      /* #BUTTONS_OT_file_browse calls #context_active_but_prop_get_filebrowser. */
+      uiDefIconButO(block,
+                    ButtonType::But,
+                    subtype == PROP_DIRPATH ? "BUTTONS_OT_directory_browse" :
+                                              "BUTTONS_OT_file_browse",
+                    wm::OpCallContext::InvokeDefault,
+                    RNA_property_editable(ptr, prop) ? ICON_FILEBROWSER : ICON_FOLDER_REDIRECT,
+                    x,
+                    y,
+                    UI_UNIT_X,
+                    h,
+                    std::nullopt);
+    }
   }
   else if (flag & ITEM_R_EVENT) {
     but = uiDefButR_prop(block,
@@ -1299,7 +1337,7 @@ void context_active_but_prop_get_filebrowser(const bContext *C,
 
   for (Block &block : region->runtime->uiblocks) {
     for (Button &but : block.buttons()) {
-      if (but.rnapoin.data) {
+      if (but.rnapoin) {
         if (RNA_property_type(but.rnaprop) == PROP_STRING) {
           prevbut = &but;
         }
@@ -1472,7 +1510,7 @@ static void item_menu_hold(bContext *C, ARegion *butregion, Button *but)
   }
   block_direction_set(block, direction);
 
-  const char *menu_id = static_cast<const char *>(but->hold_argN);
+  const StringRef menu_id = *but->hold_arg;
   MenuType *mt = WM_menutype_find(menu_id, true);
   if (mt) {
     layout->context_set_from_but(but);
@@ -1505,7 +1543,7 @@ PointerRNA Layout::op_menu_hold(wmOperatorType *ot,
 {
   PointerRNA ptr;
   Button *but = uiItemFullO_ptr_ex(this, ot, name, icon, context, flag, &ptr);
-  button_func_hold_set(but, item_menu_hold, BLI_strdup(menu_id));
+  button_func_hold_set(but, item_menu_hold, menu_id);
   return ptr;
 }
 
@@ -1533,10 +1571,10 @@ void Layout::op_enum_items(wmOperatorType *ot,
                            IDProperty *properties,
                            wm::OpCallContext context,
                            eUI_Item_Flag flag,
-                           const EnumPropertyItem *item_array,
-                           int totitem,
+                           const Span<EnumPropertyItem> item_array,
                            int active)
 {
+  const int totitem = int(item_array.size());
   const StringRefNull propname = RNA_property_identifier(prop);
   if (RNA_property_type(prop) != PROP_ENUM) {
     RNA_warning_bare("UILayout.operator_enum_items(): %s.%s, not an enum type",
@@ -1575,24 +1613,23 @@ void Layout::op_enum_items(wmOperatorType *ot,
   }
 
   bool last_iter = false;
-  const EnumPropertyItem *item = item_array;
-  for (int i = 1; item->identifier && !last_iter; i++, item++) {
+  for (int i = 1; i <= totitem && !last_iter; i++) {
+    const EnumPropertyItem *item = &item_array[i - 1];
     /* Handle over-sized pies. */
     if (radial && (totitem > PIE_MAX_ITEMS) && (i >= PIE_MAX_ITEMS)) {
       if (item->name) { /* only visible items */
-        const EnumPropertyItem *tmp;
-
         /* Check if there are more visible items for the next level. If not, we don't
          * add a new level and add the remaining item instead of the 'more' button. */
-        for (tmp = item + 1; tmp->identifier; tmp++) {
-          if (tmp->name) {
+        bool has_more_visible = false;
+        for (const EnumPropertyItem &tmp : item_array.drop_front(i)) {
+          if (tmp.name) {
+            has_more_visible = true;
             break;
           }
         }
 
-        if (tmp->identifier) { /* only true if loop above found item and did early-exit */
-          pie_menu_level_create(
-              block, ot, propname, properties, item_array, totitem, context, flag);
+        if (has_more_visible) {
+          pie_menu_level_create(block, ot, propname, properties, item_array, context, flag);
           /* break since rest of items is handled in new pie level */
           break;
         }
@@ -1621,7 +1658,7 @@ void Layout::op_enum_items(wmOperatorType *ot,
     }
     else {
       if (item->name) {
-        if (item != item_array && !radial && split != nullptr) {
+        if (i != 1 && !radial && split != nullptr) {
           target = &split->column(this->align());
         }
 
@@ -1691,9 +1728,8 @@ void Layout::op_enum(const StringRefNull opname,
 
   Block *block = this->block();
   if (prop && RNA_property_type(prop) == PROP_ENUM) {
-    const EnumPropertyItem *item_array = nullptr;
-    int totitem;
-    bool free;
+    Vector<EnumPropertyItem> items_buffer;
+    Span<EnumPropertyItem> item_array;
 
     if (layout_is_radial(this)) {
       /* XXX: While "_all()" guarantees spatial stability,
@@ -1702,27 +1738,23 @@ void Layout::op_enum(const StringRefNull opname,
        * (e.g. Mode Switch menu, after the introduction of GP editing modes).
        */
 #if 0
-      RNA_property_enum_items_gettexted_all(
-          static_cast<bContext *>(block->evil_C), &ptr, prop, &item_array, &totitem, &free);
+      item_array = RNA_property_enum_items_gettexted_all(
+          static_cast<bContext *>(block->evil_C), &ptr, prop, items_buffer);
 #else
-      RNA_property_enum_items_gettexted(
-          static_cast<bContext *>(block->evil_C), &ptr, prop, &item_array, &totitem, &free);
+      item_array = RNA_property_enum_items_gettexted(
+          static_cast<bContext *>(block->evil_C), &ptr, prop, items_buffer);
 #endif
     }
     else {
       bContext *C = static_cast<bContext *>(block->evil_C);
       const bContextStore *previous_ctx = CTX_store_get(C);
       CTX_store_set(C, context_);
-      RNA_property_enum_items_gettexted(C, &ptr, prop, &item_array, &totitem, &free);
+      item_array = RNA_property_enum_items_gettexted(C, &ptr, prop, items_buffer);
       CTX_store_set(C, previous_ctx);
     }
 
     /* add items */
-    this->op_enum_items(ot, ptr, prop, properties, context, flag, item_array, totitem, active);
-
-    if (free) {
-      MEM_delete(item_array);
-    }
+    this->op_enum_items(ot, ptr, prop, properties, context, flag, item_array, active);
   }
   else if (prop && RNA_property_type(prop) != PROP_ENUM) {
     RNA_warning_bare("UILayout.operator_enum() %s.%s, not an enum type",
@@ -1787,22 +1819,14 @@ static void item_rna_size(Layout *layout,
     }
     else if (type == PROP_ENUM) {
       /* Find the longest enum item name, instead of using a dummy text! */
-      const EnumPropertyItem *item_array;
-      bool free;
-      RNA_property_enum_items_gettexted(static_cast<bContext *>(layout->block()->evil_C),
-                                        ptr,
-                                        prop,
-                                        &item_array,
-                                        nullptr,
-                                        &free);
+      Vector<EnumPropertyItem> items_buffer;
+      const Span<EnumPropertyItem> item_array = RNA_property_enum_items_gettexted(
+          static_cast<bContext *>(layout->block()->evil_C), ptr, prop, items_buffer);
 
-      for (const EnumPropertyItem *item = item_array; item->identifier; item++) {
-        if (item->identifier[0]) {
-          w = max_ii(w, text_icon_width(layout, item->name, item->icon, compact));
+      for (const EnumPropertyItem &item : item_array) {
+        if (item.identifier[0]) {
+          w = max_ii(w, text_icon_width(layout, item.name, item.icon, compact));
         }
-      }
-      if (free) {
-        MEM_delete(item_array);
       }
     }
   }
@@ -2116,7 +2140,7 @@ void Layout::prop(PointerRNA *ptr,
     }
     else {
       Layout *layout_split =
-          &(layout_row ? layout_row : layout)->split(UI_ITEM_PROP_SEP_DIVIDE, true);
+          &(layout_row ? layout_row : layout)->split(Layout::PROPERTY_SPLIT_FACTOR, true);
       bool label_added = false;
       Layout *layout_sub = &layout_split->column(true);
       layout_sub->space_ = 0;
@@ -2250,6 +2274,8 @@ void Layout::prop(PointerRNA *ptr,
       uiDefButR_prop(
           block, ButtonType::Row, name, 0, 0, w, h, ptr, prop, -1, 0, value, std::nullopt);
     }
+    Button *enum_but = block->last_but();
+    button_enum_prop_value_set(enum_but, value);
   }
   /* expanded enum */
   else if (type == PROP_ENUM && expand) {
@@ -2343,7 +2369,10 @@ void Layout::prop(PointerRNA *ptr,
       button_placeholder_set(but, *placeholder);
     }
     if (ELEM(but->type, ButtonType::Text) && (flag & ITEM_R_TEXT_BUT_FORCE_SEMI_MODAL_ACTIVE)) {
-      button_flag2_enable(but, BUT2_FORCE_SEMI_MODAL_ACTIVE);
+      button_flag_enable(but, BUT_FORCE_SEMI_MODAL_ACTIVE);
+    }
+    if (ELEM(but->type, ButtonType::Text) && (flag & ITEM_R_TEXT_BUT_LABEL_STYLE)) {
+      static_cast<ButtonText *>(but)->use_label_style = true;
     }
   }
 
@@ -2526,23 +2555,19 @@ void Layout::prop_enum(PointerRNA *ptr,
     return;
   }
 
-  const EnumPropertyItem *item;
-  bool free;
-  RNA_property_enum_items(
-      static_cast<bContext *>(this->block()->evil_C), ptr, prop, &item, nullptr, &free);
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> item = RNA_property_enum_items(
+      static_cast<bContext *>(this->block()->evil_C), ptr, prop, items_buffer);
 
   int ivalue;
   if (!RNA_enum_value_from_id(item, value, &ivalue)) {
     const StringRefNull propname = RNA_property_identifier(prop);
-    if (free) {
-      MEM_delete(item);
-    }
     item_disabled(this, propname.c_str());
     RNA_warning_bare("UILayout.prop_enum(): enum property value not found: %s", value);
     return;
   }
 
-  for (int a = 0; item[a].identifier; a++) {
+  for (int a = 0; a < item.size(); a++) {
     if (item[a].identifier[0] == '\0') {
       /* Skip enum item separators. */
       continue;
@@ -2555,10 +2580,6 @@ void Layout::prop_enum(PointerRNA *ptr,
       this->prop(ptr, prop, RNA_ENUM_VALUE, ivalue, flag, item_name, icon ? icon : item[a].icon);
       break;
     }
-  }
-
-  if (free) {
-    MEM_delete(item);
   }
 }
 
@@ -2603,13 +2624,11 @@ void Layout::props_enum(PointerRNA *ptr, const StringRefNull propname)
   Layout *split = &this->split(0.0f, false);
   Layout *column = &split->column(false);
 
-  int totitem;
-  const EnumPropertyItem *item;
-  bool free;
-  RNA_property_enum_items_gettexted(
-      static_cast<bContext *>(block->evil_C), ptr, prop, &item, &totitem, &free);
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> item = RNA_property_enum_items_gettexted(
+      static_cast<bContext *>(block->evil_C), ptr, prop, items_buffer);
 
-  for (int i = 0; i < totitem; i++) {
+  for (const int i : item.index_range()) {
     if (item[i].identifier[0]) {
       column->prop_enum(ptr, prop, item[i].value, item[i].name, item[i].icon);
       but_tip_from_enum_item(block->buttons_ptrs.last().get(), &item[i]);
@@ -2630,10 +2649,6 @@ void Layout::props_enum(PointerRNA *ptr, const StringRefNull propname)
         column->separator();
       }
     }
-  }
-
-  if (free) {
-    MEM_delete(item);
   }
 }
 
@@ -2719,7 +2734,7 @@ void button_configure_search(Button *but,
     }
     else {
       /* Rely on `has_search_fn`. */
-      coll_search->search_ptr = PointerRNA_NULL;
+      coll_search->search_ptr = {};
       coll_search->search_prop = nullptr;
       coll_search->item_search_prop = nullptr;
     }
@@ -2741,8 +2756,8 @@ void button_configure_search(Button *but,
                            searchbox_create_generic,
                            rna_collection_search_update_fn,
                            coll_search,
-                           false,
                            rna_collection_search_arg_free_fn,
+                           nullptr,
                            nullptr,
                            nullptr);
     /* If this is called multiple times for the same button, an earlier call may have taken the
@@ -2760,19 +2775,23 @@ void button_configure_search(Button *but,
 void Layout::textbox(const bContext *C,
                      PointerRNA *ptr,
                      StringRefNull propname,
-                     std::optional<StringRefNull> placeholder)
+                     std::optional<StringRefNull> name_opt,
+                     std::optional<StringRefNull> placeholder,
+                     const int initial_visible_lines)
 {
   TextboxState *textbox_state = textbox_ensure_state(
-      CTX_wm_region(C), fmt::format("{}.{}", RNA_struct_identifier(ptr->type), propname));
-  this->textbox_with_state(ptr, propname, textbox_state, placeholder);
+      CTX_wm_region(C),
+      fmt::format("{}.{}", RNA_struct_identifier(ptr->type), propname),
+      initial_visible_lines);
+  this->textbox_with_state(ptr, propname, textbox_state, name_opt, placeholder);
 }
 
 void Layout::textbox_with_state(PointerRNA *ptr,
                                 StringRefNull propname,
                                 TextboxState *textbox_state,
+                                std::optional<StringRefNull> name_opt,
                                 std::optional<StringRefNull> placeholder)
 {
-
   Block *block = this->block();
   PropertyRNA *prop = RNA_struct_find_property_check(*ptr, propname.c_str(), PROP_STRING);
 
@@ -2785,40 +2804,20 @@ void Layout::textbox_with_state(PointerRNA *ptr,
     return;
   }
 
-  this->row(true).alignment_set(LayoutAlign::Expand);
+  StringRefNull name = name_opt.value_or(RNA_property_ui_name(prop));
 
-  const float line_heigth = fontstyle_height_max(UI_FSTYLE_WIDGET);
-
-  /** Ensure minimum value is set. */
-  textbox_state->visible_lines = std::max(textbox_state->visible_lines,
-                                          textbox_minimum_visible_lines);
+  if (!name.is_empty()) {
+    uiItemL_respect_property_split(this, name, ICON_NONE);
+  }
+  else {
+    this->row(true).alignment_set(LayoutAlign::Expand);
+  }
 
   int w, h;
   item_rna_size(block->curlayout, "", ICON_NONE, ptr, prop, -1, false, false, &w, &h);
-  Button *but = uiDefButR_prop(
-      block,
-      ButtonType::TextBox,
-      RNA_property_ui_name(prop),
-      0,
-      0,
-      w,
-      std::max<int>(UI_UNIT_Y,
-                    std::round(line_heigth * textbox_state->visible_lines) +
-                        (textbox_vertical_padding() * 2.0f)),
-      ptr,
-      prop,
-      0,
-      0,
-      0,
-      std::nullopt);
-  ButtonTextBox *textbox = static_cast<ButtonTextBox *>(but);
-  textbox->state = textbox_state;
+  Button *but = uiDefButTextBoxR(block, ptr, propname, textbox_state, 0, 0, w);
   if (placeholder) {
     button_placeholder_set(but, *placeholder);
-  }
-
-  if (RNA_property_flag(prop) & PROP_TEXTEDIT_UPDATE) {
-    button_flag_enable(but, BUT_TEXTEDIT_UPDATE);
   }
   block_layout_set_current(block, this);
 }
@@ -2947,8 +2946,8 @@ static Button *item_menu(Layout *layout,
                          void *argN,
                          const std::optional<StringRef> tip,
                          bool force_menu,
-                         ButtonArgNFree func_argN_free_fn = MEM_delete_void,
-                         ButtonArgNCopy func_argN_copy_fn = MEM_dupalloc_void)
+                         ButtonArgNFree func_argN_free_fn,
+                         ButtonArgNCopy func_argN_copy_fn)
 {
   Block *block = layout->block();
   Layout *heading_layout = layout_heading_find(layout);
@@ -3036,7 +3035,9 @@ void Layout::menu(MenuType *mt, const std::optional<StringRef> name_opt, int ico
             mt,
             nullptr,
             mt->description ? TIP_(mt->description) : "",
-            false);
+            false,
+            nullptr,
+            nullptr);
 }
 
 void Layout::menu(const StringRef menuname, const std::optional<StringRef> name, int icon)
@@ -3139,10 +3140,10 @@ void Layout::decorator(PointerRNA *ptr, const std::optional<StringRefNull> propn
   this->decorator(ptr, prop, index);
 }
 
-void Layout::popover(const bContext *C,
-                     PanelType *pt,
-                     const std::optional<StringRef> name_opt,
-                     int icon)
+Button *Layout::popover(const bContext *C,
+                        PanelType *pt,
+                        const std::optional<StringRef> name_opt,
+                        int icon)
 {
   Layout *layout = this;
   const StringRef name = name_opt.value_or(CTX_IFACE_(pt->translation_context, pt->label));
@@ -3169,8 +3170,16 @@ void Layout::popover(const bContext *C,
 
   CTX_store_set(const_cast<bContext *>(C), previous_ctx);
 
-  Button *but = item_menu(
-      layout, name, icon, item_paneltype_func, pt, nullptr, TIP_(pt->description), true);
+  Button *but = item_menu(layout,
+                          name,
+                          icon,
+                          item_paneltype_func,
+                          pt,
+                          nullptr,
+                          TIP_(pt->description),
+                          true,
+                          nullptr,
+                          nullptr);
   but->type = ButtonType::Popover;
 
   /* Override button size when there is no icon or label. */
@@ -3181,23 +3190,24 @@ void Layout::popover(const bContext *C,
   if (!ok) {
     but->flag |= BUT_DISABLED;
   }
+  return but;
 }
 
-void Layout::popover(const bContext *C,
-                     const StringRef panel_type,
-                     std::optional<StringRef> name_opt,
-                     int icon,
-                     PopupAttachDirection direction)
+Button *Layout::popover(const bContext *C,
+                        const StringRef panel_type,
+                        std::optional<StringRef> name_opt,
+                        int icon,
+                        PopupAttachDirection direction)
 {
   PanelType *pt = WM_paneltype_find(panel_type, true);
   if (pt == nullptr) {
     RNA_warning_bare("UILayout.popover(): Panel type not found '%s'",
                      std::string(panel_type).c_str());
-    return;
+    return nullptr;
   }
-  this->popover(C, pt, name_opt, icon);
-  ButtonMenu *popover_button = static_cast<ButtonMenu *>(this->block()->buttons_ptrs.last().get());
+  ButtonMenu *popover_button = static_cast<ButtonMenu *>(this->popover(C, pt, name_opt, icon));
   popover_button->popup_attach_direction = direction;
+  return popover_button;
 }
 
 void Layout::popover_group(
@@ -3247,7 +3257,15 @@ static Button *uiItem_simple(Layout *layout,
     icon = ICON_BLANK1;
   }
 
-  const int w = text_icon_width_ex(layout, name, icon, text_pad_none, UI_FSTYLE_WIDGET);
+  /* When drawing text over an emboss background (like for a normal push button), the widget needs
+   * to be slightly wider than just the text, since the text will get some horizontal padding
+   * inside the background box when drawing. Otherwise drawing would truncate the text to fit.
+   * This is not the most thorough check, but should work well enough and can be expanded as
+   * needed. */
+  const bool has_emboss = but_type != ButtonType::Label &&
+                          layout->emboss() == ui::EmbossType::Emboss;
+  const int w = text_icon_width_ex(
+      layout, name, icon, has_emboss ? text_pad_default : text_pad_none, UI_FSTYLE_WIDGET);
   Button *but;
   if (icon && !name.is_empty()) {
     but = uiDefIconTextBut(block, but_type, icon, name, 0, 0, w, UI_UNIT_Y, nullptr, tooltip);
@@ -3299,6 +3317,110 @@ Button *uiItemL_ex(
 void Layout::label(const StringRef name, int icon)
 {
   uiItem_simple(this, name, icon);
+}
+
+void Layout::label_multiline(StringRefNull text, int icon, FontStyleAlign align, int max_lines)
+{
+  block_layout_set_current(this->block(), this);
+  Button *button = nullptr;
+  /* Use a dummy string, let the layout system to be resolved and then do text wrap. */
+  const int width = text_icon_width_ex(
+      this, "non-empty text", icon, text_pad_none, UI_FSTYLE_WIDGET);
+  if (icon) {
+    button = uiDefIconTextBut(this->block(),
+                              ButtonType::Label,
+                              icon,
+                              text,
+                              0,
+                              0,
+                              width,
+                              UI_UNIT_Y,
+                              nullptr,
+                              std::nullopt);
+  }
+  else {
+    button = uiDefBut(this->block(),
+                      ButtonType::Label,
+                      text,
+                      0,
+                      0,
+                      width,
+                      UI_UNIT_Y,
+                      nullptr,
+                      0,
+                      0,
+                      std::nullopt);
+  }
+  this->root_->use_dynamic_height = true;
+  ButtonLabel *label = static_cast<ButtonLabel *>(button);
+  label->text_align = align;
+  label->label_type = ButtonLabelType::Multiline;
+  label->max_lines = max_lines;
+  if (this->red_alert()) {
+    button_flag_enable(button, BUT_REDALERT);
+  }
+}
+
+void Layout::label_markdown(const StringRef text)
+{
+  if (G.debug_value == 4002) {
+    label_markdown_dev_config(*this);
+  }
+
+  block_layout_set_current(this->block(), this);
+  /* Must be >0 for it to work on horizontal layouts. */
+  const int dummy_width = 1;
+  ButtonLabel *button = static_cast<ButtonLabel *>(uiDefBut(
+      this->block(), ButtonType::Label, text, 0, 0, dummy_width, 0, nullptr, 0, 0, std::nullopt));
+  this->root_->use_dynamic_height = true;
+  button->label_type = ButtonLabelType::Markdown;
+  button->emboss = EmbossType::None;
+  button->drawflag |= BUT_NO_TEXT_PADDING;
+  if (this->red_alert()) {
+    button_flag_enable(button, BUT_REDALERT);
+  }
+}
+
+static ButtonImage *image_find_in_old_block(Block *block, const StringRef key)
+{
+  /* Take over the image with the given key from the previous redraw. */
+  if (block->oldblock == nullptr) {
+    return nullptr;
+  }
+  for (const std::unique_ptr<Button> &old_but : block->oldblock->buttons_ptrs) {
+    if (old_but->type != ButtonType::Image) {
+      continue;
+    }
+    ButtonImage *old_image_but = static_cast<ButtonImage *>(old_but.get());
+    if (old_image_but->key != key) {
+      continue;
+    }
+    return old_image_but;
+  }
+  return nullptr;
+}
+
+bool Layout::image(const StringRef key, const FunctionRef<ImBuf *()> create_fn)
+{
+  BLI_assert(!key.is_empty());
+  Block *block = this->block();
+
+  ImBuf *ibuf = nullptr;
+  if (ButtonImage *old_but = image_find_in_old_block(block, key)) {
+    ibuf = reinterpret_cast<ImBuf *>(std::exchange(old_but->poin, nullptr));
+    old_but->key.clear();
+  }
+  else {
+    ibuf = create_fn();
+  }
+
+  block_layout_set_current(block, this);
+  /* Placeholder size, the height is resolved from the final width. */
+  ButtonImage *but = static_cast<ButtonImage *>(
+      uiDefButImage(block, ibuf, 0, 0, UI_UNIT_X, ibuf ? UI_UNIT_Y : 0, nullptr));
+  but->key = key;
+  this->root_->use_dynamic_height = true;
+  return ibuf != nullptr;
 }
 
 void Layout::link(const StringRef url, const StringRef name, int icon)
@@ -3384,7 +3506,7 @@ PropertySplitWrapper uiItemPropertySplitWrapperCreate(Layout *parent_layout)
   PropertySplitWrapper split_wrapper = {nullptr};
 
   Layout *layout_row = &parent_layout->row(true);
-  Layout *layout_split = &layout_row->split(UI_ITEM_PROP_SEP_DIVIDE, true);
+  Layout *layout_split = &layout_row->split(Layout::PROPERTY_SPLIT_FACTOR, true);
 
   split_wrapper.label_column = &layout_split->column(true);
   split_wrapper.label_column->alignment_set(LayoutAlign::Right);
@@ -3421,7 +3543,7 @@ void uiItemLDrag(Layout *layout, PointerRNA *ptr, StringRef name, int icon)
 {
   Button *but = uiItem_simple(layout, name, icon);
 
-  if (ptr && ptr->type) {
+  if (ptr && ptr->has_type()) {
     if (RNA_struct_is_ID(ptr->type)) {
       button_drag_set_id(but, ptr->owner_id);
     }
@@ -3552,17 +3674,22 @@ void Layout::menu_fn(const StringRefNull name, int icon, MenuCreateFunc func, vo
     return;
   }
 
-  item_menu(this, name, icon, func, arg, nullptr, "", false);
+  item_menu(this, name, icon, func, arg, nullptr, "", false, nullptr, nullptr);
 }
 
-void Layout::menu_fn_argN_free(const StringRefNull name, int icon, MenuCreateFunc func, void *argN)
+void Layout::menu_fn_argN_free(const StringRefNull name,
+                               int icon,
+                               MenuCreateFunc func,
+                               void *argN,
+                               void (*argN_free_fn)(void *argN),
+                               void *(*argN_copy_fn)(const void *argN))
 {
   if (!func) {
     return;
   }
 
   /* Second 'argN' only ensures it gets freed. */
-  item_menu(this, name, icon, func, argN, argN, "", false);
+  item_menu(this, name, icon, func, argN, argN, "", false, argN_free_fn, argN_copy_fn);
 }
 
 struct MenuItemLevel {
@@ -3583,9 +3710,6 @@ static int menu_item_enum_opname_menu_active(bContext *C, Button *but, MenuItemL
     return -1;
   }
 
-  const EnumPropertyItem *item_array = nullptr;
-  bool free;
-  int totitem;
   PointerRNA ptr = WM_operator_properties_create_ptr(ot);
   /* so the context is passed to itemf functions (some need it) */
   WM_operator_properties_sanitize(&ptr, false);
@@ -3593,13 +3717,10 @@ static int menu_item_enum_opname_menu_active(bContext *C, Button *but, MenuItemL
   if (!prop) {
     return -1;
   }
-  RNA_property_enum_items_gettexted(C, &ptr, prop, &item_array, &totitem, &free);
-  int active = RNA_enum_from_name(item_array, but->str.c_str());
-  if (free) {
-    MEM_delete(item_array);
-  }
-
-  return active;
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> item_array = RNA_property_enum_items_gettexted(
+      C, &ptr, prop, items_buffer);
+  return RNA_enum_from_name(item_array, but->str.c_str());
 }
 
 static void menu_item_enum_opname_menu(bContext *C, Layout *layout, void *arg)
@@ -3658,7 +3779,7 @@ PointerRNA Layout::op_menu_enum(const bContext *C,
   /* Use the menu button as owner for the operator properties, which will then be passed to the
    * individual menu items. */
   but->opptr = MEM_new<PointerRNA>("uiButOpPtr", WM_operator_properties_create_ptr(ot));
-  BLI_assert(but->opptr->data == nullptr);
+  BLI_assert(!*but->opptr);
   WM_operator_properties_alloc(
       &but->opptr, reinterpret_cast<IDProperty **>(&but->opptr->data), ot->idname);
 
@@ -3686,7 +3807,7 @@ PointerRNA Layout::op_menu_enum(const bContext *C,
   if (!ot->srna) {
     item_disabled(this, opname.c_str());
     RNA_warning_bare("UILayout.operator_menu_enum(): operator missing srna '%s'", opname.c_str());
-    return PointerRNA_NULL;
+    return {};
   }
 
   return this->op_menu_enum(C, ot, propname, name, icon);
@@ -3764,6 +3885,9 @@ void LayoutInternal::layout_estimate(Layout *layout)
 void LayoutInternal::layout_resolve(Layout *layout)
 {
   layout->resolve();
+  if (layout->root_->use_dynamic_height) {
+    layout->resolve_dynamic_height();
+  }
 }
 
 /* single-row layout */
@@ -4222,8 +4346,18 @@ void LayoutItemPanelHeader::resolve_impl()
   const int2 size = item->size();
   y_ -= size.y;
   item_position(item, x_, y_, w_, size.y);
+  this->index = panel->runtime->layout_panels.headers.size();
   panel->runtime->layout_panels.headers.append(
       {float(y_), float(y_ + h_), open_prop_owner, open_prop_name});
+}
+
+void LayoutItemPanelHeader::resolve_dynamic_height()
+{
+  Layout::resolve_dynamic_height();
+  const Panel *panel = this->root_panel();
+  LayoutPanelHeader &header = panel->runtime->layout_panels.headers[this->index];
+  header.start_y = float(y_);
+  header.end_y = float(y_ + h_);
 }
 
 /* panel body layout */
@@ -4232,10 +4366,21 @@ void LayoutItemPanelBody::resolve_impl()
   Panel *panel = this->root_panel();
   LayoutColumn::resolve_impl();
   const int space = LayoutInternal::layout_space_get(this->parent_);
+  this->index = panel->runtime->layout_panels.bodies.size();
   panel->runtime->layout_panels.bodies.append({
       float(y_ - space),
       float(y_ + h_ + space),
   });
+}
+
+void LayoutItemPanelBody::resolve_dynamic_height()
+{
+  Layout::resolve_dynamic_height();
+  const Panel *panel = this->root_panel();
+  LayoutPanelBody &body = panel->runtime->layout_panels.bodies[this->index];
+  const int space = LayoutInternal::layout_space_get(this->parent_);
+  body.start_y = float(y_ - space);
+  body.end_y = float(y_ + h_ + space);
 }
 
 /* box layout */
@@ -4292,6 +4437,15 @@ void LayoutItemBx::resolve_impl()
   but->rect.xmin = x_;
   but->rect.ymin = y_;
   but->rect.xmax = x_ + w_;
+  but->rect.ymax = y_ + h_;
+}
+
+void LayoutItemBx::resolve_dynamic_height()
+{
+  Layout::resolve_dynamic_height();
+  /* roundbox around the sublayout */
+  Button *but = this->roundbox;
+  but->rect.ymin = y_;
   but->rect.ymax = y_ + h_;
 }
 
@@ -4971,10 +5125,78 @@ PanelLayout Layout::panel_prop(const bContext *C,
                                PointerRNA *open_prop_owner,
                                const StringRefNull open_prop_name)
 {
+  PanelLayout panel_layout = this->panel_prop_custom_header(C, open_prop_owner, open_prop_name);
+  if (!panel_layout.header) {
+    return panel_layout;
+  }
+  panel_layout.header->panel_header_arrow(panel_layout.body != nullptr);
+  if (panel_layout.body) {
+    block_layout_set_current(this->block(), panel_layout.body);
+  }
+  return panel_layout;
+}
+
+void Layout::panel_header_arrow(const bool is_open)
+{
+  Block *block = this->block();
+  block_layout_set_current(block, this);
+
+  const bool is_popup = block_is_popup_any(block);
+  bool inside_layout_panel = false;
+
+  if (is_popup) {
+    Layout *parent = this;
+    while (parent) {
+      inside_layout_panel = parent->type_ == ItemType::LayoutPanelBody;
+      parent = parent->parent_;
+      if (inside_layout_panel) {
+        break;
+      }
+    }
+  }
+  if (!is_popup || inside_layout_panel) {
+    uiDefBut(block,
+             ButtonType::Sepr,
+             "",
+             0,
+             0,
+             std::round(0.85 * UI_UNIT_X - float(root_->style->panelspace)),
+             0,
+             nullptr,
+             0.0,
+             0.0,
+             "");
+  }
+  const int icon = is_open ? ICON_DOWNARROW_HLT : ICON_RIGHTARROW;
+  const int icon_width = (UI_UNIT_X * 0.9) + 1.1f * UI_SCALE_FAC;
+  uiDefIconTextBut(block, ButtonType::Label, icon, "", 0, 0, icon_width, UI_UNIT_Y, nullptr, "");
+}
+
+PanelLayout Layout::panel_prop_custom_header(const bContext *C,
+                                             PointerRNA *open_prop_owner,
+                                             const StringRefNull open_prop_name)
+{
+  PropertyRNA *prop = RNA_struct_find_property(open_prop_owner, open_prop_name.c_str());
+
+  if (!prop) {
+    item_disabled(this, open_prop_name.c_str());
+    RNA_warning_bare("UILayout.panel_prop(): property not found: %s.%s",
+                     RNA_struct_identifier(open_prop_owner->type),
+                     open_prop_name.c_str());
+    return PanelLayout{};
+  }
+  if (RNA_property_type(prop) != PROP_BOOLEAN) {
+    item_disabled(this, open_prop_name.c_str());
+    RNA_warning_bare("UILayout.panel_prop(): %s.%s is not an boolean property",
+                     RNA_struct_identifier(open_prop_owner->type),
+                     open_prop_name.c_str());
+    return PanelLayout{};
+  }
+
   const ARegion *region = CTX_wm_region(C);
 
-  const bool is_real_open = RNA_boolean_get(open_prop_owner, open_prop_name.c_str());
-  const bool search_filter_active = region->flag & RGN_FLAG_SEARCH_FILTER_ACTIVE;
+  const bool is_real_open = RNA_property_boolean_get(open_prop_owner, prop);
+  const bool search_filter_active = region && (region->flag & RGN_FLAG_SEARCH_FILTER_ACTIVE);
   const bool is_open = is_real_open || search_filter_active;
 
   PanelLayout panel_layout{};
@@ -4985,41 +5207,7 @@ PanelLayout Layout::panel_prop(const bContext *C,
     header_litem->open_prop_owner = *open_prop_owner;
     header_litem->open_prop_name = open_prop_name;
 
-    Layout *row = &header_litem->row(true);
-
-    Block *block = row->block();
-
-    const bool is_popup = block_is_popup_any(block);
-    bool inside_layout_panel = false;
-
-    if (is_popup) {
-      Layout *parent = this;
-      while (parent) {
-        inside_layout_panel = parent->type_ == ItemType::LayoutPanelBody;
-        parent = parent->parent_;
-        if (inside_layout_panel) {
-          break;
-        }
-      }
-    }
-    if (!is_popup || inside_layout_panel) {
-      uiDefBut(this->block(),
-               ButtonType::Sepr,
-               "",
-               0,
-               0,
-               std::round(0.85 * UI_UNIT_X - float(root_->style->panelspace)),
-               0,
-               nullptr,
-               0.0,
-               0.0,
-               "");
-    }
-    const int icon = is_open ? ICON_DOWNARROW_HLT : ICON_RIGHTARROW;
-    const int icon_width = (UI_UNIT_X * 0.9) + 1.1f * UI_SCALE_FAC;
-    uiDefIconTextBut(block, ButtonType::Label, icon, "", 0, 0, icon_width, UI_UNIT_Y, nullptr, "");
-
-    panel_layout.header = row;
+    panel_layout.header = &header_litem->row(true);
   }
 
   if (!is_open) {
@@ -5043,6 +5231,9 @@ PanelLayout Layout::panel_prop_with_bool_header(const bContext *C,
                                                 const std::optional<StringRef> label)
 {
   PanelLayout panel_layout = this->panel_prop(C, open_prop_owner, open_prop_name);
+  if (!panel_layout.header) {
+    return panel_layout;
+  }
 
   Layout *panel_header = panel_layout.header;
   panel_header->flag_ &= ~(ItemInternalFlag::PropSep | ItemInternalFlag::PropDecorate |
@@ -5058,6 +5249,9 @@ Layout *Layout::panel_prop(const bContext *C,
                            const StringRef label)
 {
   PanelLayout panel_layout = this->panel_prop(C, open_prop_owner, open_prop_name);
+  if (!panel_layout.header) {
+    return nullptr;
+  }
   panel_layout.header->label(label, ICON_NONE);
 
   return panel_layout.body;
@@ -5227,6 +5421,20 @@ Layout &Layout::list_box(uiList *ui_list, PointerRNA *actptr, PropertyRNA *actpr
   return *item_box;
 }
 
+Layout &Layout::list_box(uiList *ui_list, int *active_index)
+{
+  LayoutItemBx *item_box = layout_box(this, ButtonType::ListBox);
+  Button *but = item_box->roundbox;
+
+  but->custom_data = ui_list;
+
+  /* The rows bind to the same pointer, see #listbox_contains_listrow. */
+  but->poin = reinterpret_cast<char *>(active_index);
+  but->pointype = ButPointerType::Int;
+
+  return *item_box;
+}
+
 Layout &Layout::absolute(bool align)
 {
   Layout *litem = MEM_new<LayoutAbsolute>(__func__);
@@ -5367,30 +5575,18 @@ static bool button_matches_search_filter(Button *but, const char *search_filter)
     if (but->type == ButtonType::Menu) {
       PointerRNA *ptr = &but->rnapoin;
       PropertyRNA *enum_prop = but->rnaprop;
-      int items_len;
-      const EnumPropertyItem *items_array = nullptr;
-      bool free;
-      RNA_property_enum_items_gettexted(nullptr, ptr, enum_prop, &items_array, &items_len, &free);
-      if (items_array == nullptr) {
-        return false;
-      }
+      Vector<EnumPropertyItem> items_buffer;
+      const Span<EnumPropertyItem> items_array = RNA_property_enum_items_gettexted(
+          nullptr, ptr, enum_prop, items_buffer);
 
-      bool found = false;
-      for (int i = 0; i < items_len; i++) {
+      for (const EnumPropertyItem &item : items_array) {
         /* Check for nullptr name field which enums use for separators. */
-        if (items_array[i].name == nullptr) {
+        if (item.name == nullptr) {
           continue;
         }
-        if (BLI_strcasestr(items_array[i].name, search_filter)) {
-          found = true;
-          break;
+        if (BLI_strcasestr(item.name, search_filter)) {
+          return true;
         }
-      }
-      if (free) {
-        MEM_delete(const_cast<EnumPropertyItem *>(items_array));
-      }
-      if (found) {
-        return true;
       }
     }
   }
@@ -5604,6 +5800,117 @@ void Layout::resolve()
   }
 }
 
+static void resolve_label_multiline(ButtonLabel *button)
+{
+  int icon_pad = 0;
+  if (button->flag & UI_HAS_ICON) {
+    icon_pad = UI_UNIT_X * (text_pad_none.icon + text_pad_none.text);
+  }
+  label_multiline_wrap_lines(button, icon_pad);
+  const float line_height = ui::fontstyle_height_max(UI_FSTYLE_WIDGET);
+  /* Top and bottom text padding. */
+  const float padding = std::max(UI_UNIT_Y - line_height, 0.0f);
+  int lines = button->wrap_cache->wrapped_lines.size();
+  if (button->max_lines > 0) {
+    lines = std::min(button->max_lines, lines);
+  }
+  const float height = padding + line_height * lines;
+  button->rect.ymin = button->rect.ymax - std::max<float>(UI_UNIT_Y, height);
+}
+
+/** Keep the image aspect ratio for the resolved button width. */
+static void resolve_image_height(Button *button)
+{
+  const ImBuf *ibuf = reinterpret_cast<const ImBuf *>(button->poin);
+  if (ibuf == nullptr || ibuf->x <= 0 || ibuf->y <= 0) {
+    return;
+  }
+  const float height = BLI_rctf_size_x(&button->rect) * ibuf->y / ibuf->x;
+  button->rect.ymin = button->rect.ymax - std::max(height, 1.0f);
+}
+
+void Layout::resolve_dynamic_height()
+{
+  if (this->items().is_empty()) {
+    return;
+  }
+  /* Extra vertical offset. */
+  int y_offs = 0;
+
+  /* For simplicity a column is a grid of n rows and 1 columns, and a row is a grid of 1 rows and n
+   * columns. */
+  const LayoutDirection direction = this->type() == ItemType::LayoutRoot ?
+                                        this->root_->direction :
+                                    this->type() == ItemType::LayoutSplit ?
+                                        LayoutDirection::Horizontal :
+                                        this->local_direction();
+  int rows = direction == LayoutDirection::Vertical ? this->items().size() : 1;
+  int cols = direction == LayoutDirection::Horizontal ? this->items().size() : 1;
+  bool row_major = direction == LayoutDirection::Vertical;
+
+  if (const LayoutItemGridFlow *flow = this->type() == ItemType::LayoutGridFlow ?
+                                           static_cast<const LayoutItemGridFlow *>(this) :
+                                           nullptr)
+  {
+    row_major = flow->row_major;
+    rows = flow->tot_rows;
+    cols = flow->tot_columns;
+  }
+  if (const LayoutItemFlow *flow = this->type() == ItemType::LayoutColumnFlow ?
+                                       static_cast<const LayoutItemFlow *>(this) :
+                                       nullptr)
+  {
+    row_major = false;
+    cols = flow->totcol;
+    rows = std::ceil(float(flow->items().size() / float(std::max(cols, 1))));
+  }
+  /* Dynamic height is resolved row by row, and each row pushes down following rows. */
+  for (const int row : IndexRange(rows)) {
+    /* Maximum sub-item height in the row before resolving its dynamic height. */
+    int max_row_subitem_height = 0;
+    /* Maximum sub-item height in the row after resolving its dynamic height. */
+    int max_row_subitem_height_new = 0;
+
+    for (const int col : IndexRange(cols)) {
+      const int i = (row_major ? (row * cols + col) : (col * rows + row));
+      if (i >= this->items_.size()) {
+        continue;
+      }
+      Item *subitem = this->items_[i];
+      const int2 size = subitem->size();
+      max_row_subitem_height = std::max(max_row_subitem_height, size.y);
+
+      /* Apply accumulated offset from previous rows. */
+      item_translate_y(subitem, -y_offs);
+
+      /* Resolve sub-item dynamic height. */
+      if (subitem->type() == ItemType::Button) {
+        const auto *sub_bitem = static_cast<const ButtonItem *>(subitem);
+        if (button_label_is_multiline(sub_bitem->but)) {
+          resolve_label_multiline(static_cast<ButtonLabel *>(sub_bitem->but));
+        }
+        else if (button_label_is_markdown(sub_bitem->but)) {
+          label_markdown_resolve(static_cast<ButtonLabel *>(sub_bitem->but));
+        }
+        else if (sub_bitem->but->type == ButtonType::Image) {
+          resolve_image_height(sub_bitem->but);
+        }
+      }
+      else {
+        static_cast<Layout *>(subitem)->resolve_dynamic_height();
+      }
+      const int2 new_size = subitem->size();
+      max_row_subitem_height_new = std::max(max_row_subitem_height_new, new_size.y);
+    }
+    /* Apply this row's extra height as offset to following rows. */
+    y_offs += std::max(max_row_subitem_height_new - max_row_subitem_height, 0);
+  }
+
+  /* Apply change in height to this layout. */
+  this->y_ -= y_offs;
+  this->h_ += y_offs;
+}
+
 static int2 layout_end(Layout *layout)
 {
   LayoutInternal::layout_estimate(layout);
@@ -5659,6 +5966,7 @@ Layout &block_layout(Block *block,
   root->block = block;
   root->padding = padding;
   root->opcontext = wm::OpCallContext::InvokeRegionWin;
+  root->direction = dir;
   const char *func = __func__;
   Layout *layout = [&]() -> Layout * {
     switch (type) {
@@ -5857,6 +6165,10 @@ int2 block_layout_resolve(Block *block)
   }
 
   block->layouts.clear_no_delete();
+
+  /* Link hit-targets need final button positions from layout resolve. */
+  label_markdown_create_link_buttons(block);
+
   return block_size;
 }
 bool block_layout_needs_resolving(const Block *block)
@@ -5983,7 +6295,7 @@ void Layout::context_set_from_but(const Button *but)
     this->context_ptr_set("button_operator", but->opptr);
   }
 
-  if (but->rnapoin.data && but->rnaprop) {
+  if (but->rnapoin && but->rnaprop) {
     /* TODO: index could be supported as well */
     PointerRNA ptr_prop = RNA_pointer_create_discrete(nullptr, RNA_Property, but->rnaprop);
     this->context_ptr_set("button_prop", &ptr_prop);

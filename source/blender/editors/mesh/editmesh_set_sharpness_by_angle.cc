@@ -17,6 +17,7 @@
 #include "BKE_mesh_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "DEG_depsgraph.hh"
@@ -39,12 +40,12 @@ static wmOperatorStatus set_sharpness_by_angle_exec(bContext *C, wmOperator *op)
 
   for (Object *object : objects) {
     Mesh &mesh = *id_cast<Mesh *>(object->data);
-    BMEditMesh *em = mesh.runtime->edit_mesh.get();
+    BMesh *bm = BKE_editmesh_bmesh_ensure(&mesh);
 
     bool changed = false;
     BMIter iter;
     BMEdge *e;
-    BM_ITER_MESH (e, &iter, em->bm, BM_EDGES_OF_MESH) {
+    BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
       if (!BM_elem_flag_test(e, BM_ELEM_SELECT)) {
         continue;
       }
@@ -63,7 +64,7 @@ static wmOperatorStatus set_sharpness_by_angle_exec(bContext *C, wmOperator *op)
     }
 
     if (changed) {
-      BKE_editmesh_lnorspace_update(em);
+      BKE_editmesh_lnorspace_update(bm);
       DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
       WM_event_add_notifier(C, NC_GEOM | ND_DATA, &mesh.id);
     }
@@ -83,23 +84,17 @@ void MESH_OT_set_sharpness_by_angle(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  PropertyRNA *prop = RNA_def_float_rotation(ot->srna,
-                                             "angle",
-                                             0,
-                                             nullptr,
-                                             math::AngleRadian::from_degree(0.01f).radian(),
-                                             math::AngleRadian::from_degree(180.0f).radian(),
-                                             "Angle",
-                                             "",
-                                             math::AngleRadian::from_degree(1.0f).radian(),
-                                             math::AngleRadian::from_degree(180.0f).radian());
-  RNA_def_property_float_default(prop, math::AngleRadian::from_degree(30.0f).radian());
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("angle", PROP_ANGLE)
+      .label("Angle")
+      .range(math::AngleRadian::from_degree(0.01f).radian(),
+             math::AngleRadian::from_degree(180.0f).radian())
+      .soft_range(math::AngleRadian::from_degree(1.0f).radian(),
+                  math::AngleRadian::from_degree(180.0f).radian())
+      .default_value(math::AngleRadian::from_degree(30.0f).radian());
 
-  RNA_def_boolean(ot->srna,
-                  "extend",
-                  false,
-                  "Extend",
-                  "Add new sharp edges without clearing existing sharp edges");
+  srna.add_bool("extend").label("Extend").description(
+      "Add new sharp edges without clearing existing sharp edges");
 }
 
 }  // namespace blender::ed::mesh

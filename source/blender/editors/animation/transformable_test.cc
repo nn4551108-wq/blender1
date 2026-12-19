@@ -1,10 +1,16 @@
+/* SPDX-FileCopyrightText: 2026 Blender Authors
+ *
+ * SPDX-License-Identifier: Apache-2.0 */
 
 #include "BLI_listbase.hh"
+#include "BLI_math_base.hh"
 #include "BLI_math_base_c.hh"
 #include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BKE_action.hh"
 #include "BKE_armature.hh"
+#include "BKE_idprop.hh"
 #include "BKE_idtype.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
@@ -36,11 +42,13 @@ class TransformableTest : public testing::Test {
     /* BKE_id_free() hits a code path that uses CLOG, which crashes if not initialized properly. */
     CLG_init();
     BKE_idtype_init();
+    IDP_struct_type_init();
     RNA_init();
   }
 
   static void TearDownTestSuite()
   {
+    IDP_struct_type_exit();
     CLG_exit();
     RNA_exit();
   }
@@ -50,7 +58,7 @@ class TransformableTest : public testing::Test {
     bmain = BKE_main_new();
 
     Bone *bone = MEM_new<Bone>("BONE");
-    STRNCPY(bone->name, "Bone");
+    STRNCPY_UTF8(bone->name, "Bone");
 
     armature = BKE_armature_add(bmain, "Armature");
     BLI_addtail(&armature->bonebase, bone);
@@ -156,8 +164,8 @@ TEST_F(TransformableTest, transformable_blend_rotation_to)
   EXPECT_NEAR(current_rotation.values[1], 0.38268f, 0.001);
 
   /* Checking that the result is different from linear interpolation. */
-  EXPECT_NE(current_rotation.values[0], interpf(0.707107f, 1.0f, 0.5f));
-  EXPECT_NE(current_rotation.values[1], interpf(0.707107f, 0.0f, 0.5f));
+  EXPECT_NE(current_rotation.values[0], math::interpolate(1.0f, 0.707107f, 0.5f));
+  EXPECT_NE(current_rotation.values[1], math::interpolate(0.0f, 0.707107f, 0.5f));
 
   transformable.set_rotation(identity_rotation(ROT_MODE_QUAT));
   /* Using the generic blend function assumes that the given values are in the rotation mode that

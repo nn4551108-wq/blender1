@@ -35,10 +35,9 @@ class Wireframe : Overlay {
   struct ColoringPass {
     PassMain::Sub *curves_ps_ = nullptr;
     PassMain::Sub *mesh_ps_ = nullptr;
-    /* Variant for meshes that force drawing all edges. */
-    PassMain::Sub *mesh_all_edges_ps_ = nullptr;
     PassMain::Sub *points_ps_ = nullptr;
     PassMain::Sub *pointcloud_ps_ = nullptr;
+    PassMain::Sub *gsplat_ps_ = nullptr;
   } colored, non_colored;
 
   /* Copy of the depth buffer to be able to read it during wireframe rendering. */
@@ -61,7 +60,6 @@ class Wireframe : Overlay {
     const bool is_selection = res.is_selection();
     const bool do_smooth_lines = (U.gpu_flag & USER_GPU_FLAG_OVERLAY_SMOOTH_WIRE) != 0;
     const bool is_transform = (G.moving & G_TRANSFORM_OBJ) != 0;
-    const float wire_threshold = wire_discard_threshold_get(state.overlay.wireframe_threshold);
 
     gpu::Texture **depth_tex = (state.xray_enabled) ? &res.depth_tx : &tmp_depth_tx_;
     if (is_selection) {
@@ -81,32 +79,29 @@ class Wireframe : Overlay {
                      state.clipping_plane_count);
       res.select_bind(pass);
 
-      auto shader_pass =
-          [&](gpu::Shader *shader, const char *name, bool use_coloring, float wire_threshold) {
-            auto &sub = pass.sub(name);
-            if (res.shaders->wireframe_mesh.get() == shader) {
-              sub.specialize_constant(shader, "use_custom_depth_bias", do_smooth_lines);
-            }
-            sub.shader_set(shader);
-            sub.bind_texture("depth_tx", depth_tex);
-            sub.push_constant("wire_opacity", state.overlay.wireframe_opacity);
-            sub.push_constant("is_transform", is_transform);
-            sub.push_constant("color_type", state.v3d->shading.wire_color_type);
-            sub.push_constant("use_coloring", use_coloring);
-            sub.push_constant("wire_step_param", wire_threshold);
-            sub.push_constant("ndc_offset_factor", &state.ndc_offset_factor);
-            sub.push_constant("is_hair", false);
-            return &sub;
-          };
+      auto shader_pass = [&](gpu::Shader *shader, const char *name, bool use_coloring) {
+        auto &sub = pass.sub(name);
+        if (res.shaders->wireframe_mesh.get() == shader) {
+          sub.specialize_constant(shader, "use_custom_depth_bias", do_smooth_lines);
+        }
+        sub.shader_set(shader);
+        sub.bind_texture("depth_tx", depth_tex);
+        sub.push_constant("wire_opacity", state.overlay.wireframe_opacity);
+        sub.push_constant("is_transform", is_transform);
+        sub.push_constant("color_type", state.v3d->shading.wire_color_type);
+        sub.push_constant("use_coloring", use_coloring);
+        sub.push_constant("ndc_offset_factor", &state.ndc_offset_factor);
+        return &sub;
+      };
 
       auto coloring_pass = [&](ColoringPass &ps, bool use_color) {
         overlay::ShaderModule &sh = *res.shaders;
-        ps.mesh_ps_ = shader_pass(sh.wireframe_mesh.get(), "Mesh", use_color, wire_threshold);
-        ps.mesh_all_edges_ps_ = shader_pass(sh.wireframe_mesh.get(), "Wire", use_color, 1.0f);
-        ps.points_ps_ = shader_pass(sh.wireframe_points.get(), "Points", use_color, 1.0f);
+        ps.mesh_ps_ = shader_pass(sh.wireframe_mesh.get(), "Mesh", use_color);
+        ps.points_ps_ = shader_pass(sh.wireframe_points.get(), "Points", use_color);
         ps.pointcloud_ps_ = shader_pass(
-            sh.wireframe_points_with_radius.get(), "PtCloud", use_color, 1.0f);
-        ps.curves_ps_ = shader_pass(sh.wireframe_curve.get(), "Curve", use_color, 1.0f);
+            sh.wireframe_points_with_radius.get(), "PtCloud", use_color);
+        ps.gsplat_ps_ = shader_pass(sh.wireframe_gsplat.get(), "GSplat", use_color);
+        ps.curves_ps_ = shader_pass(sh.wireframe_curve.get(), "Curve", use_color);
       };
 
       coloring_pass(non_colored, false);
@@ -136,19 +131,19 @@ class Wireframe : Overlay {
     ColoringPass &coloring = in_edit_paint_mode ? non_colored : colored;
     switch (ob_ref.object->type) {
       case OB_CURVES_LEGACY: {
-        gpu::Batch *geom = DRW_cache_curve_edge_wire_get(ob_ref.object);
+        Batch *geom = DRW_cache_curve_edge_wire_get(ob_ref.object);
         coloring.curves_ps_->draw(
             geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
         break;
       }
       case OB_FONT: {
-        gpu::Batch *geom = DRW_cache_text_edge_wire_get(ob_ref.object);
+        Batch *geom = DRW_cache_text_edge_wire_get(ob_ref.object);
         coloring.curves_ps_->draw(
             geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
         break;
       }
       case OB_SURF: {
-        gpu::Batch *geom = DRW_cache_surf_edge_wire_get(ob_ref.object);
+        Batch *geom = DRW_cache_surf_edge_wire_get(ob_ref.object);
         coloring.curves_ps_->draw(
             geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
         break;
@@ -158,8 +153,7 @@ class Wireframe : Overlay {
         break;
       case OB_GREASE_PENCIL: {
         if (show_surface_wire) {
-          gpu::Batch *geom = DRW_cache_grease_pencil_face_wireframe_get(state.scene,
-                                                                        ob_ref.object);
+          Batch *geom = DRW_cache_grease_pencil_face_wireframe_get(state.scene, ob_ref.object);
           coloring.curves_ps_->draw(
               geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
         }
@@ -183,30 +177,32 @@ class Wireframe : Overlay {
             ResourceHandleRange handle = manager.unique_handle(ob_ref);
 
             for (SculptBatch &batch : sculpt_batches_get(ob_ref.object, SCULPT_BATCH_WIREFRAME)) {
-              coloring.mesh_all_edges_ps_->draw(batch.batch, handle);
+              coloring.mesh_ps_->draw(batch.batch, handle);
             }
           }
           else if (!in_edit_mode || bypass_mode_check) {
             /* Only draw the wireframe in edit mode if object has edit cage.
              * Otherwise the wireframe will conflict with the edit cage drawing and produce
              * unpleasant aliasing. */
-            gpu::Batch *geom = DRW_cache_mesh_face_wireframe_get(ob_ref.object);
-            (all_edges ? coloring.mesh_all_edges_ps_ : coloring.mesh_ps_)
-                ->draw(geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
+            Batch *geom = all_edges ?
+                              DRW_cache_mesh_face_wireframe_get(ob_ref.object) :
+                              DRW_cache_mesh_face_wireframe_get(ob_ref.object, *state.scene);
+            coloring.mesh_ps_->draw(
+                geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
           }
         }
 
         /* Draw loose geometry. */
         if (!in_edit_paint_mode || bypass_mode_check) {
           const Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(*ob_ref.object);
-          gpu::Batch *geom;
+          Batch *geom;
           if ((mesh.edges_num == 0) && (mesh.verts_num > 0)) {
             geom = DRW_cache_mesh_all_verts_get(ob_ref.object);
             coloring.points_ps_->draw(
                 geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
           }
           else if ((geom = DRW_cache_mesh_loose_edges_get(ob_ref.object))) {
-            coloring.mesh_all_edges_ps_->draw(
+            coloring.mesh_ps_->draw(
                 geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
           }
         }
@@ -214,15 +210,24 @@ class Wireframe : Overlay {
       }
       case OB_POINTCLOUD: {
         if (show_surface_wire) {
-          gpu::Batch *geom = DRW_pointcloud_batch_cache_get_dots(ob_ref.object);
-          coloring.pointcloud_ps_->draw(
-              geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
+          ResourceHandleRange res_handle = manager.unique_handle(ob_ref);
+          Batch *batch_pointcloud = DRW_pointcloud_batch_cache_get_dots(ob_ref.object);
+          Batch *batch_gsplat = DRW_gsplat_batch_cache_get_dots(ob_ref.object);
+          if (batch_pointcloud) {
+            coloring.pointcloud_ps_->draw(
+                batch_pointcloud, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
+          }
+          if (batch_gsplat) {
+            draw::gsplat_sub_pass_setup(*coloring.gsplat_ps_, ob_ref, res_handle, nullptr);
+            coloring.gsplat_ps_->draw(
+                batch_gsplat, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
+          }
         }
         break;
       }
       case OB_VOLUME: {
         if (show_surface_wire) {
-          gpu::Batch *geom = DRW_cache_volume_face_wireframe_get(ob_ref.object);
+          Batch *geom = DRW_cache_volume_face_wireframe_get(ob_ref.object);
           if (geom == nullptr) {
             break;
           }
@@ -233,7 +238,7 @@ class Wireframe : Overlay {
                 geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
           }
           else {
-            coloring.mesh_all_edges_ps_->draw(
+            coloring.mesh_ps_->draw(
                 geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
           }
         }
@@ -283,15 +288,6 @@ class Wireframe : Overlay {
   }
 
  private:
-  float wire_discard_threshold_get(float threshold)
-  {
-    /* Use `sqrt` since the value stored in the edge is a variation of the cosine, so its square
-     * becomes more proportional with a variation of angle. */
-    threshold = sqrt(abs(threshold));
-    /* The maximum value (255 in the VBO) is used to force hide the edge. */
-    return math::interpolate(0.0f, 1.0f - (1.0f / 255.0f), threshold);
-  }
-
   static bool mesh_edit_wires_overlap(const ObjectRef &ob_ref, const bool in_edit_mode)
   {
     if (!in_edit_mode) {

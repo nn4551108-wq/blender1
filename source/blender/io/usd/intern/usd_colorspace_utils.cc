@@ -97,8 +97,11 @@ static pxr::TfToken get_source_color_space(const pxr::UsdShadeShader &usd_shader
     return pxr::TfToken();
   }
 
+  const pxr::UsdShadeAttributeVector attrs = color_space_input.GetValueProducingAttributes();
   pxr::VtValue color_space_val;
-  if (color_space_input.Get(&color_space_val) && color_space_val.IsHolding<pxr::TfToken>()) {
+  if (!attrs.empty() && attrs[0].Get(&color_space_val) &&
+      color_space_val.IsHolding<pxr::TfToken>())
+  {
     return color_space_val.UncheckedGet<pxr::TfToken>();
   }
 
@@ -106,7 +109,7 @@ static pxr::TfToken get_source_color_space(const pxr::UsdShadeShader &usd_shader
 }
 
 void colorspace_to_image_texture(const pxr::UsdShadeShader &usd_shader,
-                                 const pxr::UsdShadeInput &file_input,
+                                 const pxr::UsdAttribute &file_attr,
                                  const bool is_data,
                                  Image *image)
 {
@@ -117,7 +120,7 @@ void colorspace_to_image_texture(const pxr::UsdShadeShader &usd_shader,
   pxr::TfToken color_space = get_source_color_space(usd_shader);
 
   if (color_space.IsEmpty()) {
-    color_space = file_input.GetAttr().GetColorSpace();
+    color_space = file_attr.GetColorSpace();
   }
 
   if (color_space.IsEmpty()) {
@@ -132,25 +135,29 @@ void colorspace_to_image_texture(const pxr::UsdShadeShader &usd_shader,
   if (color_space == usdtokens::auto_) {
     /* If it's auto, determine whether to apply color correction based
      * on incoming connection (passed in from outer functions). */
-    STRNCPY_UTF8(image->colorspace_settings.name,
-                 IMB_colormanagement_role_colorspace_name_get(is_data ? COLOR_ROLE_DATA :
-                                                                        COLOR_ROLE_DEFAULT_BYTE));
+    IMB_colormanagement_colorspace_settings_set(
+        &image->colorspace_settings,
+        IMB_colormanagement_role_colorspace_name_get(is_data ? COLOR_ROLE_DATA :
+                                                               COLOR_ROLE_DEFAULT_BYTE));
   }
 
   else if (color_space == usdtokens::sRGB) {
-    STRNCPY_UTF8(image->colorspace_settings.name, IMB_colormanagement_srgb_colorspace_name_get());
+    IMB_colormanagement_colorspace_settings_set(&image->colorspace_settings,
+                                                IMB_colormanagement_srgb_colorspace_name_get());
   }
   /* Due to there being a lot of non-compliant USD assets out there, this is
    * a special case where we need to check for different spellings here.
    * On write, we are *only* using the correct, lower-case "raw" token. */
   else if (ELEM(color_space, usdtokens::data, usdtokens::RAW, usdtokens::raw)) {
-    STRNCPY_UTF8(image->colorspace_settings.name,
-                 IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_DATA));
+    IMB_colormanagement_colorspace_settings_set(
+        &image->colorspace_settings,
+        IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_DATA));
   }
   else {
     const ColorSpace *cs = IMB_colormanagement_space_get_named(color_space.GetText());
     if (cs) {
-      STRNCPY_UTF8(image->colorspace_settings.name, IMB_colormanagement_colorspace_get_name(cs));
+      IMB_colormanagement_colorspace_settings_set(&image->colorspace_settings,
+                                                  IMB_colormanagement_colorspace_get_name(cs));
     }
   }
 }

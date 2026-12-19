@@ -25,6 +25,7 @@
 
 #include "BLT_translation.hh"
 
+#include "BKE_compositor.hh"
 #include "BKE_context.hh"
 #include "BKE_image.hh"
 #include "BKE_lib_id.hh"
@@ -50,6 +51,7 @@
 #include "ED_screen.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -247,16 +249,20 @@ static wmOperatorStatus add_reroute_exec(bContext *C, wmOperator *op)
       bke::node_set_active(ntree, *reroute);
     }
 
-    bke::node_add_link(ntree,
-                       *item.value.from_node,
-                       *item.key,
-                       *reroute,
-                       *static_cast<bNodeSocket *>(reroute->inputs.first));
+    bNodeLink &link_from = bke::node_add_link(
+        ntree, *item.value.from_node, *item.key, *reroute, *reroute->inputs.first());
+
+    /* Mute resulting link if all cut links were muted as well. */
+    bke::node_link_set_mute(ntree,
+                            link_from,
+                            std::all_of(cuts.keys().begin(),
+                                        cuts.keys().end(),
+                                        [](const bNodeLink *link) { return link->is_muted(); }));
 
     /* Reconnect links from the original output socket to the new reroute. */
     for (bNodeLink *link : cuts.keys()) {
       link->fromnode = reroute;
-      link->fromsock = static_cast<bNodeSocket *>(reroute->outputs.first);
+      link->fromsock = reroute->outputs.first();
       BKE_ntree_update_tag_link_changed(&ntree);
     }
 
@@ -298,11 +304,14 @@ void NODE_OT_add_reroute(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
 
   /* properties */
-  PropertyRNA *prop;
-  prop = RNA_def_collection_runtime(ot->srna, "path", RNA_OperatorMousePath, "Path", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_collection("path")
+      .struct_type(RNA_OperatorMousePath)
+      .label("Path")
+      .hidden()
+      .skip_save();
   /* internal */
-  RNA_def_int(ot->srna, "cursor", WM_CURSOR_CROSS, 0, INT_MAX, "Cursor", "", 0, INT_MAX);
+  srna.add_int("cursor").label("Cursor").default_value(WM_CURSOR_CROSS).range(0, INT_MAX);
 }
 
 /** \} */
@@ -459,9 +468,12 @@ void NODE_OT_add_group(wmOperatorType *ot)
 
   WM_operator_properties_id_lookup(ot, true);
 
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "show_datablock_in_node", true, "Show the data-block selector in the node", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("show_datablock_in_node")
+      .label("Show the data-block selector in the node")
+      .default_value(true)
+      .hidden()
+      .skip_save();
 }
 
 /** \} */
@@ -599,8 +611,15 @@ static wmOperatorStatus node_swap_group_asset_invoke(bContext *C,
   RNA_collection_add(&ptr, "settings", &itemptr);
   RNA_string_set(&itemptr, "name", "node_tree");
 
-  std::string setting_value = "bpy.data.node_groups[\"" +
-                              std::string(BKE_id_name(node_group->id)) + "\"]";
+  /* Reference the node group by index.
+   *
+   * NOTE: #RNA_path_full_ID_py would be preferable, however its `(name, library-filepath)` key
+   * fails to resolve packed IDs (essentials assets for e.g.) since archive libraries share their
+   * file-path with the library they were packed from. As the expression is evaluated immediately,
+   * an index is reliable, so use it for now. */
+  const int node_group_index = BLI_findindex(&bmain.nodetrees, node_group);
+  BLI_assert(node_group_index != -1);
+  const std::string setting_value = fmt::format("bpy.data.node_groups[{}]", node_group_index);
   RNA_string_set(&itemptr, "value", setting_value.c_str());
 
   WM_operator_name_call_ptr(C, ot, wm::OpCallContext::InvokeDefault, &ptr, nullptr);
@@ -654,7 +673,7 @@ void NODE_OT_add_group_asset(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  asset::operator_asset_reference_props_register(*ot->srna);
+  asset::operator_asset_reference_props_register(ot->srna);
 }
 
 void NODE_OT_swap_group_asset(wmOperatorType *ot)
@@ -669,7 +688,7 @@ void NODE_OT_swap_group_asset(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  asset::operator_asset_reference_props_register(*ot->srna);
+  asset::operator_asset_reference_props_register(ot->srna);
 }
 
 /** \} */
@@ -981,7 +1000,7 @@ static wmOperatorStatus node_add_image_exec(bContext *C, wmOperator *op)
       continue;
     }
     if (type == GEO_NODE_IMAGE_TEXTURE) {
-      bNodeSocket *image_socket = static_cast<bNodeSocket *>(node->inputs.first);
+      bNodeSocket *image_socket = node->inputs.first();
       bNodeSocketValueImage *socket_value = static_cast<bNodeSocketValueImage *>(
           image_socket->default_value);
       socket_value->value = image;
@@ -990,6 +1009,11 @@ static wmOperatorStatus node_add_image_exec(bContext *C, wmOperator *op)
     else {
       node->id = id_cast<ID *>(image);
       bke::node_tag_update_id(*node);
+
+      ImageUser *iuser = ELEM(type, SH_NODE_TEX_IMAGE, SH_NODE_TEX_ENVIRONMENT) ?
+                             &static_cast<NodeTexImage *>(node->storage)->iuser :
+                             static_cast<ImageUser *>(node->storage);
+      BKE_image_signal(bmain, image, iuser, IMA_SIGNAL_USER_NEW_IMAGE);
     }
     BKE_ntree_update_tag_node_property(&node_tree, node);
     nodes.append(node);
@@ -1231,28 +1255,32 @@ static wmOperatorStatus node_add_import_node_exec(bContext *C, wmOperator *op)
   Main *bmain = CTX_data_main(C);
   SpaceNode *snode = CTX_wm_space_node(C);
   bNodeTree *ntree = snode->edittree;
+  const bool is_geometry_tree = ntree->type == NTREE_GEOMETRY;
 
   const Vector<std::string> paths = ed::io::paths_from_operator_properties(op->ptr);
 
   Vector<bNode *> new_nodes;
   for (const StringRefNull path : paths) {
     bNode *node = nullptr;
-    if (path.endswith(".csv")) {
+    if (is_geometry_tree && path.endswith(".csv")) {
       node = add_node(*C, "GeometryNodeImportCSV"_ustr, snode->runtime->cursor);
     }
-    else if (path.endswith(".obj")) {
+    else if (is_geometry_tree && path.endswith(".obj")) {
       node = add_node(*C, "GeometryNodeImportOBJ"_ustr, snode->runtime->cursor);
     }
-    else if (path.endswith(".ply")) {
+    else if (is_geometry_tree && path.endswith(".ply")) {
       node = add_node(*C, "GeometryNodeImportPLY"_ustr, snode->runtime->cursor);
     }
-    else if (path.endswith(".stl")) {
+    else if (is_geometry_tree && path.endswith(".spz")) {
+      node = add_node(*C, "GeometryNodeImportSPZ"_ustr, snode->runtime->cursor);
+    }
+    else if (is_geometry_tree && path.endswith(".stl")) {
       node = add_node(*C, "GeometryNodeImportSTL"_ustr, snode->runtime->cursor);
     }
     else if (path.endswith(".txt")) {
       node = add_node(*C, "GeometryNodeImportText"_ustr, snode->runtime->cursor);
     }
-    else if (path.endswith(".vdb")) {
+    else if (is_geometry_tree && path.endswith(".vdb")) {
       node = add_node(*C, "GeometryNodeImportVDB"_ustr, snode->runtime->cursor);
     }
 
@@ -1311,7 +1339,8 @@ static wmOperatorStatus node_add_import_node_invoke(bContext *C,
 static bool node_add_import_node_poll(bContext *C)
 {
   const SpaceNode *snode = CTX_wm_space_node(C);
-  return ED_operator_node_editable(C) && snode->nodetree->type == NTREE_GEOMETRY;
+  return ED_operator_node_editable(C) &&
+         ELEM(snode->nodetree->type, NTREE_GEOMETRY, NTREE_COMPOSIT);
 }
 
 void NODE_OT_add_import_node(wmOperatorType *ot)
@@ -1327,14 +1356,19 @@ void NODE_OT_add_import_node(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  PropertyRNA *prop;
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("directory", PROP_DIRPATH)
+      .label("Directory")
+      .description("Directory of the file")
+      .maxlength(FILE_MAX)
+      .hidden()
+      .skip_save();
 
-  prop = RNA_def_string_dir_path(
-      ot->srna, "directory", nullptr, FILE_MAX, "Directory", "Directory of the file");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-
-  prop = RNA_def_collection_runtime(ot->srna, "files", RNA_OperatorFileListElement, "Files", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_collection("files")
+      .struct_type(RNA_OperatorFileListElement)
+      .label("Files")
+      .hidden()
+      .skip_save();
 }
 
 /** \} */
@@ -1473,20 +1507,16 @@ void NODE_OT_add_group_input_node(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna,
-      "only_selected_sockets",
-      true,
-      "Only Selected Sockets",
-      "Include only selected sockets/panels in the added group input node");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(
-      ot->srna,
-      "all_panel_contents",
-      false,
-      "All Panel Contents",
-      "Include sockets in all selected panels, even if they have a panel toggle");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("only_selected_sockets")
+      .label("Only Selected Sockets")
+      .description("Include only selected sockets/panels in the added group input node")
+      .default_value(true)
+      .skip_save();
+  srna.add_bool("all_panel_contents")
+      .label("All Panel Contents")
+      .description("Include sockets in all selected panels, even if they have a panel toggle")
+      .skip_save();
 }
 
 /** \} */
@@ -1542,7 +1572,7 @@ static wmOperatorStatus node_add_color_exec(bContext *C, wmOperator *op)
     copy_v4_v4(input_color_storage->color, color);
   }
   else {
-    bNodeSocket *sock = static_cast<bNodeSocket *>(color_node->outputs.first);
+    bNodeSocket *sock = color_node->outputs.first();
     if (!sock) {
       BKE_report(op->reports, RPT_WARNING, "Could not find node color socket");
       return OPERATOR_CANCELLED;
@@ -1598,12 +1628,19 @@ void NODE_OT_add_color(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  RNA_def_float_color(
-      ot->srna, "color", 4, nullptr, 0.0, FLT_MAX, "Color", "Source color", 0.0, 1.0);
-  RNA_def_boolean(
-      ot->srna, "gamma", false, "Gamma Corrected", "The source color is gamma corrected");
-  RNA_def_boolean(
-      ot->srna, "has_alpha", false, "Has Alpha", "The source color contains an Alpha component");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("color", 4, PROP_COLOR)
+      .label("Color")
+      .description("Source color")
+      .range(0.0, FLT_MAX)
+      .soft_range(0.0, 1.0)
+      .step(1);
+  srna.add_bool("gamma")
+      .label("Gamma Corrected")
+      .description("The source color is gamma corrected");
+  srna.add_bool("has_alpha")
+      .label("Has Alpha")
+      .description("The source color contains an Alpha component");
 }
 
 /** \} */
@@ -1662,18 +1699,16 @@ static wmOperatorStatus new_node_tree_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static const EnumPropertyItem *new_node_tree_type_itemf(bContext * /*C*/,
-                                                        PointerRNA * /*ptr*/,
-                                                        PropertyRNA * /*prop*/,
-                                                        bool *r_free)
+static Span<EnumPropertyItem> new_node_tree_type_itemf(bContext * /*C*/,
+                                                       PointerRNA * /*ptr*/,
+                                                       PropertyRNA * /*prop*/,
+                                                       Vector<EnumPropertyItem> &r_items)
 {
-  return rna_node_tree_type_itemf(nullptr, nullptr, r_free);
+  return rna_node_tree_type_itemf(nullptr, nullptr, r_items);
 }
 
 void NODE_OT_new_node_tree(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "New Node Tree";
   ot->idname = "NODE_OT_new_node_tree";
@@ -1685,9 +1720,12 @@ void NODE_OT_new_node_tree(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_enum(ot->srna, "type", rna_enum_dummy_NULL_items, 0, "Tree Type", "");
-  RNA_def_enum_funcs(prop, new_node_tree_type_itemf);
-  RNA_def_string(ot->srna, "name", "NodeTree", MAX_ID_NAME - 2, "Name", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type")
+      .label("Tree Type")
+      .items(rna_enum_dummy_NULL_items)
+      .items_func(new_node_tree_type_itemf);
+  srna.add_string("name").label("Name").maxlength(MAX_ID_NAME - 2).default_value("NodeTree");
 }
 
 /** \} */
@@ -1724,12 +1762,15 @@ static wmOperatorStatus new_compositing_node_group_invoke(bContext *C,
   return new_compositing_node_group_exec(C, op);
 }
 
+/* Todo(#140111): Unused, remove in 6.0. */
 void NODE_OT_new_compositing_node_group(wmOperatorType *ot)
 {
   /* identifiers */
   ot->name = "New Compositing Node Group";
   ot->idname = "NODE_OT_new_compositing_node_group";
-  ot->description = "Create a new compositing node group and initialize it with default nodes";
+  ot->description =
+      "Create a new compositing node group and initialize it with default nodes. Deprecated and "
+      "will be removed in 6.0";
 
   /* api callbacks */
   ot->exec = new_compositing_node_group_exec;
@@ -1741,7 +1782,8 @@ void NODE_OT_new_compositing_node_group(wmOperatorType *ot)
   /* The default name of the new node tree can be translated if new data
    * translation is enabled, but since the user can choose it at invoke time,
    * the translation happens in the invoke callback instead of here. */
-  RNA_def_string(ot->srna, "name", nullptr, MAX_ID_NAME - 2, "Name", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("name").label("Name").maxlength(MAX_ID_NAME - 2);
 }
 
 /** \} */
@@ -1766,28 +1808,6 @@ static wmOperatorStatus duplicate_and_assign_node_tree(bContext *C, bNodeTree *s
   return OPERATOR_FINISHED;
 }
 
-static wmOperatorStatus duplicate_compositing_node_group_exec(bContext *C, wmOperator * /*op*/)
-{
-  Scene *scene = CTX_data_scene(C);
-  return duplicate_and_assign_node_tree(C, scene->compositing_node_group);
-}
-
-void NODE_OT_duplicate_compositing_node_group(wmOperatorType *ot)
-{
-  ot->name = "New Compositing Node Group";
-  ot->idname = "NODE_OT_duplicate_compositing_node_group";
-  ot->description = "Duplicate the currently assigned compositing node group.";
-
-  ot->exec = duplicate_compositing_node_group_exec;
-
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-}
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Duplicate Compositing Modifier Node Tree Operator
- * \{ */
 static wmOperatorStatus duplicate_compositing_modifier_node_group_exec(bContext *C,
                                                                        wmOperator * /*op*/)
 {
@@ -1867,31 +1887,11 @@ static void initialize_compositor_sequencer_node_group(const bContext *C,
   input_node->location[1] = 0.0f;
   bke::node_set_active(ntree, *input_node);
 
-  bNode *reroute = bke::node_add_static_node(C, ntree, NODE_REROUTE);
-  reroute->location[0] = 100.0f;
-  reroute->location[1] = -35.0f;
-
-  bNode *viewer = bke::node_add_static_node(C, ntree, CMP_NODE_VIEWER);
-  viewer->location[0] = 200.0f;
-  viewer->location[1] = -80.0f;
-
   bke::node_add_link(ntree,
                      *input_node,
-                     *static_cast<bNodeSocket *>(input_node->outputs.first),
-                     *reroute,
-                     *static_cast<bNodeSocket *>(reroute->inputs.first));
-
-  bke::node_add_link(ntree,
-                     *reroute,
-                     *static_cast<bNodeSocket *>(reroute->outputs.first),
+                     *input_node->outputs.first(),
                      *output_node,
-                     *static_cast<bNodeSocket *>(output_node->inputs.first));
-
-  bke::node_add_link(ntree,
-                     *reroute,
-                     *static_cast<bNodeSocket *>(reroute->outputs.first),
-                     *viewer,
-                     *static_cast<bNodeSocket *>(viewer->inputs.first));
+                     *output_node->inputs.first());
 
   BKE_ntree_update_after_single_tree_change(*CTX_data_main(C), ntree);
 }
@@ -1978,12 +1978,11 @@ void NODE_OT_new_compositor_sequencer_node_group(wmOperatorType *operator_type)
 
   operator_type->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_string(operator_type->srna,
-                 "name",
-                 DATA_("Sequencer Compositor Nodes"),
-                 MAX_ID_NAME - 2,
-                 "Name",
-                 "");
+  rna::StructBuilder srna = operator_type->srna;
+  srna.add_string("name")
+      .label("Name")
+      .maxlength(MAX_ID_NAME - 2)
+      .default_value(DATA_("Sequencer Compositor Nodes"));
 }
 
 /** \} */

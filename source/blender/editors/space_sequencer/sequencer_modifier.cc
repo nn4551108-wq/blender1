@@ -22,8 +22,10 @@
 #include "WM_api.hh"
 #include "WM_types.hh"
 
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
+#include "RNA_prototypes.hh"
 
 #include "SEQ_modifier.hh"
 #include "SEQ_relations.hh"
@@ -36,6 +38,50 @@
 
 namespace blender::ed::vse {
 
+/**
+ * If the "modifier" property is not set, fill the modifier property with the name of the modifier
+ * with a UI panel below the mouse cursor, unless a specific modifier is set with a context
+ * pointer. Used in order to apply modifier operators on hover over their panels.
+ */
+static bool strip_modifier_invoke_properties_with_hover(bContext *C,
+                                                        wmOperator *op,
+                                                        const wmEvent *event,
+                                                        wmOperatorStatus *r_retval)
+{
+  if (RNA_struct_property_is_set(op->ptr, "modifier")) {
+    return true;
+  }
+
+  /* Note that the context pointer is *not* the active modifier, it is set in UI layouts. */
+  PointerRNA ctx_ptr = CTX_data_pointer_get_type(C, "modifier", RNA_StripModifier);
+  if (ctx_ptr) {
+    StripModifierData *smd = static_cast<StripModifierData *>(ctx_ptr.data);
+    RNA_string_set(op->ptr, "modifier", smd->name);
+    return true;
+  }
+
+  PointerRNA *panel_ptr = ui::region_panel_custom_data_under_cursor(C, event);
+  if (panel_ptr == nullptr || !*panel_ptr) {
+    /* The operators using this function can typically be called from UIs that aren't related to
+     * the modifiers UI at all. So include #OPERATOR_PASS_THROUGH to not block events from reaching
+     * other operators/handlers. */
+    *r_retval = (OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED);
+    return false;
+  }
+
+  if (!RNA_struct_is_a(panel_ptr->type, RNA_StripModifier)) {
+    /* Work around multiple operators using the same shortcut. The operators for the other
+     * stacks in the property editor use the same key, and will not run after these return
+     * OPERATOR_CANCELLED. */
+    *r_retval = (OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED);
+    return false;
+  }
+
+  const StripModifierData *smd = static_cast<const StripModifierData *>(panel_ptr->data);
+  RNA_string_set(op->ptr, "modifier", smd->name);
+  return true;
+}
+
 /* -------------------------------------------------------------------- */
 /** \name Add modifier operator
  * \{ */
@@ -44,7 +90,7 @@ static wmOperatorStatus strip_modifier_add_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
   Strip *strip = seq::select_active_get(scene);
-  eStripModifierType type = eStripModifierType(RNA_enum_get(op->ptr, "type"));
+  eStripModifierType type = RNA_enum_get<eStripModifierType>(op->ptr, "type");
 
   StripModifierData *smd = seq::modifier_new(strip, nullptr, type);
   seq::modifier_persistent_uid_init(*strip, *smd);
@@ -55,10 +101,11 @@ static wmOperatorStatus strip_modifier_add_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static const EnumPropertyItem *filter_modifiers_by_sequence_type_itemf(bContext *C,
-                                                                       PointerRNA * /*ptr*/,
-                                                                       PropertyRNA * /*prop*/,
-                                                                       bool * /*r_free*/)
+static Span<EnumPropertyItem> filter_modifiers_by_sequence_type_itemf(
+    bContext *C,
+    PointerRNA * /*ptr*/,
+    PropertyRNA * /*prop*/,
+    Vector<EnumPropertyItem> & /*r_items*/)
 {
   if (C == nullptr) {
     return rna_enum_strip_modifier_type_items;
@@ -91,9 +138,12 @@ void SEQUENCER_OT_strip_modifier_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(ot->srna, "type", rna_enum_dummy_NULL_items, 0, "Type", "");
-  RNA_def_enum_funcs(prop, filter_modifiers_by_sequence_type_itemf);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SEQUENCE);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("type")
+             .label("Type")
+             .items(rna_enum_dummy_NULL_items)
+             .items_func(filter_modifiers_by_sequence_type_itemf)
+             .translation_context(BLT_I18NCONTEXT_ID_SEQUENCE);
   ot->prop = prop;
 }
 
@@ -108,11 +158,10 @@ static wmOperatorStatus strip_modifier_remove_exec(bContext *C, wmOperator *op)
   Scene *scene = CTX_data_sequencer_scene(C);
   Strip *strip = seq::select_active_get(scene);
   char name[MAX_NAME];
-  StripModifierData *smd;
 
   RNA_string_get(op->ptr, "name", name);
 
-  smd = seq::modifier_find_by_name(strip, name);
+  StripModifierData *smd = seq::modifier_find_by_name(strip, name);
   if (!smd) {
     return OPERATOR_CANCELLED;
   }
@@ -132,8 +181,6 @@ static wmOperatorStatus strip_modifier_remove_exec(bContext *C, wmOperator *op)
 
 void SEQUENCER_OT_strip_modifier_remove(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Remove Strip Modifier";
   ot->idname = "SEQUENCER_OT_strip_modifier_remove";
@@ -147,8 +194,13 @@ void SEQUENCER_OT_strip_modifier_remove(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_string(ot->srna, "name", "Name", MAX_NAME, "Name", "Name of modifier to remove");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("name")
+      .label("Name")
+      .description("Name of modifier to remove")
+      .maxlength(MAX_NAME)
+      .default_value("Name")
+      .hidden();
 }
 
 /** \} */
@@ -205,12 +257,9 @@ static wmOperatorStatus strip_modifier_move_exec(bContext *C, wmOperator *op)
 
 void SEQUENCER_OT_strip_modifier_move(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   static const EnumPropertyItem direction_items[] = {
       {SEQ_MODIFIER_MOVE_UP, "UP", 0, "Up", "Move modifier up in the stack"},
       {SEQ_MODIFIER_MOVE_DOWN, "DOWN", 0, "Down", "Move modifier down in the stack"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -226,10 +275,18 @@ void SEQUENCER_OT_strip_modifier_move(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_string(ot->srna, "name", "Name", MAX_NAME, "Name", "Name of modifier to remove");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_enum(ot->srna, "direction", direction_items, SEQ_MODIFIER_MOVE_UP, "Type", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("name")
+      .label("Name")
+      .description("Name of modifier to remove")
+      .maxlength(MAX_NAME)
+      .default_value("Name")
+      .hidden();
+  srna.add_enum("direction")
+      .label("Type")
+      .items(direction_items)
+      .default_value(SEQ_MODIFIER_MOVE_UP)
+      .hidden();
 }
 
 /** \} */
@@ -249,7 +306,7 @@ static wmOperatorStatus strip_modifier_copy_exec(bContext *C, wmOperator *op)
   Strip *active_strip = seq::select_active_get(scene);
   const int type = RNA_enum_get(op->ptr, "type");
 
-  if (!active_strip || !active_strip->modifiers.first) {
+  if (!active_strip || !active_strip->modifiers.first_) {
     return OPERATOR_CANCELLED;
   }
 
@@ -277,9 +334,8 @@ static wmOperatorStatus strip_modifier_copy_exec(bContext *C, wmOperator *op)
     }
 
     if (type == SEQ_MODIFIER_COPY_REPLACE) {
-      if (strip_iter->modifiers.first) {
-        StripModifierData *smd_tmp,
-            *smd = static_cast<StripModifierData *>(strip_iter->modifiers.first);
+      if (strip_iter->modifiers.first_) {
+        StripModifierData *smd_tmp, *smd = strip_iter->modifiers.first();
         while (smd) {
           smd_tmp = smd->next;
           BLI_remlink(&strip_iter->modifiers, smd);
@@ -321,7 +377,6 @@ static wmOperatorStatus strip_modifier_copy_exec(bContext *C, wmOperator *op)
 
 void SEQUENCER_OT_strip_modifier_copy(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
   static const EnumPropertyItem type_items[] = {
       {SEQ_MODIFIER_COPY_REPLACE, "REPLACE", 0, "Replace", "Replace modifiers in destination"},
       {SEQ_MODIFIER_COPY_APPEND,
@@ -329,7 +384,6 @@ void SEQUENCER_OT_strip_modifier_copy(wmOperatorType *ot)
        0,
        "Append",
        "Append active modifiers to selected strips"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -346,20 +400,19 @@ void SEQUENCER_OT_strip_modifier_copy(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          type_items,
-                          SEQ_MODIFIER_COPY_REPLACE,
-                          "Type",
-                          "Whether to replace all modifiers on the selected strips or append to "
-                          "their existing modifier stack");
-  prop = RNA_def_string(ot->srna,
-                        "modifier",
-                        nullptr,
-                        MAX_NAME,
-                        "Modifier",
-                        "Name of the modifier to copy. If empty, copy all modifiers");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .description(
+                     "Whether to replace all modifiers on the selected strips or append to "
+                     "their existing modifier stack")
+                 .items(type_items)
+                 .default_value(SEQ_MODIFIER_COPY_REPLACE);
+  srna.add_string("modifier")
+      .label("Modifier")
+      .description("Name of the modifier to copy. If empty, copy all modifiers")
+      .maxlength(MAX_NAME)
+      .hidden();
 }
 
 /** \} */
@@ -400,25 +453,36 @@ static wmOperatorStatus strip_modifier_duplicate_exec(bContext *C, wmOperator *o
   return OPERATOR_FINISHED;
 }
 
+static wmOperatorStatus strip_modifier_duplicate_invoke(bContext *C,
+                                                        wmOperator *op,
+                                                        const wmEvent *event)
+{
+  wmOperatorStatus retval;
+  if (strip_modifier_invoke_properties_with_hover(C, op, event, &retval)) {
+    return strip_modifier_duplicate_exec(C, op);
+  }
+  return retval;
+}
+
 void SEQUENCER_OT_strip_modifier_duplicate(wmOperatorType *ot)
 {
   ot->name = "Duplicate Modifier";
   ot->idname = "SEQUENCER_OT_strip_modifier_duplicate";
   ot->description = "Duplicate (active) modifier of the active strip";
 
+  ot->invoke = strip_modifier_duplicate_invoke;
   ot->exec = strip_modifier_duplicate_exec;
   ot->poll = sequencer_strip_editable_poll;
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_string(
-      ot->srna,
-      "modifier",
-      nullptr,
-      MAX_NAME,
-      "Modifier",
-      "Name of the modifier to duplicate. If empty duplicate the active modifier");
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_string("modifier")
+                 .label("Modifier")
+                 .description(
+                     "Name of the modifier to duplicate. If empty duplicate the active modifier")
+                 .maxlength(MAX_NAME)
+                 .hidden();
 }
 
 /** \} */
@@ -457,7 +521,6 @@ void SEQUENCER_OT_strip_modifier_equalizer_redefine(wmOperatorType *ot)
       {1, "SIMPLE", 0, "Unique", "One unique graphical definition"},
       {2, "DOUBLE", 0, "Double", "Graphical definition in 2 sections"},
       {3, "TRIPLE", 0, "Triplet", "Graphical definition in 3 sections"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
   PropertyRNA *prop;
 
@@ -474,12 +537,20 @@ void SEQUENCER_OT_strip_modifier_equalizer_redefine(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(
-      ot->srna, "graphs", enum_modifier_equalizer_presets_items, 1, "Graphs", "Number of graphs");
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("graphs")
+             .label("Graphs")
+             .description("Number of graphs")
+             .items(enum_modifier_equalizer_presets_items)
+             .default_value(1)
+             .translation_context(BLT_I18NCONTEXT_ID_SEQUENCE);
   ot->prop = prop;
-  prop = RNA_def_string(
-      ot->srna, "name", "Name", MAX_NAME, "Name", "Name of modifier to redefine");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_string("name")
+      .label("Name")
+      .description("Name of modifier to redefine")
+      .maxlength(MAX_NAME)
+      .default_value("Name")
+      .hidden();
 }
 
 /** \} */
@@ -528,8 +599,6 @@ static wmOperatorStatus modifier_move_to_index_invoke(bContext *C,
 
 void SEQUENCER_OT_strip_modifier_move_to_index(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Move Active Strip Modifier to Index";
   ot->description =
       "Change the strip modifier's index in the stack so it evaluates after the set number of "
@@ -543,11 +612,16 @@ void SEQUENCER_OT_strip_modifier_move_to_index(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  prop = RNA_def_string(
-      ot->srna, "modifier", nullptr, MAX_NAME, "Modifier", "Name of the modifier to edit");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  RNA_def_int(
-      ot->srna, "index", 0, 0, INT_MAX, "Index", "The index to move the modifier to", 0, INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("modifier")
+      .label("Modifier")
+      .description("Name of the modifier to edit")
+      .maxlength(MAX_NAME)
+      .hidden();
+  srna.add_int("index")
+      .label("Index")
+      .description("The index to move the modifier to")
+      .range(0, INT_MAX);
 }
 
 /** \} */
@@ -575,10 +649,13 @@ static wmOperatorStatus modifier_set_active_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus modifier_set_active_invoke(bContext *C,
                                                    wmOperator *op,
-                                                   const wmEvent * /*event*/)
+                                                   const wmEvent *event)
 {
-  BLI_assert(RNA_struct_property_is_set(op->ptr, "modifier"));
-  return modifier_set_active_exec(C, op);
+  wmOperatorStatus retval;
+  if (strip_modifier_invoke_properties_with_hover(C, op, event, &retval)) {
+    return modifier_set_active_exec(C, op);
+  }
+  return retval;
 }
 
 void SEQUENCER_OT_strip_modifier_set_active(wmOperatorType *ot)
@@ -593,9 +670,12 @@ void SEQUENCER_OT_strip_modifier_set_active(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  ot->prop = RNA_def_string(
-      ot->srna, "modifier", nullptr, MAX_NAME, "Modifier", "Name of the strip modifier to edit");
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_string("modifier")
+                 .label("Modifier")
+                 .description("Name of the strip modifier to edit")
+                 .maxlength(MAX_NAME)
+                 .hidden();
 }
 
 /** \} */

@@ -321,7 +321,8 @@ static void test_vec_roll_to_mat3_orthogonal(double s, double x1, double x2, dou
 
   for (int i = 0; i <= count; i++) {
     double t = double(i) / count;
-    double det = test_vec_roll_to_mat3_orthogonal(s, interpd(x2, x1, t), interpd(y2, y1, t));
+    double det = test_vec_roll_to_mat3_orthogonal(
+        s, math::interpolate(x1, x2, t), math::interpolate(y1, y2, t));
 
     /* Find and report maximum error in the matrix determinant. */
     double curdelta = abs(det - 1);
@@ -506,7 +507,7 @@ TEST_F(ArmatureBoneIndexTest, armature_copy_data)
   EXPECT_EQ(3, copy->runtime->bones.size());
 
   /* Getting the indexed bone should return a copied bone, and not the original. */
-  Bone *copybone_root = static_cast<Bone *>(copy->bonebase.first);
+  Bone *copybone_root = copy->bonebase.first();
   EXPECT_EQ(copybone_root, copy->bone_get_indexed(0));
 
   /* CoW-copy, should reuse the generation counter. */

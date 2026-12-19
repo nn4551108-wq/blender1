@@ -33,13 +33,14 @@
 #include "BLI_map.hh"
 #include "BLI_set.hh"
 #include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_utildefines.hh"
 #include "BLI_vector.hh"
 
 #include "BLT_translation.hh"
 
 #include "BKE_anim_data.hh"
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_armature.hh"
 #include "BKE_collection.hh"
 #include "BKE_constraint.h"
@@ -86,6 +87,7 @@
 #include "../../blender/blenloader/BLO_readfile.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -126,9 +128,9 @@ static void get_element_operation_type(
     *datalevel = tselem->type;
   }
   else {
-    const int idcode = int(GS(tselem->id->name));
+    const ID_Type idcode = tselem->id->id_type();
     bool is_standard_id = false;
-    switch (ID_Type(idcode)) {
+    switch (idcode) {
       case ID_SCE:
         *scenelevel = 1;
         break;
@@ -162,6 +164,7 @@ static void get_element_operation_type(
       case ID_GD_LEGACY:
       case ID_MC:
       case ID_MSK:
+      case ID_OV:
       case ID_PAL:
       case ID_PC:
       case ID_CF:
@@ -251,7 +254,7 @@ static void unlink_material_fn(bContext * /*C*/,
                                TreeStoreElem *tsep,
                                TreeStoreElem *tselem)
 {
-  const bool te_is_material = TSE_IS_REAL_ID(tselem) && (GS(tselem->id->name) == ID_MA);
+  const bool te_is_material = TSE_IS_REAL_ID(tselem) && (tselem->id->id_type() == ID_MA);
 
   if (!te_is_material) {
     /* Just fail silently. Another element may be selected that is a material, we don't want to
@@ -282,7 +285,7 @@ static void unlink_material_fn(bContext * /*C*/,
   Material **matar = nullptr;
   int a, totcol = 0;
 
-  switch (GS(tsep->id->name)) {
+  switch (tsep->id->id_type()) {
     case ID_OB: {
       Object *ob = id_cast<Object *>(tsep->id);
       totcol = ob->totcol;
@@ -360,7 +363,7 @@ static void unlink_texture_fn(bContext * /*C*/,
   MTex **mtex = nullptr;
   int a;
 
-  if (GS(tsep->id->name) == ID_LS) {
+  if (tsep->id->id_type() == ID_LS) {
     FreestyleLineStyle *ls = id_cast<FreestyleLineStyle *>(tsep->id);
     mtex = ls->mtex;
   }
@@ -410,20 +413,20 @@ static void unlink_collection_fn(bContext *C,
   }
 
   if (tsep) {
-    if (GS(tsep->id->name) == ID_OB) {
+    if (tsep->id->id_type() == ID_OB) {
       Object *ob = id_cast<Object *>(tsep->id);
       ob->instance_collection = nullptr;
       DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM | ID_RECALC_HIERARCHY);
       DEG_relations_tag_update(bmain);
     }
-    else if (GS(tsep->id->name) == ID_GR) {
+    else if (tsep->id->id_type() == ID_GR) {
       Collection *parent = id_cast<Collection *>(tsep->id);
       id_fake_user_set(&collection->id);
       BKE_collection_child_remove(bmain, parent, collection);
       DEG_id_tag_update(&parent->id, ID_RECALC_SYNC_TO_EVAL | ID_RECALC_HIERARCHY);
       DEG_relations_tag_update(bmain);
     }
-    else if (GS(tsep->id->name) == ID_SCE) {
+    else if (tsep->id->id_type() == ID_SCE) {
       Scene *scene = id_cast<Scene *>(tsep->id);
       Collection *parent = scene->master_collection;
       id_fake_user_set(&collection->id);
@@ -455,10 +458,10 @@ static void unlink_object_fn(bContext *C,
   const eSpaceOutliner_Mode outliner_mode = eSpaceOutliner_Mode(
       CTX_wm_space_outliner(C)->outlinevis);
 
-  if (GS(tsep->id->name) == ID_OB) {
+  if (tsep->id->id_type() == ID_OB) {
     /* Parented objects need to find which collection to unlink from. */
     TreeElement *te_parent = te->parent;
-    while (tsep && GS(tsep->id->name) == ID_OB) {
+    while (tsep && tsep->id->id_type() == ID_OB) {
       if (!ID_IS_EDITABLE(tsep->id)) {
         BKE_reportf(reports,
                     RPT_WARNING,
@@ -481,7 +484,7 @@ static void unlink_object_fn(bContext *C,
                   tsep->id->name + 2);
       return;
     }
-    switch (GS(tsep->id->name)) {
+    switch (tsep->id->id_type()) {
       case ID_GR: {
         Collection *parent = id_cast<Collection *>(tsep->id);
         BKE_collection_object_remove(bmain, parent, ob, true);
@@ -596,7 +599,6 @@ static const EnumPropertyItem prop_lib_op_selection_set[] = {
      0,
      "Selected & Content",
      "Apply the operation over selected data-blocks and all their dependencies"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static bool outliner_do_libdata_operation_selection_set_element(
@@ -667,8 +669,7 @@ static void outliner_do_libdata_operation_selection_set(bContext *C,
                                                         const bool do_active_element_first)
 {
   if (do_active_element_first) {
-    TreeElement *active_element = outliner_find_element_with_flag(&space_outliner->runtime->tree,
-                                                                  TSE_ACTIVE);
+    TreeElement *active_element = get_target_element(space_outliner);
     if (active_element != nullptr) {
       TreeStoreElem *tselem = TREESTORE(active_element);
       ListBaseT<TreeElement> subtree = active_element->subtree;
@@ -705,7 +706,6 @@ enum eOutliner_PropSceneOps {
 
 static const EnumPropertyItem prop_scene_op_types[] = {
     {OL_SCENE_OP_DELETE, "DELETE", ICON_X, "Delete", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static bool outliner_do_scene_operation(
@@ -752,7 +752,7 @@ static bool scene_fn(bContext *C,
 static wmOperatorStatus outliner_scene_operation_exec(bContext *C, wmOperator *op)
 {
   SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  const eOutliner_PropSceneOps event = eOutliner_PropSceneOps(RNA_enum_get(op->ptr, "type"));
+  const eOutliner_PropSceneOps event = RNA_enum_get<eOutliner_PropSceneOps>(op->ptr, "type");
 
   if (outliner_do_scene_operation(C, space_outliner, event, scene_fn) == false) {
     return OPERATOR_CANCELLED;
@@ -784,7 +784,8 @@ void OUTLINER_OT_scene_operation(wmOperatorType *ot)
 
   ot->flag = 0;
 
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_scene_op_types, 0, "Scene Operation", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Scene Operation").items(prop_scene_op_types);
 }
 
 /** \} */
@@ -817,7 +818,7 @@ static void merged_element_search_fn_recursive(const ListBaseT<TreeElement> *tre
 
     if (tree_element_id_type_to_index(&te) == type && tselem_type == tselem->type) {
       if (BLI_strcasestr(te.name, str)) {
-        STRNCPY(name, te.name);
+        STRNCPY_UTF8(name, te.name);
 
         iconid = tree_element_get_icon(tselem, &te).icon;
         if (outliner_is_collection_tree_element(&te)) {
@@ -885,13 +886,12 @@ static ui::Block *merged_element_search_menu(bContext *C, ARegion *region, void 
   block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
 
   short menu_width = 10 * UI_UNIT_X;
-  but = uiDefSearchBut(
-      block, search, ICON_VIEWZOOM, sizeof(search), 0, 0, menu_width, UI_UNIT_Y, "");
+  but = uiDefSearchBut(block, search, ICON_VIEWZOOM, 0, 0, menu_width, UI_UNIT_Y, "");
   button_func_search_set(but,
                          nullptr,
                          merged_element_search_update_fn,
                          data,
-                         false,
+                         nullptr,
                          nullptr,
                          merged_element_search_exec_fn,
                          nullptr);
@@ -926,7 +926,8 @@ void merged_element_search_menu_invoke(bContext *C,
   select_data->parent_element = parent_te;
   select_data->select_element = activate_te;
 
-  popup_block_invoke(C, merged_element_search_menu, select_data, MEM_delete_void);
+  popup_block_invoke(
+      C, merged_element_search_menu, select_data, ui::but_func_argN_free<MergedSearchData>);
 }
 
 static void object_select_fn(bContext *C,
@@ -1023,7 +1024,7 @@ static void id_local_fn(bContext *C,
                         TreeStoreElem * /*tsep*/,
                         TreeStoreElem *tselem)
 {
-  if (ID_IS_LINKED(tselem->id) && (tselem->id->tag & ID_TAG_EXTERN)) {
+  if (ID_IS_LINKED(tselem->id) && BKE_idtype_idcode_is_localizable(tselem->id->id_type())) {
     Main *bmain = CTX_data_main(C);
     if (BKE_lib_id_make_local(bmain, tselem->id, LIB_ID_MAKELOCAL_ASSET_DATA_CLEAR)) {
       BKE_id_newptr_and_tag_clear(tselem->id);
@@ -1031,7 +1032,7 @@ static void id_local_fn(bContext *C,
       /* Fix an edge case where a data pointer can be invalid during drawing after a grease
        * pencil data block is made local. See
        * https://projects.blender.org/blender/blender/pulls/153750. */
-      if (GS(tselem->id->name) == ID_GP) {
+      if (tselem->id->id_type() == ID_GP) {
         DEG_id_tag_update(tselem->id, ID_RECALC_GEOMETRY);
       }
     }
@@ -1131,7 +1132,7 @@ static void id_override_library_create_hierarchy_pre_process(bContext *C,
   const bool do_hierarchy = data->do_hierarchy;
   ID *id_root_reference = tselem->id;
 
-  if (!BKE_idtype_idcode_is_linkable(GS(id_root_reference->name)) ||
+  if (!BKE_idtype_idcode_is_linkable(id_root_reference->id_type()) ||
       (id_root_reference->flag & (ID_FLAG_EMBEDDED_DATA | ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE)) !=
           0)
   {
@@ -1166,7 +1167,7 @@ static void id_override_library_create_hierarchy_pre_process(bContext *C,
   BLI_assert(do_hierarchy);
   UNUSED_VARS_NDEBUG(do_hierarchy);
 
-  if (GS(id_root_reference->name) == ID_GR && (tselem->flag & TSE_CLOSED) != 0) {
+  if (id_root_reference->id_type() == ID_GR && (tselem->flag & TSE_CLOSED) != 0) {
     /* If selected element is a (closed) collection, check all of its objects recursively, and also
      * consider the armature ones as 'selected' (i.e. to not become system overrides). */
     Collection *root_collection = reinterpret_cast<Collection *>(id_root_reference);
@@ -1181,7 +1182,7 @@ static void id_override_library_create_hierarchy_pre_process(bContext *C,
   ID *id_instance_hint = nullptr;
   bool is_override_instancing_object = false;
   if (tsep != nullptr && tsep->type == TSE_SOME_ID && tsep->id != nullptr &&
-      GS(tsep->id->name) == ID_OB && !ID_IS_OVERRIDE_LIBRARY(tsep->id))
+      tsep->id->id_type() == ID_OB && !ID_IS_OVERRIDE_LIBRARY(tsep->id))
   {
     Object *ob = reinterpret_cast<Object *>(tsep->id);
     if (ob->type == OB_EMPTY && &ob->instance_collection->id == id_root_reference) {
@@ -1647,7 +1648,7 @@ static void id_override_library_delete_hierarchy_process(bContext *C,
 }
 
 static void id_fake_user_set_fn(bContext * /*C*/,
-                                ReportList * /*reports*/,
+                                ReportList *reports,
                                 Scene * /*scene*/,
                                 TreeElement * /*te*/,
                                 TreeStoreElem * /*tsep*/,
@@ -1655,17 +1656,30 @@ static void id_fake_user_set_fn(bContext * /*C*/,
 {
   ID *id = tselem->id;
 
+  if (ID_IS_LINKED(id)) {
+    BKE_report(reports,
+               RPT_INFO,
+               "Cannot set fake user on a linked datablock, consider referencing it through a "
+               "Custom Property");
+    return;
+  }
+
   id_fake_user_set(id);
 }
 
 static void id_fake_user_clear_fn(bContext * /*C*/,
-                                  ReportList * /*reports*/,
+                                  ReportList *reports,
                                   Scene * /*scene*/,
                                   TreeElement * /*te*/,
                                   TreeStoreElem * /*tsep*/,
                                   TreeStoreElem *tselem)
 {
   ID *id = tselem->id;
+
+  if (ID_IS_LINKED(id)) {
+    BKE_report(reports, RPT_INFO, "Cannot clear fake user on a linked datablock");
+    return;
+  }
 
   id_fake_user_clear(id);
 }
@@ -1819,8 +1833,6 @@ static void refreshdrivers_animdata_fn(int /*event*/,
   /* Loop over drivers, performing refresh
    * (i.e. check `graph_buttons.cc` and `rna_fcurve.cc` for details). */
   for (FCurve &fcu : iat->adt->drivers) {
-    fcu.flag &= ~FCURVE_DISABLED;
-
     if (fcu.driver) {
       fcu.driver->flag &= ~DRIVER_FLAG_INVALID;
     }
@@ -1863,7 +1875,6 @@ static const EnumPropertyItem prop_liboverride_op_types[] = {
      "Clear",
      "Delete the selected local overrides and relink their usages to the linked data-blocks if "
      "possible, else reset them and mark them as non editable"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem prop_liboverride_troubleshoot_op_types[] = {
@@ -1887,7 +1898,6 @@ static const EnumPropertyItem prop_liboverride_troubleshoot_op_types[] = {
      "Delete",
      "Delete the selected local overrides (including their hierarchies of override dependencies) "
      "and relink their usages to the linked data-blocks"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static bool outliner_liboverride_operation_poll(bContext *C)
@@ -1908,10 +1918,10 @@ static wmOperatorStatus outliner_liboverride_operation_exec(bContext *C, wmOpera
     return OPERATOR_CANCELLED;
   }
 
-  const eOutlinerLibOpSelectionSet selection_set = static_cast<eOutlinerLibOpSelectionSet>(
-      RNA_enum_get(op->ptr, "selection_set"));
-  const eOutlinerLibOverrideOpTypes event = static_cast<eOutlinerLibOverrideOpTypes>(
-      RNA_enum_get(op->ptr, "type"));
+  const eOutlinerLibOpSelectionSet selection_set = RNA_enum_get<eOutlinerLibOpSelectionSet>(
+      op->ptr, "selection_set");
+  const eOutlinerLibOverrideOpTypes event = RNA_enum_get<eOutlinerLibOverrideOpTypes>(op->ptr,
+                                                                                      "type");
   switch (event) {
     case OUTLINER_LIBOVERRIDE_OP_CREATE_HIERARCHY: {
       OutlinerLibOverrideData override_data{};
@@ -2080,13 +2090,12 @@ void OUTLINER_OT_liboverride_operation(wmOperatorType *ot)
 
   ot->flag = 0;
 
-  RNA_def_enum(ot->srna, "type", prop_liboverride_op_types, 0, "Library Override Operation", "");
-  ot->prop = RNA_def_enum(ot->srna,
-                          "selection_set",
-                          prop_lib_op_selection_set,
-                          0,
-                          "Selection Set",
-                          "Over which part of the tree items to apply the operation");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("type").label("Library Override Operation").items(prop_liboverride_op_types);
+  ot->prop = srna.add_enum("selection_set")
+                 .label("Selection Set")
+                 .description("Over which part of the tree items to apply the operation")
+                 .items(prop_lib_op_selection_set);
 }
 
 void OUTLINER_OT_liboverride_troubleshoot_operation(wmOperatorType *ot)
@@ -2103,18 +2112,14 @@ void OUTLINER_OT_liboverride_troubleshoot_operation(wmOperatorType *ot)
 
   ot->flag = 0;
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          prop_liboverride_troubleshoot_op_types,
-                          0,
-                          "Library Override Troubleshoot Operation",
-                          "");
-  RNA_def_enum(ot->srna,
-               "selection_set",
-               prop_lib_op_selection_set,
-               0,
-               "Selection Set",
-               "Over which part of the tree items to apply the operation");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Library Override Troubleshoot Operation")
+                 .items(prop_liboverride_troubleshoot_op_types);
+  srna.add_enum("selection_set")
+      .label("Selection Set")
+      .description("Over which part of the tree items to apply the operation")
+      .items(prop_lib_op_selection_set);
 }
 
 static void outliner_do_liboverride_property_selection_set(bContext *C,
@@ -2183,7 +2188,7 @@ static bool outliner_liboverride_property_remove_do(bContext *C,
                 current_id->override_library->reference->lib ?
                     current_id->override_library->reference->lib->runtime->filepath_abs :
                     "<NONE>",
-                liboverride_property->rna_path);
+                override_elem.rna_path.c_str());
     return false;
   }
 
@@ -2214,14 +2219,18 @@ static bool outliner_liboverride_property_remove_do(bContext *C,
                   current_id->override_library->reference->lib ?
                       current_id->override_library->reference->lib->runtime->filepath_abs :
                       "<NONE>",
-                  liboverride_property->rna_path);
+                  override_elem.rna_path.c_str());
       return false;
     }
   }
 
   /* The source (i.e. linked data) is required to restore values of deleted overrides. */
   PropertyRNA *reference_rna_prop;
-  PointerRNA id_refptr = RNA_id_pointer_create(current_id->override_library->reference);
+  /* Use the RNA subtype of the local ID (e.g. an overridden light type), so that subtype specific
+   * properties resolve. Similar logic as in #RNA_struct_override_matches and
+   * #RNA_struct_override_apply, see comments there for details. */
+  ID *reference_id = current_id->override_library->reference;
+  PointerRNA id_refptr{reference_id, RNA_id_pointer_create(current_id).type, reference_id};
   PointerRNA reference_rna_ptr;
   if (!RNA_path_resolve_property(
           &id_refptr, liboverride_property->rna_path, &reference_rna_ptr, &reference_rna_prop))
@@ -2653,7 +2662,7 @@ static void outliner_batch_delete_object_hierarchy_tag(
 
   /* Even though the object itself may not be deletable, some of its children may still be
    * deletable. */
-  for (Base *base_iter = static_cast<Base *>(BKE_view_layer_object_bases_get(view_layer)->first);
+  for (Base *base_iter = BKE_view_layer_object_bases_get(view_layer)->first();
        base_iter != nullptr;
        base_iter = base_iter->next)
   {
@@ -2766,7 +2775,6 @@ static const EnumPropertyItem prop_object_op_types[] = {
      "Remap Users",
      "Make all users of selected data-blocks to use instead a new chosen one"},
     {OL_OP_RENAME, "RENAME", 0, "Rename", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus outliner_object_operation_exec(bContext *C, wmOperator *op)
@@ -2874,7 +2882,8 @@ void OUTLINER_OT_object_operation(wmOperatorType *ot)
 
   ot->flag = 0;
 
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_object_op_types, 0, "Object Operation", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Object Operation").items(prop_object_op_types);
 }
 
 /** \} */
@@ -2911,7 +2920,7 @@ static TreeTraversalAction outliner_collect_objects_to_delete(TreeElement *te, v
     return TRAVERSE_CONTINUE;
   }
 
-  if ((tselem->type != TSE_SOME_ID) || (tselem->id == nullptr) || (GS(tselem->id->name) != ID_OB))
+  if ((tselem->type != TSE_SOME_ID) || (tselem->id == nullptr) || (tselem->id->id_type() != ID_OB))
   {
     return TRAVERSE_SKIP_CHILDS;
   }
@@ -2923,7 +2932,7 @@ static TreeTraversalAction outliner_collect_objects_to_delete(TreeElement *te, v
     ID *id_parent = tselem_parent->id;
     /* It's not possible to remove an object from an overridden collection (and potentially scene,
      * through the master collection). */
-    if (ELEM(GS(id_parent->name), ID_GR, ID_SCE)) {
+    if (ELEM(id_parent->id_type(), ID_GR, ID_SCE)) {
       if (ID_IS_OVERRIDE_LIBRARY_REAL(id_parent)) {
         return TRAVERSE_SKIP_CHILDS;
       }
@@ -2987,9 +2996,29 @@ static wmOperatorStatus outliner_delete_exec(bContext *C, wmOperator *op)
                               object_delete_data.objects_set,
                               object_batch_delete_hierarchy_tag_fn);
 
+    /* Hierarchy delete also removes child objects via the parenting chain; guard exactly the
+     * objects tagged for deletion (ID_TAG_DOIT), which is the complete set deleted below. */
+    {
+      Vector<Object *> tagged_objects;
+      for (Object &ob : bmain->objects) {
+        if (ob.id.tag & ID_TAG_DOIT) {
+          tagged_objects.append(&ob);
+        }
+      }
+      blender::ed::object::object_delete_cancel_lightprobe_baking(C, op->reports, tagged_objects);
+    }
+
     outliner_batch_delete_object_hierarchy(bmain, scene);
   }
   else {
+    {
+      Vector<Object *> objects_to_delete;
+      for (Object *ob : object_delete_data.objects_set) {
+        objects_to_delete.append(ob);
+      }
+      blender::ed::object::object_delete_cancel_lightprobe_baking(
+          C, op->reports, objects_to_delete);
+    }
     outliner_do_object_delete(
         C, op->reports, scene, object_delete_data.objects_set, outliner_object_delete_fn);
   }
@@ -3037,9 +3066,11 @@ void OUTLINER_OT_delete(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "hierarchy", false, "Hierarchy", "Delete child objects and collections");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("hierarchy")
+      .label("Hierarchy")
+      .description("Delete child objects and collections")
+      .skip_save();
 }
 
 /** \} */
@@ -3052,7 +3083,7 @@ static wmOperatorStatus outliner_pack_data_exec(bContext *C, wmOperator *op)
 
   for (PointerRNA &idptr : selected_idptrs) {
     ID *id = static_cast<ID *>(idptr.data);
-    if (GS(id->name) == ID_IM) {
+    if (id->id_type() == ID_IM) {
       Image *image = reinterpret_cast<Image *>(id);
       BKE_image_packfile_ensure(bmain, image, op->reports, nullptr, 0);
       count += BKE_image_has_packedfile(image);
@@ -3132,7 +3163,6 @@ static const EnumPropertyItem prop_id_op_types[] = {
     {OUTLINER_IDOP_RENAME, "RENAME", 0, "Rename", ""},
     {OUTLINER_IDOP_SELECT_LINKED, "SELECT_LINKED", 0, "Select Linked", ""},
     {OUTLINER_IDOP_PACK, "PACK", ICON_PACKAGE, "Pack", "Embed data-blocks into the .blend file"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static bool outliner_id_operation_item_poll(bContext *C,
@@ -3164,36 +3194,31 @@ static bool outliner_id_operation_item_poll(bContext *C,
   return true;
 }
 
-static const EnumPropertyItem *outliner_id_operation_itemf(bContext *C,
-                                                           PointerRNA *ptr,
-                                                           PropertyRNA *prop,
-                                                           bool *r_free)
+static Span<EnumPropertyItem> outliner_id_operation_itemf(bContext *C,
+                                                          PointerRNA *ptr,
+                                                          PropertyRNA *prop,
+                                                          Vector<EnumPropertyItem> &r_items)
 {
-  EnumPropertyItem *items = nullptr;
-  int totitem = 0;
-
   if ((C == nullptr) || (ED_operator_outliner_active(C) == false)) {
     return prop_id_op_types;
   }
-  for (const EnumPropertyItem *it = prop_id_op_types; it->identifier != nullptr; it++) {
-    if (!outliner_id_operation_item_poll(C, ptr, prop, it->value)) {
+  for (const EnumPropertyItem &it : prop_id_op_types) {
+    if (!outliner_id_operation_item_poll(C, ptr, prop, it.value)) {
       continue;
     }
-    if (it->value == OUTLINER_IDOP_PACK) {
-      /* Include Pack operation in context menu just for tree elements that repsents image IDs. */
+    if (it.value == OUTLINER_IDOP_PACK) {
+      /* Include Pack operation in context menu just for tree elements that represent image IDs. */
       const SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
       const TreeElement *te = get_target_element(space_outliner);
       const TreeStoreElem *tselem = TREESTORE(te);
-      if (tselem && (GS(tselem->id->name) != ID_IM)) {
+      if (TSE_IS_REAL_ID(tselem) && tselem->id && (tselem->id->id_type() != ID_IM)) {
         continue;
       }
     }
-    RNA_enum_item_add(&items, &totitem, it);
+    r_items.append(it);
   }
-  RNA_enum_item_end(&items, &totitem);
-  *r_free = true;
 
-  return items;
+  return r_items;
 }
 
 static wmOperatorStatus outliner_id_operation_exec(bContext *C, wmOperator *op)
@@ -3212,7 +3237,7 @@ static wmOperatorStatus outliner_id_operation_exec(bContext *C, wmOperator *op)
   TreeElement *te = get_target_element(space_outliner);
   get_element_operation_type(te, &scenelevel, &objectlevel, &idlevel, &datalevel);
 
-  eOutlinerIdOpTypes event = eOutlinerIdOpTypes(RNA_enum_get(op->ptr, "type"));
+  eOutlinerIdOpTypes event = RNA_enum_get<eOutlinerIdOpTypes>(op->ptr, "type");
   switch (event) {
     case OUTLINER_IDOP_UNLINK: {
       /* unlink datablock from its parent */
@@ -3343,7 +3368,6 @@ static wmOperatorStatus outliner_id_operation_exec(bContext *C, wmOperator *op)
     case OUTLINER_IDOP_FAKE_CLEAR: {
       /* clear fake user */
       outliner_do_libdata_operation(C, op->reports, scene, space_outliner, id_fake_user_clear_fn);
-
       WM_event_add_notifier(C, NC_ID | NA_EDITED, nullptr);
       ED_undo_push(C, "Clear Fake User");
       break;
@@ -3396,8 +3420,11 @@ void OUTLINER_OT_id_operation(wmOperatorType *ot)
 
   ot->flag = 0;
 
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_id_op_types, 0, "ID Data Operation", "");
-  RNA_def_enum_funcs(ot->prop, outliner_id_operation_itemf);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("ID Data Operation")
+                 .items(prop_id_op_types)
+                 .items_func(outliner_id_operation_itemf);
 }
 
 /** \} */
@@ -3422,7 +3449,6 @@ static const EnumPropertyItem outliner_lib_op_type_items[] = {
      "Relocate",
      "Select a new path for this library, and reload all its data"},
     {OL_LIB_RELOAD, "RELOAD", ICON_FILE_REFRESH, "Reload", "Reload all data from this library"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus outliner_lib_operation_exec(bContext *C, wmOperator *op)
@@ -3436,7 +3462,7 @@ static wmOperatorStatus outliner_lib_operation_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  eOutlinerLibOpTypes event = eOutlinerLibOpTypes(RNA_enum_get(op->ptr, "type"));
+  eOutlinerLibOpTypes event = RNA_enum_get<eOutlinerLibOpTypes>(op->ptr, "type");
   switch (event) {
     case OL_LIB_DELETE: {
       BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
@@ -3484,8 +3510,8 @@ void OUTLINER_OT_lib_operation(wmOperatorType *ot)
   ot->exec = outliner_lib_operation_exec;
   ot->poll = outliner_operation_tree_element_poll;
 
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", outliner_lib_op_type_items, 0, "Library Operation", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Library Operation").items(outliner_lib_op_type_items);
 }
 
 /** \} */
@@ -3589,9 +3615,12 @@ void OUTLINER_OT_action_set(wmOperatorType *ot)
 
   /* props */
   /* TODO: this would be nicer as an ID-pointer... */
-  prop = RNA_def_enum(ot->srna, "action", rna_enum_dummy_NULL_items, 0, "Action", "");
-  RNA_def_enum_funcs(prop, RNA_action_itemf);
-  RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("action")
+             .label("Action")
+             .items(rna_enum_dummy_NULL_items)
+             .items_func(RNA_action_itemf)
+             .enum_no_translate();
   ot->prop = prop;
 }
 
@@ -3623,7 +3652,6 @@ static const EnumPropertyItem prop_animdata_op_types[] = {
     {OUTLINER_ANIMOP_CLEAR_ACT, "CLEAR_ACT", 0, "Unlink Action", ""},
     {OUTLINER_ANIMOP_REFRESH_DRV, "REFRESH_DRIVERS", 0, "Refresh Drivers", ""},
     {OUTLINER_ANIMOP_CLEAR_DRV, "CLEAR_DRIVERS", 0, "Clear Drivers", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus outliner_animdata_operation_exec(bContext *C, wmOperator *op)
@@ -3639,7 +3667,7 @@ static wmOperatorStatus outliner_animdata_operation_exec(bContext *C, wmOperator
   }
 
   /* perform the core operation */
-  eOutliner_AnimDataOps event = eOutliner_AnimDataOps(RNA_enum_get(op->ptr, "type"));
+  eOutliner_AnimDataOps event = RNA_enum_get<eOutliner_AnimDataOps>(op->ptr, "type");
   switch (event) {
     case OUTLINER_ANIMOP_CLEAR_ADT:
       /* Remove Animation Data - this may remove the active action, in some cases... */
@@ -3705,7 +3733,8 @@ void OUTLINER_OT_animdata_operation(wmOperatorType *ot)
 
   ot->flag = 0;
 
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_animdata_op_types, 0, "Animation Operation", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Animation Operation").items(prop_animdata_op_types);
 }
 
 /** \} */
@@ -3718,13 +3747,12 @@ static const EnumPropertyItem prop_constraint_op_types[] = {
     {OL_CONSTRAINTOP_ENABLE, "ENABLE", ICON_HIDE_OFF, "Enable", ""},
     {OL_CONSTRAINTOP_DISABLE, "DISABLE", ICON_HIDE_ON, "Disable", ""},
     {OL_CONSTRAINTOP_DELETE, "DELETE", ICON_X, "Delete", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus outliner_constraint_operation_exec(bContext *C, wmOperator *op)
 {
   SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  eOutliner_PropConstraintOps event = eOutliner_PropConstraintOps(RNA_enum_get(op->ptr, "type"));
+  eOutliner_PropConstraintOps event = RNA_enum_get<eOutliner_PropConstraintOps>(op->ptr, "type");
 
   outliner_do_data_operation(space_outliner, TSE_CONSTRAINT, event, constraint_fn, C);
 
@@ -3750,8 +3778,8 @@ void OUTLINER_OT_constraint_operation(wmOperatorType *ot)
 
   ot->flag = 0;
 
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", prop_constraint_op_types, 0, "Constraint Operation", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Constraint Operation").items(prop_constraint_op_types);
 }
 
 /** \} */
@@ -3766,13 +3794,12 @@ static const EnumPropertyItem prop_modifier_op_types[] = {
     RNA_ENUM_ITEM_SEPR,
     {OL_MODIFIER_OP_TOGVIS, "TOGVIS", ICON_RESTRICT_VIEW_OFF, "Toggle Viewport Use", ""},
     {OL_MODIFIER_OP_TOGREN, "TOGREN", ICON_RESTRICT_RENDER_OFF, "Toggle Render Use", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus outliner_modifier_operation_exec(bContext *C, wmOperator *op)
 {
   SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  eOutliner_PropModifierOps event = eOutliner_PropModifierOps(RNA_enum_get(op->ptr, "type"));
+  eOutliner_PropModifierOps event = RNA_enum_get<eOutliner_PropModifierOps>(op->ptr, "type");
 
   ModifierFnArgs args{};
   args.C = C;
@@ -3802,7 +3829,8 @@ void OUTLINER_OT_modifier_operation(wmOperatorType *ot)
 
   ot->flag = 0;
 
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_modifier_op_types, 0, "Modifier Operation", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Modifier Operation").items(prop_modifier_op_types);
 }
 
 /** \} */
@@ -3836,7 +3864,7 @@ static wmOperatorStatus outliner_data_operation_exec(bContext *C, wmOperator *op
   TreeElement *te = get_target_element(space_outliner);
   get_element_operation_type(te, &scenelevel, &objectlevel, &idlevel, &datalevel);
 
-  eOutliner_PropDataOps event = eOutliner_PropDataOps(RNA_enum_get(op->ptr, "type"));
+  eOutliner_PropDataOps event = RNA_enum_get<eOutliner_PropDataOps>(op->ptr, "type");
   switch (datalevel) {
     case TSE_POSE_CHANNEL: {
       outliner_do_data_operation(space_outliner, datalevel, event, pchan_fn, nullptr);
@@ -3896,10 +3924,11 @@ static wmOperatorStatus outliner_data_operation_exec(bContext *C, wmOperator *op
 }
 
 /* Dynamically populate an enum of Keying Sets */
-static const EnumPropertyItem *outliner_data_op_sets_enum_item_fn(bContext *C,
-                                                                  PointerRNA * /*ptr*/,
-                                                                  PropertyRNA * /*prop*/,
-                                                                  bool * /*r_free*/)
+static Span<EnumPropertyItem> outliner_data_op_sets_enum_item_fn(
+    bContext *C,
+    PointerRNA * /*ptr*/,
+    PropertyRNA * /*prop*/,
+    Vector<EnumPropertyItem> & /*r_items*/)
 {
   /* Check for invalid states. */
   if (C == nullptr) {
@@ -3922,12 +3951,10 @@ static const EnumPropertyItem *outliner_data_op_sets_enum_item_fn(bContext *C,
       {OL_DOP_SELECT, "SELECT", 0, "Select", ""},
       {OL_DOP_DESELECT, "DESELECT", 0, "Deselect", ""},
       {OL_DOP_HIDE, "HIDE", 0, "Hide", ""},
-      {OL_DOP_UNHIDE, "UNHIDE", 0, "Unhide", ""},
-      {0, nullptr, 0, nullptr, nullptr}};
+      {OL_DOP_UNHIDE, "UNHIDE", 0, "Unhide", ""}};
 
   static const EnumPropertyItem optype_sel_linked[] = {
-      {OL_DOP_SELECT_LINKED, "SELECT_LINKED", 0, "Select Linked", ""},
-      {0, nullptr, 0, nullptr, nullptr}};
+      {OL_DOP_SELECT_LINKED, "SELECT_LINKED", 0, "Select Linked", ""}};
 
   if (tselem->type == TSE_RNA_STRUCT) {
     return optype_sel_linked;
@@ -3949,8 +3976,11 @@ void OUTLINER_OT_data_operation(wmOperatorType *ot)
 
   ot->flag = 0;
 
-  ot->prop = RNA_def_enum(ot->srna, "type", rna_enum_dummy_DEFAULT_items, 0, "Data Operation", "");
-  RNA_def_enum_funcs(ot->prop, outliner_data_op_sets_enum_item_fn);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Data Operation")
+                 .items(rna_enum_dummy_DEFAULT_items)
+                 .items_func(outliner_data_op_sets_enum_item_fn);
 }
 
 /** \} */

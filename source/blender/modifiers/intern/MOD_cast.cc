@@ -32,10 +32,9 @@
 
 namespace blender {
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  CastModifierData *cmd = reinterpret_cast<CastModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(cmd, modifier);
+  return &MEM_new<CastModifierData>(__func__)->modifier;
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
@@ -484,7 +483,7 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
 
   layout.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  if (!RNA_pointer_is_null(&cast_object_ptr)) {
+  if (cast_object_ptr) {
     layout.prop(ptr, "use_transform", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
@@ -507,7 +506,9 @@ ModifierTypeInfo modifierType_Cast = {
         eModifierTypeFlag_SupportsEditmode,
     /*icon*/ ICON_MOD_CAST,
 
-    /*copy_data*/ BKE_modifier_copydata_generic,
+    /*new_data*/ new_data,
+    /*copy_data*/ BKE_modifier_copy_data_default<CastModifierData>,
+    /*free_data*/ BKE_modifier_free_data_default<CastModifierData>,
 
     /*deform_verts*/ deform_verts,
     /*deform_matrices*/ nullptr,
@@ -516,9 +517,7 @@ ModifierTypeInfo modifierType_Cast = {
     /*modify_mesh*/ nullptr,
     /*modify_geometry_set*/ nullptr,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ required_data_mask,
-    /*free_data*/ nullptr,
     /*is_disabled*/ is_disabled,
     /*update_depsgraph*/ update_depsgraph,
     /*depends_on_time*/ nullptr,

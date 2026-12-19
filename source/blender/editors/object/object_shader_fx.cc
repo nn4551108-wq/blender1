@@ -31,6 +31,7 @@
 #include "DEG_depsgraph_build.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -147,7 +148,7 @@ bool shaderfx_remove(ReportList *reports, Main *bmain, Object *ob, ShaderFxData 
 
 void shaderfx_clear(Main *bmain, Object *ob)
 {
-  ShaderFxData *fx = static_cast<ShaderFxData *>(ob->shader_fx.first);
+  ShaderFxData *fx = ob->shader_fx.first();
   bool sort_depsgraph = false;
 
   if (!fx) {
@@ -312,22 +313,21 @@ static wmOperatorStatus shaderfx_add_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static const EnumPropertyItem *shaderfx_add_itemf(bContext *C,
-                                                  PointerRNA * /*ptr*/,
-                                                  PropertyRNA * /*prop*/,
-                                                  bool *r_free)
+static Span<EnumPropertyItem> shaderfx_add_itemf(bContext *C,
+                                                 PointerRNA * /*ptr*/,
+                                                 PropertyRNA * /*prop*/,
+                                                 Vector<EnumPropertyItem> &r_items)
 {
   Object *ob = (C) ? context_active_object(C) : nullptr;
-  EnumPropertyItem *item = nullptr;
   const EnumPropertyItem *fx_item, *group_item = nullptr;
   const ShaderFxTypeInfo *mti;
-  int totitem = 0, a;
+  int a;
 
   if (!ob) {
     return rna_enum_object_shaderfx_type_items;
   }
 
-  for (a = 0; rna_enum_object_shaderfx_type_items[a].identifier; a++) {
+  for (a = 0; a < rna_enum_object_shaderfx_type_items.size(); a++) {
     fx_item = &rna_enum_object_shaderfx_type_items[a];
     if (fx_item->identifier[0]) {
       mti = BKE_shaderfx_get_info(ShaderFxType(fx_item->value));
@@ -344,17 +344,14 @@ static const EnumPropertyItem *shaderfx_add_itemf(bContext *C,
     }
 
     if (group_item) {
-      RNA_enum_item_add(&item, &totitem, group_item);
+      r_items.append(*group_item);
       group_item = nullptr;
     }
 
-    RNA_enum_item_add(&item, &totitem, fx_item);
+    r_items.append(*fx_item);
   }
 
-  RNA_enum_item_end(&item, &totitem);
-  *r_free = true;
-
-  return item;
+  return r_items;
 }
 
 void OBJECT_OT_shaderfx_add(wmOperatorType *ot)
@@ -373,12 +370,14 @@ void OBJECT_OT_shaderfx_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", rna_enum_object_shaderfx_type_items, eShaderFxType_Blur, "Type", "");
-  RNA_def_enum_funcs(ot->prop, shaderfx_add_itemf);
-
-  /* Abused, for "Light"... */
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_ID);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(rna_enum_object_shaderfx_type_items)
+                 .default_value(eShaderFxType_Blur)
+                 .items_func(shaderfx_add_itemf)
+                 /* Abused, for "Light"... */
+                 .translation_context(BLT_I18NCONTEXT_ID_ID);
 }
 
 /** \} */
@@ -389,16 +388,22 @@ void OBJECT_OT_shaderfx_add(wmOperatorType *ot)
 
 static void edit_shaderfx_properties(wmOperatorType *ot)
 {
-  PropertyRNA *prop = RNA_def_string(
-      ot->srna, "shaderfx", nullptr, MAX_NAME, "Shader", "Name of the shaderfx to edit");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("shaderfx")
+      .label("Shader")
+      .description("Name of the shaderfx to edit")
+      .maxlength(MAX_NAME)
+      .hidden();
 }
 
 static void edit_shaderfx_report_property(wmOperatorType *ot)
 {
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "report", false, "Report", "Create a notification after the operation");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("report")
+      .label("Report")
+      .description("Create a notification after the operation")
+      .hidden()
+      .skip_save();
 }
 
 /**
@@ -417,35 +422,41 @@ static bool edit_shaderfx_invoke_properties(bContext *C,
   }
 
   PointerRNA ctx_ptr = CTX_data_pointer_get_type(C, "shaderfx", RNA_ShaderFx);
-  if (ctx_ptr.data != nullptr) {
+  if (ctx_ptr) {
     ShaderFxData *fx = static_cast<ShaderFxData *>(ctx_ptr.data);
     RNA_string_set(op->ptr, "shaderfx", fx->name);
     return true;
   }
 
-  /* Check the custom data of panels under the mouse for an effect. */
-  if (event != nullptr) {
-    PointerRNA *panel_ptr = ui::region_panel_custom_data_under_cursor(C, event);
-
-    if (!(panel_ptr == nullptr || RNA_pointer_is_null(panel_ptr))) {
-      if (RNA_struct_is_a(panel_ptr->type, RNA_ShaderFx)) {
-        ShaderFxData *fx = static_cast<ShaderFxData *>(panel_ptr->data);
-        RNA_string_set(op->ptr, "shaderfx", fx->name);
-        return true;
-      }
-
-      BLI_assert(r_retval != nullptr); /* We need the return value in this case. */
-      if (r_retval != nullptr) {
-        *r_retval = (OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED);
-      }
-      return false;
+  if (event == nullptr) {
+    if (r_retval != nullptr) {
+      *r_retval = OPERATOR_CANCELLED;
     }
+    return false;
   }
 
-  if (r_retval != nullptr) {
-    *r_retval = OPERATOR_CANCELLED;
+  /* Check the custom data of panels under the mouse for an effect. */
+  PointerRNA *panel_ptr = ui::region_panel_custom_data_under_cursor(C, event);
+
+  if (panel_ptr == nullptr || !*panel_ptr) {
+    /* The operators using this function can typically be called from UIs that aren't related to
+     * the ShaderFx UI at all. So include #OPERATOR_PASS_THROUGH to not block events from reaching
+     * other operators/handlers. */
+    *r_retval = (OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED);
+    return false;
   }
-  return false;
+
+  if (!RNA_struct_is_a(panel_ptr->type, RNA_ShaderFx)) {
+    /* Work around multiple operators using the same shortcut. The operators for the other
+     * stacks in the property editor use the same key, and will not run after these return
+     * OPERATOR_CANCELLED. */
+    *r_retval = (OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED);
+    return false;
+  }
+
+  ShaderFxData *fx = static_cast<ShaderFxData *>(panel_ptr->data);
+  RNA_string_set(op->ptr, "shaderfx", fx->name);
+  return true;
 }
 
 static ShaderFxData *edit_shaderfx_property_get(wmOperator *op, Object *ob, int type)
@@ -657,8 +668,11 @@ void OBJECT_OT_shaderfx_move_to_index(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
   edit_shaderfx_properties(ot);
-  RNA_def_int(
-      ot->srna, "index", 0, 0, INT_MAX, "Index", "The index to move the effect to", 0, INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("index")
+      .label("Index")
+      .description("The index to move the effect to")
+      .range(0, INT_MAX);
 }
 
 /** \} */

@@ -11,6 +11,7 @@
 
 #include "kernel/geom/attribute.h"
 #include "kernel/geom/curve.h"
+#include "kernel/geom/gsplat.h"
 #include "kernel/geom/motion_triangle.h"
 #include "kernel/geom/object.h"
 #include "kernel/geom/point.h"
@@ -155,6 +156,16 @@ ccl_device_inline void set_data_float(const dual1 data, bool derivatives, ccl_pr
   }
 }
 
+ccl_device_inline void set_data_float2(const dual2 data, bool derivatives, ccl_private void *val)
+{
+  ccl_private float *fval = static_cast<ccl_private float *>(val);
+  copy_v2_v2(fval, data.val);
+  if (derivatives) {
+    copy_v2_v2(fval + 2, data.dx);
+    copy_v2_v2(fval + 4, data.dy);
+  }
+}
+
 ccl_device_inline void set_data_float3(const dual3 data, bool derivatives, ccl_private void *val)
 {
   ccl_private float *fval = static_cast<ccl_private float *>(val);
@@ -172,6 +183,18 @@ ccl_device_inline void set_data_float4(const dual4 data, bool derivatives, ccl_p
   if (derivatives) {
     copy_v4_v4(fval + 4, data.dx);
     copy_v4_v4(fval + 8, data.dy);
+  }
+}
+
+ccl_device_inline void set_data_quaternion(const dual<Quaternion> data,
+                                           bool derivatives,
+                                           ccl_private void *val)
+{
+  ccl_private float *fval = static_cast<ccl_private float *>(val);
+  copy_v4_qt(fval, data.val);
+  if (derivatives) {
+    copy_v4_qt(fval + 4, data.dx);
+    copy_v4_qt(fval + 8, data.dy);
   }
 }
 
@@ -360,6 +383,10 @@ ccl_device_template_spec bool set_attribute(const dual1 v,
     set_data_float3(make_float3(v), derivatives, val);
     return true;
   }
+  if (is_type_float2(type)) {
+    set_data_float2(make_float2(v, v), derivatives, val);
+    return true;
+  }
   if (type == TypeFloat) {
     set_data_float(v, derivatives, val);
     return true;
@@ -379,6 +406,10 @@ ccl_device_template_spec bool set_attribute(const dual2 v,
   }
   if (is_type_float3(type)) {
     set_data_float3(make_float3(v), derivatives, val);
+    return true;
+  }
+  if (is_type_float2(type)) {
+    set_data_float2(v, derivatives, val);
     return true;
   }
   if (type == TypeFloat) {
@@ -402,6 +433,10 @@ ccl_device_template_spec bool set_attribute(const dual3 v,
     set_data_float3(v, derivatives, val);
     return true;
   }
+  if (is_type_float2(type)) {
+    set_data_float2(make_float2(v), derivatives, val);
+    return true;
+  }
   if (type == TypeFloat) {
     set_data_float(average(v), derivatives, val);
     return true;
@@ -421,6 +456,34 @@ ccl_device_template_spec bool set_attribute(const dual4 v,
   }
   if (is_type_float3(type)) {
     set_data_float3(make_float3(v), derivatives, val);
+    return true;
+  }
+  if (is_type_float2(type)) {
+    set_data_float2(make_float2(make_float3(v)), derivatives, val);
+    return true;
+  }
+  if (type == TypeFloat) {
+    set_data_float(average(make_float3(v)), derivatives, val);
+    return true;
+  }
+  return false;
+}
+
+ccl_device_template_spec bool set_attribute(const dual<Quaternion> v,
+                                            const TypeDesc type,
+                                            bool derivatives,
+                                            ccl_private void *val)
+{
+  if (is_type_float4(type)) {
+    set_data_quaternion(v, derivatives, val);
+    return true;
+  }
+  if (is_type_float3(type)) {
+    set_data_float3(make_float3(v), derivatives, val);
+    return true;
+  }
+  if (is_type_float2(type)) {
+    set_data_float2(make_float2(make_float3(v)), derivatives, val);
     return true;
   }
   if (type == TypeFloat) {
@@ -531,7 +594,7 @@ ccl_device bool attribute_bump_map_normal(KernelGlobals kg,
     return false;
   }
 
-  const bool backfacing = (sd->flag & SD_BACKFACING);
+  const bool backfacing = (sd->runtime_flag & SR_BACKFACING);
 
   /* Fallback when the smooth normal is zero. */
   float3 Ng = backfacing ? -sd->Ng : sd->Ng;
@@ -542,7 +605,7 @@ ccl_device bool attribute_bump_map_normal(KernelGlobals kg,
         kg, Ng, sd->object, sd->object_flag, sd->prim, sd->u, sd->v, sd->du, sd->dv, f.dx, f.dy);
   }
   else {
-    assert(sd->type & PRIMITIVE_MOTION_TRIANGLE);
+    kernel_assert(sd->type & PRIMITIVE_MOTION_TRIANGLE);
     f.val = motion_triangle_smooth_normal(
         kg, Ng, sd->object, sd->prim, sd->time, sd->u, sd->v, sd->du, sd->dv, f.dx, f.dy);
   }
@@ -584,6 +647,110 @@ ccl_device_forceinline void rgba_to_nchannels(const float4 rgba,
   }
 }
 
+ccl_device_forceinline float4 get_missingcolor(const float *missingcolor, const int nchannels)
+{
+  if (!missingcolor) {
+    return IMAGE_MISSING_RGBA;
+  }
+  float4 result = zero_float4();
+  if (nchannels > 0) {
+    result.x = missingcolor[0];
+  }
+  if (nchannels > 1) {
+    result.y = missingcolor[1];
+  }
+  if (nchannels > 2) {
+    result.z = missingcolor[2];
+  }
+  if (nchannels > 3) {
+    result.w = missingcolor[3];
+  }
+  return result;
+}
+
+ccl_device_forceinline void missingcolor_to_nchannels(const float *missingcolor,
+                                                      const int nchannels,
+                                                      ccl_private float *result)
+{
+  if (nchannels > 0) {
+    result[0] = missingcolor[0];
+  }
+  if (nchannels > 1) {
+    result[1] = missingcolor[1];
+  }
+  if (nchannels > 2) {
+    result[2] = missingcolor[2];
+  }
+  if (nchannels > 3) {
+    result[3] = missingcolor[3];
+  }
+}
+
+/* Texture info from image properties, used both in the kernel and for constant folding. */
+ccl_device bool osl_shared_get_texture_info_values(const int width,
+                                                   const int height,
+                                                   const int channels,
+                                                   const float4 average_color,
+                                                   DeviceString dataname,
+                                                   const TypeDesc datatype,
+                                                   void *data)
+{
+  if (dataname == DeviceStrings::u_resolution) {
+    if (is_type_int2(datatype)) {
+      int *res = static_cast<int *>(data);
+      res[0] = width;
+      res[1] = height;
+      return true;
+    }
+    if (is_type_float2(datatype)) {
+      float *res = static_cast<float *>(data);
+      res[0] = float(width);
+      res[1] = float(height);
+      return true;
+    }
+    if (is_type_int3(datatype)) {
+      int *res = static_cast<int *>(data);
+      res[0] = width;
+      res[1] = height;
+      res[2] = 1;
+      return true;
+    }
+    if (is_type_float3(datatype)) {
+      float *res = static_cast<float *>(data);
+      res[0] = float(width);
+      res[1] = float(height);
+      res[2] = 1.0f;
+      return true;
+    }
+  }
+  else if (dataname == DeviceStrings::u_channels) {
+    if (datatype == TypeInt) {
+      *static_cast<int *>(data) = channels;
+      return true;
+    }
+  }
+  else if (dataname == DeviceStrings::u_exists) {
+    if (datatype == TypeInt) {
+      *static_cast<int *>(data) = 1;
+      return true;
+    }
+  }
+  else if (dataname == DeviceStrings::u_averagecolor) {
+    if (is_type_float3(datatype) || is_type_float4(datatype)) {
+      float *res = (float *)data;
+      res[0] = average_color.x;
+      res[1] = average_color.y;
+      res[2] = average_color.z;
+      if (is_type_float4(datatype)) {
+        res[3] = average_color.w;
+      }
+      return true;
+    }
+  }
+
+  return false;
+}
+
 ccl_device bool osl_shared_get_texture_info(KernelGlobals kg,
                                             ccl_private void *texture_handle,
                                             const float2 uv,
@@ -604,102 +771,31 @@ ccl_device bool osl_shared_get_texture_info(KernelGlobals kg,
     float2 local_uv = uv;
     image_texture_id = kernel_image_udim_map(kg, image_texture_or_udim_id, local_uv);
   }
+  else if (image_texture_id < 0) {
+    /* UDIM without UV, use the first tile. */
+    image_texture_id =
+        kernel_data_fetch(image_texture_udims, -image_texture_or_udim_id).image_texture_id;
+  }
   if (image_texture_id == KERNEL_IMAGE_NONE) {
     return false;
   }
 
+  /* Image must be either fully loaded or loaded as tiles on demand. */
   const ccl_global KernelImageTexture &tex = kernel_data_fetch(image_textures, image_texture_id);
-  if (tex.image_info_id == KERNEL_IMAGE_NONE) {
+  if (tex.image_info_id == KERNEL_IMAGE_NONE &&
+      tex.tile_descriptor_offset == KERNEL_TILE_LOAD_NONE)
+  {
     return false;
   }
 
-  if (dataname == DeviceStrings::u_resolution) {
-    if (is_type_int2(datatype)) {
-      int *res = static_cast<int *>(data);
-      res[0] = int(tex.width);
-      res[1] = int(tex.height);
-      return true;
-    }
-    if (is_type_float2(datatype)) {
-      float *res = static_cast<float *>(data);
-      res[0] = float(tex.width);
-      res[1] = float(tex.height);
-      return true;
-    }
-    if (is_type_int3(datatype)) {
-      int *res = static_cast<int *>(data);
-      res[0] = int(tex.width);
-      res[1] = int(tex.height);
-      res[2] = 1;
-      return true;
-    }
-    if (is_type_float3(datatype)) {
-      float *res = static_cast<float *>(data);
-      res[0] = float(tex.width);
-      res[1] = float(tex.height);
-      res[2] = 1.0f;
-      return true;
-    }
-  }
-  else if (dataname == DeviceStrings::u_channels) {
-    if (datatype == TypeInt) {
-      const int image_info_id = tex.image_info_id;
-      const ccl_global KernelImageInfo &info = kernel_data_fetch(image_info, image_info_id);
-      int channels = 4;
-      switch (info.data_type) {
-        case IMAGE_DATA_TYPE_FLOAT4:
-        case IMAGE_DATA_TYPE_BYTE4:
-        case IMAGE_DATA_TYPE_HALF4:
-        case IMAGE_DATA_TYPE_USHORT4:
-        case IMAGE_DATA_TYPE_NANOVDB_FLOAT4:
-          channels = 4;
-          break;
-        case IMAGE_DATA_TYPE_NANOVDB_FLOAT3:
-          channels = 3;
-          break;
-        case IMAGE_DATA_TYPE_FLOAT:
-        case IMAGE_DATA_TYPE_BYTE:
-        case IMAGE_DATA_TYPE_HALF:
-        case IMAGE_DATA_TYPE_USHORT:
-        case IMAGE_DATA_TYPE_NANOVDB_FLOAT:
-        case IMAGE_DATA_TYPE_NANOVDB_FPN:
-        case IMAGE_DATA_TYPE_NANOVDB_FP16:
-          channels = 1;
-          break;
-        case IMAGE_DATA_TYPE_NANOVDB_EMPTY:
-          channels = 0;
-          break;
-      }
-      *static_cast<int *>(data) = channels;
-      return true;
-    }
-  }
-  else if (dataname == DeviceStrings::u_exists) {
-    if (datatype == TypeInt) {
-      *static_cast<int *>(data) = 1;
-      return true;
-    }
-  }
-  else if (dataname == DeviceStrings::u_averagecolor) {
-    if (is_type_float3(datatype) || is_type_float4(datatype)) {
-      float *res = (float *)data;
-      res[0] = tex.average_color.x;
-      res[1] = tex.average_color.y;
-      res[2] = tex.average_color.z;
-      if (is_type_float4(datatype)) {
-        res[3] = tex.average_color.w;
-      }
-      return true;
-    }
-  }
-
-  return false;
+  return osl_shared_get_texture_info_values(
+      tex.width, tex.height, tex.channels, tex.average_color, dataname, datatype, data);
 }
 
 ccl_device bool osl_shared_texture(KernelGlobals kg,
                                    ccl_private ShaderGlobals *sg,
                                    ccl_private void *texture_handle,
-                                   ccl_private void *opt_void,
+                                   ccl_private OSLTextureOptions *opt,
                                    float s,
                                    float t,
                                    float dsdx,
@@ -718,7 +814,8 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
   switch (type) {
     case OSLTextureHandleType::IMAGE: {
       const dual2 uv({s, t}, {dsdx, dtdx}, {dsdy, dtdy});
-      const float4 rgba = kernel_image_interp_with_udim(kg, sd, image_texture_or_udim_id, uv);
+      const float4 rgba = kernel_image_interp_with_udim(
+          kg, sd, image_texture_or_udim_id, uv, get_missingcolor(opt->missingcolor, nchannels));
 
       rgba_to_nchannels(rgba, nchannels, result);
 
@@ -759,7 +856,6 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
 #if !defined(__KERNEL_GPU__) && defined(__SHADER_RAYTRACE__)
       /* AO shader hack. */
       ConstIntegratorState state = sg->path_state;
-      const OSL::TextureOpt *options = static_cast<const OSL::TextureOpt *>(opt_void);
       if (state != nullptr) {
         const int num_samples = int(s);
         const float radius = t;
@@ -768,10 +864,10 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
         if (int(dtdy)) {
           flags |= NODE_AO_INSIDE;
         }
-        if (int(options->sblur)) {
+        if (opt->sblur) {
           flags |= NODE_AO_ONLY_LOCAL;
         }
-        if (int(options->tblur)) {
+        if (opt->tblur) {
           flags |= NODE_AO_GLOBAL_RADIUS;
         }
         result[0] = svm_ao(kg, state, sd, N, radius, num_samples, flags);
@@ -786,7 +882,12 @@ ccl_device bool osl_shared_texture(KernelGlobals kg,
   }
 
   if (!status) {
-    rgba_to_nchannels(IMAGE_MISSING_RGBA, nchannels, result);
+    if (opt->missingcolor) {
+      missingcolor_to_nchannels(opt->missingcolor, nchannels, result);
+    }
+    else {
+      rgba_to_nchannels(IMAGE_MISSING_RGBA, nchannels, result);
+    }
   }
 
   return status;
@@ -809,6 +910,10 @@ ccl_device bool osl_shared_texture3d(KernelGlobals kg,
 
   switch (type) {
     case OSLTextureHandleType::IMAGE: {
+      if (image_texture_id < 0) {
+        /* UDIM not supported for 3D lookups. */
+        break;
+      }
       const float4 rgba = kernel_image_interp_3d(
           kg, sg->sd, image_texture_id, P, INTERPOLATION_NONE, false);
 
@@ -830,6 +935,7 @@ ccl_device bool osl_shared_texture3d(KernelGlobals kg,
 ccl_device bool osl_shared_environment(KernelGlobals kg,
                                        ccl_private ShaderGlobals *sg,
                                        ccl_private void *texture_handle,
+                                       ccl_private OSLTextureOptions *opt,
                                        float3 R,
                                        float3 dRdx,
                                        float3 dRdy,
@@ -844,12 +950,18 @@ ccl_device bool osl_shared_environment(KernelGlobals kg,
     const dual3 R_dual(R, dRdx, dRdy);
     /* Environment call is always equirectangular. */
     const dual2 uv(direction_to_equirectangular(R_dual.val));
-    const float4 rgba = kernel_image_interp_with_udim(kg, sd, image_texture_or_udim_id, uv);
+    const float4 rgba = kernel_image_interp_with_udim(
+        kg, sd, image_texture_or_udim_id, uv, get_missingcolor(opt->missingcolor, nchannels));
     rgba_to_nchannels(rgba, nchannels, result);
     return true;
   }
 
-  rgba_to_nchannels(IMAGE_MISSING_RGBA, nchannels, result);
+  if (opt->missingcolor) {
+    missingcolor_to_nchannels(opt->missingcolor, nchannels, result);
+  }
+  else {
+    rgba_to_nchannels(IMAGE_MISSING_RGBA, nchannels, result);
+  }
 
   return false;
 }
@@ -917,6 +1029,9 @@ ccl_device_inline bool osl_shared_get_object_attribute(KernelGlobals kg,
   }
   if (desc.type == NODE_ATTR_FLOAT4 || desc.type == NODE_ATTR_RGBA) {
     return osl_shared_get_object_attribute_impl<float4>(kg, sd, desc, type, derivatives, val);
+  }
+  if (desc.type == NODE_ATTR_QUATERNION) {
+    return osl_shared_get_object_attribute_impl<Quaternion>(kg, sd, desc, type, derivatives, val);
   }
   if (desc.type == NODE_ATTR_MATRIX) {
     const Transform tfm = primitive_attribute_matrix(kg, desc);
@@ -1178,7 +1293,7 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
 #ifdef __POINTCLOUD__
   /* Point Attributes */
   if (name == DeviceStrings::u_is_point) {
-    const float f = (sd->type & PRIMITIVE_POINT) != 0;
+    const float f = (sd->type & PRIMITIVE_ANY_POINT) != 0;
     return set_attribute(f, type, derivatives, val);
   }
   if (name == DeviceStrings::u_point_radius) {
@@ -1213,6 +1328,13 @@ ccl_device_inline bool osl_shared_get_object_standard_attribute(KernelGlobals kg
     }
     return set_attribute(f, type, derivatives, val);
   }
+#if defined(__GSPLATS__)
+  /* Gaussian splats attributes. */
+  if (sd->type & PRIMITIVE_GSPLAT && name == DeviceStrings::u_geom_radiance) {
+    const float3 radiance = gsplat_radiance(kg, *sd);
+    return set_attribute(radiance, type, derivatives, val);
+  }
+#endif
   return osl_shared_get_background_attribute(kg, sg, sd, name, type, derivatives, val);
 }
 

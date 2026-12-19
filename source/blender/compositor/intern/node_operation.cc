@@ -3,8 +3,6 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include "BLI_assert.hh"
-#include "BLI_string_ref.hh"
-#include "BLI_vector_set.hh"
 
 #include "DNA_node_types.h"
 
@@ -12,10 +10,13 @@
 #include "BKE_node_runtime.hh"
 
 #include "GPU_debug.hh"
+#include "GPU_state.hh"
 
+#include "NOD_compositor_gizmos.hh"
 #include "NOD_eval_log.hh"
 
 #include "COM_algorithm_compute_preview.hh"
+#include "COM_bundle_item.hh"
 #include "COM_context.hh"
 #include "COM_input_descriptor.hh"
 #include "COM_node_operation.hh"
@@ -23,6 +24,7 @@
 #include "COM_result.hh"
 #include "COM_scheduler.hh"
 #include "COM_utilities.hh"
+#include "COM_utilities_node_tree_logging.hh"
 
 namespace blender::compositor {
 
@@ -33,7 +35,7 @@ NodeOperation::NodeOperation(Context &context, const bNode &node) : Operation(co
       continue;
     }
 
-    populate_result(output->identifier, get_node_socket_result_type(output));
+    populate_result(output->identifier_ustr(), get_node_socket_result_type(output));
   }
 
   for (const bNodeSocket *input : this->node().input_sockets()) {
@@ -42,7 +44,7 @@ NodeOperation::NodeOperation(Context &context, const bNode &node) : Operation(co
     }
 
     const InputDescriptor input_descriptor = input_descriptor_from_input_socket(input);
-    declare_input_descriptor(input->identifier, input_descriptor);
+    declare_input_descriptor(input->identifier_ustr(), input_descriptor);
   }
 }
 
@@ -82,37 +84,21 @@ void NodeOperation::evaluate()
   if (this->context().use_gpu()) {
     GPU_debug_group_begin(this->node().typeinfo->idname.c_str());
   }
+  const bool uses_asynchronous_execution = this->uses_asynchronous_execution();
   Operation::evaluate();
   if (this->context().use_gpu()) {
+    /* If the compositor supports canceling, we are using GPU evaluation, and the operation
+     * executes asynchronously, we block through a GPU_finish call until the node operation
+     * finishes executing on the GPU. This is done for two reasons:
+     * - The scoped node timer above will not capture the correct time if the node executes on the
+     *   GPU asynchronously, so we need to force synchronization.
+     * - Allow the user to cancel evaluation after the node executes, otherwise, the entire node
+     *   tree will be submitted to the GPU for execution even before the first shader is done. */
+    if (this->context().supports_canceling() && uses_asynchronous_execution) {
+      GPU_finish();
+    }
     GPU_debug_group_end();
   }
-}
-
-void NodeOperation::compute_results_reference_counts(const Schedule &schedule)
-{
-  for (const bNodeSocket *output : this->node().output_sockets()) {
-    if (!is_socket_available(output)) {
-      continue;
-    }
-
-    const int reference_count = number_of_inputs_linked_to_output_conditioned(
-        *output, [&](const bNodeSocket &input) {
-          return schedule.nodes.contains(&input.owner_node()) &&
-                 !schedule.unneeded_inputs.contains(&input);
-        });
-
-    this->get_result(output->identifier).set_reference_count(reference_count);
-  }
-}
-
-void NodeOperation::set_instance_key(const bNodeInstanceKey &instance_key)
-{
-  instance_key_ = instance_key;
-}
-
-const bNodeInstanceKey &NodeOperation::get_instance_key() const
-{
-  return instance_key_;
 }
 
 void NodeOperation::set_compute_context(const ComputeContext &compute_context)
@@ -125,24 +111,9 @@ const ComputeContext &NodeOperation::get_compute_context() const
   return *compute_context_;
 }
 
-void NodeOperation::set_needs_node_previews(const bool needed)
+const bNode &NodeOperation::node() const
 {
-  needs_node_previews_ = needed;
-}
-
-static destruct_ptr<nodes::eval_log::ImageInfoLog> get_image_info_log(LinearAllocator<> *allocator,
-                                                                      const Result &result)
-{
-  const Domain &domain = result.domain();
-  return allocator->construct<nodes::eval_log::ImageInfoLog>(
-      domain.data_size,
-      domain.display_size,
-      domain.data_offset,
-      domain.transformation,
-      to_string(domain.realization_options.interpolation),
-      to_string(domain.realization_options.extension_x),
-      to_string(domain.realization_options.extension_y),
-      to_string(result.precision()));
+  return node_;
 }
 
 void NodeOperation::add_warning(nodes::NodeWarningType type, std::string message)
@@ -165,27 +136,24 @@ void NodeOperation::log_data()
   }
   nodes::eval_log::NodeTreeLogger &tree_logger = log->get_local_tree_logger(*compute_context_);
 
+  if (nodes::gizmos::node_has_gizmo(this->node())) {
+    tree_logger.evaluated_gizmo_nodes.append(*tree_logger.allocator, {node_.identifier});
+  }
+
   /* Log input values. */
   for (const bNodeSocket *input_socket : this->node().input_sockets()) {
     if (!is_socket_available(input_socket)) {
       continue;
     }
 
-    const InputDescriptor &input_descriptor = this->get_input_descriptor(input_socket->identifier);
+    const InputDescriptor &input_descriptor = this->get_input_descriptor(
+        input_socket->identifier_ustr());
     if (!input_socket->is_logically_linked() && !input_descriptor.implicit_input.has_value()) {
       continue;
     }
 
-    const Result &input = this->get_input(input_socket->identifier);
-    if (input.is_single_value()) {
-      tree_logger.log_value(this->node(), *input_socket, input.single_value());
-      continue;
-    }
-
-    tree_logger.input_socket_values.append(*tree_logger.allocator,
-                                           {node_.identifier,
-                                            input_socket->index(),
-                                            get_image_info_log(tree_logger.allocator, input)});
+    const Result &input = this->get_input(input_socket->identifier_ustr());
+    log_result(this->context(), tree_logger, *input_socket, input);
   }
 
   /* Log output values. */
@@ -194,24 +162,15 @@ void NodeOperation::log_data()
       continue;
     }
 
-    const Result &result = this->get_result(output_socket->identifier);
-    if (!result.is_allocated()) {
-      continue;
-    }
-
-    if (result.is_single_value()) {
-      tree_logger.log_value(this->node(), *output_socket, result.single_value());
-      continue;
-    }
-
-    tree_logger.output_socket_values.append(*tree_logger.allocator,
-                                            {node_.identifier,
-                                             output_socket->index(),
-                                             get_image_info_log(tree_logger.allocator, result)});
+    const Result &result = this->get_result(output_socket->identifier_ustr());
+    log_result(this->context(), tree_logger, *output_socket, result);
   }
 
-  /* Log node preview. */
-  if (needs_node_previews_ && is_node_preview_needed(this->node())) {
+  /* Log node preview if they are needed and the node group is active. */
+  const bool node_needs_preview = is_node_preview_needed(this->node());
+  const bool needs_node_previews = flag_is_set(this->context().needed_side_effect_output_types(),
+                                               SideEffectOutputTypes::NodePreviews);
+  if (node_needs_preview && needs_node_previews) {
     const Result *result = this->get_preview_result();
     if (result && !result->is_single_value()) {
       ImBuf *preview = compositor::compute_preview(this->context(), *result);
@@ -220,12 +179,12 @@ void NodeOperation::log_data()
   }
 }
 
-const bNode &NodeOperation::node() const
+bool NodeOperation::uses_asynchronous_execution() const
 {
-  return node_;
+  return this->context().use_gpu();
 }
 
-Result *NodeOperation::get_preview_result()
+const Result *NodeOperation::get_preview_result() const
 {
   /* Find the first linked output. */
   for (const bNodeSocket *output : this->node().output_sockets()) {
@@ -233,9 +192,8 @@ Result *NodeOperation::get_preview_result()
       continue;
     }
 
-    Result &output_result = this->get_result(output->identifier);
-    if (output_result.should_compute()) {
-      return &output_result;
+    if (this->is_result_needed(output->identifier_ustr())) {
+      return &this->get_result(output->identifier_ustr());
     }
   }
 
@@ -250,7 +208,7 @@ Result *NodeOperation::get_preview_result()
       continue;
     }
 
-    Result &input_result = this->get_input(input->identifier);
+    const Result &input_result = this->get_input(input->identifier_ustr());
     if (input_result.is_allocated()) {
       return &input_result;
     }

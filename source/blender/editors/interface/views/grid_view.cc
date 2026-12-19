@@ -226,6 +226,47 @@ AbstractViewItem *AbstractGridView::navigate_down(AbstractViewItem *from)
   return next_item ? next_item : from;
 }
 
+void AbstractGridView::page_scroll(bContext *C, PageScrollDirection direction)
+{
+  ARegion *region = CTX_wm_region(C);
+  View2D &v2d = region->v2d;
+
+  const IndexRange &visible_range = this->get_visible_range(v2d, nullptr);
+  const int first_idx_in_view = visible_range.first();
+
+  const int cur_height = BLI_rctf_size_y(&v2d.cur);
+  const int view_height = BLI_rcti_size_y(&v2d.mask);
+  const int tot_height = BLI_rctf_size_y(&v2d.tot);
+  const int count_rows_in_view = std::max(view_height / style_.tile_height, 1);
+  const int tot_rows = std::max(tot_height / style_.tile_height, 1);
+
+  switch (direction) {
+    case PageScrollDirection::Up: {
+      const int target_row = std::max(0, (first_idx_in_view / cols_per_row_) - count_rows_in_view);
+      v2d.cur.ymax = v2d.tot.ymax - target_row * style_.tile_height;
+      v2d.cur.ymin = v2d.cur.ymax - cur_height;
+      break;
+    }
+    case PageScrollDirection::Down: {
+      const int target_row = std::min(tot_rows,
+                                      (first_idx_in_view / cols_per_row_) + count_rows_in_view);
+      v2d.cur.ymax = v2d.tot.ymax - target_row * style_.tile_height;
+      v2d.cur.ymin = v2d.cur.ymax - cur_height;
+      break;
+    }
+    case PageScrollDirection::Top: {
+      v2d.cur.ymax = v2d.tot.ymax;
+      v2d.cur.ymin = v2d.cur.ymax - cur_height;
+      break;
+    }
+    case PageScrollDirection::Bottom: {
+      v2d.cur.ymin = v2d.tot.ymin;
+      v2d.cur.ymax = v2d.cur.ymin + cur_height;
+      break;
+    }
+  }
+}
+
 IndexRange AbstractGridView::get_visible_range(
     const View2D &v2d, const AbstractGridViewItem *force_visible_item) const
 {
@@ -266,18 +307,26 @@ void AbstractGridView::scroll_active_into_view(bContext *C, bool scroll_active_t
   this->foreach_filtered_item([&](AbstractViewItem &item) {
     if (item.is_active()) {
       Button *but = reinterpret_cast<Button *>(item.view_item_button());
-      ARegion *region = CTX_wm_region(C);
-
+      ARegion *region = CTX_wm_region_popup(C) ? CTX_wm_region_popup(C) : CTX_wm_region(C);
+      rctf rect;
+      View2D &v2d = region->v2d;
       if (but) {
-        but_ensure_in_view(C, region, but);
-        return;
+        rctf region_rect;
+        block_to_region_rctf(region, but->block, &region_rect, &but->rect);
+
+        view2d_region_to_view_rctf(&v2d, &region_rect, &rect);
       }
 
-      View2D &v2d = region->v2d;
-
       const IndexRange &visible_range = this->get_visible_range(v2d, nullptr);
-      const int first_idx_in_view = visible_range.first();
-      const int last_idx_in_view = visible_range.last();
+      int first_idx_in_view = visible_range.first();
+      int last_idx_in_view = visible_range.last();
+
+      if (but) {
+        /* When button is slightly outside the view, clamp region to button's height, see: !159566
+         */
+        first_idx_in_view += rect.ymax > v2d.cur.ymax ? cols_per_row_ : 0;
+        last_idx_in_view -= rect.ymin < v2d.cur.ymin ? cols_per_row_ : 0;
+      }
 
       const int view_height = BLI_rcti_size_y(&v2d.mask);
       const int count_rows_in_view = std::max(view_height / style_.tile_height, 1);
@@ -293,7 +342,7 @@ void AbstractGridView::scroll_active_into_view(bContext *C, bool scroll_active_t
         int target_row = (index / cols_per_row_) + 1;
         target_row += scroll_active_to_center ? count_rows_in_view / 2 : 0;
         const int cur_height = BLI_rctf_size_y(&v2d.cur);
-        v2d.cur.ymin = v2d.tot.ymax - target_row * style_.tile_height;
+        v2d.cur.ymin = v2d.tot.ymax - target_row * style_.tile_height - 2 * U.pixelsize;
         v2d.cur.ymax = v2d.cur.ymin + cur_height;
       }
     }
@@ -520,6 +569,14 @@ void GridViewLayoutBuilder::build_from_view(const bContext &C,
   const int cols_per_row = std::max(guessed_layout_width / style.tile_width, 1);
   grid_view.cols_per_row_ = cols_per_row;
 
+  /* Before building the buttons, so they're built for the items scrolled into view.
+   * The previous draw's #View2D is valid here as it is for operators: the offset is relative to
+   * `tot.ymax` (always zero, see #BuildOnlyVisibleButtonsHelper) & `cur` is validated against
+   * the new `tot` once the layout is resolved. */
+  if (grid_view.scroll_active_into_view_on_draw_ && (v2d.flag & V2D_IS_INIT)) {
+    grid_view.scroll_active_into_view(const_cast<bContext *>(&C));
+  }
+
   const AbstractGridViewItem *search_highlight_item = dynamic_cast<const AbstractGridViewItem *>(
       grid_view.search_highlight_item());
 
@@ -572,8 +629,15 @@ void GridViewBuilder::build_grid_view(const bContext &C,
 
   grid_view.build_items();
   grid_view.update_from_old(block);
-  grid_view.change_state_delayed();
+  grid_view.change_state_delayed(C);
+  if (block_view_persistent_active_item_apply(C, block, grid_view)) {
+    grid_view.scroll_active_into_view_on_draw_ = true;
+  }
   grid_view.filter(search_string);
+
+  if (grid_view.get_item_count_filtered() == 0) {
+    return;
+  }
 
   /* Ensure the given layout is actually active. */
   block_layout_set_current(&block, &layout);

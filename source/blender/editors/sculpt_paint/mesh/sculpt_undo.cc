@@ -130,8 +130,6 @@ namespace ed::sculpt_paint::undo {
  *
  * End of dynamic topology and symmetrize in this mode are handled in a special manner as well. */
 
-#define NO_ACTIVE_LAYER bke::AttrDomain::Auto
-
 struct Node {
   Array<float3, 0> position;
   Array<float3, 0> orig_position;
@@ -167,9 +165,9 @@ struct Node {
 };
 
 struct SculptAttrRef {
-  bke::AttrDomain domain;
-  eCustomDataType type;
-  char name[MAX_CUSTOMDATA_LAYER_NAME];
+  std::optional<bke::AttrDomain> domain;
+  bke::AttrType type;
+  std::string name;
   bool was_set;
 };
 
@@ -535,7 +533,7 @@ static bool restore_active_shape_key(bContext &C,
     if (kb) {
       object.shapenr = BLI_findindex(&key->block, kb) + 1;
 
-      BKE_sculpt_update_object_for_edit(&depsgraph, &object, false);
+      BKE_sculptsession_update_for_edit(&depsgraph, &object, false);
       WM_event_add_notifier(&C, NC_OBJECT | ND_DATA, &object);
     }
     else {
@@ -680,7 +678,7 @@ static void restore_vert_visibility_mesh(Object &object,
   PRF_scope(ProfileCategory::Editor);
   Mesh &mesh = *id_cast<Mesh *>(object.data);
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
-  bke::SpanAttributeWriter<bool> hide_vert = attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter<bool> hide_vert = attributes.ensure_for_write_span<bool>(
       ".hide_vert", bke::AttrDomain::Point);
   for (const int i : unode.vert_indices.index_range().take_front(unode.unique_verts_num)) {
     const int vert = unode.vert_indices[i];
@@ -727,7 +725,7 @@ static void restore_hidden_face(Object &object,
   PRF_scope(ProfileCategory::Editor);
   Mesh &mesh = *id_cast<Mesh *>(object.data);
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
-  bke::SpanAttributeWriter hide_poly = attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter hide_poly = attributes.ensure_for_write_span<bool>(
       ".hide_poly", bke::AttrDomain::Face);
 
   const Span<int> face_indices = unode.face_indices;
@@ -774,7 +772,7 @@ static void restore_mask_mesh(Object &object, Node &unode, const MutableSpan<boo
   Mesh *mesh = BKE_object_get_original_mesh(&object);
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::SpanAttributeWriter<float> mask = attributes.lookup_or_add_for_write_span<float>(
+  bke::SpanAttributeWriter<float> mask = attributes.ensure_for_write_span<float>(
       ".sculpt_mask", bke::AttrDomain::Point);
 
   const Span<int> index = unode.vert_indices.as_span().take_front(unode.unique_verts_num);
@@ -1014,17 +1012,17 @@ static int bmesh_restore(bContext *C, Depsgraph &depsgraph, StepData &step_data,
   SculptSession &ss = *object.runtime->sculpt_session;
   switch (step_data.type) {
     case Type::DyntopoBegin:
-      BKE_sculpt_update_object_for_edit(&depsgraph, &object, false);
+      BKE_sculptsession_update_for_edit(&depsgraph, &object, false);
       bmesh_handle_dyntopo_begin(C, step_data, object);
       return true;
 
     case Type::DyntopoEnd:
-      BKE_sculpt_update_object_for_edit(&depsgraph, &object, false);
+      BKE_sculptsession_update_for_edit(&depsgraph, &object, false);
       bmesh_handle_dyntopo_end(C, step_data, object);
       return true;
     default:
       if (ss.bm_log) {
-        BKE_sculpt_update_object_for_edit(&depsgraph, &object, false);
+        BKE_sculptsession_update_for_edit(&depsgraph, &object, false);
         bmesh_restore_generic(step_data, object);
         return true;
       }
@@ -1071,7 +1069,7 @@ static void refine_subdiv(Depsgraph *depsgraph,
 static void restore_list(bContext *C, Depsgraph *depsgraph, StepData &step_data)
 {
   PRF_scope(ProfileCategory::Editor);
-  const Main *bmain = CTX_data_main(C);
+  Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   RegionView3D *rv3d = CTX_wm_region_view3d(C);
@@ -1081,6 +1079,7 @@ static void restore_list(bContext *C, Depsgraph *depsgraph, StepData &step_data)
     return;
   }
   SculptSession &ss = *object.runtime->sculpt_session;
+  BKE_sculpt_mask_layers_ensure(depsgraph, bmain, &object, ss.multires_modifier);
   bke::pbvh::Tree &pbvh = bke::object::pbvh_ensure(*depsgraph, object);
 
   /* Restore pivot. */
@@ -1123,7 +1122,7 @@ static void restore_list(bContext *C, Depsgraph *depsgraph, StepData &step_data)
       IndexMaskMemory memory;
       const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
 
-      BKE_sculpt_update_object_for_edit(depsgraph, &object, false);
+      BKE_sculptsession_update_for_edit(depsgraph, &object, false);
       if (!topology_matches(step_data, object)) {
         return;
       }
@@ -1184,7 +1183,7 @@ static void restore_list(bContext *C, Depsgraph *depsgraph, StepData &step_data)
       IndexMaskMemory memory;
       const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
 
-      BKE_sculpt_update_object_for_edit(depsgraph, &object, false);
+      BKE_sculptsession_update_for_edit(depsgraph, &object, false);
       if (!topology_matches(step_data, object)) {
         return;
       }
@@ -1231,7 +1230,7 @@ static void restore_list(bContext *C, Depsgraph *depsgraph, StepData &step_data)
       IndexMaskMemory memory;
       const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
 
-      BKE_sculpt_update_object_for_edit(depsgraph, &object, false);
+      BKE_sculptsession_update_for_edit(depsgraph, &object, false);
       if (!topology_matches(step_data, object)) {
         return;
       }
@@ -1275,7 +1274,7 @@ static void restore_list(bContext *C, Depsgraph *depsgraph, StepData &step_data)
       IndexMaskMemory memory;
       const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
 
-      BKE_sculpt_update_object_for_edit(depsgraph, &object, false);
+      BKE_sculptsession_update_for_edit(depsgraph, &object, false);
       if (!topology_matches(step_data, object)) {
         return;
       }
@@ -1317,7 +1316,7 @@ static void restore_list(bContext *C, Depsgraph *depsgraph, StepData &step_data)
       IndexMaskMemory memory;
       const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
 
-      BKE_sculpt_update_object_for_edit(depsgraph, &object, false);
+      BKE_sculptsession_update_for_edit(depsgraph, &object, false);
       if (!topology_matches(step_data, object)) {
         return;
       }
@@ -1357,7 +1356,7 @@ static void restore_list(bContext *C, Depsgraph *depsgraph, StepData &step_data)
       IndexMaskMemory memory;
       const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
 
-      BKE_sculpt_update_object_for_edit(depsgraph, &object, false);
+      BKE_sculptsession_update_for_edit(depsgraph, &object, false);
       if (!topology_matches(step_data, object)) {
         return;
       }
@@ -1406,7 +1405,6 @@ static void free_step_data(StepData &step_data)
   if (step_data.bmesh.bm_entry) {
     BM_log_entry_drop(step_data.bmesh.bm_entry);
   }
-  step_data.~StepData();
 }
 
 /**
@@ -1945,20 +1943,23 @@ static void save_active_attribute(Object &object, SculptAttrRef *attr)
 {
   Mesh *mesh = BKE_object_get_original_mesh(&object);
   attr->was_set = true;
-  attr->domain = NO_ACTIVE_LAYER;
-  attr->name[0] = 0;
+  attr->domain = std::nullopt;
+  attr->name = "";
   if (!mesh) {
     return;
   }
   const char *name = mesh->active_color_attribute;
+  if (!name) {
+    return;
+  }
   const bke::AttributeAccessor attributes = mesh->attributes();
   const std::optional<bke::AttributeMetaData> meta_data = attributes.lookup_meta_data(name);
   if (!bke::mesh::is_color_attribute(meta_data)) {
     return;
   }
   attr->domain = meta_data->domain;
-  STRNCPY_UTF8(attr->name, name);
-  attr->type = *bke::attr_type_to_custom_data_type(meta_data->data_type);
+  attr->name = name;
+  attr->type = meta_data->data_type;
 }
 
 /**
@@ -2109,10 +2110,10 @@ void push_end_ex(Object &ob, const bool use_nested_undo)
   }
 
   /* We could remove this and enforce all callers run in an operator using 'OPTYPE_UNDO'. */
-  wmWindowManager *wm = static_cast<wmWindowManager *>(G_MAIN->wm.first);
+  wmWindowManager *wm = G_MAIN->wm.first();
   if (wm->op_undo_depth == 0 || use_nested_undo) {
     UndoStack *ustack = ED_undo_stack_get();
-    BKE_undosys_step_push(ustack, nullptr, nullptr);
+    BKE_undosys_step_push(ustack, nullptr, nullptr, UndoEncodeHints::None);
     if (wm->op_undo_depth == 0) {
       BKE_undosys_stack_limit_steps_and_memory_defaults(ustack);
     }
@@ -2137,7 +2138,7 @@ void push_end(Object &ob)
 
 static void set_active_layer(bContext *C, const SculptAttrRef *attr_ref)
 {
-  if (attr_ref->domain == bke::AttrDomain::Auto) {
+  if (!attr_ref->domain) {
     return;
   }
 
@@ -2159,14 +2160,14 @@ static void set_active_layer(bContext *C, const SculptAttrRef *attr_ref)
    */
   if (const bke::GAttributeReader attr = attributes.lookup(attr_ref->name)) {
     if (attr.domain != attr_ref->domain ||
-        bke::cpp_type_to_custom_data_type(attr.varray.type()) != attr_ref->type)
+        bke::cpp_type_to_attribute_type(attr.varray.type()) != attr_ref->type)
     {
       AttributeOwner owner = AttributeOwner::from_id(&mesh->id);
       if (ed::geometry::convert_attribute(owner,
                                           mesh->attributes_for_write(),
                                           attr_ref->name,
-                                          attr_ref->domain,
-                                          *bke::custom_data_type_to_attr_type(attr_ref->type),
+                                          *attr_ref->domain,
+                                          attr_ref->type,
                                           nullptr))
       {
       }
@@ -2175,10 +2176,8 @@ static void set_active_layer(bContext *C, const SculptAttrRef *attr_ref)
 
   if (!attributes.contains(attr_ref->name)) {
     /* Memfile undo killed the layer; re-create it. */
-    mesh->attributes_for_write().add(attr_ref->name,
-                                     attr_ref->domain,
-                                     *bke::custom_data_type_to_attr_type(attr_ref->type),
-                                     bke::AttributeInitDefaultValue());
+    mesh->attributes_for_write().add(
+        attr_ref->name, *attr_ref->domain, attr_ref->type, bke::AttributeInitDefaultValue());
     DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
   }
 
@@ -2187,10 +2186,9 @@ static void set_active_layer(bContext *C, const SculptAttrRef *attr_ref)
   }
 }
 
-static void step_encode_init(bContext * /*C*/, UndoStep *us_p)
+static void step_encode_init(bContext * /*C*/, UndoStep * /*us_p*/)
 {
-  SculptUndoStep *us = reinterpret_cast<SculptUndoStep *>(us_p);
-  new (&us->data) StepData();
+  /* Unused, but required to create the step at the start of the operation. */
 }
 
 static bool step_encode(bContext * /*C*/, Main *bmain, UndoStep *us_p)
@@ -2405,10 +2403,10 @@ void geometry_end(Object &ob)
   step_data->undo_size = estimate_geometry_step_size(*step_data);
 
   /* We could remove this and enforce all callers run in an operator using 'OPTYPE_UNDO'. */
-  wmWindowManager *wm = static_cast<wmWindowManager *>(G_MAIN->wm.first);
+  wmWindowManager *wm = G_MAIN->wm.first();
   if (wm->op_undo_depth == 0) {
     UndoStack *ustack = ED_undo_stack_get();
-    BKE_undosys_step_push(ustack, nullptr, nullptr);
+    BKE_undosys_step_push(ustack, nullptr, nullptr, UndoEncodeHints::None);
     if (wm->op_undo_depth == 0) {
       BKE_undosys_stack_limit_steps_and_memory_defaults(ustack);
     }
@@ -2418,7 +2416,7 @@ void geometry_end(Object &ob)
 
 void register_type(UndoType *ut)
 {
-  ut->name = "Sculpt";
+  ut->identifier = "SCULPT";
   ut->poll = nullptr; /* No poll from context for now. */
   ut->step_encode_init = step_encode_init;
   ut->step_encode = step_encode;
@@ -2427,7 +2425,7 @@ void register_type(UndoType *ut)
 
   ut->flags = UNDOTYPE_FLAG_DECODE_ACTIVE_STEP;
 
-  ut->step_size = sizeof(SculptUndoStep);
+  ut->set_step_type<SculptUndoStep>();
 }
 
 /** \} */

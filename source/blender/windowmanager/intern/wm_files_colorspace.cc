@@ -11,6 +11,7 @@
 #include "BLI_colorspace.hh"
 #include "BLI_listbase.hh"
 #include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BKE_context.hh"
 #include "BKE_image.hh"
@@ -21,6 +22,7 @@
 #include "DNA_windowmanager_enums.h"
 #include "DNA_windowmanager_types.h"
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -51,17 +53,13 @@ namespace blender {
 /** \name Set Working Color Space Operator
  * \{ */
 
-static const EnumPropertyItem *working_space_itemf(bContext * /*C*/,
-                                                   PointerRNA * /*ptr*/,
-                                                   PropertyRNA * /*prop*/,
-                                                   bool *r_free)
+static Span<EnumPropertyItem> working_space_itemf(bContext * /*C*/,
+                                                  PointerRNA * /*ptr*/,
+                                                  PropertyRNA * /*prop*/,
+                                                  Vector<EnumPropertyItem> &r_items)
 {
-  EnumPropertyItem *item = nullptr;
-  int totitem = 0;
-  IMB_colormanagement_working_space_items_add(&item, &totitem);
-  RNA_enum_item_end(&item, &totitem);
-  *r_free = true;
-  return item;
+  IMB_colormanagement_working_space_items_add(r_items);
+  return r_items;
 }
 
 static bool wm_set_working_space_check_safe(bContext *C, wmOperator *op)
@@ -70,7 +68,7 @@ static bool wm_set_working_space_check_safe(bContext *C, wmOperator *op)
   const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
 
-  if (WM_jobs_test(wm, scene, WM_JOB_TYPE_ANY)) {
+  if (WM_jobs_has_running(wm, scene, WM_JOB_TYPE_ANY, WM_JOB_BACKGROUND)) {
     BKE_report(
         op->reports, RPT_WARNING, RPT_("Can't change working space while jobs are running"));
     return false;
@@ -117,7 +115,7 @@ static wmOperatorStatus wm_set_working_color_space_exec(bContext *C, wmOperator 
                                               depsgraph_tag);
   }
 
-  STRNCPY(bmain->colorspace.scene_linear_name, working_space);
+  STRNCPY_UTF8(bmain->colorspace.scene_linear_name, working_space);
   bmain->colorspace.scene_linear_to_xyz = colorspace::scene_linear_to_xyz;
 
   /* Free all render, compositor and sequencer caches. */
@@ -129,11 +127,10 @@ static wmOperatorStatus wm_set_working_color_space_exec(bContext *C, wmOperator 
   }
 
   /* Free all images, they may have scene linear float buffers. */
-  for (Image &image : bmain->images) {
+  BKE_image_foreach(*bmain, [&](Image &image) {
     DEG_id_tag_update(&image.id, ID_RECALC_SOURCE);
     BKE_image_signal(bmain, &image, nullptr, IMA_SIGNAL_COLORMANAGE);
-    BKE_image_partial_update_mark_full_update(&image);
-  }
+  });
   for (MovieClip &clip : bmain->movieclips) {
     BKE_movieclip_clear_cache(&clip);
     BKE_movieclip_free_gputexture(&clip);
@@ -178,9 +175,9 @@ static wmOperatorStatus wm_set_working_color_space_invoke(bContext *C,
       std::nullopt,
       IFACE_("Apply"),
       false,
-      IFACE_("To match renders with the previous working space as closely as possible,\n"
+      IFACE_("To match renders with the previous working space as closely as possible, "
              "colors in all materials, lights and geometry must be converted.\n\n"
-             "Some nodes graphs cannot be converted accurately and may need manual fix-ups."));
+             "Some node graphs cannot be converted accurately and may need manual fix-ups."));
 }
 
 void WM_OT_set_working_color_space(wmOperatorType *ot)
@@ -194,18 +191,18 @@ void WM_OT_set_working_color_space(wmOperatorType *ot)
 
   ot->flag = OPTYPE_UNDO | OPTYPE_REGISTER;
 
-  RNA_def_boolean(ot->srna,
-                  "convert_colors",
-                  true,
-                  "Convert Colors in All Data-blocks",
-                  "Change colors in all data-blocks to the new working space");
-  PropertyRNA *prop = RNA_def_enum(ot->srna,
-                                   "working_space",
-                                   rna_enum_dummy_NULL_items,
-                                   -1,
-                                   "Working Space",
-                                   "Color space to set");
-  RNA_def_enum_funcs(prop, working_space_itemf);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("convert_colors")
+      .label("Convert Colors in All Data-blocks")
+      .description("Change colors in all data-blocks to the new working space")
+      .default_value(true);
+  PropertyRNA *prop = srna.add_enum("working_space")
+                          .label("Working Space")
+                          .description("Color space to set")
+                          .items(rna_enum_dummy_NULL_items)
+                          .default_value(-1)
+                          .items_func(working_space_itemf)
+                          .translation_context(BLT_I18NCONTEXT_COLOR_MANAGEMENT);
 
   ot->prop = prop;
 }

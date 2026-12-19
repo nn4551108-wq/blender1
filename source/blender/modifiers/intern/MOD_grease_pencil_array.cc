@@ -42,28 +42,26 @@
 
 namespace blender {
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  auto *mmd = reinterpret_cast<GreasePencilArrayModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(mmd, modifier);
+  GreasePencilArrayModifierData *mmd = MEM_new<GreasePencilArrayModifierData>(__func__);
   modifier::greasepencil::init_influence_data(&mmd->influence, false);
+  return &mmd->modifier;
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static ModifierData *copy_data(const ModifierData *md, const int flag)
 {
   const auto *mmd = reinterpret_cast<const GreasePencilArrayModifierData *>(md);
-  auto *tmmd = reinterpret_cast<GreasePencilArrayModifierData *>(target);
-
-  modifier::greasepencil::free_influence_data(&tmmd->influence);
-
-  BKE_modifier_copydata_generic(md, target, flag);
+  GreasePencilArrayModifierData *tmmd = MEM_new<GreasePencilArrayModifierData>(__func__, *mmd);
   modifier::greasepencil::copy_influence_data(&mmd->influence, &tmmd->influence, flag);
+  return &tmmd->modifier;
 }
 
 static void free_data(ModifierData *md)
 {
   auto *mmd = reinterpret_cast<GreasePencilArrayModifierData *>(md);
   modifier::greasepencil::free_influence_data(&mmd->influence);
+  MEM_delete(mmd);
 }
 
 static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
@@ -153,7 +151,7 @@ static bke::CurvesGeometry create_array_copies(const Object &ob,
    * when they get instanced. */
   if (mmd.mat_rpl > 0) {
     bke::MutableAttributeAccessor attributes = filtered_curves.attributes_for_write();
-    bke::SpanAttributeWriter<int> stroke_materials = attributes.lookup_or_add_for_write_span<int>(
+    bke::SpanAttributeWriter<int> stroke_materials = attributes.ensure_for_write_span<int>(
         "material_index", bke::AttrDomain::Curve);
     stroke_materials.span.fill(mmd.mat_rpl - 1);
     stroke_materials.finish();
@@ -360,7 +358,9 @@ ModifierTypeInfo modifierType_GreasePencilArray = {
         eModifierTypeFlag_EnableInEditmode | eModifierTypeFlag_SupportsMapping,
     /*icon*/ ICON_MOD_ARRAY,
 
+    /*new_data*/ new_data,
     /*copy_data*/ copy_data,
+    /*free_data*/ free_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
@@ -369,9 +369,7 @@ ModifierTypeInfo modifierType_GreasePencilArray = {
     /*modify_mesh*/ nullptr,
     /*modify_geometry_set*/ modify_geometry_set,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ nullptr,
-    /*free_data*/ free_data,
     /*is_disabled*/ nullptr,
     /*update_depsgraph*/ update_depsgraph,
     /*depends_on_time*/ nullptr,

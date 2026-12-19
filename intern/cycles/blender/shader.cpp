@@ -16,6 +16,7 @@
 #include "blender/sync.h"
 #include "blender/util.h"
 
+#include "util/colorspace.h"
 #include "util/log.h"
 #include "util/set.h"
 #include "util/string.h"
@@ -24,6 +25,7 @@
 #include "BLI_listbase.hh"
 
 #include "BKE_duplilist.hh"
+#include "BKE_image.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
 
@@ -506,6 +508,9 @@ static ShaderNode *add_node(Scene *scene,
   else if (b_node.is_type("ShaderNodeSeparateXYZ"_ustr)) {
     node = graph->create_node<SeparateXYZNode>();
   }
+  else if (b_node.is_type("FunctionNodeGetVectorComponent"_ustr)) {
+    node = graph->create_node<GetVectorComponentNode>();
+  }
   else if (b_node.is_type("ShaderNodeCombineXYZ"_ustr)) {
     node = graph->create_node<CombineXYZNode>();
   }
@@ -540,6 +545,16 @@ static ShaderNode *add_node(Scene *scene,
     math_node->set_math_type((NodeMathType)b_node.custom1);
     math_node->set_use_clamp(b_node.custom2);
     node = math_node;
+  }
+  else if (b_node.is_type("FunctionNodeBooleanMath"_ustr)) {
+    BooleanMathNode *boolean_math_node = graph->create_node<BooleanMathNode>();
+    boolean_math_node->set_math_type((NodeBooleanMathType)b_node.custom1);
+    node = boolean_math_node;
+  }
+  else if (b_node.is_type("FunctionNodeIntegerMath"_ustr)) {
+    IntegerMathNode *integer_math_node = graph->create_node<IntegerMathNode>();
+    integer_math_node->set_math_type((NodeIntegerMathType)b_node.custom1);
+    node = integer_math_node;
   }
   else if (b_node.is_type("ShaderNodeVectorMath"_ustr)) {
     VectorMathNode *vector_math_node = graph->create_node<VectorMathNode>();
@@ -722,6 +737,9 @@ static ShaderNode *add_node(Scene *scene,
         NODE_PRINCIPLED_HAIR_PARAMETRIZATION_NUM,
         NODE_PRINCIPLED_HAIR_REFLECTANCE));
     node = principled_hair;
+  }
+  else if (b_node.is_type("ShaderNodeBsdfOpenPBR"_ustr)) {
+    node = graph->create_node<OpenPBRBsdfNode>();
   }
   else if (b_node.is_type("ShaderNodeBsdfPrincipled"_ustr)) {
     PrincipledBsdfNode *principled = graph->create_node<PrincipledBsdfNode>();
@@ -913,6 +931,8 @@ static ShaderNode *add_node(Scene *scene,
       image->set_colorspace(ustring(b_image->colorspace_settings.name));
       image->set_animated(is_image_animated(b_image_source, b_image_user));
       image->set_alpha_type(get_image_alpha_type(*b_image));
+      image->set_subimage_name(
+          ustring(blender::BKE_image_user_exr_part_name(b_image, &b_image_user)));
 
       if (b_image_source == blender::IMA_SRC_TILED) {
         array<int> tiles;
@@ -986,6 +1006,8 @@ static ShaderNode *add_node(Scene *scene,
       env->set_colorspace(ustring(b_image->colorspace_settings.name));
       env->set_animated(is_image_animated(b_image_source, b_image_user));
       env->set_alpha_type(get_image_alpha_type(*b_image));
+      env->set_subimage_name(
+          ustring(blender::BKE_image_user_exr_part_name(b_image, &b_image_user)));
 
       const bool is_builtin = image_is_builtin(*b_image, b_engine);
 
@@ -1326,6 +1348,7 @@ static void add_nodes(Scene *scene,
                       blender::RenderEngine &b_engine,
                       blender::Main &b_data,
                       blender::Scene &b_scene,
+                      blender::Depsgraph &b_depsgraph,
                       ShaderGraph *graph,
                       blender::bNodeTree &b_ntree,
                       const ProxyMap &proxy_input_map,
@@ -1335,6 +1358,7 @@ static void add_nodes_inlined(Scene *scene,
                               blender::RenderEngine &b_engine,
                               blender::Main &b_data,
                               blender::Scene &b_scene,
+                              blender::Depsgraph &b_depsgraph,
                               ShaderGraph *graph,
                               blender::bNodeTree &b_ntree,
                               const ProxyMap &proxy_input_map,
@@ -1352,8 +1376,8 @@ static void add_nodes_inlined(Scene *scene,
   for (blender::bNode *b_node : b_ntree.all_nodes()) {
     if (b_node->is_muted() || b_node->is_reroute()) {
       /* replace muted node with internal links */
-      for (blender::bNodeLink &b_link : b_node->runtime->internal_links) {
-        blender::bNodeSocket *to_socket = b_link.tosock;
+      for (blender::bNodeInternalLink &b_link : b_node->runtime->internal_links) {
+        blender::bNodeSocket *to_socket = b_link.out;
         const SocketType::Type to_socket_type = convert_socket_type(*to_socket);
         if (to_socket_type == SocketType::UNDEFINED) {
           continue;
@@ -1363,8 +1387,8 @@ static void add_nodes_inlined(Scene *scene,
 
         /* Muted nodes can result in multiple Cycles input sockets mapping to the same Blender
          * input socket, so this needs to be a multimap. */
-        input_map.emplace(b_link.fromsock, proxy->inputs[0]);
-        output_map[b_link.tosock] = proxy->outputs[0];
+        input_map.emplace(b_link.in, proxy->inputs[0]);
+        output_map[b_link.out] = proxy->outputs[0];
       }
     }
     else if (b_node->is_group()) {
@@ -1411,6 +1435,7 @@ static void add_nodes_inlined(Scene *scene,
                   b_engine,
                   b_data,
                   b_scene,
+                  b_depsgraph,
                   graph,
                   *b_group_ntree,
                   group_proxy_input_map,
@@ -1522,10 +1547,28 @@ static void add_nodes_inlined(Scene *scene,
   }
 }
 
+static void store_shader_node_errors(
+    blender::Depsgraph &b_depsgraph,
+    const blender::Span<blender::nodes::InlineShaderNodeTreeParams::ErrorMessage> errors)
+{
+  if (!DEG_is_active(&b_depsgraph)) {
+    return;
+  }
+  for (const blender::nodes::InlineShaderNodeTreeParams::ErrorMessage &error : errors) {
+    const blender::bNodeTree &tree = error.node->owner_tree();
+    if (const blender::bNodeTree *tree_orig = DEG_get_original(&tree)) {
+      std::lock_guard lock(tree_orig->runtime->shader_node_errors_mutex);
+      tree_orig->runtime->shader_node_errors.lookup_or_add_default(error.node->identifier)
+          .add({error.type, error.message});
+    }
+  }
+}
+
 static void add_nodes(Scene *scene,
                       blender::RenderEngine &b_engine,
                       blender::Main &b_data,
                       blender::Scene &b_scene,
+                      blender::Depsgraph &b_depsgraph,
                       ShaderGraph *graph,
                       blender::bNodeTree &b_ntree,
                       const ProxyMap &proxy_input_map,
@@ -1538,26 +1581,44 @@ static void add_nodes(Scene *scene,
   inline_params.target_engine_ = blender::SHD_OUTPUT_CYCLES;
   blender::nodes::inline_shader_node_tree(b_ntree, *localtree, inline_params);
 
-  add_nodes_inlined(
-      scene, b_engine, b_data, b_scene, graph, *localtree, proxy_input_map, proxy_output_map);
+  store_shader_node_errors(b_depsgraph, inline_params.r_error_messages);
 
-  BKE_id_free(nullptr, &localtree->id);
+  add_nodes_inlined(scene,
+                    b_engine,
+                    b_data,
+                    b_scene,
+                    b_depsgraph,
+                    graph,
+                    *localtree,
+                    proxy_input_map,
+                    proxy_output_map);
+
+  /* Skip UI callbacks that access global data, this is a temporary copy. */
+  BKE_id_free_ex(nullptr, &localtree->id, blender::LIB_ID_FREE_NO_UI_USER, true);
 }
 
 static void add_nodes(Scene *scene,
                       blender::RenderEngine &b_engine,
                       blender::Main &b_data,
                       blender::Scene &b_scene,
+                      blender::Depsgraph &b_depsgraph,
                       ShaderGraph *graph,
                       blender::bNodeTree &b_ntree)
 {
   static const ProxyMap empty_proxy_map;
-  add_nodes(scene, b_engine, b_data, b_scene, graph, b_ntree, empty_proxy_map, empty_proxy_map);
+  add_nodes(scene,
+            b_engine,
+            b_data,
+            b_scene,
+            b_depsgraph,
+            graph,
+            b_ntree,
+            empty_proxy_map,
+            empty_proxy_map);
 }
 
 /* Look up and constant fold all references to View Layer attributes. */
-void BlenderSync::resolve_view_layer_attributes(Shader *shader,
-                                                ShaderGraph *graph,
+bool BlenderSync::resolve_view_layer_attributes(ShaderGraph *graph,
                                                 blender::Depsgraph &b_depsgraph)
 {
   bool updated = false;
@@ -1614,12 +1675,7 @@ void BlenderSync::resolve_view_layer_attributes(Shader *shader,
     }
   }
 
-  if (updated) {
-    shader_map.set_flag(shader, SHADER_WITH_LAYER_ATTRS);
-  }
-  else {
-    shader_map.clear_flag(shader, SHADER_WITH_LAYER_ATTRS);
-  }
+  return updated;
 }
 
 bool BlenderSync::scene_attr_needs_recalc(Shader *shader, blender::Depsgraph &b_depsgraph)
@@ -1643,9 +1699,6 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
 {
   shader_map.set_default(scene->default_surface);
 
-  TaskPool pool;
-  set<Shader *> updated_shaders;
-
   /* When consecutive view layers to be rendered have different AOVs or if those AOVs are merely
    * reordered, the AOV offsets in the shaders that have AOV output nodes must be updated via
    * OutputAOVNode::simplify_settings() further down the line.
@@ -1667,6 +1720,16 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
   const bool aovs_changed_between_view_layers = new_shader_view_layer_aovs !=
                                                 shader_view_layer_aovs;
 
+  /* Materials to sync. */
+  struct MaterialSync {
+    blender::Material *b_mat;
+    Shader *shader;
+    bool has_layer_attrs = false;
+  };
+  vector<MaterialSync> materials;
+
+  /* Find materials that need to be synced. The shader map is not thread-safe, so this
+   * happens before creating the shader graphs in parallel. */
   blender::DEGIDIterData data{};
   data.graph = &b_depsgraph;
   ITER_BEGIN (blender::DEG_iterator_ids_begin,
@@ -1676,7 +1739,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
               blender::ID *,
               b_id)
   {
-    if (GS(b_id->name) != blender::ID_MA) {
+    if (b_id->id_type() != blender::ID_MA) {
       continue;
     }
 
@@ -1688,71 +1751,68 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
         scene_attr_needs_recalc(shader, b_depsgraph) || aovs_changed_between_view_layers ||
         (shader->has_time_dependency && update_time))
     {
-      unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
-
-      shader->name = BKE_id_name(b_mat.id);
-      shader->set_pass_id(b_mat.index);
-
-      /* create nodes */
-      if (b_mat.nodetree) {
-        add_nodes(scene, *b_engine, *b_data, *b_scene, graph.get(), *b_mat.nodetree);
-      }
-      else {
-        DiffuseBsdfNode *diffuse = graph->create_node<DiffuseBsdfNode>();
-        diffuse->set_color(make_float3(b_mat.r, b_mat.g, b_mat.b));
-
-        ShaderNode *out = graph->output();
-        graph->connect(diffuse->output("BSDF"), out->input("Surface"));
-      }
-
-      resolve_view_layer_attributes(shader, graph.get(), b_depsgraph);
-
-      /* settings */
-      blender::PointerRNA mat_rna_ptr = RNA_id_pointer_create(&b_mat.id);
-      blender::PointerRNA cmat = RNA_pointer_get(&mat_rna_ptr, "cycles");
-      shader->set_emission_sampling_method(get_emission_sampling(cmat));
-      shader->set_use_transparent_shadow(b_mat.blend_flag & blender::MA_BL_TRANSPARENT_SHADOW);
-      shader->set_use_bump_map_correction(get_boolean(cmat, "use_bump_map_correction"));
-      shader->set_volume_sampling_method(get_volume_sampling(cmat));
-      shader->set_volume_interpolation_method(get_volume_interpolation(cmat));
-      shader->set_volume_step_rate(get_float(cmat, "volume_step_rate"));
-      shader->set_displacement_method(get_displacement_method(b_mat));
-
-      shader->set_graph(std::move(graph));
-
-      /* By simplifying the shader graph as soon as possible, some
-       * redundant shader nodes might be removed which prevents loading
-       * unnecessary attributes later.
-       *
-       * However, since graph simplification also accounts for mix
-       * weight, this would cause frequent expensive resyncs in interactive
-       * sessions, so for those sessions optimization is only performed
-       * right before compiling.
-       */
-      if (!preview) {
-        pool.push([graph = shader->graph.get(), scene = scene] { graph->simplify(scene); });
-        /* NOTE: Update shaders out of the threads since those routines
-         * are accessing and writing to a global context.
-         */
-        updated_shaders.insert(shader);
-      }
-      else {
-        /* NOTE: Update tagging can access links which are being
-         * optimized out.
-         */
-        shader->tag_update(scene);
-      }
+      materials.push_back({&b_mat, shader});
     }
   }
   ITER_END;
 
-  pool.wait_work();
+  /* Create shader graphs in parallel, each material only modifies its own shader. */
+  parallel_for_each(materials, [&](MaterialSync &material) {
+    blender::Material &b_mat = *material.b_mat;
+    Shader *shader = material.shader;
+    unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+
+    shader->name = BKE_id_name(b_mat.id);
+    shader->set_pass_id(b_mat.index);
+
+    /* create nodes */
+    if (b_mat.nodetree) {
+      add_nodes(scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_mat.nodetree);
+    }
+    else {
+      DiffuseBsdfNode *diffuse = graph->create_node<DiffuseBsdfNode>();
+      diffuse->set_color(make_float3(b_mat.r, b_mat.g, b_mat.b));
+
+      ShaderNode *out = graph->output();
+      graph->connect(diffuse->output("BSDF"), out->input("Surface"));
+    }
+
+    material.has_layer_attrs = resolve_view_layer_attributes(graph.get(), b_depsgraph);
+
+    /* settings */
+    blender::PointerRNA mat_rna_ptr = RNA_id_pointer_create(&b_mat.id);
+    blender::PointerRNA cmat = RNA_pointer_get(&mat_rna_ptr, "cycles");
+    shader->set_emission_sampling_method(get_emission_sampling(cmat));
+    shader->set_use_transparent_shadow(b_mat.blend_flag & blender::MA_BL_TRANSPARENT_SHADOW);
+    shader->set_use_bump_map_correction(get_boolean(cmat, "use_bump_map_correction"));
+    shader->set_volume_sampling_method(get_volume_sampling(cmat));
+    shader->set_volume_interpolation_method(get_volume_interpolation(cmat));
+    shader->set_volume_step_rate(get_float(cmat, "volume_step_rate"));
+    shader->set_displacement_method(get_displacement_method(b_mat));
+
+    shader->set_graph(std::move(graph));
+
+    /* By simplifying the shader graph as soon as possible, some
+     * redundant shader nodes might be removed which prevents loading
+     * unnecessary attributes later.
+     *
+     * However, since graph simplification also accounts for mix
+     * weight, this would cause frequent expensive resyncs in interactive
+     * sessions, so for those sessions optimization is only performed
+     * right before compiling.
+     */
+    if (!preview) {
+      shader->graph->simplify(scene);
+    }
+  });
 
   /* Info on the new AOVs becomes info on the old AOVs. */
   shader_view_layer_aovs = std::move(new_shader_view_layer_aovs);
 
-  for (Shader *shader : updated_shaders) {
-    shader->tag_update(scene);
+  /* Update shaders outside of the threads, since this accesses and writes to scene data. */
+  for (const MaterialSync &material : materials) {
+    shader_map.set_flag(material.shader, SHADER_WITH_LAYER_ATTRS, material.has_layer_attrs);
+    material.shader->tag_update(scene);
   }
 }
 
@@ -1783,7 +1843,7 @@ void BlenderSync::sync_world(blender::Depsgraph &b_depsgraph,
 
     /* create nodes */
     if (new_viewport_parameters.use_scene_world && b_world && b_world->nodetree) {
-      add_nodes(scene, *b_engine, *b_data, *b_scene, graph.get(), *b_world->nodetree);
+      add_nodes(scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_world->nodetree);
 
       /* volume */
       blender::PointerRNA world_rna_ptr = RNA_id_pointer_create(&b_world->id);
@@ -1820,6 +1880,7 @@ void BlenderSync::sync_world(blender::Depsgraph &b_depsgraph,
       rotation_z[2] = new_viewport_parameters.studiolight_rotate_z;
       texture_environment->set_tex_mapping_rotation(rotation_z);
       texture_environment->set_filename(new_viewport_parameters.studiolight_path);
+      texture_environment->set_colorspace(u_colorspace_auto);
 
       MixNode *mix_intensity = graph->create_node<MixNode>();
       mix_intensity->set_mix_type(NODE_MIX_MUL);
@@ -1870,7 +1931,8 @@ void BlenderSync::sync_world(blender::Depsgraph &b_depsgraph,
       background->set_visibility(visibility);
     }
 
-    resolve_view_layer_attributes(shader, graph.get(), b_depsgraph);
+    shader_map.set_flag(
+        shader, SHADER_WITH_LAYER_ATTRS, resolve_view_layer_attributes(graph.get(), b_depsgraph));
 
     shader->set_graph(std::move(graph));
     shader->tag_update(scene);
@@ -1938,7 +2000,7 @@ void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, 
               blender::ID *,
               b_id)
   {
-    if (GS(b_id->name) != blender::ID_LA) {
+    if (b_id->id_type() != blender::ID_LA) {
       continue;
     }
 
@@ -1956,7 +2018,8 @@ void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, 
       if (b_light.nodetree) {
         shader->name = BKE_id_name(b_light.id);
 
-        add_nodes(scene, *b_engine, *b_data, *b_scene, graph.get(), *b_light.nodetree);
+        add_nodes(
+            scene, *b_engine, *b_data, *b_scene, b_depsgraph, graph.get(), *b_light.nodetree);
       }
       else {
         EmissionNode *emission = graph->create_node<EmissionNode>();
@@ -1967,7 +2030,9 @@ void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, 
         graph->connect(emission->output("Emission"), out->input("Surface"));
       }
 
-      resolve_view_layer_attributes(shader, graph.get(), b_depsgraph);
+      shader_map.set_flag(shader,
+                          SHADER_WITH_LAYER_ATTRS,
+                          resolve_view_layer_attributes(graph.get(), b_depsgraph));
 
       shader->set_graph(std::move(graph));
       shader->tag_update(scene);

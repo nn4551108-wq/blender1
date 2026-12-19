@@ -69,7 +69,12 @@ static void projection_matrix_calc(const TransInfo *t, float r_pmtx[3][3])
   mul_m3_m3m3(r_pmtx, t->spacemtx, mat);
 }
 
-/* ************************** CONSTRAINTS ************************* */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Constraints
+ * \{ */
+
 #define CONSTRAIN_EPSILON 0.0001f
 
 static void constraint_plane_normal_calc(const TransInfo *t, float r_plane_no[3])
@@ -635,7 +640,7 @@ static void applyObjectConstraintRot(const TransInfo *t,
 
 void setConstraint(TransInfo *t, int mode, const char text[])
 {
-  BLI_strncpy_utf8(t->con.text + 1, text, sizeof(t->con.text) - 1);
+  STRNCPY_UTF8(MutableCStr(t->con.text).drop_front(1), text);
   t->con.mode = eTConstraint(mode);
   projection_matrix_calc(t, t->con.pmtx);
 
@@ -650,7 +655,7 @@ void setConstraint(TransInfo *t, int mode, const char text[])
 
 void setAxisMatrixConstraint(TransInfo *t, int mode, const char text[])
 {
-  BLI_strncpy_utf8(t->con.text + 1, text, sizeof(t->con.text) - 1);
+  STRNCPY_UTF8(MutableCStr(t->con.text).drop_front(1), text);
   t->con.mode = eTConstraint(mode);
   projection_matrix_calc(t, t->con.pmtx);
 
@@ -961,9 +966,9 @@ static void drawObjectConstraint(TransInfo *t)
       const float (*axismtx)[3];
 
       if (t->flag & T_PROP_EDIT) {
-        /* We're sorted, so skip the rest. */
+        /* Skip points with zero influence. */
         if (td->factor == 0.0f) {
-          break;
+          continue;
         }
       }
 

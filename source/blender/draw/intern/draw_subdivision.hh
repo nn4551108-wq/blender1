@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup draw
+ */
+
 #pragma once
 
 #include "BLI_array.hh"
@@ -100,6 +104,8 @@ struct DRWSubdivCache {
   /* Maps subdivision loop to original coarse face index. */
   int *subdiv_loop_face_index;
 
+  /* Maps subdivision loop to subdivided vertex index on GPU. */
+  gpu::VertBuf *subdiv_corner_verts;
   /* Indices of faces adjacent to the vertices, ordered by vertex index, with no particular
    * winding. */
   gpu::VertBuf *subdiv_vert_face_adjacency;
@@ -155,10 +161,12 @@ void draw_subdiv_cache_free(DRWSubdivCache &cache);
 
 void DRW_create_subdivision(Object &ob,
                             Mesh &mesh,
+                            const Scene &scene,
                             MeshBatchCache &batch_cache,
                             MeshBufferCache &mbc,
                             Span<IBOType> ibo_requests,
                             Span<VBOType> vbo_requests,
+                            Span<WireframeThreshold> lines_threshold_requests,
                             bool is_editmode,
                             bool is_paint_mode,
                             bool do_final,
@@ -211,11 +219,10 @@ void draw_subdiv_extract_uvs(const DRWSubdivCache &cache,
                              int face_varying_channel,
                              int dst_offset);
 
-void draw_subdiv_build_edge_fac_buffer(const DRWSubdivCache &cache,
-                                       gpu::VertBuf *pos,
-                                       gpu::VertBuf *edge_draw_flag,
-                                       gpu::VertBuf *poly_other_map,
-                                       gpu::VertBuf *edge_fac);
+void draw_subdiv_build_lines_threshold_buffer(const DRWSubdivCache &cache,
+                                              gpu::VertBuf *pos,
+                                              float cos_threshold,
+                                              gpu::IndexBuf *lines_indices);
 
 void draw_subdiv_build_tris_buffer(const DRWSubdivCache &cache,
                                    gpu::IndexBuf *subdiv_tris,
@@ -234,11 +241,16 @@ void draw_subdiv_build_fdots_buffers(const DRWSubdivCache &cache,
                                      gpu::VertBuf *fdots_nor,
                                      gpu::IndexBuf *fdots_indices);
 
+/**
+ * Build face corner normals from \a vert_normals for smooth faces and from face normals for flat
+ * faces, or from \a vert_normals for all faces when \a use_vert_normals is set.
+ */
 void draw_subdiv_build_lnor_buffer(const DRWSubdivCache &cache,
                                    gpu::VertBuf *pos,
                                    gpu::VertBuf *vert_normals,
                                    gpu::VertBuf *subdiv_corner_verts,
-                                   gpu::VertBuf *lnor);
+                                   gpu::VertBuf *lnor,
+                                   bool use_vert_normals);
 
 void draw_subdiv_build_paint_overlay_flag_buffer(const DRWSubdivCache &cache, gpu::VertBuf &flags);
 

@@ -2,7 +2,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-/**
+/** \file
+ * \ingroup eevee
+ *
  * Shared code between host and client code-bases.
  */
 
@@ -14,37 +16,42 @@
 namespace blender::eevee {
 #endif
 
-#define FILM_PRECOMP_SAMPLE_MAX 16
+static constexpr int FILM_PRECOMP_SAMPLE_MAX = 16;
+static constexpr int FILM_PANORAMIC_SAMPLE_LEN = 4;
 
-enum [[host_shared]] eFilmWeightLayerIndex : uint32_t {
+enum eFilmWeightLayerIndex : uint32_t {
   FILM_WEIGHT_LAYER_ACCUMULATION,
   FILM_WEIGHT_LAYER_DISTANCE,
 };
 
-enum [[host_shared]] ePassStorageType : uint32_t {
+enum ePassStorageType : uint32_t {
   PASS_STORAGE_COLOR,
   PASS_STORAGE_VALUE,
-  PASS_STORAGE_CRYPTOMATTE
+  PASS_STORAGE_CRYPTOMATTE,
+  PASS_STORAGE_DENOISING_DEPTH
 };
 
-enum [[host_shared]] PassCategory : uint32_t {
+enum PassCategory : uint32_t {
   PASS_CATEGORY_DATA = 1u << 0,
   PASS_CATEGORY_COLOR_1 = 1u << 1,
   PASS_CATEGORY_COLOR_2 = 1u << 2,
   PASS_CATEGORY_COLOR_3 = 1u << 3,
   PASS_CATEGORY_AOV = 1u << 4,
   PASS_CATEGORY_CRYPTOMATTE = 1u << 5,
+  PASS_CATEGORY_DENOISE = 1u << 6,
 };
+#ifndef GPU_SHADER
 ENUM_OPERATORS(PassCategory)
+#endif
 
-struct [[host_shared]] FilmSample {
+struct FilmSample {
   int2 texel;
   float weight;
   /** Used for accumulation. */
   float weight_sum_inv;
 };
 
-struct [[host_shared]] FilmData {
+struct FilmData {
   /** Size of the film in pixels. */
   int2 extent;
   /** Offset to convert from Display space to Film space, in pixels. */
@@ -82,19 +89,26 @@ struct [[host_shared]] FilmData {
   int diffuse_color_id;
   int specular_light_id;
   int specular_color_id;
+  int transmission_light_id;
+  int transmission_color_id;
   int volume_light_id;
   int emission_id;
   int environment_id;
   int shadow_id;
   int ambient_occlusion_id;
   int transparent_id;
+  int denoising_depth_id;
+  int denoising_normal_id;
+  int denoising_roughness_id;
+  int denoising_diffuse_albedo_id;
+  int denoising_specular_albedo_id;
   /** Not indexed but still not -1 if enabled. */
   int depth_id;
   int combined_id;
   /** Id of the render-pass to be displayed. -1 for combined. */
   int display_id;
   /** Storage type of the render-pass to be displayed. */
-  enum ePassStorageType display_storage_type;
+  ePassStorageType display_storage_type;
   /** Start of AOVs and number of aov. */
   int aov_color_id;
   int aov_color_len;
@@ -122,8 +136,10 @@ struct [[host_shared]] FilmData {
   int samples_len;
   /** Sum of the weights of all samples in the sample table. */
   float samples_weight_total;
-  int _pad0, _pad1;
-  struct FilmSample samples[FILM_PRECOMP_SAMPLE_MAX];
+  int _pad0;
+  int _pad1;
+  int _pad2;
+  FilmSample samples[FILM_PRECOMP_SAMPLE_MAX];
 };
 
 static inline float film_filter_weight(float filter_radius, float sample_distance_sqr)

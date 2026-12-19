@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <array>
+
 #include "DNA_listBase.h"
 #include "DNA_space_types.h"
 
@@ -15,11 +17,16 @@
 
 namespace blender {
 
+namespace ui {
+struct Layout;
+}
+
 struct ARegion;
 struct ImBuf;
 struct Image;
 struct ImageUser;
 struct Main;
+struct RenderSlotStatus;
 struct ReportList;
 struct Scene;
 struct SpaceImage;
@@ -49,7 +56,18 @@ float ED_space_image_increment_snap_value(int grid_dimensions,
 
 Image *ED_space_image(const SpaceImage *sima);
 void ED_space_image_set(Main *bmain, SpaceImage *sima, Image *ima, bool automatic);
+/** Switch between Image Editor and Render Viewer. */
+void ED_space_image_render_viewer_set(SpaceImage *sima, bool render_viewer);
+/** Show the scene viewer in one Render Viewer per window, if none shows it yet. */
+void ED_space_image_viewer_activate(Main *bmain, Scene &scene);
 void ED_space_image_sync(Main *bmain, Image *image, bool ignore_render_viewer);
+
+/* `image_render_status.cc` */
+
+/** Status of what the Render Viewer displays. */
+RenderSlotStatus ED_space_image_render_status(const bContext *C, const SpaceImage *sima);
+/** Popover button with the render status for the Render Viewer header, of the context space. */
+void uiTemplateRenderStatus(ui::Layout *layout, bContext *C);
 void ED_space_image_auto_set(const bContext *C, SpaceImage *sima);
 Mask *ED_space_image_get_mask(const SpaceImage *sima);
 void ED_space_image_set_mask(bContext *C, SpaceImage *sima, Mask *mask);
@@ -116,9 +134,8 @@ void ED_image_point_pos__reverse(SpaceImage *sima,
  * This is more a user-level functionality, for going to `next/prev` used slot,
  * Stepping onto the last unused slot too.
  */
-bool ED_image_slot_cycle(Image *image, int direction);
+bool ED_image_slot_cycle(Scene *scene, int direction);
 
-bool ED_space_image_show_render(const SpaceImage *sima);
 bool ED_space_image_show_paint(const SpaceImage *sima);
 bool ED_space_image_show_mask(const SpaceImage *sima);
 bool ED_space_image_show_uvedit(const SpaceImage *sima, Object *obedit);
@@ -243,6 +260,7 @@ ListBaseT<ImageFrameRange> ED_image_filesel_detect_sequences(StringRefNull blend
                                                              bool detect_udim);
 
 bool ED_image_tools_paint_poll(bContext *C);
-void ED_paint_cursor_start(Paint *paint, bool (*poll)(bContext *C));
+
+std::array<const char *, 4> ED_image_buttons_contexts(const bContext *C);
 
 }  // namespace blender

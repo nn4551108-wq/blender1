@@ -86,26 +86,8 @@ static Image *load_image_at_path(Main *bmain, const std::string &path, bool rela
 
 static Image *create_placeholder_image(Main *bmain, const std::string &path)
 {
-  const float color[4] = {0, 0, 0, 1};
-  Image *image = BKE_image_add_generated(bmain,
-                                         1,
-                                         1,
-                                         BLI_path_basename(path.c_str()),
-                                         24,
-                                         false,
-                                         IMA_GENTYPE_BLANK,
-                                         color,
-                                         false,
-                                         false,
-                                         false);
-  STRNCPY(image->filepath, path.c_str());
-
-  /* Ensure that we are not marked as a generated image and clear any buffers created so far. */
-  image->source = IMA_SRC_FILE;
-  image->type = IMA_TYPE_IMAGE;
-  BKE_image_free_buffers(image);
-
-  return image;
+  /* Create image without checking if it can be opened. */
+  return BKE_image_load_exists(bmain, path.c_str(), false);
 }
 
 static Image *load_texture_image(Main *bmain, const MTLTexMap &tex_map, bool relative_paths)
@@ -396,7 +378,9 @@ static void add_image_textures(Main *bmain,
     bNode *image_node = add_node(ntree, SH_NODE_TEX_IMAGE, node_locx_image, node_locy);
     BLI_assert(image_node);
     image_node->id = &image->id;
-    static_cast<NodeTexImage *>(image_node->storage)->projection = value.projection_type;
+    NodeTexImage *tex_image = static_cast<NodeTexImage *>(image_node->storage);
+    tex_image->projection = value.projection_type;
+    BKE_image_signal(bmain, image, &tex_image->iuser, IMA_SIGNAL_USER_NEW_IMAGE);
 
     /* Add normal map node if needed. */
     bNode *normal_map = nullptr;

@@ -14,6 +14,7 @@
 
 #include "BLI_span.hh"
 #include "BLI_string.hh"
+#include "BLI_utildefines.hh"
 #include "BLI_vector.hh"
 
 #include "BKE_cryptomatte.hh"
@@ -55,9 +56,13 @@ static std::ostream &operator<<(std::ostream &stream, const GPUInput *input)
     case GPU_SOURCE_UNIFORM_ATTR:
       return stream << "UNI_ATTR(unf_attrs[resource_id].attr" << input->uniform_attr->id << ")";
     case GPU_SOURCE_LAYER_ATTR:
-      return stream << "attr_load_layer(" << input->layer_attr->hash_code << ")";
+      return stream << "attr_load_layer(kg, " << input->layer_attr->hash_code << ")";
     case GPU_SOURCE_STRUCT:
-      return stream << "strct" << input->id;
+      return stream << (input->is_zone_io ? "zone" : "strct") << input->id;
+    case GPU_SOURCE_SHADING_DATA:
+      return stream << "sd";
+    case GPU_SOURCE_KERNEL_GLOBALS:
+      return stream << "kg";
     case GPU_SOURCE_TEX:
       return stream << input->texture->sampler_name;
     case GPU_SOURCE_TEX_TILED_MAPPING:
@@ -73,18 +78,113 @@ static std::ostream &operator<<(std::ostream &stream, const GPUOutput *output)
   return stream << (output->is_zone_io ? "zone" : "tmp") << output->id;
 }
 
-/* Print data constructor (i.e: vec2(1.0f, 1.0f)). */
+/* Format a float as a GLSL float literal (i.e: "1." or "0.25") into the given buffer. Only
+ * integers and the most common fractions are accepted, as printing other exact values would
+ * require `%f` whose decimal point is locale dependent. Return false otherwise, in which case
+ * the caller should fall back to the uint bit-pattern representation. */
+static bool gpu_float_format_as_literal(char (&buffer)[32],
+                                        const float value,
+                                        const uint bit_value)
+{
+  float abs_val = math::abs(value);
+  /* Denormals are detected by testing the exponent bits directly, rather than by comparing the
+   * value against the smallest normal float: every float operation below (the trunc equality
+   * tests and the abs/multiplication) flushes a denormal to zero in environments with
+   * flush-to-zero enabled (which at the time of writting, is default in the whole Blender), making
+   * denormals pass through the checks and be printed as "0.". */
+  const bool is_denormal = (bit_value & 0x7F800000u) == 0 && (bit_value & 0x007FFFFFu) != 0;
+  if (!std::isfinite(value) || is_denormal || abs_val >= float(1 << 24)) {
+    /* NaN and infinities have no float literal representation, denormals are rejected so that
+     * their bits are kept in the uint fallback, and very large values are more readable in
+     * their uint form. */
+    return false;
+  }
+
+  /* Multiplying a float by 100 is exact in double precision (a float mantissa is 24 bits, so
+   * m * 100 < 2^53), therefore this test cannot be fooled by rounding: the product is an
+   * integer when the exact decimal expansion of the value has at most 2 fractional digits.
+   * As floats are dyadic fractions, this restricts values reaching the switch to multiples
+   * of 0.25. */
+  const double scaled = double(value) * 100.f;
+  if (std::trunc(scaled) != scaled) {
+    return false;
+  }
+
+  /* Print the most common constants in their shortest form, matching on the absolute value
+   * times 100. The trailing '.' of the whole cases keeps the output a float literal. */
+  const char *str = nullptr;
+  switch (int(abs_val * 100.f)) {
+    case 0:
+      str = "0.";
+      break;
+    case 25:
+      str = "0.25";
+      break;
+    case 50:
+      str = "0.5";
+      break;
+    case 100:
+      str = "1.";
+      break;
+    case 200:
+      str = "2.";
+      break;
+    case 400:
+      str = "4.";
+      break;
+  }
+  if (str) {
+    /* The switch above matched on the absolute value, re-apply the sign here. */
+    SNPRINTF(buffer, "%s%s", std::signbit(value) ? "-" : "", str);
+    return true;
+  }
+
+  /* Remaining multiples of 0.25 (i.e: "0.75" or "1.25") are rejected to avoid `%f`, so only
+   * whole values are printed. */
+  if (std::trunc(value) != value) {
+    return false;
+  }
+
+  /* Printing as an integer is exact and locale independent, the cast cannot overflow as the
+   * absolute value is checked to be below 2^24. */
+  SNPRINTF(buffer, "%d.", int(value));
+  return true;
+}
+
+/* Print data constructor (i.e: vec2(1., 0.25)). */
 static std::ostream &operator<<(std::ostream &stream, const Span<float> &span)
 {
-  stream << gpu_float_type_from_element_count(span.size()) << "(";
-  /* Use uint representation to allow exact same bit pattern even if NaN. This is
+  const bool is_vec = span.size() > 1;
+  if (is_vec) {
+    stream << gpu_float_type_from_element_count(span.size()) << "(";
+  }
+  /* Prefer decimal literals when they yield the exact same value. Otherwise use uint
+   * representation to allow exact same bit pattern even if NaN. This is
    * because we can pass UINTs as floats for constants. */
   const Span<uint32_t> uint_span = span.cast<uint32_t>();
-  for (const uint32_t &element : uint_span) {
+  for (const int i : span.index_range()) {
     char formatted_float[32];
-    SNPRINTF(formatted_float, "uintBitsToFloat(%uu)", element);
+    if (!gpu_float_format_as_literal(formatted_float, span[i], uint_span[i])) {
+      SNPRINTF(formatted_float, "uintBitsToFloat(%uu)", uint_span[i]);
+    }
     stream << formatted_float;
-    if (&element != &uint_span.last()) {
+    if (i != span.size() - 1) {
+      stream << ", ";
+    }
+  }
+  if (is_vec) {
+    stream << ")";
+  }
+  return stream;
+}
+
+/* Print data constructor (i.e: int2(1, 1)). */
+static std::ostream &operator<<(std::ostream &stream, const Span<int> &span)
+{
+  stream << gpu_int_type_from_element_count(span.size()) << "(";
+  for (const int &element : span) {
+    stream << element;
+    if (&element != &span.last()) {
       stream << ", ";
     }
   }
@@ -97,7 +197,27 @@ struct GPUConstant : public GPUInput {};
 
 static std::ostream &operator<<(std::ostream &stream, const GPUConstant *input)
 {
-  stream << Span<float>(input->vec, gpu_type_element_count(input->type));
+  switch (input->type) {
+    case GPU_FLOAT:
+    case GPU_VEC2:
+    case GPU_VEC3:
+    case GPU_VEC4:
+    case GPU_MAT3:
+    case GPU_MAT4:
+      return stream << gpu_constant_to_float_span(input->constant_data, input->type);
+    case GPU_INT:
+    case GPU_INT2:
+    case GPU_INT3:
+    case GPU_INT4:
+      return stream << gpu_constant_to_int_span(input->constant_data, input->type);
+    case GPU_BOOL:
+      return stream << "bool(" << (gpu_constant_to_bool(input->constant_data) ? "true" : "false")
+                    << ")";
+    default:
+      break;
+  }
+
+  BLI_assert_unreachable();
   return stream;
 }
 
@@ -135,6 +255,7 @@ GPUCodegen::GPUCodegen(GPUMaterial *mat_, GPUNodeGraph *graph_, const char *debu
 GPUCodegen::~GPUCodegen()
 {
   MEM_SAFE_DELETE(cryptomatte_input_);
+  MEM_SAFE_DELETE(thickness_input_);
   MEM_delete(create_info);
   ubo_inputs_.free_no_destruct();
 };
@@ -219,6 +340,9 @@ void GPUCodegen::generate_resources()
   GPUCodegenCreateInfo &info = *create_info;
 
   std::stringstream ss;
+  /* Improve error logging. */
+  ss << "#line 1 \"" __FILE__ "\"\n";
+  ss << "#line " STRINGIFY(__LINE__) "\n";
 
   /* Textures. */
   int slot = 0;
@@ -253,11 +377,21 @@ void GPUCodegen::generate_resources()
     ss << "struct NodeTree {\n";
     for (LinkData &link : ubo_inputs_) {
       GPUInput *input = static_cast<GPUInput *>(link.data);
-      if (input->source == GPU_SOURCE_CRYPTOMATTE) {
+      if (input->source == GPU_SOURCE_THICKNESS_MODE) {
+        ss << "bool32_t thickness_mode;\n";
+      }
+      else if (input->source == GPU_SOURCE_CRYPTOMATTE) {
         ss << input->type << " crypto_hash;\n";
       }
       else {
-        ss << input->type << " u" << input->id << (input->is_duplicate ? "b" : "") << ";\n";
+        /* MSL does not pad bool to 4 bytes; use bool32_t so UBO layout matches correctly. */
+        if (input->type == GPU_BOOL) {
+          ss << "bool32_t";
+        }
+        else {
+          ss << input->type;
+        }
+        ss << " u" << input->id << (input->is_duplicate ? "b" : "") << ";\n";
       }
     }
     ss << "};\n";
@@ -278,10 +412,6 @@ void GPUCodegen::generate_resources()
     /* TODO(fclem): Use the macro for length. Currently not working for EEVEE. */
     /* DRW_RESOURCE_CHUNK_LEN = 512 */
     info.uniform_buf(2, "UniformAttrs", GPU_ATTRIBUTE_UBO_BLOCK_NAME "[512]", Frequency::BATCH);
-  }
-
-  if (!graph.layer_attrs.is_empty()) {
-    info.additional_info("draw_layer_attributes");
   }
 
   info.typedef_source_generated = ss.str();
@@ -313,7 +443,7 @@ void GPUCodegen::node_serialize(Set<StringRefNull> &used_libraries,
 
     if (from != to) {
       /* Special case that needs luminance coefficients as argument. */
-      if (from == GPU_VEC4 && to == GPU_FLOAT) {
+      if (from == GPU_VEC4 && ELEM(to, GPU_FLOAT, GPU_INT, GPU_BOOL)) {
         float coefficients[3];
         IMB_colormanagement_get_luminance_coefficients(coefficients);
         eval_ss << ", " << Span<float>(coefficients, 3);
@@ -336,8 +466,12 @@ void GPUCodegen::node_serialize(Set<StringRefNull> &used_libraries,
       case GPU_SOURCE_FUNCTION_CALL:
         eval_ss << type() << " " << &input << "; " << input.function_call << &input << ");\n";
         break;
+      case GPU_SOURCE_SHADING_DATA:
+      case GPU_SOURCE_KERNEL_GLOBALS:
+        /* Defined as inputs to the node-tree eval function. */
+        break;
       case GPU_SOURCE_STRUCT:
-        eval_ss << input.type << " " << &input << " = CLOSURE_DEFAULT;\n";
+        eval_ss << input.type << " " << &input << " = closure_default();\n";
         break;
       case GPU_SOURCE_CONSTANT:
         if (!input.is_duplicate) {
@@ -365,7 +499,21 @@ void GPUCodegen::node_serialize(Set<StringRefNull> &used_libraries,
     if (output.is_zone_io) {
       break;
     }
-    eval_ss << output.type << " " << &output << ";\n";
+    switch (output.type) {
+      case GPU_SHADING_DATA:
+      case GPU_KERNEL_GLOBALS:
+        /* Defined as inputs to the node-tree eval function. */
+        break;
+      default:
+        /* Initialize result to avoid uninitialized variable error on MSL. */
+        if (output.type == GPU_CLOSURE) {
+          eval_ss << output.type << " " << &output << " = closure_default();\n";
+        }
+        else {
+          eval_ss << output.type << " " << &output << " = " << output.type << "(0);\n";
+        }
+        break;
+    }
   }
 
   /* Function call. */
@@ -385,7 +533,7 @@ void GPUCodegen::node_serialize(Set<StringRefNull> &used_libraries,
         eval_ss << &input;
         break;
     }
-    GPUOutput *output = static_cast<GPUOutput *>(node->outputs.first);
+    GPUOutput *output = node->outputs.first();
     if ((input.next && !input.next->is_zone_io) || (output && !output->is_zone_io)) {
       eval_ss << ", ";
     }
@@ -395,7 +543,17 @@ void GPUCodegen::node_serialize(Set<StringRefNull> &used_libraries,
     if (output.is_zone_io) {
       break;
     }
-    eval_ss << &output;
+    switch (output.type) {
+      case GPU_KERNEL_GLOBALS:
+        eval_ss << "kg";
+        break;
+      case GPU_SHADING_DATA:
+        eval_ss << "sd";
+        break;
+      default:
+        eval_ss << &output;
+        break;
+    }
     if (output.next && !output.next->is_zone_io) {
       eval_ss << ", ";
     }
@@ -469,25 +627,41 @@ GPUGraphOutput GPUCodegen::graph_serialize(GPUNodeTag tree_tag)
   return {str, set_to_vector_stable(used_libraries)};
 }
 
-void GPUCodegen::generate_cryptomatte()
+void GPUCodegen::generate_material_props()
 {
-  cryptomatte_input_ = MEM_new_zeroed<GPUInput>(__func__);
-  cryptomatte_input_->type = GPU_FLOAT;
-  cryptomatte_input_->source = GPU_SOURCE_CRYPTOMATTE;
+  {
+    cryptomatte_input_ = MEM_new<GPUInput>(__func__);
+    cryptomatte_input_->type = GPU_FLOAT;
+    cryptomatte_input_->source = GPU_SOURCE_CRYPTOMATTE;
 
-  float material_hash = 0.0f;
-  Material *material = GPU_material_get_material(&mat);
-  if (material) {
-    bke::cryptomatte::CryptomatteHash hash(material->id.name + 2,
-                                           BLI_strnlen(material->id.name + 2, MAX_NAME - 2));
-    material_hash = hash.float_encoded();
+    float material_hash = 0.0f;
+    Material *material = GPU_material_get_material(&mat);
+    if (material) {
+      bke::cryptomatte::CryptomatteHash hash(material->id.name + 2,
+                                             BLI_strnlen(material->id.name + 2, MAX_NAME - 2));
+      material_hash = hash.float_encoded();
+    }
+    cryptomatte_input_->constant_data = material_hash;
+
+    BLI_addtail(&ubo_inputs_, BLI_genericNodeN(cryptomatte_input_));
   }
-  cryptomatte_input_->vec[0] = material_hash;
+  {
+    thickness_input_ = MEM_new<GPUInput>(__func__);
+    thickness_input_->type = GPU_BOOL;
+    thickness_input_->source = GPU_SOURCE_THICKNESS_MODE;
 
-  BLI_addtail(&ubo_inputs_, BLI_genericNodeN(cryptomatte_input_));
+    int thickness_mode = MA_THICKNESS_SPHERE;
+    Material *material = GPU_material_get_material(&mat);
+    if (material) {
+      thickness_mode = material->thickness_mode;
+    }
+    thickness_input_->constant_data = bool(thickness_mode);
+
+    BLI_addtail(&ubo_inputs_, BLI_genericNodeN(thickness_input_));
+  }
 }
 
-void GPUCodegen::generate_uniform_buffer()
+void GPUCodegen::extract_uniform_list()
 {
   /* Extract uniform inputs. */
   for (GPUNode &node : graph.nodes) {
@@ -499,9 +673,21 @@ void GPUCodegen::generate_uniform_buffer()
       }
     }
   }
+}
+
+void GPUCodegen::generate_uniform_buffer()
+{
   if (!ubo_inputs_.is_empty()) {
     /* This sorts the inputs based on size. */
     GPU_material_uniform_buffer_create(&mat, &ubo_inputs_);
+  }
+}
+
+void GPUCodegen::sort_uniform_inputs()
+{
+  if (!ubo_inputs_.is_empty()) {
+    /* This sorts the inputs based on size. */
+    GPU_uniformbuf_inputs_sort(&ubo_inputs_);
   }
 }
 
@@ -535,13 +721,13 @@ void GPUCodegen::set_unique_ids()
   /* Assign the same id to inputs and outputs of start and end zones. */
   for (GPUNode *end : zone_ends.values()) {
 
-    GPUInput *end_input = find_zone_io(static_cast<GPUInput *>(end->inputs.first));
-    GPUOutput *end_output = find_zone_io(static_cast<GPUOutput *>(end->outputs.first));
+    GPUInput *end_input = find_zone_io(end->inputs.first());
+    GPUOutput *end_output = find_zone_io(end->outputs.first());
 
     GPUNode *start = zone_starts.lookup(end->zone_index);
 
-    GPUInput *start_input = find_zone_io(static_cast<GPUInput *>(start->inputs.first));
-    GPUOutput *start_output = find_zone_io(static_cast<GPUOutput *>(start->outputs.first));
+    GPUInput *start_input = find_zone_io(start->inputs.first());
+    GPUOutput *start_output = find_zone_io(start->outputs.first());
 
     for (; start_input; start_input = start_input->next,
                         start_output = start_output->next,
@@ -560,8 +746,8 @@ void GPUCodegen::generate_graphs()
   set_unique_ids();
 
   output.surface = graph_serialize(
-      GPU_NODE_TAG_SURFACE | GPU_NODE_TAG_AOV, graph.outlink_surface, "CLOSURE_DEFAULT");
-  output.volume = graph_serialize(GPU_NODE_TAG_VOLUME, graph.outlink_volume, "CLOSURE_DEFAULT");
+      GPU_NODE_TAG_SURFACE | GPU_NODE_TAG_AOV, graph.outlink_surface, "closure_default()");
+  output.volume = graph_serialize(GPU_NODE_TAG_VOLUME, graph.outlink_volume, "closure_default()");
   output.displacement = graph_serialize(
       GPU_NODE_TAG_DISPLACEMENT, graph.outlink_displacement, nullptr);
   output.thickness = graph_serialize(GPU_NODE_TAG_THICKNESS, graph.outlink_thickness, nullptr);
@@ -579,7 +765,8 @@ void GPUCodegen::generate_graphs()
       /* Tag only the nodes needed for the current function */
       gpu_nodes_tag(&graph, func_link.outlink, GPU_NODE_TAG_FUNCTION);
       GPUGraphOutput graph = graph_serialize(GPU_NODE_TAG_FUNCTION, func_link.outlink);
-      eval_ss << "float " << func_link.name << "() {\n" << graph.serialized << "}\n\n";
+      eval_ss << "float " << func_link.name << "(KernelGlobals kg, ShadingData sd) {\n"
+              << graph.serialized << "}\n\n";
       output.material_functions.append({eval_ss.str(), graph.dependencies});
     }
     /* Leave the function tags as they were before serialization */

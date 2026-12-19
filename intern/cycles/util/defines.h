@@ -100,6 +100,15 @@
 #  endif
 #endif
 
+/* Index for accessing arrays.
+ * On oneAPI, converting array indices to unsigned lets the compiler
+ * zero-extend rather than sign-extend, which helps in some cases. */
+#ifdef __KERNEL_ONEAPI__
+#  define ccl_array_index(index) uint(index)
+#else
+#  define ccl_array_index(index) (index)
+#endif
+
 /* macros */
 
 /* hints for branch prediction, only use in code that runs a _lot_ */
@@ -117,9 +126,6 @@
 #else
 #  define util_assert(statement)
 #endif
-
-#define CONCAT_HELPER(a, ...) a##__VA_ARGS__
-#define CONCAT(a, ...) CONCAT_HELPER(a, __VA_ARGS__)
 
 #if (defined __KERNEL_METAL__) && (__METAL_VERSION__ >= 320)
 #  define __METAL_PRINTF__

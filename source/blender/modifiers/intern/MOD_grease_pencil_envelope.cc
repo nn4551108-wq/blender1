@@ -37,28 +37,27 @@
 
 namespace blender {
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  auto *emd = reinterpret_cast<GreasePencilEnvelopeModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(emd, modifier);
+  GreasePencilEnvelopeModifierData *emd = MEM_new<GreasePencilEnvelopeModifierData>(__func__);
   modifier::greasepencil::init_influence_data(&emd->influence, false);
+  return &emd->modifier;
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static ModifierData *copy_data(const ModifierData *md, const int flag)
 {
   const auto *emd = reinterpret_cast<const GreasePencilEnvelopeModifierData *>(md);
-  auto *temd = reinterpret_cast<GreasePencilEnvelopeModifierData *>(target);
-
-  modifier::greasepencil::free_influence_data(&temd->influence);
-
-  BKE_modifier_copydata_generic(md, target, flag);
+  GreasePencilEnvelopeModifierData *temd = MEM_new<GreasePencilEnvelopeModifierData>(__func__,
+                                                                                     *emd);
   modifier::greasepencil::copy_influence_data(&emd->influence, &temd->influence, flag);
+  return &temd->modifier;
 }
 
 static void free_data(ModifierData *md)
 {
   auto *emd = reinterpret_cast<GreasePencilEnvelopeModifierData *>(md);
   modifier::greasepencil::free_influence_data(&emd->influence);
+  MEM_delete(emd);
 }
 
 static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
@@ -533,9 +532,9 @@ static void create_envelope_strokes(const EnvelopeInfo &info,
 
   bke::CurvesGeometry dst_curves(dst_point_num, dst_curve_num);
   bke::MutableAttributeAccessor dst_attributes = dst_curves.attributes_for_write();
-  bke::SpanAttributeWriter<int> dst_material_indices =
-      dst_attributes.lookup_or_add_for_write_span<int>("material_index", bke::AttrDomain::Curve);
-  bke::SpanAttributeWriter<bool> dst_cyclic = dst_attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter<int> dst_material_indices = dst_attributes.ensure_for_write_span<int>(
+      "material_index", bke::AttrDomain::Curve);
+  bke::SpanAttributeWriter<bool> dst_cyclic = dst_attributes.ensure_for_write_span<bool>(
       "cyclic", bke::AttrDomain::Curve);
   /* Map each destination curve and point to its source. */
   Array<int> src_curve_indices(dst_curve_num);
@@ -590,7 +589,7 @@ static void create_envelope_strokes(const EnvelopeInfo &info,
 
   /* Apply thickness and strength factors. */
   {
-    bke::SpanAttributeWriter radius_writer = dst_attributes.lookup_or_add_for_write_span<float>(
+    bke::SpanAttributeWriter radius_writer = dst_attributes.ensure_for_write_span<float>(
         "radius", bke::AttrDomain::Point, bke::AttributeInitValue(0.01f));
     const IndexRange all_new_points = keep_original ?
                                           IndexRange(src_curves.point_num,
@@ -601,7 +600,7 @@ static void create_envelope_strokes(const EnvelopeInfo &info,
     }
     radius_writer.finish();
     if (bke::SpanAttributeWriter<float> opacity_writer =
-            dst_attributes.lookup_or_add_for_write_span<float>(
+            dst_attributes.ensure_for_write_span<float>(
                 "opacity", bke::AttrDomain::Point, bke::AttributeInitValue(1.0f)))
     {
       for (const int point_i : all_new_points) {
@@ -675,8 +674,8 @@ static void panel_draw(const bContext *C, Panel *panel)
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
-  const GreasePencilEnvelopeModifierMode mode = GreasePencilEnvelopeModifierMode(
-      RNA_enum_get(ptr, "mode"));
+  const GreasePencilEnvelopeModifierMode mode = RNA_enum_get<GreasePencilEnvelopeModifierMode>(
+      ptr, "mode");
 
   layout.use_property_split_set(true);
 
@@ -738,7 +737,9 @@ ModifierTypeInfo modifierType_GreasePencilEnvelope = {
         eModifierTypeFlag_EnableInEditmode | eModifierTypeFlag_SupportsMapping,
     /*icon*/ ICON_MOD_ENVELOPE,
 
+    /*new_data*/ new_data,
     /*copy_data*/ copy_data,
+    /*free_data*/ free_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
@@ -747,9 +748,7 @@ ModifierTypeInfo modifierType_GreasePencilEnvelope = {
     /*modify_mesh*/ nullptr,
     /*modify_geometry_set*/ modify_geometry_set,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ nullptr,
-    /*free_data*/ free_data,
     /*is_disabled*/ nullptr,
     /*update_depsgraph*/ nullptr,
     /*depends_on_time*/ nullptr,

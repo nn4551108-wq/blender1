@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup shdnodes
+ */
+
 #include "node_shader_util.hh"
 
 #include "BLI_math_vector_c.hh"
@@ -26,14 +30,15 @@ static int node_shader_gpu_bsdf_transparent(GPUMaterial *mat,
                                             GPUNodeStack *in,
                                             GPUNodeStack *out)
 {
-  if (in[0].link || !is_zero_v3(in[0].vec)) {
+  if (in[0].link || !is_zero_v3(std::get<float4>(in[0].value))) {
     GPU_material_flag_set(mat, GPU_MATFLAG_TRANSPARENT);
 
     if (in[0].might_be_tinted()) {
       GPU_material_flag_set(mat, GPU_MATFLAG_TRANSPARENT_MAYBE_COLORED);
     }
   }
-  return GPU_stack_link(mat, node, "node_bsdf_transparent", in, out);
+  return GPU_stack_link(
+      mat, node, "node_bsdf_transparent", in, out, GPU_kernel_globals(), GPU_shading_data());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -79,6 +84,8 @@ void register_node_type_sh_bsdf_transparent()
   ntype.gather_link_search_ops = search_link_ops_for_shader_bsdf_node;
   ntype.gpu_fn = file_ns::node_shader_gpu_bsdf_transparent;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.deduplicate_equal = bke::node_equal_common;
+  ntype.deduplicate_hash = bke::node_hash_common;
 
   bke::node_register_type(ntype);
 }

@@ -8,9 +8,10 @@
 
 #include "eevee_bxdf.bsl.hh"                         /* IWYU pragma: export */
 #include "eevee_bxdf_diffuse.bsl.hh"                 /* IWYU pragma: export */
-#include "eevee_bxdf_lut.bsl.hh"                     /* IWYU pragma: export */
+#include "eevee_bxdf_lut_gen.bsl.hh"                 /* IWYU pragma: export */
 #include "eevee_bxdf_lut_lib.bsl.hh"                 /* IWYU pragma: export */
 #include "eevee_bxdf_microfacet.bsl.hh"              /* IWYU pragma: export */
+#include "eevee_bxdf_sheen.bsl.hh"                   /* IWYU pragma: export */
 #include "eevee_bxdf_types.bsl.hh"                   /* IWYU pragma: export */
 #include "eevee_camera_lib.bsl.hh"                   /* IWYU pragma: export */
 #include "eevee_closure.bsl.hh"                      /* IWYU pragma: export */
@@ -40,6 +41,7 @@
 #include "eevee_gbuffer_types.bsl.hh"                /* IWYU pragma: export */
 #include "eevee_gbuffer_write.bsl.hh"                /* IWYU pragma: export */
 #include "eevee_geom_curves.bsl.hh"                  /* IWYU pragma: export */
+#include "eevee_geom_gsplat.bsl.hh"                  /* IWYU pragma: export */
 #include "eevee_geom_mesh.bsl.hh"                    /* IWYU pragma: export */
 #include "eevee_geom_pointcloud.bsl.hh"              /* IWYU pragma: export */
 #include "eevee_geom_types_lib.bsl.hh"               /* IWYU pragma: export */
@@ -69,15 +71,15 @@
 #include "eevee_ltc_lut_lib.bsl.hh"                  /* IWYU pragma: export */
 #include "eevee_material_variants.bsl.hh"            /* IWYU pragma: export */
 #include "eevee_motion_blur.bsl.hh"                  /* IWYU pragma: export */
-#include "eevee_nodetree_closures_lib.glsl"          /* IWYU pragma: export */
-#include "eevee_nodetree_frag_lib.glsl"              /* IWYU pragma: export */
+#include "eevee_nodetree_closures_lib.bsl.hh"        /* IWYU pragma: export */
+#include "eevee_nodetree_frag_lib.bsl.hh"            /* IWYU pragma: export */
 #include "eevee_nodetree_lib.bsl.hh"                 /* IWYU pragma: export */
-#include "eevee_nodetree_type_lib.glsl"              /* IWYU pragma: export */
-#include "eevee_nodetree_vert_lib.glsl"              /* IWYU pragma: export */
+#include "eevee_nodetree_type.bsl.hh"                /* IWYU pragma: export */
+#include "eevee_nodetree_vert_lib.bsl.hh"            /* IWYU pragma: export */
 #include "eevee_occupancy_convert.bsl.hh"            /* IWYU pragma: export */
 #include "eevee_occupancy_lib.bsl.hh"                /* IWYU pragma: export */
-#include "eevee_octahedron_lib.bsl.hh"               /* IWYU pragma: export */
 #include "eevee_pipeline.bsl.hh"                     /* IWYU pragma: export */
+#include "eevee_ray_data_lib.bsl.hh"                 /* IWYU pragma: export */
 #include "eevee_ray_denoise.bsl.hh"                  /* IWYU pragma: export */
 #include "eevee_ray_generate.bsl.hh"                 /* IWYU pragma: export */
 #include "eevee_ray_tile.bsl.hh"                     /* IWYU pragma: export */
@@ -105,7 +107,6 @@
 #include "eevee_shadow_tilemap_lib.bsl.hh"           /* IWYU pragma: export */
 #include "eevee_shadow_tracing.bsl.hh"               /* IWYU pragma: export */
 #include "eevee_shadow_visibility.bsl.hh"            /* IWYU pragma: export */
-#include "eevee_spherical_harmonics.bsl.hh"          /* IWYU pragma: export */
 #include "eevee_subsurface.bsl.hh"                   /* IWYU pragma: export */
 #include "eevee_subsurface_lib.bsl.hh"               /* IWYU pragma: export */
 #include "eevee_surf_capture.bsl.hh"                 /* IWYU pragma: export */
@@ -113,7 +114,6 @@
 #include "eevee_surf_deferred.bsl.hh"                /* IWYU pragma: export */
 #include "eevee_surf_depth.bsl.hh"                   /* IWYU pragma: export */
 #include "eevee_surf_forward.bsl.hh"                 /* IWYU pragma: export */
-#include "eevee_surf_hybrid.bsl.hh"                  /* IWYU pragma: export */
 #include "eevee_surf_occupancy.bsl.hh"               /* IWYU pragma: export */
 #include "eevee_surf_shadow.bsl.hh"                  /* IWYU pragma: export */
 #include "eevee_surf_volume.bsl.hh"                  /* IWYU pragma: export */
@@ -124,7 +124,6 @@
 #include "eevee_surfel_list.bsl.hh"                  /* IWYU pragma: export */
 #include "eevee_surfel_ray.bsl.hh"                   /* IWYU pragma: export */
 #include "eevee_thickness_lib.bsl.hh"                /* IWYU pragma: export */
-#include "eevee_transparency.bsl.hh"                 /* IWYU pragma: export */
 #include "eevee_uniform.bsl.hh"                      /* IWYU pragma: export */
 #include "eevee_utility_tx.bsl.hh"                   /* IWYU pragma: export */
 #include "eevee_velocity.bsl.hh"                     /* IWYU pragma: export */

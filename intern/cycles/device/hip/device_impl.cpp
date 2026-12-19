@@ -38,7 +38,7 @@ bool HIPDevice::have_precompiled_kernels()
   return path_exists(fatbins_path);
 }
 
-BVHLayoutMask HIPDevice::get_bvh_layout_mask(uint /*kernel_features*/) const
+BVHLayoutMask HIPDevice::get_bvh_layout_mask(const uint64_t /*kernel_features*/) const
 {
   return BVH_LAYOUT_BVH2;
 }
@@ -133,7 +133,7 @@ HIPDevice::~HIPDevice()
   hip_assert(hipCtxDestroy(hipContext));
 }
 
-bool HIPDevice::support_device(const uint /*kernel_features*/)
+bool HIPDevice::support_device(const uint64_t /*kernel_features*/)
 {
   if (hipSupportsDevice(hipDevId)) {
     return true;
@@ -202,7 +202,7 @@ bool HIPDevice::use_adaptive_compilation()
 /* Common HIPCC flags which stays the same regardless of shading model,
  * kernel sources md5 and only depends on compiler or compilation settings.
  */
-string HIPDevice::compile_kernel_get_common_cflags(const uint kernel_features)
+string HIPDevice::compile_kernel_get_common_cflags(const uint64_t kernel_features)
 {
   const int machine = system_cpu_bits();
   const string source_path = path_get("source");
@@ -234,7 +234,9 @@ string HIPDevice::compile_kernel_get_common_cflags(const uint kernel_features)
   return cflags;
 }
 
-string HIPDevice::compile_kernel(const uint kernel_features, const char *name, const char *base)
+string HIPDevice::compile_kernel(const uint64_t kernel_features,
+                                 const char *name,
+                                 const char *base)
 {
   /* Compute kernel name. */
   int major, minor;
@@ -359,7 +361,7 @@ string HIPDevice::compile_kernel(const uint kernel_features, const char *name, c
   return fatbin;
 }
 
-bool HIPDevice::load_kernels(const uint kernel_features)
+bool HIPDevice::load_kernels(const uint64_t kernel_features)
 {
   /* TODO(sergey): Support kernels re-load for HIP devices adaptive compile.
    *
@@ -415,7 +417,7 @@ bool HIPDevice::load_kernels(const uint kernel_features)
   return (result == hipSuccess);
 }
 
-void HIPDevice::reserve_local_memory(const uint kernel_features)
+void HIPDevice::reserve_local_memory(const uint64_t kernel_features)
 {
   /* Together with hipDeviceLmemResizeToMax, this reserves local memory
    * needed for kernel launches, so that we can reliably figure out when
@@ -500,7 +502,7 @@ bool HIPDevice::shared_alloc(void *&shared_pointer, const size_t size)
   return mem_alloc_result == hipSuccess;
 }
 
-void HIPDevice::shared_free(void *shared_pointer)
+void HIPDevice::shared_free(void *shared_pointer, const size_t /*size*/)
 {
   HIPContextScope scope(this);
 
@@ -703,28 +705,29 @@ static hip_Memcpy2D tex_2d_copy_param(const device_image &mem, const int pitch_a
   return param;
 }
 
+static hipTextureAddressMode hip_address_mode(const uint extension)
+{
+  switch (extension) {
+    case EXTENSION_REPEAT:
+      return hipAddressModeWrap;
+    case EXTENSION_EXTEND:
+      return hipAddressModeClamp;
+    case EXTENSION_CLIP:
+      return hipAddressModeBorder;
+    case EXTENSION_MIRROR:
+      return hipAddressModeMirror;
+    default:
+      assert(0);
+      return hipAddressModeWrap;
+  }
+}
+
 void HIPDevice::image_alloc(device_image &mem)
 {
   HIPContextScope scope(this);
 
-  hipTextureAddressMode address_mode = hipAddressModeWrap;
-  switch (mem.info.extension) {
-    case EXTENSION_REPEAT:
-      address_mode = hipAddressModeWrap;
-      break;
-    case EXTENSION_EXTEND:
-      address_mode = hipAddressModeClamp;
-      break;
-    case EXTENSION_CLIP:
-      address_mode = hipAddressModeBorder;
-      break;
-    case EXTENSION_MIRROR:
-      address_mode = hipAddressModeMirror;
-      break;
-    default:
-      assert(0);
-      break;
-  }
+  const hipTextureAddressMode address_mode_s = hip_address_mode(mem.info.extension_s);
+  const hipTextureAddressMode address_mode_t = hip_address_mode(mem.info.extension_t);
 
   hipTextureFilterMode filter_mode;
   if (mem.info.interpolation == INTERPOLATION_CLOSEST) {
@@ -819,9 +822,9 @@ void HIPDevice::image_alloc(device_image &mem)
 
     hipTextureDesc texDesc;
     memset(&texDesc, 0, sizeof(texDesc));
-    texDesc.addressMode[0] = address_mode;
-    texDesc.addressMode[1] = address_mode;
-    texDesc.addressMode[2] = address_mode;
+    texDesc.addressMode[0] = address_mode_s;
+    texDesc.addressMode[1] = address_mode_t;
+    texDesc.addressMode[2] = address_mode_s;
     texDesc.filterMode = filter_mode;
     texDesc.flags = HIP_TRSF_NORMALIZED_COORDINATES;
 
@@ -840,18 +843,8 @@ void HIPDevice::image_alloc(device_image &mem)
     tex_info.data = (uint64_t)mem.device_pointer;
   }
 
-  {
-    /* Update image info. */
-    thread_scoped_lock lock(image_info_mutex);
-    const uint image_info_id = mem.image_info_id;
-    if (image_info_id >= image_info.size()) {
-      /* Geometric growth to amortize reallocation cost. */
-      const size_t new_size = max(size_t(image_info_id) + 128, image_info.size() * 2);
-      image_info.host_only_resize(new_size);
-    }
-    image_info[image_info_id] = tex_info;
-    need_image_info = true;
-  }
+  /* Update image info. */
+  image_info_update(mem.image_info_id, tex_info);
 }
 
 void HIPDevice::image_copy_to(device_image &mem)

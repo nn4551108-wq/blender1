@@ -8,8 +8,6 @@
 
 #include <sstream>
 
-#include "GPU_capabilities.hh"
-
 #include "vk_shader.hh"
 
 #include "vk_backend.hh"
@@ -17,9 +15,9 @@
 #include "vk_shader_interface.hh"
 #include "vk_shader_log.hh"
 #include "vk_state_manager.hh"
+#include "vk_to_string.hh"
 #include "vk_vertex_attribute_object.hh"
 
-#include "BLI_string_utils.hh"
 #include "BLI_vector.hh"
 
 #include "BKE_global.hh"
@@ -50,44 +48,6 @@ static const char *to_string(const Interpolation &interp)
       return "flat";
     case Interpolation::NO_PERSPECTIVE:
       return "noperspective";
-    default:
-      return "unknown";
-  }
-}
-
-static const char *to_string(const Type &type)
-{
-  switch (type) {
-    case Type::float_t:
-      return "float";
-    case Type::float2_t:
-      return "vec2";
-    case Type::float3_t:
-      return "vec3";
-    case Type::float4_t:
-      return "vec4";
-    case Type::float3x3_t:
-      return "mat3";
-    case Type::float4x4_t:
-      return "mat4";
-    case Type::uint_t:
-      return "uint";
-    case Type::uint2_t:
-      return "uvec2";
-    case Type::uint3_t:
-      return "uvec3";
-    case Type::uint4_t:
-      return "uvec4";
-    case Type::int_t:
-      return "int";
-    case Type::int2_t:
-      return "ivec2";
-    case Type::int3_t:
-      return "ivec3";
-    case Type::int4_t:
-      return "ivec4";
-    case Type::bool_t:
-      return "bool";
     default:
       return "unknown";
   }
@@ -351,14 +311,26 @@ static std::ostream &print_qualifier(std::ostream &os, const Qualifier &qualifie
   if (!flag_is_set(qualifiers, Qualifier::write)) {
     os << "readonly ";
   }
+  if (flag_is_set(qualifiers, Qualifier::coherent)) {
+    os << "coherent ";
+  }
   return os;
 }
 
 static void print_resource(std::ostream &os,
                            const VKDescriptorSet::Location location,
                            const ShaderCreateInfo::Resource &res,
-                           const ShaderCreateInfo &info)
+                           const ShaderCreateInfo & /*info*/)
 {
+  if (res.bind_type == ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY) {
+    /* Declare the reference type.
+     * Declared as name_ref_t instead of type_ref_t to avoid redefinitions. */
+    os << "layout(buffer_reference, scalar) ";
+    print_qualifier(os, res.buffer_binding_array.qualifiers);
+    os << "buffer " << res.buffer_binding_array.name << "_ref_t { "
+       << res.buffer_binding_array.type_name << " _ptr[]; }; ";
+  }
+
   os << "layout(binding = " << uint32_t(location);
   if (res.bind_type == ShaderCreateInfo::Resource::BindType::IMAGE) {
     os << ", " << to_string(res.image.format);
@@ -366,7 +338,10 @@ static void print_resource(std::ostream &os,
   else if (res.bind_type == ShaderCreateInfo::Resource::BindType::UNIFORM_BUFFER) {
     os << ", std140";
   }
-  else if (res.bind_type == ShaderCreateInfo::Resource::BindType::STORAGE_BUFFER) {
+  else if (ELEM(res.bind_type,
+                ShaderCreateInfo::Resource::BindType::STORAGE_BUFFER,
+                ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY))
+  {
     os << ", std430";
   }
   os << ") ";
@@ -384,14 +359,21 @@ static void print_resource(std::ostream &os,
       os << res.image.name << ";";
       break;
     case ShaderCreateInfo::Resource::BindType::UNIFORM_BUFFER:
-      os << "uniform _" << res.uniformbuf.name.str_no_array() << " { "
-         << info.buffer_typename(res.uniformbuf.type_name, true) << " " << res.uniformbuf.name
-         << "; };";
+      os << "uniform _" << res.uniformbuf.name.str_no_array() << " { " << res.uniformbuf.type_name
+         << " " << res.uniformbuf.name << "; };";
       break;
     case ShaderCreateInfo::Resource::BindType::STORAGE_BUFFER:
       print_qualifier(os, res.storagebuf.qualifiers);
-      os << "buffer _" << res.storagebuf.name.str_no_array() << " { "
-         << info.buffer_typename(res.storagebuf.type_name) << " " << res.storagebuf.name << "; };";
+      os << "buffer _" << res.storagebuf.name.str_no_array() << " { " << res.storagebuf.type_name
+         << " " << res.storagebuf.name << "; };";
+      break;
+    case ShaderCreateInfo::Resource::BindType::ACCELERATION_STRUCTURE:
+      os << "uniform accelerationStructureEXT " << res.acceleration_structure.name << ";";
+      break;
+    case ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY:
+      os << "restrict readonly buffer _" << res.buffer_binding_array.name << " { "
+         << res.buffer_binding_array.name << "_ref_t " << res.buffer_binding_array.name
+         << "[]; };";
       break;
   }
 }
@@ -403,20 +385,6 @@ static void print_resource(std::ostream &os,
 {
   const VKDescriptorSet::Location location = shader_interface.descriptor_set_location(res);
   print_resource(os, location, res, info);
-}
-
-static void print_resource(std::ostream &os,
-                           const VKShaderInterface &shader_interface,
-                           const ShaderCreateInfo::Resource &res,
-                           const ShaderCreateInfo &info,
-                           StringRefNull res_frequency,
-                           StringRefNull &active_info_name)
-{
-  if (assign_if_different(active_info_name, res.info_name)) {
-    os << "\n#define CREATE_INFO_RES_" << res_frequency << "_" << res.info_name << " \\\n";
-  }
-  print_resource(os, shader_interface, res, info);
-  os << " \\\n";
 }
 
 inline int get_location_count(const Type &type)
@@ -433,11 +401,12 @@ inline int get_location_count(const Type &type)
 static void print_interface_as_attributes(std::ostream &os,
                                           const std::string &prefix,
                                           const StageInterfaceInfo &iface,
-                                          int &location)
+                                          int &location,
+                                          const StringRefNull &suffix)
 {
   for (const StageInterfaceInfo::InOut &inout : iface.inouts) {
     os << "layout(location=" << location << ") " << prefix << " " << to_string(inout.interp) << " "
-       << to_string(inout.type) << " " << inout.name << ";\n";
+       << to_string(inout.type) << " " << inout.name << suffix << ";\n";
     location += get_location_count(inout.type);
   }
 }
@@ -471,7 +440,7 @@ static void print_interface(std::ostream &os,
                             const StringRefNull &suffix = "")
 {
   if (iface.instance_name.is_empty()) {
-    print_interface_as_attributes(os, prefix, iface, location);
+    print_interface_as_attributes(os, prefix, iface, location, suffix);
   }
   else {
     print_interface_as_struct(os, prefix, iface, location, suffix);
@@ -514,10 +483,7 @@ void VKShader::init(const shader::ShaderCreateInfo &info, bool /*is_codegen_only
   interface = vk_interface;
   is_static_shader_ = info.do_static_compilation_;
   is_compute_shader_ = !info.compute_source_.is_empty() || !info.compute_source_generated.empty();
-  max_input_attachment_index_ = 0;
-  for (const ShaderCreateInfo::SubpassIn &input : info.subpass_inputs_) {
-    max_input_attachment_index_ = max_uu(max_input_attachment_index_, uint32_t(input.index));
-  }
+  use_ray_query_ = bool(info.builtins_combined() & BuiltinBits::RAY_QUERY);
 }
 
 VKShader::~VKShader()
@@ -544,16 +510,16 @@ void VKShader::build_shader_module(MutableSpan<StringRefNull> sources,
 
   switch (stage) {
     case shaderc_vertex_shader:
-      source_patch = device.glsl_vertex_patch_get();
+      source_patch = device.glsl_vertex_patch_get(use_ray_query_);
       break;
     case shaderc_geometry_shader:
       source_patch = device.glsl_geometry_patch_get();
       break;
     case shaderc_fragment_shader:
-      source_patch = device.glsl_fragment_patch_get();
+      source_patch = device.glsl_fragment_patch_get(use_ray_query_);
       break;
     case shaderc_compute_shader:
-      source_patch = device.glsl_compute_patch_get();
+      source_patch = device.glsl_compute_patch_get(use_ray_query_);
       break;
     default:
       BLI_assert_msg(0, "Only forced ShaderC shader kinds are supported.");
@@ -688,17 +654,17 @@ bool VKShader::finalize_pipeline_layout(VKDevice &device,
   /* Setup push constants. */
   const VKPushConstants::Layout &push_constants_layout =
       shader_interface.push_constants_layout_get();
-  if (push_constants_layout.storage_type_get() == VKPushConstants::StorageType::PUSH_CONSTANTS) {
+  if (push_constants_layout.has_regular_push_constants()) {
     push_constant_range.offset = 0;
-    push_constant_range.size = push_constants_layout.size_in_bytes();
+    push_constant_range.size = push_constants_layout.size_in_bytes_push_constants();
     push_constant_range.stageFlags = is_compute_shader_ ? VK_SHADER_STAGE_COMPUTE_BIT :
                                                           VK_SHADER_STAGE_ALL_GRAPHICS;
     pipeline_info.pushConstantRangeCount = 1;
     pipeline_info.pPushConstantRanges = &push_constant_range;
   }
 
-  if (vkCreatePipelineLayout(device.vk_handle(), &pipeline_info, nullptr, &vk_pipeline_layout) !=
-      VK_SUCCESS)
+  if (device.functions.vkCreatePipelineLayout(
+          device.vk_handle(), &pipeline_info, nullptr, &vk_pipeline_layout) != VK_SUCCESS)
   {
     return false;
   };
@@ -800,61 +766,71 @@ std::string VKShader::resources_declare(const shader::ShaderCreateInfo &info) co
     }
   }
 
+  /* Group resources by info name so that each info name outputs a single #define
+   * directive holding all of its resources, whatever their frequency. */
   {
-    StringRefNull active_info = "";
+    /* Legacy shared variables carry no info name. No placeholder references them,
+     * so declare them directly in the global scope. */
     for (const ShaderCreateInfo::SharedVariable &sv : info.shared_variables_) {
-      if (assign_if_different(active_info, sv.info_name)) {
-        ss << "\n#define CREATE_INFO_RES_SHARED_VARS_" << sv.info_name << " \\\n";
+      if (sv.info_name.is_empty()) {
+        ss << "\nshared " << to_string(sv.type) << " " << sv.name << ";\n";
       }
-      ss << "shared " << to_string(sv.type) << " " << sv.name << ";";
-      ss << " \\\n";
     }
-    ss << "\n";
-  }
-  {
-    StringRefNull active_info = "";
+
+    Vector<StringRefNull> info_names;
+
+    const auto add_info_name = [&info_names](StringRefNull info_name) {
+      if (!info_names.contains(info_name)) {
+        info_names.append(info_name);
+      }
+    };
+
+    for (const ShaderCreateInfo::SharedVariable &sv : info.shared_variables_) {
+      if (!sv.info_name.is_empty()) {
+        add_info_name(sv.info_name);
+      }
+    }
     for (const ShaderCreateInfo::Resource &res : info.pass_resources_) {
-      print_resource(ss, vk_interface, res, info, "PASS", active_info);
+      add_info_name(res.info_name);
     }
-    ss << "\n";
-  }
-  {
-    StringRefNull active_info = "";
     for (const ShaderCreateInfo::Resource &res : info.batch_resources_) {
-      print_resource(ss, vk_interface, res, info, "BATCH", active_info);
+      add_info_name(res.info_name);
     }
-    ss << "\n";
-  }
-  {
-    StringRefNull active_info = "";
     for (const ShaderCreateInfo::Resource &res : info.geometry_resources_) {
-      print_resource(ss, vk_interface, res, info, "GEOMETRY", active_info);
+      add_info_name(res.info_name);
+    }
+
+    for (const StringRefNull info_name : info_names) {
+      ss << "\n#define CREATE_INFO_RES_" << info_name << " \\\n";
+      for (const ShaderCreateInfo::SharedVariable &sv : info.shared_variables_) {
+        if (sv.info_name == info_name) {
+          ss << "shared " << to_string(sv.type) << " " << sv.name << ";";
+          ss << " \\\n";
+        }
+      }
+      for (const ShaderCreateInfo::Resource &res : info.pass_resources_) {
+        if (res.info_name == info_name) {
+          print_resource(ss, vk_interface, res, info);
+          ss << " \\\n";
+        }
+      }
+      for (const ShaderCreateInfo::Resource &res : info.batch_resources_) {
+        if (res.info_name == info_name) {
+          print_resource(ss, vk_interface, res, info);
+          ss << " \\\n";
+        }
+      }
+      for (const ShaderCreateInfo::Resource &res : info.geometry_resources_) {
+        if (res.info_name == info_name) {
+          print_resource(ss, vk_interface, res, info);
+          ss << " \\\n";
+        }
+      }
     }
     ss << "\n";
   }
   /* Push constants. */
-  const VKPushConstants::Layout &push_constants_layout = vk_interface.push_constants_layout_get();
-  const VKPushConstants::StorageType push_constants_storage =
-      push_constants_layout.storage_type_get();
-  if (push_constants_storage != VKPushConstants::StorageType::NONE) {
-    /* Push Constants. */
-    if (push_constants_storage == VKPushConstants::StorageType::PUSH_CONSTANTS) {
-      ss << "layout(push_constant, std430) uniform constants\n";
-    }
-    else if (push_constants_storage == VKPushConstants::StorageType::BUFFER) {
-      ss << "layout(binding = " << push_constants_layout.descriptor_set_location_get()
-         << ", std140) uniform constants\n";
-    }
-    ss << "{\n";
-    for (const ShaderCreateInfo::PushConst &uniform : info.push_constants_) {
-      ss << "  " << to_string(uniform.type) << " " << uniform.name;
-      if (uniform.array_size > 0) {
-        ss << "[" << uniform.array_size << "]";
-      }
-      ss << ";\n";
-    }
-    ss << "};\n";
-  }
+  ss << vk_interface.push_constants_layout_get().glsl_declare();
 
   ss << "\n";
   return ss.str();
@@ -863,7 +839,11 @@ std::string VKShader::resources_declare(const shader::ShaderCreateInfo &info) co
 std::string VKShader::vertex_interface_declare(const shader::ShaderCreateInfo &info) const
 {
   std::stringstream ss;
+  std::string pre_main;
   std::string post_main;
+
+  const VKExtensions &extensions = VKBackend::get().device.extensions_get();
+  bool uses_clip_distances = flag_is_set(info.builtins_combined(), BuiltinBits::CLIP_DISTANCES);
 
   /* Inputs. */
   for (const ShaderCreateInfo::VertIn &attr : info.vertex_inputs_) {
@@ -876,10 +856,17 @@ std::string VKShader::vertex_interface_declare(const shader::ShaderCreateInfo &i
     print_interface(ss, "out", *iface, location);
   }
 
+  if (uses_clip_distances && !extensions.shader_clip_distance) {
+    ss << "layout(location=" << location << ") out float vk_ClipDistance[6];\n";
+    pre_main += "#define gl_ClipDistance vk_ClipDistance\n";
+    location += 6;
+  }
+
   const bool has_geometry_stage = do_geometry_shader_injection(&info) ||
                                   !info.geometry_source_.is_empty();
-  const bool do_layer_output = flag_is_set(info.builtins_, BuiltinBits::LAYER);
-  const bool do_viewport_output = flag_is_set(info.builtins_, BuiltinBits::VIEWPORT_INDEX);
+  const bool do_layer_output = flag_is_set(info.builtins_combined(), BuiltinBits::LAYER);
+  const bool do_viewport_output = flag_is_set(info.builtins_combined(),
+                                              BuiltinBits::VIEWPORT_INDEX);
   if (has_geometry_stage) {
     if (do_layer_output) {
       ss << "layout(location=" << (location++) << ") out int gpu_Layer;\n ";
@@ -905,13 +892,13 @@ std::string VKShader::vertex_interface_declare(const shader::ShaderCreateInfo &i
     post_main += "gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n";
   }
 
-  if (post_main.empty() == false) {
-    std::string pre_main;
+  if (!pre_main.empty() || !post_main.empty()) {
     ss << main_function_wrapper(pre_main, post_main);
   }
   return ss.str();
 }
 
+/* Returns the component type of a type. e.g. int2 -> int. */
 static Type to_component_type(const Type &type)
 {
   switch (type) {
@@ -964,24 +951,36 @@ std::string VKShader::fragment_interface_declare(const shader::ShaderCreateInfo 
   std::stringstream ss;
   std::string pre_main;
   const VKExtensions &extensions = VKBackend::get().device.extensions_get();
+  bool uses_clip_distances = flag_is_set(info.builtins_combined(), BuiltinBits::CLIP_DISTANCES);
+
+  if (uses_clip_distances && !extensions.shader_clip_distance) {
+    pre_main += "  for (int i = 0; i < 6; i++) {\n";
+    pre_main += "    if (vk_ClipDistance[i] < 0.0) { discard; }\n";
+    pre_main += "  }\n";
+  }
 
   /* Interfaces. */
-  const Span<StageInterfaceInfo *> in_interfaces = info.geometry_source_.is_empty() ?
-                                                       info.vertex_out_interfaces_ :
-                                                       info.geometry_out_interfaces_;
+  const Span<ShaderCreateInfo::StageInterfaceInfoHandle> in_interfaces =
+      info.geometry_source_.is_empty() ? info.vertex_out_interfaces_ :
+                                         info.geometry_out_interfaces_;
   int location = 0;
   for (const StageInterfaceInfo *iface : in_interfaces) {
     print_interface(ss, "in", *iface, location);
   }
-  if (flag_is_set(info.builtins_, BuiltinBits::LAYER)) {
+  if (uses_clip_distances && !extensions.shader_clip_distance) {
+    ss << "layout(location=" << location << ") in float vk_ClipDistance[6];\n";
+    location += 6;
+  }
+
+  if (flag_is_set(info.builtins_combined(), BuiltinBits::LAYER)) {
     ss << "#define gpu_Layer gl_Layer\n";
   }
-  if (flag_is_set(info.builtins_, BuiltinBits::VIEWPORT_INDEX)) {
+  if (flag_is_set(info.builtins_combined(), BuiltinBits::VIEWPORT_INDEX)) {
     ss << "#define gpu_ViewportIndex gl_ViewportIndex\n";
   }
 
   if (!extensions.fragment_shader_barycentric &&
-      flag_is_set(info.builtins_, BuiltinBits::BARYCENTRIC_COORD))
+      flag_is_set(info.builtins_combined(), BuiltinBits::BARYCENTRIC_COORD))
   {
     ss << "layout(location=" << (location++) << ") smooth in vec3 gpu_BaryCoord;\n";
     ss << "layout(location=" << (location++) << ") noperspective in vec3 gpu_BaryCoordNoPersp;\n";
@@ -1001,6 +1000,8 @@ std::string VKShader::fragment_interface_declare(const shader::ShaderCreateInfo 
   const bool use_local_read = extensions.dynamic_rendering_local_read;
 
   if (use_local_read) {
+    /* Bindings are allocated first in the descriptor set layout, so the binding index is the
+     * position within #info.subpass_inputs_. */
     uint32_t subpass_input_binding_index = 0;
     for (const ShaderCreateInfo::SubpassIn &input : info.subpass_inputs_) {
       std::string input_attachment_name = "gpu_input_attachment_";
@@ -1022,6 +1023,14 @@ std::string VKShader::fragment_interface_declare(const shader::ShaderCreateInfo 
           typePrefix = ' ';
           break;
       }
+      /* Note: a non arrayed subpassInput is used, even when the source declares a 2D array
+       * input; the spec requires this (VUID-StandaloneSpirv-OpTypeImage-06214) and the layer is
+       * implicit (the fragment's position). Some drivers ignore the layer and always read layer 0,
+       * see #framebuffer_subpass_input_layered.
+       *
+       * #input_attachment_index is the color attachment index, as
+       * #VkRenderingInputAttachmentIndexInfo is not set. The binding is the position within
+       * #info.subpass_inputs_. */
       ss << "layout(input_attachment_index = " << (input.index)
          << ", binding = " << (subpass_input_binding_index++) << ") uniform " << typePrefix
          << "subpassInput " << input_attachment_name << "; \n";
@@ -1046,7 +1055,7 @@ std::string VKShader::fragment_interface_declare(const shader::ShaderCreateInfo 
 
       /* IMPORTANT: We assume that the frame-buffer will be layered or not based on the layer
        * built-in flag. */
-      bool is_layered_fb = flag_is_set(info.builtins_, BuiltinBits::LAYER);
+      bool is_layered_fb = flag_is_set(info.builtins_combined(), BuiltinBits::LAYER);
       bool is_layered_input = ELEM(
           input.img_type, ImageType::Uint2DArray, ImageType::Int2DArray, ImageType::Float2DArray);
       /* Declare image. */
@@ -1055,7 +1064,6 @@ std::string VKShader::fragment_interface_declare(const shader::ShaderCreateInfo 
        * collide with other resources. */
       Resource res(info, Resource::BindType::SAMPLER, input.index, nullptr);
       res.sampler.type = input.img_type;
-      res.sampler.sampler = GPUSamplerState::default_sampler();
       res.sampler.name = image_name;
       print_resource(ss, interface, res, info);
 
@@ -1105,7 +1113,26 @@ std::string VKShader::fragment_interface_declare(const shader::ShaderCreateInfo 
   return ss.str();
 }
 
-std::string VKShader::geometry_interface_declare(const shader::ShaderCreateInfo &info) const
+static StageInterfaceInfo *find_interface_by_name(
+    const Span<ShaderCreateInfo::StageInterfaceInfoHandle> ifaces, const StringRefNull name)
+{
+  for (auto [iface, cond] : ifaces) {
+    if (iface->instance_name == name) {
+      return iface;
+    }
+  }
+  return nullptr;
+}
+
+static void declare_emit_vertex(std::stringstream &ss)
+{
+  ss << "void gpu_EmitVertex() {\n";
+  ss << "  gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n";
+  ss << "  EmitVertex();\n";
+  ss << "}\n";
+}
+
+std::string VKShader::geometry_layout_declare(const shader::ShaderCreateInfo &info) const
 {
   int max_verts = info.geometry_layout_.max_vertices;
   int invocations = info.geometry_layout_.invocations;
@@ -1124,26 +1151,7 @@ std::string VKShader::geometry_interface_declare(const shader::ShaderCreateInfo 
   return ss.str();
 }
 
-static StageInterfaceInfo *find_interface_by_name(const Span<StageInterfaceInfo *> ifaces,
-                                                  const StringRefNull name)
-{
-  for (StageInterfaceInfo *iface : ifaces) {
-    if (iface->instance_name == name) {
-      return iface;
-    }
-  }
-  return nullptr;
-}
-
-static void declare_emit_vertex(std::stringstream &ss)
-{
-  ss << "void gpu_EmitVertex() {\n";
-  ss << "  gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n";
-  ss << "  EmitVertex();\n";
-  ss << "}\n";
-}
-
-std::string VKShader::geometry_layout_declare(const shader::ShaderCreateInfo &info) const
+std::string VKShader::geometry_interface_declare(const shader::ShaderCreateInfo &info) const
 {
   std::stringstream ss;
 
@@ -1195,11 +1203,15 @@ std::string VKShader::workaround_geometry_shader_source_create(
   std::stringstream ss;
   const VKExtensions &extensions = VKBackend::get().device.extensions_get();
 
-  const bool do_layer_output = flag_is_set(info.builtins_, BuiltinBits::LAYER);
-  const bool do_viewport_output = flag_is_set(info.builtins_, BuiltinBits::VIEWPORT_INDEX);
+  const bool do_layer_output = flag_is_set(info.builtins_combined(), BuiltinBits::LAYER);
+  const bool do_viewport_output = flag_is_set(info.builtins_combined(),
+                                              BuiltinBits::VIEWPORT_INDEX);
   const bool do_barycentric_workaround = !extensions.fragment_shader_barycentric &&
-                                         flag_is_set(info.builtins_,
+                                         flag_is_set(info.builtins_combined(),
                                                      BuiltinBits::BARYCENTRIC_COORD);
+  const bool do_clip_distance_workaround = !extensions.shader_clip_distance &&
+                                           flag_is_set(info.builtins_combined(),
+                                                       BuiltinBits::CLIP_DISTANCES);
 
   shader::ShaderCreateInfo info_modified = info;
   info_modified.geometry_out_interfaces_ = info_modified.vertex_out_interfaces_;
@@ -1216,6 +1228,15 @@ std::string VKShader::workaround_geometry_shader_source_create(
     for (const StageInterfaceInfo::InOut &inout : iface->inouts) {
       location += get_location_count(inout.type);
     }
+  }
+
+  /* Must match the layout of the vertex stage, which emits the emulated clip distances right
+   * after the interfaces. Input and output locations are separate spaces, so the pass through
+   * uses the same location on both sides. */
+  if (do_clip_distance_workaround) {
+    ss << "layout(location=" << location << ") in float vk_ClipDistance_in[][6];\n";
+    ss << "layout(location=" << location << ") out float vk_ClipDistance[6];\n";
+    location += 6;
   }
 
   int location_in = location;
@@ -1237,14 +1258,30 @@ std::string VKShader::workaround_geometry_shader_source_create(
   ss << "{\n";
   for (int i : IndexRange(3)) {
     for (const StageInterfaceInfo *iface : info_modified.vertex_out_interfaces_) {
-      for (const StageInterfaceInfo::InOut &inout : iface->inouts) {
-        ss << "  " << iface->instance_name << "_out." << inout.name;
-        ss << " = " << iface->instance_name << "_in[" << i << "]." << inout.name << ";\n";
+      bool has_matching_output_iface = find_interface_by_name(
+                                           info_modified.geometry_out_interfaces_,
+                                           iface->instance_name) != nullptr;
+      const char *out_suffix = (has_matching_output_iface) ? "_out" : "";
+      const char *in_suffix = (has_matching_output_iface) ? "_in" : "";
+      if (iface->instance_name.is_empty()) {
+        for (const StageInterfaceInfo::InOut &inout : iface->inouts) {
+          ss << inout.name << out_suffix << " = " << inout.name << in_suffix << "[" << i << "];\n";
+        }
+      }
+      else {
+        for (const StageInterfaceInfo::InOut &inout : iface->inouts) {
+          ss << "  " << iface->instance_name << out_suffix << "." << inout.name;
+          ss << " = " << iface->instance_name << in_suffix << "[" << i << "]." << inout.name
+             << ";\n";
+        }
       }
     }
     if (do_barycentric_workaround) {
       ss << "  gpu_BaryCoordNoPersp = gpu_BaryCoord =";
       ss << " vec3(" << int(i == 0) << ", " << int(i == 1) << ", " << int(i == 2) << ");\n";
+    }
+    if (do_clip_distance_workaround) {
+      ss << "  vk_ClipDistance = vk_ClipDistance_in[" << i << "];\n";
     }
     ss << "  gl_Position = gl_in[" << i << "].gl_Position;\n";
     if (do_layer_output) {
@@ -1262,19 +1299,18 @@ std::string VKShader::workaround_geometry_shader_source_create(
 bool VKShader::do_geometry_shader_injection(const shader::ShaderCreateInfo *info) const
 {
   const VKExtensions &extensions = VKBackend::get().device.extensions_get();
-  BuiltinBits builtins = info->builtins_;
+  BuiltinBits builtins = info->builtins_combined();
   if (!extensions.fragment_shader_barycentric &&
       flag_is_set(builtins, BuiltinBits::BARYCENTRIC_COORD))
   {
     return true;
   }
-  if (!extensions.shader_output_layer && flag_is_set(builtins, BuiltinBits::LAYER)) {
-    return true;
-  }
-  if (!extensions.shader_output_viewport_index &&
+  if (flag_is_set(builtins, BuiltinBits::LAYER) ||
       flag_is_set(builtins, BuiltinBits::VIEWPORT_INDEX))
   {
-    return true;
+    if (!extensions.shader_viewport_index_layer) {
+      return true;
+    }
   }
   return false;
 }
@@ -1319,6 +1355,11 @@ bool VKShader::ensure_graphics_pipelines(Span<shader::PipelineState> pipeline_st
     return true;
   }
 
+  /* Viewports and scissors are part of the pipeline and only known when drawing. */
+  if (device.workarounds_get().static_viewport_scissor) {
+    return true;
+  }
+
   for (const shader::PipelineState &pipeline_state : pipeline_states) {
     const VkPrimitiveTopology vk_topology = to_vk_primitive_topology(pipeline_state.primitive_);
 
@@ -1341,7 +1382,6 @@ bool VKShader::ensure_graphics_pipelines(Span<shader::PipelineState> pipeline_st
     graphics_info.shaders.has_depth = pipeline_state.depth_format_ != TextureTargetFormat::Invalid;
     graphics_info.shaders.has_stencil = pipeline_state.stencil_format_ !=
                                         TextureTargetFormat::Invalid;
-    graphics_info.shaders.max_input_attachment_index = max_input_attachment_index_;
 
     /* Disable pipeline features that are dynamic to increase cache hits. */
     if (extensions.extended_dynamic_state) {
@@ -1410,10 +1450,13 @@ VkPipeline VKShader::ensure_and_get_graphics_pipeline(
   graphics_info.shaders.vk_topology = vk_topology;
   graphics_info.shaders.state = state_manager.state;
   graphics_info.shaders.viewport_count = framebuffer.viewport_size();
+  if (device.workarounds_get().static_viewport_scissor) {
+    framebuffer.vk_viewports_append(graphics_info.shaders.viewports);
+    framebuffer.vk_render_areas_append(graphics_info.shaders.scissors);
+  }
   graphics_info.shaders.specialization_constants.extend(constants_state.values);
   graphics_info.shaders.has_depth = depth_attachment_format != VK_FORMAT_UNDEFINED;
   graphics_info.shaders.has_stencil = stencil_attachment_format != VK_FORMAT_UNDEFINED;
-  graphics_info.shaders.max_input_attachment_index = max_input_attachment_index_;
   /* Cleanup state to increase cache hits. */
   if (!graphics_info.shaders.has_stencil || state_manager.state.stencil_test == GPU_STENCIL_NONE) {
     graphics_info.shaders.state.stencil_test = GPU_STENCIL_NONE;
@@ -1429,9 +1472,13 @@ VkPipeline VKShader::ensure_and_get_graphics_pipeline(
       framebuffer.color_attachment_formats_get());
   graphics_info.fragment_out.state = graphics_info.shaders.state;
 
+  /* Pipelines with baked in viewports and scissors are unlikely to be reused, don't store them
+   * in the static pipeline cache that is written to disk. */
+  const bool use_static_cache = is_static_shader_ &&
+                                !device.workarounds_get().static_viewport_scissor;
   bool pipeline_created = false;
   VkPipeline vk_pipeline = device.pipelines.get_or_create_graphics_pipeline(
-      graphics_info, is_static_shader_, vk_pipeline_base_, name_get(), pipeline_created);
+      graphics_info, use_static_cache, vk_pipeline_base_, name_get(), pipeline_created);
 
   UNUSED_VARS_NDEBUG(pipeline_created);
 #ifndef NDEBUG

@@ -36,6 +36,7 @@
 #include "GPU_state.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -78,16 +79,19 @@ void ED_gizmo_button2d_group_background(const bContext *C, wmGizmoGroup *gzgroup
   ScrArea *area = CTX_wm_area(C);
   BLI_rctf_translate(&draw_rect, -area->totrct.xmin, -area->totrct.ymin);
 
+  float background_color[4];
+  ui::theme::get_color_4fv(TH_HEADER, background_color);
+  background_color[3] = std::max(background_color[3], 0.3f);
+
+  float outline_color[4];
+  copy_v4_v4(outline_color, background_color);
+  outline_color[3] = std::max(outline_color[3], 0.5f);
+
   /* A bit of padding above and below. */
   BLI_rctf_pad(&draw_rect, 0.0f, rad * 0.2f);
   ui::draw_roundbox_corner_set(ui::CNR_ALL);
-  ui::draw_roundbox_4fv_ex(&draw_rect,
-                           gzgroup->type->background_color,
-                           nullptr,
-                           1.0f,
-                           gzgroup->type->outline_color,
-                           U.pixelsize,
-                           rad);
+  ui::draw_roundbox_4fv_ex(
+      &draw_rect, background_color, nullptr, 1.0f, outline_color, U.pixelsize, rad);
 }
 
 /* -------------------------------------------------------------------- */
@@ -322,16 +326,8 @@ static void button2d_draw_intern(const bContext *C,
       GPU_polygon_smooth(false);
 
       uchar icon_color[4];
-      View3D *v3d = CTX_wm_view3d(C);
-      if (v3d) {
-        Scene *scene = CTX_data_scene(C);
-        float text_color[4], shadow_color[4];
-        ED_view3d_text_colors_get(scene, v3d, text_color, shadow_color);
-        rgba_float_to_uchar(icon_color, text_color);
-      }
-      else {
-        ui::theme::get_color_4ubv(highlight ? TH_TEXT_HI : TH_TEXT, icon_color);
-      }
+
+      ui::theme::get_color_4ubv(highlight ? TH_TEXT_HI : TH_TEXT, icon_color);
 
       ui::icon_draw_ex(pos[0],
                        pos[1],
@@ -470,39 +466,33 @@ static void GIZMO_GT_button_2d(wmGizmoType *gzt)
   gzt->screen_bounds_get = gizmo_button2d_bounds;
   gzt->free = gizmo_button2d_free;
 
-  gzt->struct_size = sizeof(ButtonGizmo2D);
+  gzt->set_struct_type<ButtonGizmo2D>();
 
   /* rna */
   static const EnumPropertyItem rna_enum_draw_options[] = {
       {ED_GIZMO_BUTTON_SHOW_OUTLINE, "OUTLINE", 0, "Outline", ""},
       {ED_GIZMO_BUTTON_SHOW_BACKDROP, "BACKDROP", 0, "Backdrop", ""},
       {ED_GIZMO_BUTTON_SHOW_HELPLINE, "HELPLINE", 0, "Help Line", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
-  PropertyRNA *prop;
 
-  RNA_def_enum_flag(gzt->srna, "draw_options", rna_enum_draw_options, 0, "Draw Options", "");
+  rna::StructBuilder srna = gzt->srna;
+  srna.add_enum_flag("draw_options").label("Draw Options").items(rna_enum_draw_options);
 
-  prop = RNA_def_property(gzt->srna, "icon", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_icon_items);
+  srna.add_enum("icon").items(rna_enum_icon_items);
 
-  RNA_def_property(gzt->srna, "icon_value", PROP_INT, PROP_UNSIGNED);
+  srna.add_int("icon_value", PROP_UNSIGNED);
 
   /* Passed to 'GPU_batch_tris_from_poly_2d_encoded' */
-  RNA_def_property(gzt->srna, "shape", PROP_STRING, PROP_BYTESTRING);
+  srna.add_string("shape", PROP_BYTESTRING);
 
   /* Currently only used for cursor display. */
-  RNA_def_boolean(gzt->srna, "show_drag", true, "Show Drag", "");
+  srna.add_bool("show_drag").label("Show Drag").default_value(true);
 
-  RNA_def_float(gzt->srna,
-                "backdrop_fill_alpha",
-                1.0f,
-                0.0f,
-                1.0,
-                "When below 1.0, draw the interior with a reduced alpha compared to the outline",
-                "",
-                0.0f,
-                1.0f);
+  srna.add_float("backdrop_fill_alpha")
+      .label("When below 1.0, draw the interior with a reduced alpha compared to the outline")
+      .default_value(1.0f)
+      .range(0.0f, 1.0)
+      .step(1);
 }
 
 void ED_gizmotypes_button_2d()

@@ -6,6 +6,8 @@
 /** \file
  * \ingroup bke
  */
+#include "MEM_guardedalloc.h"
+
 #include "BLI_compiler_attrs.hh"
 #include "BLI_enum_flags.hh"
 #include "BLI_function_ref.hh"
@@ -25,7 +27,7 @@ struct GeometrySet;
 }
 struct ARegionType;
 struct bArmature;
-struct BMEditMesh;
+struct EditMesh;
 struct BlendDataReader;
 struct BlendWriter;
 struct CustomData_MeshMasks;
@@ -70,7 +72,8 @@ enum class ModifierTypeType {
   /**
    * Like Nonconstructive, but does not affect the geometry
    * of the object, rather some of its CustomData layers.
-   * E.g. UVProject and WeightVG modifiers. */
+   * E.g. UVProject and WeightVG modifiers.
+   */
   NonGeometrical,
 };
 
@@ -200,7 +203,7 @@ struct ModifierTypeInfo {
    */
   char struct_name[64];
 
-  /** The size of the modifier data type, used by allocation. */
+  /** The size of the modifier data type. */
   int struct_size;
 
   /**
@@ -219,12 +222,25 @@ struct ModifierTypeInfo {
   /********************* Non-optional functions *********************/
 
   /**
-   * Copy instance data for this modifier type. Should copy all user
-   * level settings to the target modifier.
+   * Allocate a new instance of this modifier and default its type-specific settings.
+   * Generic #ModifierData settings are initialized by the caller.
+   */
+  ModifierData *(*new_data)();
+
+  /**
+   * Allocate a copy of the modifier, including the generic #ModifierData settings. The caller
+   * clears the list pointers, error, and runtime data of the generic settings afterwards, and
+   * copies the system properties.
    *
    * \param flag: Copying options (see BKE_lib_id.hh's LIB_ID_COPY_... flags for more).
    */
-  void (*copy_data)(const ModifierData *md, ModifierData *target, int flag);
+  ModifierData *(*copy_data)(const ModifierData *md, int flag);
+
+  /**
+   * Free the modifier, including the data it owns and its runtime data. Generic #ModifierData
+   * data is freed by the caller beforehand.
+   */
+  void (*free_data)(ModifierData *md);
 
   /********************* Deform modifier functions *********************/
 
@@ -248,18 +264,16 @@ struct ModifierTypeInfo {
                           MutableSpan<float3x3> matrices);
   /**
    * Like deform_verts but called during edit-mode if supported. The \a mesh argument might be a
-   * wrapper around edit BMesh data.
+   * wrapper around edit BMesh data (#ME_WRAPPER_TYPE_BMESH).
    */
   void (*deform_verts_EM)(ModifierData *md,
                           const ModifierEvalContext *ctx,
-                          const BMEditMesh *em,
                           Mesh *mesh,
                           MutableSpan<float3> positions);
 
   /** Set deform matrix per vertex for crazy-space correction. */
   void (*deform_matrices_EM)(ModifierData *md,
                              const ModifierEvalContext *ctx,
-                             const BMEditMesh *em,
                              Mesh *mesh,
                              MutableSpan<float3> positions,
                              MutableSpan<float3x3> matrices);
@@ -291,14 +305,6 @@ struct ModifierTypeInfo {
   /********************* Optional functions *********************/
 
   /**
-   * Initialize new instance data for this modifier type, this function
-   * should set modifier variables to their default values.
-   *
-   * This function is optional.
-   */
-  void (*init_data)(ModifierData *md);
-
-  /**
    * Should add to passed \a r_cddata_masks the data types that this
    * modifier needs. If (mask & (1 << (layer type))) != 0, this modifier
    * needs that custom data layer. It can change required layers
@@ -313,16 +319,6 @@ struct ModifierTypeInfo {
    * This function is optional.
    */
   void (*required_data_mask)(ModifierData *md, CustomData_MeshMasks *r_cddata_masks);
-
-  /**
-   * Free internal modifier data variables, this function should
-   * not free the md variable itself.
-   *
-   * This function is responsible for freeing the runtime data as well.
-   *
-   * This function is optional.
-   */
-  void (*free_data)(ModifierData *md);
 
   /**
    * Return a boolean value indicating if this modifier is able to be
@@ -458,16 +454,29 @@ void BKE_modifier_unique_name(ListBaseT<ModifierData> *modifiers, ModifierData *
 
 ModifierData *BKE_modifier_copy_ex(const ModifierData *md, int flag);
 
-/**
- * Callback's can use this to avoid copying every member.
- */
-void BKE_modifier_copydata_generic(const ModifierData *md, ModifierData *md_dst, int flag);
-void BKE_modifier_copydata(const ModifierData *md, ModifierData *target);
-void BKE_modifier_copydata_ex(const ModifierData *md, ModifierData *target, int flag);
+/** #ModifierTypeInfo::copy_data for modifier types that don't own any other allocations. */
+template<typename T>
+ModifierData *BKE_modifier_copy_data_default(const ModifierData *md, int /*flag*/)
+{
+  const T &src = *reinterpret_cast<const T *>(md);
+  if constexpr (std::is_copy_constructible_v<T>) {
+    return &MEM_new<T>(__func__, src)->modifier;
+  }
+  else {
+    return &MEM_new<T>(__func__, dna::shallow_copy(src))->modifier;
+  }
+}
+
+/** #ModifierTypeInfo::free_data for modifier types that don't own any other allocations. */
+template<typename T> void BKE_modifier_free_data_default(ModifierData *md)
+{
+  MEM_delete(reinterpret_cast<T *>(md));
+}
+
 bool BKE_modifier_depends_ontime(Scene *scene, ModifierData *md);
 bool BKE_modifier_supports_mapping(ModifierData *md);
 bool BKE_modifier_supports_cage(Scene *scene, ModifierData *md);
-bool BKE_modifier_couldbe_cage(Scene *scene, ModifierData *md);
+bool BKE_modifier_could_be_cage(Scene *scene, ModifierData *md);
 bool BKE_modifier_is_correctable_deformed(ModifierData *md);
 bool BKE_modifier_is_same_topology(ModifierData *md);
 bool BKE_modifier_is_non_geometrical(ModifierData *md);
@@ -601,7 +610,7 @@ void BKE_modifier_mdef_compact_influences(ModifierData *md);
 /**
  * Initializes `path` with either the blend file or temporary directory.
  */
-void BKE_modifier_path_init(char *path, int path_maxncpy, const char *name);
+void BKE_modifier_path_init(MutableCStr path, const char *name);
 const char *BKE_modifier_path_relbase(Main *bmain, Object *ob);
 const char *BKE_modifier_path_relbase_from_global(Object *ob);
 
@@ -628,7 +637,6 @@ bool BKE_modifier_deform_verts(ModifierData *md,
 
 void BKE_modifier_deform_vertsEM(ModifierData *md,
                                  const ModifierEvalContext *ctx,
-                                 const BMEditMesh *em,
                                  Mesh *mesh,
                                  MutableSpan<float3> positions);
 

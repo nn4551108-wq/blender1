@@ -11,11 +11,13 @@
 #include "BLI_array.hh"
 #include "BLI_enum_flags.hh"
 #include "BLI_map.hh"
+#include "BLI_math_base.hh"
 #include "BLI_math_matrix_types.hh"
 
 #include "DNA_view3d_enums.h"
 
 #include "GPU_index_buffer.hh"
+#include "GPU_ray_tracing.hh"
 #include "GPU_shader.hh"
 #include "GPU_vertex_buffer.hh"
 
@@ -37,6 +39,7 @@ namespace draw {
 
 struct MeshRenderData;
 struct DRWSubdivCache;
+struct Batch;
 
 /* Vertex Group Selection and display options */
 struct DRW_MeshWeightState {
@@ -74,7 +77,6 @@ enum {
 enum class VBOType : int8_t {
   Position,
   CornerNormal,
-  EdgeFactor,
   VertexGroupWeight,
   UVs,
   Tangents,
@@ -110,6 +112,7 @@ enum class VBOType : int8_t {
   Attr14,
   Attr15,
   AttrViewer,
+  ViewerColor,
   VertexNormal,
   PaintOverlayFlag,
 };
@@ -138,6 +141,35 @@ enum class IBOType : int8_t {
   EditUVFaceDots,
 };
 
+/**
+ * Edge angle threshold for the wireframe overlay, used as a key for buffers. Quantized to limit
+ * the number of distinct buffers cached to reduce memory usage and potentially improve performance
+ * during interactive changes to a viewport's threshold.
+ */
+struct WireframeThreshold {
+ private:
+  /** The threshold in hundredths, in [0, 100]. */
+  int value_;
+
+ public:
+  explicit WireframeThreshold(const float threshold)
+      : value_(int(math::round(math::clamp(threshold, 0.0f, 1.0f) * 100.0f)))
+  {
+  }
+
+  operator float() const
+  {
+    return float(value_) / 100.0f;
+  }
+
+  uint64_t hash() const
+  {
+    return uint64_t(value_);
+  }
+
+  friend bool operator==(const WireframeThreshold &a, const WireframeThreshold &b) = default;
+};
+
 struct MeshBufferList {
   /* Though using maps here may add some overhead compared to just indexed arrays, it's a bit more
    * convenient currently, because the "buffer exists" test is very clear, it's just whether the
@@ -146,50 +178,54 @@ struct MeshBufferList {
 
   Map<VBOType, std::unique_ptr<gpu::VertBuf, gpu::VertBufDeleter>> vbos;
   Map<IBOType, std::unique_ptr<gpu::IndexBuf, gpu::IndexBufDeleter>> ibos;
+  /** Lines index buffers with edge angle thresholds (< 1.0f) baked in. */
+  Map<WireframeThreshold, gpu::IndexBufPtr, 0> lines_with_threshold;
 };
 
 struct MeshBatchList {
   /* Surfaces / Render */
-  gpu::Batch *surface;
-  gpu::Batch *surface_weights;
+  Batch *surface;
+  Batch *surface_weights;
   /* Edit mode */
-  gpu::Batch *edit_triangles;
-  gpu::Batch *edit_vertices;
-  gpu::Batch *edit_edges;
-  gpu::Batch *edit_vnor;
-  gpu::Batch *edit_lnor;
-  gpu::Batch *edit_fdots;
-  gpu::Batch *edit_mesh_analysis;
-  gpu::Batch *edit_skin_roots;
+  Batch *edit_triangles;
+  Batch *edit_vertices;
+  Batch *edit_edges;
+  Batch *edit_vnor;
+  Batch *edit_lnor;
+  Batch *edit_fdots;
+  Batch *edit_mesh_analysis;
+  Batch *edit_skin_roots;
   /* Edit UVs */
-  gpu::Batch *edituv_faces_stretch_area;
-  gpu::Batch *edituv_faces_stretch_angle;
-  gpu::Batch *edituv_faces;
-  gpu::Batch *edituv_edges;
-  gpu::Batch *edituv_verts;
-  gpu::Batch *edituv_fdots;
+  Batch *edituv_faces_stretch_area;
+  Batch *edituv_faces_stretch_angle;
+  Batch *edituv_faces;
+  Batch *edituv_edges;
+  Batch *edituv_verts;
+  Batch *edituv_fdots;
   /* Edit selection */
-  gpu::Batch *edit_selection_verts;
-  gpu::Batch *edit_selection_edges;
-  gpu::Batch *edit_selection_faces;
-  gpu::Batch *edit_selection_fdots;
+  Batch *edit_selection_verts;
+  Batch *edit_selection_edges;
+  Batch *edit_selection_faces;
+  Batch *edit_selection_fdots;
   /* Common display / Other */
-  gpu::Batch *uv_faces;
-  gpu::Batch *all_verts;
-  gpu::Batch *all_edges;
-  gpu::Batch *loose_edges;
-  gpu::Batch *edge_detection;
+  Batch *uv_faces;
+  Batch *all_verts;
+  Batch *all_edges;
+  Batch *loose_edges;
+  Batch *edge_detection;
   /* Individual edges with face normals. */
-  gpu::Batch *wire_edges;
+  Batch *wire_edges;
   /* Loops around faces. no edges between selected faces */
-  gpu::Batch *paint_overlay_wire_loops;
-  gpu::Batch *wire_loops_all_uvs;
-  gpu::Batch *wire_loops_uvs;
-  gpu::Batch *wire_loops_edituvs;
-  gpu::Batch *sculpt_overlays;
-  gpu::Batch *surface_viewer_attribute;
-  gpu::Batch *paint_overlay_verts;
-  gpu::Batch *paint_overlay_surface;
+  Batch *paint_overlay_wire_loops;
+  Batch *wire_loops_all_uvs;
+  Batch *wire_loops_uvs;
+  Batch *wire_loops_edituvs;
+  Batch *sculpt_overlays;
+  Batch *surface_viewer_attribute;
+  Batch *paint_overlay_verts;
+  Batch *paint_overlay_surface;
+  Batch *viewer_color_surface;
+  Batch *viewer_color_loose_edges;
 };
 
 #define MBC_BATCH_LEN (sizeof(MeshBatchList) / sizeof(void *))
@@ -231,6 +267,8 @@ enum DRWBatchFlag : uint64_t {
   MBC_VIEWER_ATTRIBUTE_OVERLAY = (1u << MBC_BATCH_INDEX(surface_viewer_attribute)),
   MBC_PAINT_OVERLAY_VERTS = (uint64_t(1u) << MBC_BATCH_INDEX(paint_overlay_verts)),
   MBC_PAINT_OVERLAY_SURFACE = (uint64_t(1u) << MBC_BATCH_INDEX(paint_overlay_surface)),
+  MBC_VIEWER_COLOR_SURFACE = (uint64_t(1u) << MBC_BATCH_INDEX(viewer_color_surface)),
+  MBC_VIEWER_COLOR_LOOSE_EDGES = (uint64_t(1u) << MBC_BATCH_INDEX(viewer_color_loose_edges)),
   MBC_SURFACE_PER_MAT = (uint64_t(1u) << MBC_BATCH_LEN),
 };
 ENUM_OPERATORS(DRWBatchFlag);
@@ -262,6 +300,7 @@ struct SortedFaceData {
  * Data that are kept around between extractions to reduce rebuilding time.
  *
  * - Loose geometry.
+ * - Topology.
  */
 struct MeshBufferCache {
   MeshBufferList buff;
@@ -269,6 +308,13 @@ struct MeshBufferCache {
   MeshExtractLooseGeom loose_geom;
 
   SortedFaceData face_sorted;
+
+  /** #Mesh::corner_verts(), for gathering vertex data to corners. */
+  gpu::VertBufPtr corner_verts;
+  /** #Mesh::corner_edges(), for gathering edge data to corners. */
+  gpu::VertBufPtr corner_edges;
+  /** #Mesh::faces(), for gathering face data to corners. */
+  gpu::VertBufPtr face_offsets;
 };
 
 #define FOREACH_MESH_BUFFER_CACHE(batch_cache, mbc) \
@@ -285,12 +331,29 @@ struct MeshBatchCache {
 
   /* Index buffer per material. These are sub-ranges of `ibo.tris`. */
   Array<gpu::IndexBufPtr> tris_per_mat;
-  Array<gpu::Batch *> surface_per_mat;
+  Array<Batch *> surface_per_mat;
+  gpu::BottomLevelAS *surface_blas;
+
+  /**
+   * Wireframe batches keyed by edge angle threshold (< 1.0f), using the index buffers in
+   * #MeshBufferList::lines_with_threshold. Threshold >= 1.0f uses #MeshBatchList::wire_edges.
+   * There can be more than one when depsgraphs of scenes with different thresholds share a mesh.
+   */
+  Map<WireframeThreshold, Batch *, 1> wire_edges_by_threshold;
+  /**
+   * The threshold each (evaluated) scene last requested. A batch is freed once no scene uses its
+   * threshold anymore, so changing a threshold interactively doesn't accumulate buffers. The scene
+   * pointers are only used as keys, never dereferenced.
+   */
+  Map<const Scene *, WireframeThreshold, 1> wire_edges_threshold_users;
 
   DRWSubdivCache *subdiv_cache;
 
   DRWBatchFlag batch_requested;
   DRWBatchFlag batch_ready;
+
+  bool surface_blas_requested;
+  bool surface_blas_ready;
 
   /* Settings to determine if cache is invalid. */
   int edge_len;
@@ -334,6 +397,7 @@ void mesh_buffer_cache_create_requested(TaskGraph &task_graph,
                                         MeshBufferCache &mbc,
                                         Span<IBOType> ibo_requests,
                                         Span<VBOType> vbo_requests,
+                                        Span<WireframeThreshold> lines_threshold_requests,
                                         Object &object,
                                         Mesh &mesh,
                                         bool is_editmode,
@@ -344,8 +408,11 @@ void mesh_buffer_cache_create_requested(TaskGraph &task_graph,
 
 void mesh_buffer_cache_create_requested_subdiv(MeshBatchCache &cache,
                                                MeshBufferCache &mbc,
+                                               const Object &object,
+                                               const Scene &scene,
                                                Span<IBOType> ibo_requests,
                                                Span<VBOType> vbo_requests,
+                                               Span<WireframeThreshold> lines_threshold_requests,
                                                DRWSubdivCache &subdiv_cache,
                                                MeshRenderData &mr);
 

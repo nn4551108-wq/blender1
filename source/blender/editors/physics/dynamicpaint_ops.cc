@@ -43,6 +43,7 @@
 #include "ED_screen.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -113,7 +114,7 @@ static wmOperatorStatus surface_slot_remove_exec(bContext *C, wmOperator * /*op*
   }
 
   canvas = pmd->canvas;
-  surface = static_cast<DynamicPaintSurface *>(canvas->surfaces.first);
+  surface = canvas->surfaces.first();
 
   /* find active surface and remove it */
   for (; surface; surface = surface->next) {
@@ -198,13 +199,12 @@ void DPAINT_OT_type_toggle(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(ot->srna,
-                      "type",
-                      rna_enum_prop_dynamicpaint_type_items,
-                      MOD_DYNAMICPAINT_TYPE_CANVAS,
-                      "Type",
-                      "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SIMULATION);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("type")
+             .label("Type")
+             .items(rna_enum_prop_dynamicpaint_type_items)
+             .default_value(MOD_DYNAMICPAINT_TYPE_CANVAS)
+             .translation_context(BLT_I18NCONTEXT_ID_SIMULATION);
   ot->prop = prop;
 }
 
@@ -267,7 +267,6 @@ void DPAINT_OT_output_toggle(wmOperatorType *ot)
   static const EnumPropertyItem prop_output_toggle_types[] = {
       {0, "A", 0, "Output A", ""},
       {1, "B", 0, "Output B", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -283,7 +282,8 @@ void DPAINT_OT_output_toggle(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "output", prop_output_toggle_types, 0, "Output Toggle", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("output").label("Output Toggle").items(prop_output_toggle_types);
 }
 
 /***************************** Image Sequence Baking ******************************/
@@ -323,7 +323,7 @@ static void dpaint_bake_endjob(void *customdata)
 
   G.is_rendering = false;
 
-  WM_locked_interface_set(static_cast<wmWindowManager *>(G_MAIN->wm.first), false);
+  WM_locked_interface_set(G_MAIN->wm.first(), false);
 
   /* Bake was successful:
    * Report for ended bake and how long it took */
@@ -410,9 +410,8 @@ static void dynamicPaint_bakeImageSequence(DynamicPaintBakeJob *job)
       /* primary output layer */
       if (surface->flags & MOD_DPAINT_OUT1) {
         /* set filepath */
-        BLI_path_join(
-            filepath, sizeof(filepath), surface->image_output_path, surface->output_name);
-        BLI_path_frame(filepath, sizeof(filepath), frame, 4);
+        BLI_path_join(filepath, surface->image_output_path, surface->output_name);
+        BLI_path_frame(filepath, frame, 4);
 
         /* save image */
         dynamicPaint_outputSurfaceImage(surface, filepath, 0);
@@ -420,9 +419,8 @@ static void dynamicPaint_bakeImageSequence(DynamicPaintBakeJob *job)
       /* secondary output */
       if (surface->flags & MOD_DPAINT_OUT2 && surface->type == MOD_DPAINT_SURFACE_T_PAINT) {
         /* set filepath */
-        BLI_path_join(
-            filepath, sizeof(filepath), surface->image_output_path, surface->output_name2);
-        BLI_path_frame(filepath, sizeof(filepath), frame, 4);
+        BLI_path_join(filepath, surface->image_output_path, surface->output_name2);
+        BLI_path_frame(filepath, frame, 4);
 
         /* save image */
         dynamicPaint_outputSurfaceImage(surface, filepath, 1);

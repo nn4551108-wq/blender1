@@ -51,10 +51,9 @@ static void uv_warp_from_mat4_pair(float uv_dst[2],
   copy_v2_v2(uv_dst, tuv);
 }
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  UVWarpModifierData *umd = reinterpret_cast<UVWarpModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(umd, modifier);
+  return &MEM_new<UVWarpModifierData>(__func__)->modifier;
 }
 
 static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
@@ -196,28 +195,29 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   const Span<int> corner_verts = mesh->corner_verts();
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::SpanAttributeWriter uv_map = attributes.lookup_or_add_for_write_span<float2>(
-      uvname, bke::AttrDomain::Corner);
-  MOD_get_vgroup(ctx->object, mesh, umd->vgroup_name, &dvert, &defgrp_index);
+  if (bke::SpanAttributeWriter uv_map = attributes.lookup_or_add_for_write_span<float2>(
+          uvname, bke::AttrDomain::Corner))
+  {
+    MOD_get_vgroup(ctx->object, mesh, umd->vgroup_name, &dvert, &defgrp_index);
 
-  UVWarpData data{};
-  data.faces = faces;
-  data.corner_verts = corner_verts;
-  data.uv_map = uv_map.span;
-  data.dvert = dvert;
-  data.defgrp_index = defgrp_index;
-  data.warp_mat = warp_mat;
-  data.invert_vgroup = invert_vgroup;
+    UVWarpData data{};
+    data.faces = faces;
+    data.corner_verts = corner_verts;
+    data.uv_map = uv_map.span;
+    data.dvert = dvert;
+    data.defgrp_index = defgrp_index;
+    data.warp_mat = warp_mat;
+    data.invert_vgroup = invert_vgroup;
 
-  TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
-  settings.use_threading = (faces.size() > 1000);
-  BLI_task_parallel_range(0, faces.size(), &data, uv_warp_compute, &settings);
+    TaskParallelSettings settings;
+    BLI_parallel_range_settings_defaults(&settings);
+    settings.use_threading = (faces.size() > 1000);
+    BLI_task_parallel_range(0, faces.size(), &data, uv_warp_compute, &settings);
 
-  mesh->runtime->is_original_bmesh = false;
+    mesh->runtime->is_original_bmesh = false;
 
-  uv_map.finish();
-
+    uv_map.finish();
+  }
   return mesh;
 }
 
@@ -265,14 +265,14 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   col = &layout.column(false);
   col->prop(ptr, "object_from", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   warp_obj_ptr = RNA_pointer_get(ptr, "object_from");
-  if (!RNA_pointer_is_null(&warp_obj_ptr) && RNA_enum_get(&warp_obj_ptr, "type") == OB_ARMATURE) {
+  if (warp_obj_ptr && RNA_enum_get(&warp_obj_ptr, "type") == OB_ARMATURE) {
     PointerRNA warp_obj_data_ptr = RNA_pointer_get(&warp_obj_ptr, "data");
     col->prop_search(ptr, "bone_from", &warp_obj_data_ptr, "bones", std::nullopt, ICON_BONE_DATA);
   }
 
   col->prop(ptr, "object_to", UI_ITEM_NONE, CTX_IFACE_(BLT_I18NCONTEXT_MODIFIER, "To"), ICON_NONE);
   warp_obj_ptr = RNA_pointer_get(ptr, "object_to");
-  if (!RNA_pointer_is_null(&warp_obj_ptr) && RNA_enum_get(&warp_obj_ptr, "type") == OB_ARMATURE) {
+  if (warp_obj_ptr && RNA_enum_get(&warp_obj_ptr, "type") == OB_ARMATURE) {
     PointerRNA warp_obj_data_ptr = RNA_pointer_get(&warp_obj_ptr, "data");
     col->prop_search(ptr, "bone_to", &warp_obj_data_ptr, "bones", std::nullopt, ICON_BONE_DATA);
   }
@@ -313,7 +313,9 @@ ModifierTypeInfo modifierType_UVWarp = {
         eModifierTypeFlag_EnableInEditmode,
     /*icon*/ ICON_MOD_UVPROJECT, /* TODO: Use correct icon. */
 
-    /*copy_data*/ BKE_modifier_copydata_generic,
+    /*new_data*/ new_data,
+    /*copy_data*/ BKE_modifier_copy_data_default<UVWarpModifierData>,
+    /*free_data*/ BKE_modifier_free_data_default<UVWarpModifierData>,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
@@ -322,9 +324,7 @@ ModifierTypeInfo modifierType_UVWarp = {
     /*modify_mesh*/ modify_mesh,
     /*modify_geometry_set*/ nullptr,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ required_data_mask,
-    /*free_data*/ nullptr,
     /*is_disabled*/ nullptr,
     /*update_depsgraph*/ update_depsgraph,
     /*depends_on_time*/ nullptr,

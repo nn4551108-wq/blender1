@@ -10,47 +10,44 @@
 
 #include "draw_view.bsl.hh"
 #include "eevee_depth_of_field_shared.hh"
-#include "gpu_shader_math_base_lib.glsl"
-#include "gpu_shader_utildefines_lib.glsl"
+#include "gpu_shader_math_base.bsl.hh"
 
 /* -------------------------------------------------------------------- */
 /** \name Constants.
  * \{ */
 
-#ifndef DOF_SLIGHT_FOCUS_DENSITY
-#  define DOF_SLIGHT_FOCUS_DENSITY 2
-#endif
+static constexpr int dof_slight_focus_density = 2;
 
 /* Debug options */
-#define debug_gather_perf false
-#define debug_scatter_perf false
-#define debug_resolve_perf false
+static constexpr bool debug_gather_perf = false;
+static constexpr bool debug_scatter_perf = false;
+static constexpr bool debug_resolve_perf = false;
 
-#define no_smooth_intersection false
-#define no_gather_occlusion false
-#define no_gather_mipmaps false
-#define no_gather_random false
-#define no_gather_filtering false
-#define no_scatter_occlusion false
-#define no_scatter_pass false
-#define no_foreground_pass false
-#define no_background_pass false
-#define no_slight_focus_pass false
-#define no_focus_pass false
-#define no_hole_fill_pass false
+static constexpr bool no_smooth_intersection = false;
+static constexpr bool no_gather_occlusion = false;
+static constexpr bool no_gather_mipmaps = false;
+static constexpr bool no_gather_random = false;
+static constexpr bool no_gather_filtering = false;
+static constexpr bool no_scatter_occlusion = false;
+static constexpr bool no_scatter_pass = false;
+static constexpr bool no_foreground_pass = false;
+static constexpr bool no_background_pass = false;
+static constexpr bool no_slight_focus_pass = false;
+static constexpr bool no_focus_pass = false;
+static constexpr bool no_hole_fill_pass = false;
 
 /* Distribute weights between near/slight-focus/far fields (slide 117). */
-#define dof_layer_threshold (4.0f)
+static constexpr float dof_layer_threshold = 4.0f;
 /* Make sure it overlaps. */
-#define dof_layer_offset_fg (0.5f + 1.0f)
+static constexpr float dof_layer_offset_fg = 0.5f + 1.0f;
 /* Extra offset for convolution layers to avoid light leaking from background. */
-#define dof_layer_offset (0.5f + 0.5f)
+static constexpr float dof_layer_offset = 0.5f + 0.5f;
 
-#define dof_max_slight_focus_radius DOF_MAX_SLIGHT_FOCUS_RADIUS
+static constexpr int dof_max_slight_focus_radius = DOF_MAX_SLIGHT_FOCUS_RADIUS;
 
-const uint2 quad_offsets_u[4] = uint2_array(uint2(0, 1), uint2(1, 1), uint2(1, 0), uint2(0, 0));
-const float2 quad_offsets[4] = float2_array(
-    float2(-0.5f, 0.5f), float2(0.5f, 0.5f), float2(0.5f, -0.5f), float2(-0.5f, -0.5f));
+const uint2 quad_offsets_u[4] = {uint2(0, 1), uint2(1, 1), uint2(1, 0), uint2(0, 0)};
+const float2 quad_offsets[4] = {
+    float2(-0.5f, 0.5f), float2(0.5f, 0.5f), float2(0.5f, -0.5f), float2(-0.5f, -0.5f)};
 
 /** \} */
 
@@ -105,7 +102,7 @@ float4 dof_bilateral_color_weights(float4 colors[4])
 }
 
 /* Returns signed Circle of confusion radius (in pixel) based on depth buffer value [0..1]. */
-float dof_coc_from_depth([[resource_table]] const draw::View &views,
+float dof_coc_from_depth(const draw::View &views,
                          DepthOfFieldData dof_data,
                          float2 uv,
                          float depth)
@@ -189,7 +186,7 @@ struct CocTile {
 };
 
 /* WATCH: Might have to change depending on the texture format. */
-#define dof_tile_large_coc 1024.0f
+static constexpr float dof_tile_large_coc = 1024.0f;
 
 /* Init a CoC tile for reduction algorithms. */
 CocTile dof_coc_tile_init()
@@ -216,13 +213,6 @@ CocTile dof_coc_tile_unpack(float3 fg, float3 bg)
   return tile;
 }
 
-/* WORKAROUND(@fclem): GLSL compilers differs in what qualifiers are requires to pass images as
- * parameters. Workaround by using defines. */
-#define dof_coc_tile_load(tiles_fg_img_, tiles_bg_img_, texel_) \
-  dof_coc_tile_unpack( \
-      imageLoad(tiles_fg_img_, clamp(texel_, int2(0), imageSize(tiles_fg_img_) - 1)).xyz, \
-      imageLoad(tiles_bg_img_, clamp(texel_, int2(0), imageSize(tiles_bg_img_) - 1)).xyz)
-
 void dof_coc_tile_pack(CocTile tile, float3 &out_fg, float3 &out_bg)
 {
   out_fg.x = -tile.fg_min_coc;
@@ -233,14 +223,24 @@ void dof_coc_tile_pack(CocTile tile, float3 &out_fg, float3 &out_bg)
   out_bg.z = tile.bg_min_intersectable_coc;
 }
 
-#define dof_coc_tile_store(tiles_fg_img_, tiles_bg_img_, texel_out_, tile_data_) \
-  if (true) { \
-    float3 out_fg; \
-    float3 out_bg; \
-    dof_coc_tile_pack(tile_data_, out_fg, out_bg); \
-    imageStore(tiles_fg_img_, texel_out_, out_fg.xyzz); \
-    imageStore(tiles_bg_img_, texel_out_, out_bg.xyzz); \
-  }
+[[force_inline]] CocTile dof_coc_tile_load(image2D tiles_fg_img, image2D tiles_bg_img, int2 texel)
+{
+  return dof_coc_tile_unpack(
+      imageLoad(tiles_fg_img, clamp(texel, int2(0), imageSize(tiles_fg_img) - 1)).xyz,
+      imageLoad(tiles_bg_img, clamp(texel, int2(0), imageSize(tiles_bg_img) - 1)).xyz);
+}
+
+[[force_inline]] void dof_coc_tile_store(image2D tiles_fg_img,
+                                         image2D tiles_bg_img,
+                                         int2 texel_out,
+                                         CocTile tile_data)
+{
+  float3 out_fg;
+  float3 out_bg;
+  dof_coc_tile_pack(tile_data, out_fg, out_bg);
+  imageStore(tiles_fg_img, texel_out, out_fg.xyzz);
+  imageStore(tiles_bg_img, texel_out, out_bg.xyzz);
+}
 
 bool dof_do_fast_gather(float max_absolute_coc,
                         float min_absolute_coc,

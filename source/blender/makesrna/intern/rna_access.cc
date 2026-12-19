@@ -54,8 +54,10 @@
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_path.hh"
+#include "RNA_prototypes.hh"
 #include "RNA_types.hh"
 
+#include "UI_interface_c.hh"
 #include "UI_resources.hh"
 
 #include "WM_api.hh"
@@ -84,16 +86,13 @@ static CLG_LogRef LOG = {"rna.access"};
 
 /* Init/Exit */
 
-/* NOTE: Initializing this object here is fine for now, as it should not allocate any memory. */
-extern const PointerRNA PointerRNA_NULL = {};
-
 void RNA_init()
 {
   BlenderRNA &brna = RNA_blender_rna_get();
 
   brna.structs_map.reserve(2048);
 
-  for (std::unique_ptr<StructRNA> &srna : RNA_blender_rna_get().structs) {
+  for (StructRNA *srna : RNA_blender_rna_get().structs) {
     if (!srna->cont.prop_lookup_set) {
       srna->cont.prop_lookup_set =
           MEM_new<CustomIDVectorSet<PropertyRNA *, PropertyRNAIdentifierGetter>>(__func__);
@@ -105,24 +104,24 @@ void RNA_init()
       }
     }
     BLI_assert(srna->flag & STRUCT_PUBLIC_NAMESPACE);
-    brna.structs_map.add(srna->identifier, srna.get());
+    brna.structs_map.add(srna->identifier, srna);
   }
 }
 
 void RNA_bpy_exit()
 {
 #ifdef WITH_PYTHON
-  for (std::unique_ptr<StructRNA> &srna : RNA_blender_rna_get().structs) {
+  for (StructRNA *srna : RNA_blender_rna_get().structs) {
     /* NOTE(@ideasman42): each call locks the Python's GIL. Only locking/unlocking once
      * is possible but gives barely measurable speedup (< ~1millisecond) so leave as-is. */
-    BPY_free_srna_pytype(srna.get());
+    BPY_free_srna_pytype(srna);
   }
 #endif
 }
 
 void RNA_exit()
 {
-  for (std::unique_ptr<StructRNA> &srna : RNA_blender_rna_get().structs) {
+  for (StructRNA *srna : RNA_blender_rna_get().structs) {
     MEM_SAFE_DELETE(srna->cont.prop_lookup_set);
   }
 
@@ -172,12 +171,12 @@ PointerRNA RNA_main_pointer_create(Main *main)
 PointerRNA RNA_id_pointer_create(ID *id)
 {
   if (id) {
-    PointerRNA ptr{id, ID_code_to_RNA_type(GS(id->name)), id};
+    PointerRNA ptr{id, ID_code_to_RNA_type(id->id_type()), id};
     rna_pointer_refine(ptr);
     return ptr;
   }
 
-  return PointerRNA_NULL;
+  return {};
 }
 
 PointerRNA RNA_pointer_create_discrete(ID *id, StructRNA *type, void *data)
@@ -228,11 +227,6 @@ PointerRNA RNA_pointer_create_from_ancestor(const PointerRNA &ptr, const int anc
   return ancestor_ptr;
 }
 
-bool RNA_pointer_is_null(const PointerRNA *ptr)
-{
-  return (ptr->data == nullptr) || (ptr->type == nullptr);
-}
-
 PointerRNA RNA_blender_rna_pointer_create()
 {
   PointerRNA ptr = {};
@@ -259,7 +253,7 @@ PointerRNA RNA_pointer_recast(PointerRNA *ptr)
     for (base = ptr->type->base; base; base = base->base) {
       t_ptr.type = base;
       rna_pointer_refine(t_ptr);
-      if (t_ptr.type && t_ptr.type != ptr->type) {
+      if (t_ptr.has_type() && t_ptr.type != ptr->type) {
         ptr_result = t_ptr;
       }
     }
@@ -396,11 +390,16 @@ static int rna_ensure_property_array_length(PointerRNA *ptr, PropertyRNA *prop)
 {
   if (prop->magic == RNA_MAGIC) {
     int arraylen[RNA_MAX_ARRAY_DIMENSION];
-    return (prop->getlength && ptr->data) ? prop->getlength(ptr, arraylen) :
-                                            int(prop->totarraylength);
+    if (prop->getlength && *ptr) {
+      BLI_assert(rna_property_can_access_pointer_data(*ptr, *prop));
+      return prop->getlength(ptr, arraylen);
+    }
+    else {
+      return int(prop->totarraylength);
+    }
   }
-  IDProperty *idprop = reinterpret_cast<IDProperty *>(prop);
 
+  IDProperty *idprop = reinterpret_cast<IDProperty *>(prop);
   if (idprop->type == IDP_ARRAY) {
     return idprop->len;
   }
@@ -423,6 +422,7 @@ static void rna_ensure_property_multi_array_length(const PointerRNA *ptr,
 {
   if (prop->magic == RNA_MAGIC) {
     if (prop->getlength) {
+      BLI_assert(rna_property_can_access_pointer_data(*ptr, *prop));
       prop->getlength(ptr, length);
     }
     else {
@@ -439,6 +439,32 @@ static void rna_ensure_property_multi_array_length(const PointerRNA *ptr,
       length[0] = 0;
     }
   }
+}
+
+static const StructRNA *get_rna_pointer_type(PointerRNA *ptr, const PointerPropertyRNA *pprop)
+{
+  return pprop->type_fn ? pprop->type_fn(ptr) : pprop->pointer_type;
+}
+
+static const IDPropertyStructTypeInfo *rna_struct_idprop_struct_type(const StructRNA *type)
+{
+  /* Python property groups or node trees can have the same identifier as a built-in type, so they
+   * are excluded explicitly. */
+  if (type->flag & STRUCT_RUNTIME) {
+    return nullptr;
+  }
+  const char *identifier = RNA_struct_identifier(type);
+  return IDP_struct_type_find_by_rna_identifier(identifier);
+}
+
+static void *rna_property_pointer_struct_create_default(const PropertyRNA &prop,
+                                                        const IDPropertyStructTypeInfo &info)
+{
+  const auto &pprop = reinterpret_cast<const PointerPropertyRNA &>(prop);
+  if (pprop.struct_default_fn) {
+    return (*pprop.struct_default_fn)();
+  }
+  return info.create_default();
 }
 
 static bool rna_idproperty_verify_valid(PointerRNA *ptr, PropertyRNA *prop, IDProperty *idprop)
@@ -490,13 +516,44 @@ static bool rna_idproperty_verify_valid(PointerRNA *ptr, PropertyRNA *prop, IDPr
       if (prop->type != PROP_STRING) {
         return false;
       }
-      break;
-    case IDP_GROUP:
-    case IDP_ID:
-      if (prop->type != PROP_POINTER) {
+      /* Byte strings may not be valid UTF8, so cannot be used for non-byte string properties
+       * (e.g. when the property is redefined with a different subtype). The other way around
+       * is fine, as UTF8 idprops are also created for byte string properties by
+       * #RNA_property_string_set. */
+      if (idprop->subtype == IDP_STRING_SUB_BYTE && prop->subtype != PROP_BYTESTRING) {
         return false;
       }
       break;
+    case IDP_GROUP:
+    case IDP_ID: {
+      if (prop->type != PROP_POINTER) {
+        return false;
+      }
+      const PointerPropertyRNA *pprop = reinterpret_cast<const PointerPropertyRNA *>(prop);
+      if (const StructRNA *expected_type = get_rna_pointer_type(ptr, pprop)) {
+        /* Type should not be one of the struct-types (like CurveMapping). */
+        if (RNA_struct_is_idprops_struct(expected_type)) {
+          return false;
+        }
+      }
+      break;
+    }
+    IDP_ANY_STRUCT_TYPE_CASE: {
+      if (prop->type != PROP_POINTER) {
+        return false;
+      }
+      const PointerPropertyRNA *pprop = reinterpret_cast<const PointerPropertyRNA *>(prop);
+      const StructRNA *expected_type = get_rna_pointer_type(ptr, pprop);
+      if (!expected_type) {
+        return false;
+      }
+      const IDPropertyStructTypeInfo *expected_info = rna_struct_idprop_struct_type(expected_type);
+      const IDPropertyStructTypeInfo *actual_info = IDP_struct_type_info(idprop->type);
+      if (!expected_info || !actual_info || expected_info != actual_info) {
+        return false;
+      }
+      break;
+    }
     default:
       return false;
   }
@@ -504,7 +561,7 @@ static bool rna_idproperty_verify_valid(PointerRNA *ptr, PropertyRNA *prop, IDPr
   return true;
 }
 
-static PropertyRNA *typemap[IDP_NUMTYPES] = {
+static PropertyRNA *typemap[IDP_NUM_BASIC_TYPES] = {
     &rna_PropertyGroupItem_string,
     &rna_PropertyGroupItem_int,
     &rna_PropertyGroupItem_float,
@@ -518,7 +575,7 @@ static PropertyRNA *typemap[IDP_NUMTYPES] = {
     &rna_PropertyGroupItem_bool,
 };
 
-static PropertyRNA *arraytypemap[IDP_NUMTYPES] = {
+static PropertyRNA *arraytypemap[IDP_NUM_BASIC_TYPES] = {
     nullptr,
     &rna_PropertyGroupItem_int_array,
     &rna_PropertyGroupItem_float_array,
@@ -531,6 +588,44 @@ static PropertyRNA *arraytypemap[IDP_NUMTYPES] = {
     nullptr,
     &rna_PropertyGroupItem_bool_array,
 };
+
+static PropertyRNA *rna_property_from_idprop_type(const IDProperty *idprop)
+{
+  switch (idprop->type) {
+    case IDP_CURVE_MAPPING:
+      return &rna_PropertyGroupItem_curve_mapping;
+    case IDP_COLOR_BAND:
+      return &rna_PropertyGroupItem_color_ramp;
+    case IDP_CURVE_PROFILE:
+      return &rna_PropertyGroupItem_curve_profile;
+    default:
+      break;
+  }
+  if (idprop->type == IDP_ARRAY) {
+    return arraytypemap[int(idprop->subtype)];
+  }
+  /* Special case for int properties with enum items, these are displayed as a PROP_ENUM. */
+  if (idprop->type == IDP_INT) {
+    const IDPropertyUIDataInt *ui_data_int = reinterpret_cast<IDPropertyUIDataInt *>(
+        idprop->ui_data);
+    if (ui_data_int && ui_data_int->enum_items_num > 0) {
+      return &rna_PropertyGroupItem_enum;
+    }
+  }
+  return typemap[int(idprop->type)];
+}
+
+bool rna_property_can_access_pointer_data(const PointerRNA &ptr, PropertyRNA &prop)
+{
+  const bool is_meta_type = ptr.type && (ptr.type->flag & STRUCT_RNA_DEFINITION) != 0;
+  const bool is_prop_of_meta_type = (prop.flag_internal & PROP_INTERN_RNA_DEFINITION) != 0;
+  const bool is_prop_builtin = (prop.flag_internal & PROP_INTERN_BUILTIN) != 0;
+  BLI_assert((prop.magic == RNA_MAGIC && (prop.flag & PROP_IDPROPERTY) == 0) || !is_meta_type);
+  /* Builtin props (`Struct::properties` only currently?) are always accessible.
+   * Any property should be accessible in a non-meta type PointerRNA, even the meta-type ones.
+   * Only properties of meta-types should be accessible in a meta-type. */
+  return is_prop_builtin || !is_meta_type || is_prop_of_meta_type;
+}
 
 void rna_property_rna_or_id_get(PropertyRNA *prop,
                                 PointerRNA *ptr,
@@ -547,20 +642,24 @@ void rna_property_rna_or_id_get(PropertyRNA *prop,
   r_prop_rna_or_id->ptr = ptr;
   r_prop_rna_or_id->rawprop = prop;
 
+  const bool is_ptr_data_usable = rna_property_can_access_pointer_data(*ptr, *prop);
+
   if (prop->magic == RNA_MAGIC) {
     r_prop_rna_or_id->rnaprop = prop;
-    r_prop_rna_or_id->identifier = prop->identifier;
+    r_prop_rna_or_id->identifier = prop->identifier.ref();
 
     r_prop_rna_or_id->is_array = prop->getlength || prop->totarraylength;
     if (r_prop_rna_or_id->is_array) {
       int arraylen[RNA_MAX_ARRAY_DIMENSION];
-      r_prop_rna_or_id->array_len = (prop->getlength && ptr->data) ?
+      /* Do not call actual data callbacks on definition data (i.e. it `ptr` is a struct or
+       * property definition, and not the actual data type). See e.g. #161362. */
+      r_prop_rna_or_id->array_len = (prop->getlength && *ptr && is_ptr_data_usable) ?
                                         uint(prop->getlength(ptr, arraylen)) :
                                         prop->totarraylength;
     }
 
     if (prop->flag & PROP_IDPROPERTY) {
-      IDProperty *idprop = rna_system_idproperty_find(ptr, prop->identifier);
+      IDProperty *idprop = rna_system_idproperty_find(ptr, prop->identifier.c_str());
 
       if (idprop != nullptr && !rna_idproperty_verify_valid(ptr, prop, idprop)) {
         IDProperty *group = RNA_struct_system_idprops(ptr, false);
@@ -593,22 +692,10 @@ void rna_property_rna_or_id_get(PropertyRNA *prop,
     r_prop_rna_or_id->is_set = (idprop_evaluated != nullptr);
 
     r_prop_rna_or_id->identifier = idprop->name;
+    r_prop_rna_or_id->rnaprop = rna_property_from_idprop_type(idprop);
     if (idprop->type == IDP_ARRAY) {
-      r_prop_rna_or_id->rnaprop = arraytypemap[int(idprop->subtype)];
       r_prop_rna_or_id->is_array = true;
       r_prop_rna_or_id->array_len = idprop_evaluated != nullptr ? uint(idprop_evaluated->len) : 0;
-    }
-    else {
-      /* Special case for int properties with enum items, these are displayed as a PROP_ENUM. */
-      if (idprop->type == IDP_INT) {
-        const IDPropertyUIDataInt *ui_data_int = reinterpret_cast<IDPropertyUIDataInt *>(
-            idprop->ui_data);
-        if (ui_data_int && ui_data_int->enum_items_num > 0) {
-          r_prop_rna_or_id->rnaprop = &rna_PropertyGroupItem_enum;
-          return;
-        }
-      }
-      r_prop_rna_or_id->rnaprop = typemap[int(idprop->type)];
     }
   }
 }
@@ -631,28 +718,13 @@ PropertyRNA *rna_ensure_property(PropertyRNA *prop)
     return prop;
   }
 
-  {
-    IDProperty *idprop = reinterpret_cast<IDProperty *>(prop);
-
-    if (idprop->type == IDP_ARRAY) {
-      return arraytypemap[int(idprop->subtype)];
-    }
-    /* Special case for int properties with enum items, these are displayed as a PROP_ENUM. */
-    if (idprop->type == IDP_INT) {
-      const IDPropertyUIDataInt *ui_data_int = reinterpret_cast<IDPropertyUIDataInt *>(
-          idprop->ui_data);
-      if (ui_data_int && ui_data_int->enum_items_num > 0) {
-        return &rna_PropertyGroupItem_enum;
-      }
-    }
-    return typemap[int(idprop->type)];
-  }
+  return rna_property_from_idprop_type(reinterpret_cast<IDProperty *>(prop));
 }
 
 static const char *rna_ensure_property_identifier(const PropertyRNA *prop)
 {
   if (prop->magic == RNA_MAGIC) {
-    return prop->identifier;
+    return prop->identifier.c_str();
   }
   return (reinterpret_cast<const IDProperty *>(prop))->name;
 }
@@ -690,12 +762,12 @@ static const char *rna_ensure_property_name(const PropertyRNA *prop)
 
 StructRNA *RNA_struct_find(const char *identifier)
 {
-  return RNA_blender_rna_get().structs_map.lookup_default(identifier, nullptr);
+  return RNA_blender_rna_get().structs_map.lookup_default_as(StringRef(identifier), nullptr);
 }
 
 const char *RNA_struct_identifier(const StructRNA *type)
 {
-  return type->identifier;
+  return type->identifier.c_str();
 }
 
 const char *RNA_struct_ui_name(const StructRNA *type)
@@ -736,7 +808,7 @@ PropertyRNA *RNA_struct_name_property(const StructRNA *type)
   return type->nameproperty;
 }
 
-const EnumPropertyItem *RNA_struct_property_tag_defines(const StructRNA *type)
+Span<EnumPropertyItem> RNA_struct_property_tag_defines(const StructRNA *type)
 {
   return type->prop_tag_defines;
 }
@@ -780,11 +852,6 @@ bool RNA_struct_is_ID(const StructRNA *type)
   return (type->flag & STRUCT_ID) != 0;
 }
 
-bool RNA_struct_undo_check(const StructRNA *type)
-{
-  return (type->flag & STRUCT_UNDO) != 0;
-}
-
 bool RNA_struct_in_public_namespace(const StructRNA *type)
 {
   return (type->flag & STRUCT_PUBLIC_NAMESPACE) != 0;
@@ -798,6 +865,24 @@ bool RNA_struct_idprops_datablock_allowed(const StructRNA *type)
 bool RNA_struct_idprops_contains_datablock(const StructRNA *type)
 {
   return (type->flag & (STRUCT_CONTAINS_DATABLOCK_IDPROPERTIES | STRUCT_ID)) != 0;
+}
+
+bool RNA_struct_idprops_struct_allowed(const StructRNA *type)
+{
+  return (type->flag & (STRUCT_NO_DNASTRUCT_IDPROPERTIES | STRUCT_NO_IDPROPERTIES)) == 0;
+}
+
+bool RNA_struct_is_idprops_struct(const StructRNA *type)
+{
+  return rna_struct_idprop_struct_type(type) != nullptr;
+}
+
+bool RNA_struct_idprops_contains_struct(const StructRNA *type)
+{
+  if (type->flag & STRUCT_CONTAINS_DNASTRUCT_IDPROPERTIES) {
+    return true;
+  }
+  return RNA_struct_is_idprops_struct(type);
 }
 
 bool RNA_struct_system_idprops_register_check(const StructRNA *type)
@@ -855,16 +940,38 @@ PropertyRNA *RNA_struct_find_property(PointerRNA *ptr, const char *identifier)
     }
   }
   else {
-    /* most common case */
-    PropertyRNA *iterprop = RNA_struct_iterator_property(ptr->type);
-    PointerRNA propptr;
-
-    if (RNA_property_collection_lookup_string(ptr, iterprop, identifier, &propptr)) {
-      return static_cast<PropertyRNA *>(propptr.data);
-    }
+    const std::optional<UString> identifier_ustr = UString::find(identifier);
+    return identifier_ustr ? RNA_struct_find_property(ptr, *identifier_ustr) : nullptr;
   }
 
   return nullptr;
+}
+
+PropertyRNA *RNA_struct_find_property(PointerRNA *ptr, const UString identifier)
+{
+  StructRNA *srna = ptr->type;
+  do {
+    if (srna->cont.prop_lookup_set) {
+      if (PropertyRNA *const *prop = srna->cont.prop_lookup_set->lookup_key_ptr_as(identifier)) {
+        return *prop;
+      }
+    }
+    else {
+      for (PropertyRNA &prop : srna->cont.properties) {
+        if (!(prop.flag_internal & PROP_INTERN_BUILTIN) && prop.identifier == identifier) {
+          return &prop;
+        }
+      }
+    }
+  } while ((srna = srna->base));
+
+  return nullptr;
+}
+
+bool RNA_property_is_shadowed(PointerRNA &ptr, PropertyRNA &prop)
+{
+  const PropertyRNA *found_prop = RNA_struct_find_property(&ptr, RNA_property_identifier(&prop));
+  return found_prop && found_prop != &prop;
 }
 
 static const char *rna_property_type_identifier(PropertyType prop_type)
@@ -1023,16 +1130,24 @@ const ListBaseT<PropertyRNA> *RNA_struct_type_properties(StructRNA *srna)
   return &srna->cont.properties;
 }
 
-PropertyRNA *RNA_struct_type_find_property_no_base(StructRNA *srna, const char *identifier)
+PropertyRNA *RNA_struct_type_find_property_no_base(StructRNA *srna, const UString identifier)
 {
-  return static_cast<PropertyRNA *>(
-      BLI_findstring_ptr(&srna->cont.properties, identifier, offsetof(PropertyRNA, identifier)));
+  for (PropertyRNA &prop : srna->cont.properties) {
+    if (prop.identifier == identifier) {
+      return &prop;
+    }
+  }
+  return nullptr;
 }
 
 PropertyRNA *RNA_struct_type_find_property(StructRNA *srna, const char *identifier)
 {
+  const std::optional<UString> identifier_ustr = UString::find(identifier);
+  if (!identifier_ustr) {
+    return nullptr;
+  }
   for (; srna; srna = srna->base) {
-    PropertyRNA *prop = RNA_struct_type_find_property_no_base(srna, identifier);
+    PropertyRNA *prop = RNA_struct_type_find_property_no_base(srna, *identifier_ustr);
     if (prop != nullptr) {
       return prop;
     }
@@ -1040,16 +1155,20 @@ PropertyRNA *RNA_struct_type_find_property(StructRNA *srna, const char *identifi
   return nullptr;
 }
 
-FunctionRNA *RNA_struct_find_function(StructRNA *srna, const char *identifier)
+FunctionRNA *RNA_struct_find_function(StructRNA *srna, const char *identifier_c_str)
 {
 #if 1
+  const std::optional<UString> identifier = UString::find(identifier_c_str);
+  if (!identifier) {
+    return nullptr;
+  }
   for (; srna; srna = srna->base) {
-    std::unique_ptr<FunctionRNA> *func = std::find_if(
-        srna->functions.begin(), srna->functions.end(), [&](const auto &func) {
-          return STREQ(func->identifier, identifier);
+    FunctionRNA *const *func = std::find_if(
+        srna->functions.begin(), srna->functions.end(), [&](const FunctionRNA *func) {
+          return func->identifier == *identifier;
         });
     if (func != srna->functions.end()) {
-      return func->get();
+      return *func;
     }
   }
   return nullptr;
@@ -1065,7 +1184,7 @@ FunctionRNA *RNA_struct_find_function(StructRNA *srna, const char *identifier)
   func = nullptr;
 
   RNA_PROP_BEGIN (&tptr, funcptr, iterprop) {
-    if (STREQ(identifier, RNA_function_identifier(funcptr.data))) {
+    if (identifier == RNA_function_identifier(funcptr.data)) {
       func = funcptr.data;
       break;
     }
@@ -1076,7 +1195,7 @@ FunctionRNA *RNA_struct_find_function(StructRNA *srna, const char *identifier)
 #endif
 }
 
-Span<std::unique_ptr<FunctionRNA>> RNA_struct_type_functions(StructRNA *srna)
+Span<FunctionRNA *> RNA_struct_type_functions(StructRNA *srna)
 {
   return srna->functions;
 }
@@ -1130,23 +1249,25 @@ void RNA_struct_blender_type_set(StructRNA *srna, void *blender_type)
   srna->blender_type = blender_type;
 }
 
-char *RNA_struct_name_get_alloc_ex(
-    PointerRNA *ptr, char *fixedbuf, int fixedlen, int *r_len, PropertyRNA **r_nameprop)
+char *RNA_struct_name_get_alloc_ex(PointerRNA *ptr,
+                                   std::optional<MutableCStr> fixedbuf,
+                                   int *r_len,
+                                   PropertyRNA **r_nameprop)
 {
-  if (ptr->data) {
+  if (*ptr) {
     if (PropertyRNA *nameprop = RNA_struct_name_property(ptr->type)) {
       *r_nameprop = nameprop;
-      return RNA_property_string_get_alloc(ptr, nameprop, fixedbuf, fixedlen, r_len);
+      return RNA_property_string_get_alloc(ptr, nameprop, fixedbuf, r_len);
     }
   }
   return nullptr;
 }
 
-char *RNA_struct_name_get_alloc(PointerRNA *ptr, char *fixedbuf, int fixedlen, int *r_len)
+char *RNA_struct_name_get_alloc(PointerRNA *ptr, std::optional<MutableCStr> fixedbuf, int *r_len)
 {
-  if (ptr->data) {
+  if (*ptr) {
     if (PropertyRNA *nameprop = RNA_struct_name_property(ptr->type)) {
-      return RNA_property_string_get_alloc(ptr, nameprop, fixedbuf, fixedlen, r_len);
+      return RNA_property_string_get_alloc(ptr, nameprop, fixedbuf, r_len);
     }
   }
   return nullptr;
@@ -1160,12 +1281,12 @@ bool RNA_struct_available_or_report(ReportList *reports, const char *identifier)
      * and information here may cut down time troubleshooting. */
     DynStr *dynstr = BLI_dynstr_new();
     BLI_dynstr_appendf(dynstr, "Type identifier '%s' is already in use: '", identifier);
-    BLI_dynstr_append(dynstr, srna_exists->identifier);
+    BLI_dynstr_append(dynstr, srna_exists->identifier.c_str());
     int i = 0;
     if (srna_exists->base) {
       for (const StructRNA *base = srna_exists->base; base; base = base->base) {
         BLI_dynstr_append(dynstr, "(");
-        BLI_dynstr_append(dynstr, base->identifier);
+        BLI_dynstr_append(dynstr, base->identifier.c_str());
         i += 1;
       }
       while (i--) {
@@ -1607,6 +1728,8 @@ void RNA_property_float_ui_range(PointerRNA *ptr,
 
   *softmin = fprop->softmin;
   *softmax = fprop->softmax;
+  *step = fprop->step;
+  *precision = float(fprop->precision);
 
   if (fprop->range) {
     hardmin = -FLT_MAX;
@@ -1627,8 +1750,14 @@ void RNA_property_float_ui_range(PointerRNA *ptr,
     *softmax = min_ff(*softmax, hardmax);
   }
 
-  *step = fprop->step;
-  *precision = float(fprop->precision);
+  if (fprop->precision_fn) {
+    fprop->precision_fn(ptr, step, precision);
+  }
+
+  *step = std::clamp(*step,
+                     UI_PRECISION_FLOAT_STEP_MIN / UI_PRECISION_FLOAT_SCALE,
+                     UI_PRECISION_FLOAT_STEP_MAX / UI_PRECISION_FLOAT_SCALE);
+  *precision = std::clamp(*precision, -1.0f, 6.0f);
 }
 
 int RNA_property_float_clamp(PointerRNA *ptr, PropertyRNA *prop, float *value)
@@ -1693,9 +1822,10 @@ StructRNA *RNA_property_pointer_type(PointerRNA *ptr, PropertyRNA *prop)
   prop = rna_ensure_property(prop);
 
   if (prop->type == PROP_POINTER) {
+    const bool is_ptr_data_usable = rna_property_can_access_pointer_data(*ptr, *prop);
     PointerPropertyRNA *pprop = reinterpret_cast<PointerPropertyRNA *>(prop);
 
-    if (pprop->type_fn) {
+    if (pprop->type_fn && is_ptr_data_usable) {
       return pprop->type_fn(ptr);
     }
     if (pprop->pointer_type) {
@@ -1703,6 +1833,7 @@ StructRNA *RNA_property_pointer_type(PointerRNA *ptr, PropertyRNA *prop)
     }
   }
   else if (prop->type == PROP_COLLECTION) {
+    BLI_assert(rna_property_can_access_pointer_data(*ptr, *prop));
     CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(prop);
 
     if (cprop->item_type) {
@@ -1719,10 +1850,11 @@ bool RNA_property_pointer_poll(PointerRNA *ptr, PropertyRNA *prop, PointerRNA *v
   prop = rna_ensure_property(prop);
 
   if (prop->type != PROP_POINTER) {
-    printf("%s: %s is not a pointer property.\n", __func__, prop->identifier);
+    printf("%s: %s is not a pointer property.\n", __func__, prop->identifier.c_str());
     return false;
   }
 
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *prop));
   PointerPropertyRNA *pprop = reinterpret_cast<PointerPropertyRNA *>(prop);
 
   /* Can't point from linked to local datablock. */
@@ -1742,300 +1874,221 @@ bool RNA_property_pointer_poll(PointerRNA *ptr, PropertyRNA *prop, PointerRNA *v
   return pprop->poll(ptr, *value);
 }
 
-void RNA_property_enum_items_ex(bContext *C,
-                                PointerRNA *ptr,
-                                PropertyRNA *prop,
-                                const bool use_static,
-                                const EnumPropertyItem **r_item,
-                                int *r_totitem,
-                                bool *r_free)
+Span<EnumPropertyItem> RNA_property_enum_items_ex(bContext *C,
+                                                  PointerRNA *ptr,
+                                                  PropertyRNA *prop,
+                                                  const bool use_static,
+                                                  Vector<EnumPropertyItem> &r_items)
 {
+  r_items.clear();
+
   if (!use_static && prop->magic != RNA_MAGIC) {
     const IDProperty *idprop = reinterpret_cast<IDProperty *>(prop);
     if (idprop->type == IDP_INT) {
       IDPropertyUIDataInt *ui_data = reinterpret_cast<IDPropertyUIDataInt *>(idprop->ui_data);
 
-      int totitem = 0;
-      EnumPropertyItem *result = nullptr;
       if (ui_data) {
         for (const IDPropertyUIDataEnumItem &idprop_item :
              Span(ui_data->enum_items, ui_data->enum_items_num))
         {
           BLI_assert(idprop_item.identifier != nullptr);
           BLI_assert(idprop_item.name != nullptr);
-          const EnumPropertyItem item = {idprop_item.value,
-                                         idprop_item.identifier,
-                                         idprop_item.icon,
-                                         idprop_item.name,
-                                         idprop_item.description ? idprop_item.description : ""};
-          RNA_enum_item_add(&result, &totitem, &item);
+          r_items.append({idprop_item.value,
+                          idprop_item.identifier,
+                          idprop_item.icon,
+                          idprop_item.name,
+                          idprop_item.description ? idprop_item.description : ""});
         }
       }
-
-      RNA_enum_item_end(&result, &totitem);
-      *r_item = result;
-      if (r_totitem) {
-        /* Exclude the terminator item. */
-        *r_totitem = totitem - 1;
-      }
-      *r_free = true;
-      return;
+      return r_items;
     }
   }
 
   EnumPropertyRNA *eprop = reinterpret_cast<EnumPropertyRNA *>(rna_ensure_property(prop));
-
-  *r_free = false;
 
   if (!use_static && (eprop->item_fn != nullptr)) {
     const bool no_context = (prop->flag & PROP_ENUM_NO_CONTEXT) ||
                             ((ptr->type->flag & STRUCT_NO_CONTEXT_WITHOUT_OWNER_ID) &&
                              (ptr->owner_id == nullptr));
     if (C != nullptr || no_context) {
-      const EnumPropertyItem *item;
-
-      item = eprop->item_fn(no_context ? nullptr : C, ptr, prop, r_free);
-
-      /* any callbacks returning nullptr should be fixed */
-      BLI_assert(item != nullptr);
-
-      if (r_totitem) {
-        int tot;
-        for (tot = 0; item[tot].identifier; tot++) {
-          /* pass */
-        }
-        *r_totitem = tot;
-      }
-
-      *r_item = item;
-      return;
+      /* FIXME: Currently, the enum item_fn callback can be called in various situations, mixing
+       * 'valid' regular PointerRNA data, and e.g. meta-data like Function PointerRNA (see e.g.
+       * `brush_type` properties, using the same items callback in both actual data
+       * (`WorkSpaceTool` struct) and function definition (`WorkSpaceTool::setup()`).
+       *
+       * This should probably be sanitized at some point, but for now, this code cannot assert on
+       * `rna_property_can_access_pointer_data(*ptr, *eprop)`. */
+      return eprop->item_fn(no_context ? nullptr : C, ptr, prop, r_items);
     }
   }
 
-  *r_item = eprop->item;
-  if (r_totitem) {
-    *r_totitem = eprop->totitem;
-  }
+  return eprop->items;
 }
 
-void RNA_property_enum_items(bContext *C,
-                             PointerRNA *ptr,
-                             PropertyRNA *prop,
-                             const EnumPropertyItem **r_item,
-                             int *r_totitem,
-                             bool *r_free)
+Span<EnumPropertyItem> RNA_property_enum_items(bContext *C,
+                                               PointerRNA *ptr,
+                                               PropertyRNA *prop,
+                                               Vector<EnumPropertyItem> &r_items)
 {
-  RNA_property_enum_items_ex(C, ptr, prop, false, r_item, r_totitem, r_free);
+  return RNA_property_enum_items_ex(C, ptr, prop, false, r_items);
 }
 
 #ifdef WITH_INTERNATIONAL
-static void property_enum_translate(PropertyRNA *prop,
-                                    EnumPropertyItem **r_item,
-                                    const int *totitem,
-                                    bool *r_free)
+/**
+ * Translate names and descriptions of \a items, copying them into \a r_items first if they are
+ * not stored there already.
+ */
+static Span<EnumPropertyItem> property_enum_translate(PropertyRNA *prop,
+                                                      const Span<EnumPropertyItem> items,
+                                                      Vector<EnumPropertyItem> &r_items)
 {
-  if (!(RNA_property_flag(prop) & PROP_ENUM_NO_TRANSLATE)) {
-    int i;
-
-    /* NOTE: Only do those tests once, and then use BLT_pgettext. */
-    bool do_iface = BLT_translate_iface();
-    bool do_tooltip = BLT_translate_tooltips();
-    EnumPropertyItem *nitem;
-
-    if (!(do_iface || do_tooltip)) {
-      return;
-    }
-
-    if (*r_free) {
-      nitem = *r_item;
-    }
-    else {
-      const EnumPropertyItem *item = *r_item;
-      int tot;
-
-      if (totitem) {
-        tot = *totitem;
-      }
-      else {
-        /* count */
-        for (tot = 0; item[tot].identifier; tot++) {
-          /* pass */
-        }
-      }
-
-      nitem = MEM_new_array_uninitialized<EnumPropertyItem>(size_t(tot) + 1, __func__);
-      memcpy(nitem, item, sizeof(EnumPropertyItem) * (tot + 1));
-
-      *r_free = true;
-    }
-
-    const char *translation_context = RNA_property_translation_context(prop);
-
-    for (i = 0; nitem[i].identifier; i++) {
-      if (nitem[i].name && do_iface) {
-        nitem[i].name = BLT_pgettext(translation_context, nitem[i].name);
-      }
-      if (nitem[i].description && do_tooltip) {
-        nitem[i].description = BLT_pgettext(nullptr, nitem[i].description);
-      }
-    }
-
-    *r_item = nitem;
+  if (RNA_property_flag(prop) & PROP_ENUM_NO_TRANSLATE) {
+    return items;
   }
+
+  /* NOTE: Only do those tests once, and then use BLT_pgettext. */
+  const bool do_iface = BLT_translate_iface();
+  const bool do_tooltip = BLT_translate_tooltips();
+  if (!(do_iface || do_tooltip)) {
+    return items;
+  }
+
+  if (items.data() != r_items.data() || items.size() != r_items.size()) {
+    r_items.clear();
+    r_items.extend(items);
+  }
+
+  const char *translation_context = RNA_property_translation_context(prop);
+
+  for (EnumPropertyItem &item : r_items) {
+    if (item.name && do_iface) {
+      item.name = BLT_pgettext(translation_context, item.name);
+    }
+    if (item.description && do_tooltip) {
+      item.description = BLT_pgettext(nullptr, item.description);
+    }
+  }
+
+  return r_items;
 }
 #endif
 
-void RNA_property_enum_items_gettexted(bContext *C,
-                                       PointerRNA *ptr,
-                                       PropertyRNA *prop,
-                                       const EnumPropertyItem **r_item,
-                                       int *r_totitem,
-                                       bool *r_free)
+Span<EnumPropertyItem> RNA_property_enum_items_gettexted(bContext *C,
+                                                         PointerRNA *ptr,
+                                                         PropertyRNA *prop,
+                                                         Vector<EnumPropertyItem> &r_items)
 {
-  RNA_property_enum_items(C, ptr, prop, r_item, r_totitem, r_free);
+  const Span<EnumPropertyItem> items = RNA_property_enum_items(C, ptr, prop, r_items);
 
 #ifdef WITH_INTERNATIONAL
-  /* Normally dropping 'const' is _not_ ok, in this case it's only modified if we own the memory
-   * so allow the exception (callers are creating new arrays in this case). */
-  property_enum_translate(prop, (EnumPropertyItem **)r_item, r_totitem, r_free);
+  return property_enum_translate(prop, items, r_items);
+#else
+  return items;
 #endif
 }
 
-void RNA_property_enum_items_gettexted_all(bContext *C,
-                                           PointerRNA *ptr,
-                                           PropertyRNA *prop,
-                                           const EnumPropertyItem **r_item,
-                                           int *r_totitem,
-                                           bool *r_free)
+Span<EnumPropertyItem> RNA_property_enum_items_gettexted_all(bContext *C,
+                                                             PointerRNA *ptr,
+                                                             PropertyRNA *prop,
+                                                             Vector<EnumPropertyItem> &r_items)
 {
   EnumPropertyRNA *eprop = reinterpret_cast<EnumPropertyRNA *>(rna_ensure_property(prop));
-  size_t mem_size = sizeof(EnumPropertyItem) * (size_t(eprop->totitem) + 1);
-  /* first return all items */
-  EnumPropertyItem *item_array = MEM_new_array_uninitialized<EnumPropertyItem>(
-      size_t(eprop->totitem) + 1, "enum_gettext_all");
-  *r_free = true;
-  memcpy(item_array, eprop->item, mem_size);
 
-  if (r_totitem) {
-    *r_totitem = eprop->totitem;
-  }
+  /* First return all items. */
+  r_items.clear();
+  r_items.extend(eprop->items);
 
   if (eprop->item_fn != nullptr) {
     const bool no_context = (eprop->flag & PROP_ENUM_NO_CONTEXT) ||
                             ((ptr->type->flag & STRUCT_NO_CONTEXT_WITHOUT_OWNER_ID) &&
                              (ptr->owner_id == nullptr));
     if (C != nullptr || no_context) {
-      const EnumPropertyItem *item;
-      int i;
-      bool free = false;
+      /* FIXME: Currently, the enum item_fn callback can be called in various situations, mixing
+       * 'valid' regular PointerRNA data, and e.g. meta-data like Function PointerRNA (see e.g.
+       * `brush_type` properties, using the same items callback in both actual data
+       * (`WorkSpaceTool` struct) and function definition (`WorkSpaceTool::setup()`).
+       *
+       * This should probably be sanitized at some point, but for now, this code cannot assert on
+       * `rna_property_can_access_pointer_data(*ptr, *eprop)`. */
+      Vector<EnumPropertyItem> dynamic_items_buffer;
+      const Span<EnumPropertyItem> dynamic_items = eprop->item_fn(
+          nullptr, ptr, prop, dynamic_items_buffer);
 
-      item = eprop->item_fn(no_context ? nullptr : nullptr, ptr, prop, &free);
-
-      /* any callbacks returning nullptr should be fixed */
-      BLI_assert(item != nullptr);
-
-      for (i = 0; i < eprop->totitem; i++) {
-        bool exists = false;
-        int i_fixed;
-
+      for (EnumPropertyItem &item : r_items) {
         /* Items that do not exist on list are returned,
          * but have their names/identifiers null'ed out. */
-        for (i_fixed = 0; item[i_fixed].identifier; i_fixed++) {
-          if (STREQ(item[i_fixed].identifier, item_array[i].identifier)) {
-            exists = true;
-            break;
-          }
-        }
+        const bool exists = std::any_of(
+            dynamic_items.begin(), dynamic_items.end(), [&](const EnumPropertyItem &dynamic_item) {
+              return STREQ(dynamic_item.identifier, item.identifier);
+            });
 
         if (!exists) {
-          item_array[i].name = nullptr;
-          item_array[i].identifier = "";
+          item.name = nullptr;
+          item.identifier = "";
         }
-      }
-
-      if (free) {
-        MEM_delete(item);
       }
     }
   }
 
 #ifdef WITH_INTERNATIONAL
-  property_enum_translate(prop, &item_array, r_totitem, r_free);
+  return property_enum_translate(prop, r_items, r_items);
+#else
+  return r_items;
 #endif
-  *r_item = item_array;
 }
 
 bool RNA_property_enum_value(
     bContext *C, PointerRNA *ptr, PropertyRNA *prop, const char *identifier, int *r_value)
 {
-  const EnumPropertyItem *item;
-  bool free;
-  bool found;
-
-  RNA_property_enum_items(C, ptr, prop, &item, nullptr, &free);
-
-  if (item) {
-    const int i = RNA_enum_from_identifier(item, identifier);
-    if (i != -1) {
-      *r_value = item[i].value;
-      found = true;
-    }
-    else {
-      found = false;
-    }
-
-    if (free) {
-      MEM_delete(item);
-    }
-  }
-  else {
-    found = false;
-  }
-  return found;
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> items = RNA_property_enum_items(C, ptr, prop, items_buffer);
+  return RNA_enum_value_from_identifier(items, identifier, r_value);
 }
 
-bool RNA_enum_identifier(const EnumPropertyItem *item, const int value, const char **r_identifier)
+bool RNA_enum_identifier(const Span<EnumPropertyItem> items,
+                         const int value,
+                         const char **r_identifier)
 {
-  const int i = RNA_enum_from_value(item, value);
+  const int i = RNA_enum_from_value(items, value);
   if (i != -1) {
-    *r_identifier = item[i].identifier;
+    *r_identifier = items[i].identifier;
     return true;
   }
   return false;
 }
 
-int RNA_enum_bitflag_identifiers(const EnumPropertyItem *item,
+int RNA_enum_bitflag_identifiers(const Span<EnumPropertyItem> items,
                                  const int value,
                                  const char **r_identifier)
 {
   int index = 0;
-  for (; item->identifier; item++) {
-    if (item->identifier[0] && item->value & value) {
-      r_identifier[index++] = item->identifier;
+  for (const EnumPropertyItem &item : items) {
+    if (item.identifier[0] && item.value & value) {
+      r_identifier[index++] = item.identifier;
     }
   }
   r_identifier[index] = nullptr;
   return index;
 }
 
-bool RNA_enum_name(const EnumPropertyItem *item, const int value, const char **r_name)
+bool RNA_enum_name(const Span<EnumPropertyItem> items, const int value, const char **r_name)
 {
-  const int i = RNA_enum_from_value(item, value);
+  const int i = RNA_enum_from_value(items, value);
   if (i != -1) {
-    *r_name = item[i].name;
+    *r_name = items[i].name;
     return true;
   }
   return false;
 }
 
-bool RNA_enum_name_gettexted(const EnumPropertyItem *item,
+bool RNA_enum_name_gettexted(const Span<EnumPropertyItem> items,
                              int value,
                              const char *translation_context,
                              const char **r_name)
 {
   bool result;
 
-  result = RNA_enum_name(item, value, r_name);
+  result = RNA_enum_name(items, value, r_name);
 
   if (result) {
     *r_name = BLT_translate_do_iface(translation_context, *r_name);
@@ -2044,110 +2097,74 @@ bool RNA_enum_name_gettexted(const EnumPropertyItem *item,
   return result;
 };
 
-bool RNA_enum_description(const EnumPropertyItem *item,
+bool RNA_enum_description(const Span<EnumPropertyItem> items,
                           const int value,
                           const char **r_description)
 {
-  const int i = RNA_enum_from_value(item, value);
+  const int i = RNA_enum_from_value(items, value);
   if (i != -1) {
-    *r_description = item[i].description;
+    *r_description = items[i].description;
     return true;
   }
   return false;
 }
 
-int RNA_enum_from_identifier(const EnumPropertyItem *item, const char *identifier)
+int RNA_enum_from_identifier(const Span<EnumPropertyItem> items, const char *identifier)
 {
-  int i = 0;
-  for (; item->identifier; item++, i++) {
-    if (item->identifier[0] && STREQ(item->identifier, identifier)) {
-      return i;
+  for (const int64_t i : items.index_range()) {
+    if (items[i].identifier[0] && STREQ(items[i].identifier, identifier)) {
+      return int(i);
     }
   }
   return -1;
 }
 
-bool RNA_enum_value_from_identifier(const EnumPropertyItem *item,
+bool RNA_enum_value_from_identifier(const Span<EnumPropertyItem> items,
                                     const char *identifier,
                                     int *r_value)
 {
-  const int i = RNA_enum_from_identifier(item, identifier);
+  const int i = RNA_enum_from_identifier(items, identifier);
   if (i == -1) {
     return false;
   }
-  *r_value = item[i].value;
+  *r_value = items[i].value;
   return true;
 }
 
-int RNA_enum_from_name(const EnumPropertyItem *item, const char *name)
+int RNA_enum_from_name(const Span<EnumPropertyItem> items, const char *name)
 {
-  int i = 0;
-  for (; item->identifier; item++, i++) {
-    if (item->identifier[0] && STREQ(item->name, name)) {
-      return i;
+  for (const int64_t i : items.index_range()) {
+    if (items[i].identifier[0] && STREQ(items[i].name, name)) {
+      return int(i);
     }
   }
   return -1;
 }
 
-int RNA_enum_from_value(const EnumPropertyItem *item, const int value)
+int RNA_enum_from_value(const Span<EnumPropertyItem> items, const int value)
 {
-  int i = 0;
-  for (; item->identifier; item++, i++) {
-    if (item->identifier[0] && item->value == value) {
-      return i;
+  for (const int64_t i : items.index_range()) {
+    if (items[i].identifier[0] && items[i].value == value) {
+      return int(i);
     }
   }
   return -1;
-}
-
-uint RNA_enum_items_count(const EnumPropertyItem *item)
-{
-  uint i = 0;
-
-  while (item->identifier) {
-    item++;
-    i++;
-  }
-
-  return i;
 }
 
 bool RNA_property_enum_identifier(
     bContext *C, PointerRNA *ptr, PropertyRNA *prop, const int value, const char **r_identifier)
 {
-  const EnumPropertyItem *item = nullptr;
-  bool free;
-
-  RNA_property_enum_items(C, ptr, prop, &item, nullptr, &free);
-  if (item) {
-    bool result;
-    result = RNA_enum_identifier(item, value, r_identifier);
-    if (free) {
-      MEM_delete(item);
-    }
-    return result;
-  }
-  return false;
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> items = RNA_property_enum_items(C, ptr, prop, items_buffer);
+  return RNA_enum_identifier(items, value, r_identifier);
 }
 
 bool RNA_property_enum_name(
     bContext *C, PointerRNA *ptr, PropertyRNA *prop, const int value, const char **r_name)
 {
-  const EnumPropertyItem *item = nullptr;
-  bool free;
-
-  RNA_property_enum_items(C, ptr, prop, &item, nullptr, &free);
-  if (item) {
-    bool result;
-    result = RNA_enum_name(item, value, r_name);
-    if (free) {
-      MEM_delete(item);
-    }
-
-    return result;
-  }
-  return false;
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> items = RNA_property_enum_items(C, ptr, prop, items_buffer);
+  return RNA_enum_name(items, value, r_name);
 }
 
 bool RNA_property_enum_name_gettexted(
@@ -2169,29 +2186,14 @@ bool RNA_property_enum_name_gettexted(
 bool RNA_property_enum_item_from_value(
     bContext *C, PointerRNA *ptr, PropertyRNA *prop, const int value, EnumPropertyItem *r_item)
 {
-  const EnumPropertyItem *item = nullptr;
-  bool free;
-
-  RNA_property_enum_items(C, ptr, prop, &item, nullptr, &free);
-  if (item) {
-    const int i = RNA_enum_from_value(item, value);
-    bool result;
-
-    if (i != -1) {
-      *r_item = item[i];
-      result = true;
-    }
-    else {
-      result = false;
-    }
-
-    if (free) {
-      MEM_delete(item);
-    }
-
-    return result;
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> items = RNA_property_enum_items(C, ptr, prop, items_buffer);
+  const int i = RNA_enum_from_value(items, value);
+  if (i == -1) {
+    return false;
   }
-  return false;
+  *r_item = items[i];
+  return true;
 }
 
 bool RNA_property_enum_item_from_value_gettexted(
@@ -2210,20 +2212,9 @@ bool RNA_property_enum_item_from_value_gettexted(
 int RNA_property_enum_bitflag_identifiers(
     bContext *C, PointerRNA *ptr, PropertyRNA *prop, const int value, const char **r_identifier)
 {
-  const EnumPropertyItem *item = nullptr;
-  bool free;
-
-  RNA_property_enum_items(C, ptr, prop, &item, nullptr, &free);
-  if (item) {
-    int result;
-    result = RNA_enum_bitflag_identifiers(item, value, r_identifier);
-    if (free) {
-      MEM_delete(item);
-    }
-
-    return result;
-  }
-  return 0;
+  Vector<EnumPropertyItem> items_buffer;
+  const Span<EnumPropertyItem> items = RNA_property_enum_items(C, ptr, prop, items_buffer);
+  return RNA_enum_bitflag_identifiers(items, value, r_identifier);
 }
 
 const char *RNA_property_ui_name(const PropertyRNA *prop, const PointerRNA *ptr)
@@ -2276,6 +2267,18 @@ int RNA_property_ui_icon(const PropertyRNA *prop)
   return rna_ensure_property(const_cast<PropertyRNA *>(prop))->icon;
 }
 
+bool RNA_property_undo_check(const PropertyRNA *prop, const StructRNA *type)
+{
+  if (type->flag & STRUCT_UNDO) {
+    return true;
+  }
+  const PropertyRNA *rna_prop = rna_ensure_property(const_cast<PropertyRNA *>(prop));
+  if (rna_prop->flag & PROP_FORCE_UNDO) {
+    return true;
+  }
+  return false;
+}
+
 static bool rna_property_editable_do(const PointerRNA *ptr,
                                      PropertyRNA *prop_orig,
                                      const int index,
@@ -2286,9 +2289,11 @@ static bool rna_property_editable_do(const PointerRNA *ptr,
   PropertyRNA *prop = rna_ensure_property(prop_orig);
 
   const char *info = "";
-  const int flag = (prop->itemeditable != nullptr && index >= 0) ?
-                       prop->itemeditable(ptr, index) :
-                       (prop->editable != nullptr ? prop->editable(ptr, &info) : prop->flag);
+  const PropertyFlag flag = (prop->itemeditable != nullptr && index >= 0) ?
+                                PropertyFlag(prop->itemeditable(ptr, index)) :
+                                (prop->editable != nullptr ?
+                                     PropertyFlag(prop->editable(ptr, &info)) :
+                                     prop->flag);
   if (r_info != nullptr) {
     *r_info = info;
   }
@@ -2323,7 +2328,8 @@ static bool rna_property_editable_do(const PointerRNA *ptr,
     return false;
   }
   if (ID_IS_OVERRIDE_LIBRARY(id)) {
-    const bool is_liboverride_system = BKE_lib_override_library_is_system_defined(G_MAIN, id);
+    const bool is_liboverride_system = BKE_lib_override_library_is_system_defined(
+        id->owner_bmain(), id);
     if (!RNA_property_overridable_get(ptr, prop_orig)) {
       if (r_info != nullptr && (*r_info)[0] == '\0') {
         *r_info = N_("Cannot edit this property from an override data-block");
@@ -2359,11 +2365,11 @@ bool RNA_property_editable_info(const PointerRNA *ptr, PropertyRNA *prop, const 
 
 bool RNA_property_editable_flag(const PointerRNA *ptr, PropertyRNA *prop)
 {
-  int flag;
+  PropertyFlag flag;
   const char *dummy_info;
 
   prop = rna_ensure_property(prop);
-  flag = prop->editable ? prop->editable(ptr, &dummy_info) : prop->flag;
+  flag = prop->editable ? PropertyFlag(prop->editable(ptr, &dummy_info)) : prop->flag;
   return (flag & PROP_EDITABLE) != 0;
 }
 
@@ -2484,10 +2490,10 @@ static void rna_property_update(
       if (prop->flag & PROP_CONTEXT_UPDATE) {
         if (C) {
           if ((prop->flag & PROP_CONTEXT_PROPERTY_UPDATE) == PROP_CONTEXT_PROPERTY_UPDATE) {
-            (reinterpret_cast<ContextPropUpdateFunc>(prop->update))(C, ptr, prop);
+            prop->update_context_property(C, ptr, prop);
           }
           else {
-            reinterpret_cast<ContextUpdateFunc>(reinterpret_cast<void *>(prop->update))(C, ptr);
+            prop->update_context(C, ptr);
           }
         }
       }
@@ -2513,7 +2519,7 @@ static void rna_property_update(
       WM_msg_publish_rna(mbus, ptr, prop);
     }
     if (ptr->owner_id != nullptr && ((prop->flag & PROP_NO_DEG_UPDATE) == 0)) {
-      const short id_type = GS(ptr->owner_id->name);
+      const short id_type = ptr->owner_id->id_type();
       if (ID_TYPE_USE_COPY_ON_EVAL(id_type)) {
         if (prop->flag & PROP_DEG_SYNC_ONLY) {
           DEG_id_tag_update(ptr->owner_id, ID_RECALC_SYNC_TO_EVAL);
@@ -2526,7 +2532,19 @@ static void rna_property_update(
     /* End message bus. */
   }
 
-  const bool is_idprop = prop->flag & PROP_IDPROPERTY;
+  /* NOTE(@ideasman42): Regarding the #RNA_OperatorProperties check.
+   * Operator properties use ID-property storage but aren't custom properties,
+   * exclude them so assigning them from UI layout code doesn't redraw every region.
+   *
+   * Without the operator exception, an operator property with an `update` callback can
+   * enter into an eternal draw-loop, see: #163991.
+   *
+   * Currently operator properties are excluded, others types could be excluded too,
+   * take care though as it's possible scripts rely on the redraw.
+   * Operators are a clear case where we need to set the values in draw functions,
+   * so triggering redraw and entering a loop isn't acceptable. */
+  const bool is_idprop = (prop->flag & PROP_IDPROPERTY) &&
+                         !RNA_struct_is_a(ptr->type, RNA_OperatorProperties);
   const bool use_deg_update = !(prop->flag & PROP_NO_DEG_UPDATE);
   if (!is_rna || (is_idprop && use_deg_update)) {
 
@@ -2558,7 +2576,7 @@ static void rna_property_update(
      * is updated with custom nodes.
      */
     if ((prop->flag & PROP_IDPROPERTY) != 0 && (ptr->owner_id != nullptr) &&
-        (GS(ptr->owner_id->name) == ID_NT))
+        (ptr->owner_id->id_type() == ID_NT))
     {
       WM_main_add_notifier(NC_MATERIAL | ND_SHADING, nullptr);
     }
@@ -2615,6 +2633,7 @@ bool RNA_property_boolean_get(PointerRNA *ptr, PropertyRNA *prop)
   /* Make initial `prop` pointer invalid, to ensure that it is not used anywhere below. */
   prop = nullptr;
   BoolPropertyRNA *bprop = reinterpret_cast<BoolPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *bprop));
 
   bool value = property_boolean_get(ptr, prop_rna_or_id);
   if (bprop->get_transform) {
@@ -2635,6 +2654,7 @@ void RNA_property_boolean_set(PointerRNA *ptr, PropertyRNA *prop, bool value)
   prop = nullptr;
   IDProperty *idprop = prop_rna_or_id.idprop;
   BoolPropertyRNA *bprop = reinterpret_cast<BoolPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *bprop));
 
   if (bprop->set_transform) {
     /* Get raw, untransformed (aka 'storage') value. */
@@ -2711,7 +2731,7 @@ static void rna_property_boolean_get_default_array_values(PointerRNA *ptr,
                                                           BoolPropertyRNA *bprop,
                                                           bool *r_values)
 {
-  if (ptr->data && bprop->get_default_array) {
+  if (*ptr && bprop->get_default_array) {
     bprop->get_default_array(ptr, bprop, r_values);
     return;
   }
@@ -2775,6 +2795,7 @@ void RNA_property_boolean_get_array(PointerRNA *ptr, PropertyRNA *prop, bool *va
   /* Make initial `prop` pointer invalid, to ensure that it is not used anywhere below. */
   prop = nullptr;
   BoolPropertyRNA *bprop = reinterpret_cast<BoolPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *bprop));
 
   MutableSpan<bool> r_values(values, int64_t(prop_rna_or_id.array_len));
   values = nullptr; /* Do not access this 'raw' pointer anymore in code below. */
@@ -2809,27 +2830,16 @@ void RNA_property_boolean_get_array_at_most(PointerRNA *ptr,
 
 bool RNA_property_boolean_get_index(PointerRNA *ptr, PropertyRNA *prop, int index)
 {
-  bool tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
-  bool value;
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_BOOLEAN);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_boolean_get_array(ptr, prop, tmp);
-    value = tmp[index];
-  }
-  else {
-    bool *tmparray;
-
-    tmparray = MEM_new_array_uninitialized<bool>(size_t(len), __func__);
-    RNA_property_boolean_get_array(ptr, prop, tmparray);
-    value = tmparray[index];
-    MEM_delete(tmparray);
-  }
+  Array<bool, 16> values(len);
+  RNA_property_boolean_get_array(ptr, prop, values.data());
+  const bool value = values[index];
 
   BLI_assert(ELEM(value, false, true));
 
@@ -2848,6 +2858,7 @@ void RNA_property_boolean_set_array(PointerRNA *ptr, PropertyRNA *prop, const bo
   IDProperty *idprop = prop_rna_or_id.idprop;
   PropertyRNA *rna_prop = prop_rna_or_id.rnaprop;
   BoolPropertyRNA *bprop = reinterpret_cast<BoolPropertyRNA *>(rna_prop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *bprop));
 
   const int64_t values_num = int64_t(prop_rna_or_id.array_len);
   Span<bool> final_values(values, values_num);
@@ -2883,7 +2894,7 @@ void RNA_property_boolean_set_array(PointerRNA *ptr, PropertyRNA *prop, const bo
       }
     }
     else {
-      BLI_assert(idprop->type = IDP_ARRAY);
+      BLI_assert(idprop->type == IDP_ARRAY);
       BLI_assert(idprop->len == values_num);
       if (idprop->subtype == IDP_BOOLEAN) {
         memcpy(IDP_array_bool_get(idprop),
@@ -2956,8 +2967,7 @@ void RNA_property_boolean_set_array_at_most(PointerRNA *ptr,
 
 void RNA_property_boolean_set_index(PointerRNA *ptr, PropertyRNA *prop, int index, bool value)
 {
-  bool tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_BOOLEAN);
   BLI_assert(RNA_property_array_check(prop) != false);
@@ -2965,26 +2975,17 @@ void RNA_property_boolean_set_index(PointerRNA *ptr, PropertyRNA *prop, int inde
   BLI_assert(index < len);
   BLI_assert(ELEM(value, false, true));
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_boolean_get_array(ptr, prop, tmp);
-    tmp[index] = value;
-    RNA_property_boolean_set_array(ptr, prop, tmp);
-  }
-  else {
-    bool *tmparray;
-
-    tmparray = MEM_new_array_uninitialized<bool>(size_t(len), __func__);
-    RNA_property_boolean_get_array(ptr, prop, tmparray);
-    tmparray[index] = value;
-    RNA_property_boolean_set_array(ptr, prop, tmparray);
-    MEM_delete(tmparray);
-  }
+  Array<bool, 16> values(len);
+  RNA_property_boolean_get_array(ptr, prop, values.data());
+  values[index] = value;
+  RNA_property_boolean_set_array(ptr, prop, values.data());
 }
 
 bool RNA_property_boolean_get_default(PointerRNA *ptr, PropertyRNA *prop)
 {
   /* TODO: Make defaults work for IDProperties. */
   BoolPropertyRNA *bprop = reinterpret_cast<BoolPropertyRNA *>(rna_ensure_property(prop));
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *bprop));
 
   BLI_assert(RNA_property_type(prop) == PROP_BOOLEAN);
   BLI_assert(RNA_property_array_check(prop) == false);
@@ -3020,6 +3021,7 @@ bool RNA_property_boolean_get_default(PointerRNA *ptr, PropertyRNA *prop)
 void RNA_property_boolean_get_default_array(PointerRNA *ptr, PropertyRNA *prop, bool *values)
 {
   BoolPropertyRNA *bprop = reinterpret_cast<BoolPropertyRNA *>(rna_ensure_property(prop));
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *bprop));
 
   BLI_assert(RNA_property_type(prop) == PROP_BOOLEAN);
   BLI_assert(RNA_property_array_check(prop) != false);
@@ -3078,26 +3080,16 @@ void RNA_property_boolean_get_default_array(PointerRNA *ptr, PropertyRNA *prop, 
 
 bool RNA_property_boolean_get_default_index(PointerRNA *ptr, PropertyRNA *prop, int index)
 {
-  bool tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_BOOLEAN);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_boolean_get_default_array(ptr, prop, tmp);
-    return tmp[index];
-  }
-  bool *tmparray, value;
-
-  tmparray = MEM_new_array_uninitialized<bool>(size_t(len), __func__);
-  RNA_property_boolean_get_default_array(ptr, prop, tmparray);
-  value = tmparray[index];
-  MEM_delete(tmparray);
-
-  return value;
+  Array<bool, 16> values(len);
+  RNA_property_boolean_get_default_array(ptr, prop, values.data());
+  return values[index];
 }
 
 static int property_int_get(PointerRNA *ptr, PropertyRNAOrID &prop_rna_or_id)
@@ -3125,6 +3117,7 @@ int RNA_property_int_get(PointerRNA *ptr, PropertyRNA *prop)
   /* Make initial `prop` pointer invalid, to ensure that it is not used anywhere below. */
   prop = nullptr;
   IntPropertyRNA *iprop = reinterpret_cast<IntPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *iprop));
 
   int value = property_int_get(ptr, prop_rna_or_id);
   if (iprop->get_transform) {
@@ -3145,6 +3138,7 @@ void RNA_property_int_set(PointerRNA *ptr, PropertyRNA *prop, int value)
   prop = nullptr;
   IDProperty *idprop = prop_rna_or_id.idprop;
   IntPropertyRNA *iprop = reinterpret_cast<IntPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *iprop));
 
   if (iprop->set_transform) {
     /* Get raw, untransformed (aka 'storage') value. */
@@ -3193,7 +3187,7 @@ static void rna_property_int_get_default_array_values(PointerRNA *ptr,
                                                       IntPropertyRNA *iprop,
                                                       int *r_values)
 {
-  if (ptr->data && iprop->get_default_array) {
+  if (*ptr && iprop->get_default_array) {
     iprop->get_default_array(ptr, iprop, r_values);
     return;
   }
@@ -3248,6 +3242,7 @@ void RNA_property_int_get_array(PointerRNA *ptr, PropertyRNA *prop, int *values)
   /* Make initial `prop` pointer invalid, to ensure that it is not used anywhere below. */
   prop = nullptr;
   IntPropertyRNA *iprop = reinterpret_cast<IntPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *iprop));
 
   MutableSpan<int> r_values(values, int64_t(prop_rna_or_id.array_len));
   values = nullptr; /* Do not access this 'raw' pointer anymore in code below. */
@@ -3319,26 +3314,16 @@ void RNA_property_int_get_array_range(PointerRNA *ptr, PropertyRNA *prop, int va
 
 int RNA_property_int_get_index(PointerRNA *ptr, PropertyRNA *prop, int index)
 {
-  int tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_INT);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_int_get_array(ptr, prop, tmp);
-    return tmp[index];
-  }
-  int *tmparray, value;
-
-  tmparray = MEM_new_array_uninitialized<int>(size_t(len), __func__);
-  RNA_property_int_get_array(ptr, prop, tmparray);
-  value = tmparray[index];
-  MEM_delete(tmparray);
-
-  return value;
+  Array<int, 16> values(len);
+  RNA_property_int_get_array(ptr, prop, values.data());
+  return values[index];
 }
 
 void RNA_property_int_set_array(PointerRNA *ptr, PropertyRNA *prop, const int *values)
@@ -3353,6 +3338,7 @@ void RNA_property_int_set_array(PointerRNA *ptr, PropertyRNA *prop, const int *v
   IDProperty *idprop = prop_rna_or_id.idprop;
   PropertyRNA *rna_prop = prop_rna_or_id.rnaprop;
   IntPropertyRNA *iprop = reinterpret_cast<IntPropertyRNA *>(rna_prop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *iprop));
 
   const int64_t values_num = int64_t(prop_rna_or_id.array_len);
   Span<int> final_values(values, values_num);
@@ -3428,33 +3414,23 @@ void RNA_property_int_set_array_at_most(PointerRNA *ptr,
 
 void RNA_property_int_set_index(PointerRNA *ptr, PropertyRNA *prop, int index, int value)
 {
-  int tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_INT);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_int_get_array(ptr, prop, tmp);
-    tmp[index] = value;
-    RNA_property_int_set_array(ptr, prop, tmp);
-  }
-  else {
-    int *tmparray;
-
-    tmparray = MEM_new_array_uninitialized<int>(size_t(len), __func__);
-    RNA_property_int_get_array(ptr, prop, tmparray);
-    tmparray[index] = value;
-    RNA_property_int_set_array(ptr, prop, tmparray);
-    MEM_delete(tmparray);
-  }
+  Array<int, 16> values(len);
+  RNA_property_int_get_array(ptr, prop, values.data());
+  values[index] = value;
+  RNA_property_int_set_array(ptr, prop, values.data());
 }
 
 int RNA_property_int_get_default(PointerRNA *ptr, PropertyRNA *prop)
 {
   IntPropertyRNA *iprop = reinterpret_cast<IntPropertyRNA *>(rna_ensure_property(prop));
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *iprop));
 
   if (prop->magic != RNA_MAGIC) {
     const IDProperty *idprop = reinterpret_cast<const IDProperty *>(prop);
@@ -3489,6 +3465,7 @@ bool RNA_property_int_set_default(PropertyRNA *prop, int value)
 void RNA_property_int_get_default_array(PointerRNA *ptr, PropertyRNA *prop, int *values)
 {
   IntPropertyRNA *iprop = reinterpret_cast<IntPropertyRNA *>(rna_ensure_property(prop));
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *iprop));
 
   BLI_assert(RNA_property_type(prop) == PROP_INT);
   BLI_assert(RNA_property_array_check(prop) != false);
@@ -3525,26 +3502,16 @@ void RNA_property_int_get_default_array(PointerRNA *ptr, PropertyRNA *prop, int 
 
 int RNA_property_int_get_default_index(PointerRNA *ptr, PropertyRNA *prop, int index)
 {
-  int tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_INT);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_int_get_default_array(ptr, prop, tmp);
-    return tmp[index];
-  }
-  int *tmparray, value;
-
-  tmparray = MEM_new_array_uninitialized<int>(size_t(len), __func__);
-  RNA_property_int_get_default_array(ptr, prop, tmparray);
-  value = tmparray[index];
-  MEM_delete(tmparray);
-
-  return value;
+  Array<int, 16> values(len);
+  RNA_property_int_get_default_array(ptr, prop, values.data());
+  return values[index];
 }
 
 static float property_float_get(PointerRNA *ptr, PropertyRNAOrID &prop_rna_or_id)
@@ -3576,6 +3543,7 @@ float RNA_property_float_get(PointerRNA *ptr, PropertyRNA *prop)
   /* Make initial `prop` pointer invalid, to ensure that it is not used anywhere below. */
   prop = nullptr;
   FloatPropertyRNA *fprop = reinterpret_cast<FloatPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *fprop));
 
   float value = property_float_get(ptr, prop_rna_or_id);
   if (fprop->get_transform) {
@@ -3596,6 +3564,7 @@ void RNA_property_float_set(PointerRNA *ptr, PropertyRNA *prop, float value)
   prop = nullptr;
   IDProperty *idprop = prop_rna_or_id.idprop;
   FloatPropertyRNA *fprop = reinterpret_cast<FloatPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *fprop));
 
   if (fprop->set_transform) {
     /* Get raw, untransformed (aka 'storage') value. */
@@ -3669,7 +3638,7 @@ static void rna_property_float_get_default_array_values(PointerRNA *ptr,
                                                         FloatPropertyRNA *fprop,
                                                         float *r_values)
 {
-  if (ptr->data && fprop->get_default_array) {
+  if (*ptr && fprop->get_default_array) {
     fprop->get_default_array(ptr, fprop, r_values);
     return;
   }
@@ -3731,6 +3700,7 @@ void RNA_property_float_get_array(PointerRNA *ptr, PropertyRNA *prop, float *val
   /* Make initial `prop` pointer invalid, to ensure that it is not used anywhere below. */
   prop = nullptr;
   FloatPropertyRNA *fprop = reinterpret_cast<FloatPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *fprop));
 
   MutableSpan<float> r_values(values, int64_t(prop_rna_or_id.array_len));
   values = nullptr; /* Do not access this 'raw' pointer anymore in code below. */
@@ -3802,26 +3772,16 @@ void RNA_property_float_get_array_range(PointerRNA *ptr, PropertyRNA *prop, floa
 
 float RNA_property_float_get_index(PointerRNA *ptr, PropertyRNA *prop, int index)
 {
-  float tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_FLOAT);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_float_get_array(ptr, prop, tmp);
-    return tmp[index];
-  }
-  float *tmparray, value;
-
-  tmparray = MEM_new_array_uninitialized<float>(size_t(len), __func__);
-  RNA_property_float_get_array(ptr, prop, tmparray);
-  value = tmparray[index];
-  MEM_delete(tmparray);
-
-  return value;
+  Array<float, 16> values(len);
+  RNA_property_float_get_array(ptr, prop, values.data());
+  return values[index];
 }
 
 void RNA_property_float_set_array(PointerRNA *ptr, PropertyRNA *prop, const float *values)
@@ -3836,6 +3796,7 @@ void RNA_property_float_set_array(PointerRNA *ptr, PropertyRNA *prop, const floa
   IDProperty *idprop = prop_rna_or_id.idprop;
   PropertyRNA *rna_prop = prop_rna_or_id.rnaprop;
   FloatPropertyRNA *fprop = reinterpret_cast<FloatPropertyRNA *>(rna_prop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *fprop));
 
   const int64_t values_num = int64_t(prop_rna_or_id.array_len);
   Span<float> final_values(values, values_num);
@@ -3922,33 +3883,23 @@ void RNA_property_float_set_array_at_most(PointerRNA *ptr,
 
 void RNA_property_float_set_index(PointerRNA *ptr, PropertyRNA *prop, int index, float value)
 {
-  float tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_FLOAT);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_float_get_array(ptr, prop, tmp);
-    tmp[index] = value;
-    RNA_property_float_set_array(ptr, prop, tmp);
-  }
-  else {
-    float *tmparray;
-
-    tmparray = MEM_new_array_uninitialized<float>(size_t(len), __func__);
-    RNA_property_float_get_array(ptr, prop, tmparray);
-    tmparray[index] = value;
-    RNA_property_float_set_array(ptr, prop, tmparray);
-    MEM_delete(tmparray);
-  }
+  Array<float, 16> values(len);
+  RNA_property_float_get_array(ptr, prop, values.data());
+  values[index] = value;
+  RNA_property_float_set_array(ptr, prop, values.data());
 }
 
 float RNA_property_float_get_default(PointerRNA *ptr, PropertyRNA *prop)
 {
   FloatPropertyRNA *fprop = reinterpret_cast<FloatPropertyRNA *>(rna_ensure_property(prop));
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *fprop));
 
   BLI_assert(RNA_property_type(prop) == PROP_FLOAT);
   BLI_assert(RNA_property_array_check(prop) == false);
@@ -3987,6 +3938,7 @@ bool RNA_property_float_set_default(PropertyRNA *prop, float value)
 void RNA_property_float_get_default_array(PointerRNA *ptr, PropertyRNA *prop, float *values)
 {
   FloatPropertyRNA *fprop = reinterpret_cast<FloatPropertyRNA *>(rna_ensure_property(prop));
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *fprop));
 
   BLI_assert(RNA_property_type(prop) == PROP_FLOAT);
   BLI_assert(RNA_property_array_check(prop) != false);
@@ -4017,26 +3969,16 @@ void RNA_property_float_get_default_array(PointerRNA *ptr, PropertyRNA *prop, fl
 
 float RNA_property_float_get_default_index(PointerRNA *ptr, PropertyRNA *prop, int index)
 {
-  float tmp[RNA_MAX_ARRAY_LENGTH];
-  int len = rna_ensure_property_array_length(ptr, prop);
+  const int len = rna_ensure_property_array_length(ptr, prop);
 
   BLI_assert(RNA_property_type(prop) == PROP_FLOAT);
   BLI_assert(RNA_property_array_check(prop) != false);
   BLI_assert(index >= 0);
   BLI_assert(index < len);
 
-  if (len <= RNA_MAX_ARRAY_LENGTH) {
-    RNA_property_float_get_default_array(ptr, prop, tmp);
-    return tmp[index];
-  }
-  float *tmparray, value;
-
-  tmparray = MEM_new_array_uninitialized<float>(size_t(len), __func__);
-  RNA_property_float_get_default_array(ptr, prop, tmparray);
-  value = tmparray[index];
-  MEM_delete(tmparray);
-
-  return value;
+  Array<float, 16> values(len);
+  RNA_property_float_get_default_array(ptr, prop, values.data());
+  return values[index];
 }
 
 static size_t property_string_length_storage(PointerRNA *ptr, PropertyRNAOrID &prop_rna_or_id)
@@ -4103,6 +4045,7 @@ std::string RNA_property_string_get(PointerRNA *ptr, PropertyRNA *prop)
   /* Make initial `prop` pointer invalid, to ensure that it is not used anywhere below. */
   prop = nullptr;
   StringPropertyRNA *sprop = reinterpret_cast<StringPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *sprop));
 
   std::string string_ret = property_string_get(ptr, prop_rna_or_id);
   if (sprop->get_transform) {
@@ -4122,18 +4065,20 @@ void RNA_property_string_get(PointerRNA *ptr, PropertyRNA *prop, char *value)
   memcpy(value, string_ret.c_str(), string_ret.size() + 1);
 }
 
-char *RNA_property_string_get_alloc(
-    PointerRNA *ptr, PropertyRNA *prop, char *fixedbuf, int fixedlen, int *r_len)
+char *RNA_property_string_get_alloc(PointerRNA *ptr,
+                                    PropertyRNA *prop,
+                                    std::optional<MutableCStr> fixedbuf,
+                                    int *r_len)
 {
   if (fixedbuf) {
-    BLI_string_debug_size(fixedbuf, fixedlen);
+    BLI_string_debug_size(*fixedbuf);
   }
 
   const std::string string_ret = RNA_property_string_get(ptr, prop);
 
   char *buf;
-  if (string_ret.size() < fixedlen) {
-    buf = fixedbuf;
+  if (fixedbuf && string_ret.size() < fixedbuf->size()) {
+    buf = fixedbuf->data();
   }
   else {
     buf = MEM_new_array_uninitialized<char>(string_ret.size() + 1, __func__);
@@ -4158,6 +4103,7 @@ int RNA_property_string_length(PointerRNA *ptr, PropertyRNA *prop)
    * `sprop->property` should be used when access to an actual RNA property is required.
    */
   StringPropertyRNA *sprop = reinterpret_cast<StringPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *sprop));
 
   /* If there is a `get_transform` callback, no choice but get that final string to find out its
    * length. Otherwise, get the 'storage length', which is typically more efficient to compute. */
@@ -4178,6 +4124,7 @@ void RNA_property_string_set(PointerRNA *ptr, PropertyRNA *prop, const char *val
   prop = nullptr;
   IDProperty *idprop = prop_rna_or_id.idprop;
   StringPropertyRNA *sprop = reinterpret_cast<StringPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *sprop));
 
   /* Value can be nullptr, see #145562. */
   /* FIXME: unclear if this function is supposed to accept nullptr values? */
@@ -4220,6 +4167,7 @@ void RNA_property_string_set_bytes(PointerRNA *ptr, PropertyRNA *prop, const cha
   prop = nullptr;
   IDProperty *idprop = prop_rna_or_id.idprop;
   StringPropertyRNA *sprop = reinterpret_cast<StringPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *sprop));
 
   std::string value_set = {value, size_t(len)};
   if (sprop->set_transform) {
@@ -4229,8 +4177,9 @@ void RNA_property_string_set_bytes(PointerRNA *ptr, PropertyRNA *prop, const cha
   }
 
   if (idprop) {
-    IDP_ResizeArray(idprop, value_set.size());
-    memcpy(idprop->data.pointer, value, value_set.size());
+    /* Might be a UTF8 string idprop, see #rna_idproperty_verify_valid. */
+    idprop->subtype = IDP_STRING_SUB_BYTE;
+    IDP_AssignStringBytes(idprop, value_set);
     rna_idproperty_touch(idprop);
   }
   else if (sprop->set) {
@@ -4241,20 +4190,13 @@ void RNA_property_string_set_bytes(PointerRNA *ptr, PropertyRNA *prop, const cha
   }
   else if (sprop->flag & PROP_EDITABLE) {
     if (IDProperty *group = RNA_struct_system_idprops(ptr, true)) {
-      IDPropertyTemplate val = {0};
-      val.string.str = value_set.c_str();
-      val.string.len = value_set.size();
-      val.string.subtype = IDP_STRING_SUB_BYTE;
-      IDP_AddToGroup(group,
-                     IDP_New(IDP_STRING, &val, prop_rna_or_id.identifier, IDP_FLAG_STATIC_TYPE));
+      IDP_AddToGroup(
+          group, IDP_NewStringBytes(value_set, prop_rna_or_id.identifier, IDP_FLAG_STATIC_TYPE));
     }
   }
 }
 
-void RNA_property_string_get_default(PointerRNA *ptr,
-                                     PropertyRNA *prop,
-                                     char *value,
-                                     const int value_maxncpy)
+void RNA_property_string_get_default(PointerRNA *ptr, PropertyRNA *prop, MutableCStr value)
 {
   StringPropertyRNA *sprop = reinterpret_cast<StringPropertyRNA *>(rna_ensure_property(prop));
 
@@ -4264,31 +4206,39 @@ void RNA_property_string_get_default(PointerRNA *ptr,
       BLI_assert(idprop->type == IDP_STRING);
       const IDPropertyUIDataString *ui_data = reinterpret_cast<const IDPropertyUIDataString *>(
           idprop->ui_data);
-      BLI_strncpy(value, ui_data->default_value, value_maxncpy);
+      STRNCPY(value, ui_data->default_value);
       return;
     }
 
-    strcpy(value, "");
+    value[0] = '\0';
     return;
   }
 
   BLI_assert(RNA_property_type(prop) == PROP_STRING);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *sprop));
 
   if (sprop->get_default) {
     std::string default_value = sprop->get_default(ptr, prop);
     if (RNA_property_string_is_utf8(prop)) {
-      BLI_strncpy_utf8(value, default_value.c_str(), value_maxncpy);
+      STRNCPY_UTF8(value, default_value.c_str());
     }
     else {
-      BLI_strncpy(value, default_value.c_str(), value_maxncpy);
+      STRNCPY(value, default_value.c_str());
     }
     return;
   }
-  strcpy(value, sprop->defaultvalue);
+  if (RNA_property_string_is_utf8(prop)) {
+    STRNCPY_UTF8(value, sprop->defaultvalue);
+  }
+  else {
+    STRNCPY(value, sprop->defaultvalue);
+  }
 }
 
-char *RNA_property_string_get_default_alloc(
-    PointerRNA *ptr, PropertyRNA *prop, char *fixedbuf, int fixedlen, int *r_len)
+char *RNA_property_string_get_default_alloc(PointerRNA *ptr,
+                                            PropertyRNA *prop,
+                                            std::optional<MutableCStr> fixedbuf,
+                                            int *r_len)
 {
   char *buf;
   int length;
@@ -4297,14 +4247,14 @@ char *RNA_property_string_get_default_alloc(
 
   length = RNA_property_string_default_length(ptr, prop);
 
-  if (length + 1 < fixedlen) {
-    buf = fixedbuf;
+  if (fixedbuf && length + 1 < fixedbuf->size()) {
+    buf = fixedbuf->data();
   }
   else {
     buf = MEM_new_array_zeroed<char>(size_t(length) + 1, __func__);
   }
 
-  RNA_property_string_get_default(ptr, prop, buf, length + 1);
+  RNA_property_string_get_default(ptr, prop, MutableCStr(buf, length + 1));
 
   if (r_len) {
     *r_len = length;
@@ -4364,6 +4314,7 @@ void RNA_property_string_search(const bContext *C,
 {
   BLI_assert(RNA_property_string_search_flag(prop) & PROP_STRING_SEARCH_SUPPORTED);
   StringPropertyRNA *sprop = reinterpret_cast<StringPropertyRNA *>(rna_ensure_property(prop));
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *sprop));
   sprop->search(C, ptr, prop, edit_text, visit_fn);
 }
 
@@ -4374,6 +4325,7 @@ std::optional<std::string> RNA_property_string_path_filter(const bContext *C,
   BLI_assert(RNA_property_type(prop) == PROP_STRING);
   PropertyRNA *rna_prop = rna_ensure_property(prop);
   StringPropertyRNA *sprop = reinterpret_cast<StringPropertyRNA *>(rna_prop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *sprop));
   if (!sprop->path_filter) {
     return std::nullopt;
   }
@@ -4405,6 +4357,7 @@ int RNA_property_enum_get(PointerRNA *ptr, PropertyRNA *prop)
   /* Make initial `prop` pointer invalid, to ensure that it is not used anywhere below. */
   prop = nullptr;
   EnumPropertyRNA *eprop = reinterpret_cast<EnumPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *eprop));
 
   int value = property_enum_get(ptr, prop_rna_or_id);
   if (eprop->get_transform) {
@@ -4425,6 +4378,7 @@ void RNA_property_enum_set(PointerRNA *ptr, PropertyRNA *prop, int value)
   prop = nullptr;
   IDProperty *idprop = prop_rna_or_id.idprop;
   EnumPropertyRNA *eprop = reinterpret_cast<EnumPropertyRNA *>(prop_rna_or_id.rnaprop);
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *eprop));
 
   if (eprop->set_transform) {
     /* Get raw, untransformed (aka 'storage') value. */
@@ -4465,6 +4419,7 @@ int RNA_property_enum_get_default(PointerRNA *ptr, PropertyRNA *prop)
       return ui_data->default_value;
     }
   }
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *eprop));
   if (eprop->get_default) {
     return eprop->get_default(ptr, prop);
   }
@@ -4475,36 +4430,31 @@ int RNA_property_enum_get_default(PointerRNA *ptr, PropertyRNA *prop)
 int RNA_property_enum_step(
     const bContext *C, PointerRNA *ptr, PropertyRNA *prop, int from_value, int step)
 {
-  const EnumPropertyItem *item_array;
-  int totitem;
-  bool free;
+  Vector<EnumPropertyItem> items_buffer;
   int result_value = from_value;
   int i, i_init;
   int single_step = (step < 0) ? -1 : 1;
   int step_tot = 0;
 
-  RNA_property_enum_items(const_cast<bContext *>(C), ptr, prop, &item_array, &totitem, &free);
+  const Span<EnumPropertyItem> items = RNA_property_enum_items(
+      const_cast<bContext *>(C), ptr, prop, items_buffer);
 
-  if (!totitem) {
+  if (items.is_empty()) {
     return result_value;
   }
 
-  i = RNA_enum_from_value(item_array, from_value);
+  i = RNA_enum_from_value(items, from_value);
   i_init = i;
 
   do {
-    i = mod_i(i + single_step, totitem);
-    if (item_array[i].identifier[0]) {
+    i = mod_i(i + single_step, int(items.size()));
+    if (items[i].identifier[0]) {
       step_tot += single_step;
     }
   } while ((i != i_init) && (step_tot != step));
 
   if (i != i_init) {
-    result_value = item_array[i].value;
-  }
-
-  if (free) {
-    MEM_delete(item_array);
+    result_value = items[i].value;
   }
 
   return result_value;
@@ -4529,9 +4479,24 @@ static PointerRNA property_pointer_get(PointerRNA *ptr, PropertyRNA *prop, const
       return RNA_id_pointer_create(idprop->type == IDP_GROUP ? nullptr : IDP_ID_get(idprop));
     }
 
+    if (const IDPropertyStructTypeInfo *info = IDP_struct_type_info(idprop->type)) {
+      if (idprop->data.pointer == nullptr) {
+        if (!do_create) {
+          return {};
+        }
+        /* Same as below, creating data in an accessor requires locking. */
+        std::scoped_lock lock(mutex);
+        if (idprop->data.pointer == nullptr) {
+          idprop->data.pointer = rna_property_pointer_struct_create_default(*prop, *info);
+        }
+      }
+      return RNA_pointer_create_with_parent(*ptr, type, idprop->data.pointer);
+    }
+
     /* for groups, data is idprop itself */
     return RNA_pointer_create_with_parent(*ptr, type, idprop);
   }
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *prop));
   if (pprop->get) {
     return pprop->get(ptr);
   }
@@ -4545,7 +4510,7 @@ static PointerRNA property_pointer_get(PointerRNA *ptr, PropertyRNA *prop, const
     RNA_property_pointer_add(ptr, prop);
     return RNA_property_pointer_get(ptr, prop);
   }
-  return PointerRNA_NULL;
+  return {};
 }
 
 PointerRNA RNA_property_pointer_get(PointerRNA *ptr, PropertyRNA *prop)
@@ -4566,19 +4531,20 @@ void RNA_property_pointer_set(PointerRNA *ptr,
   /* Detect IDProperty and retrieve the actual PropertyRNA pointer before cast. */
   IDProperty *idprop = rna_idproperty_check(&prop, ptr);
 
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *prop));
   PointerPropertyRNA *pprop = reinterpret_cast<PointerPropertyRNA *>(prop);
   BLI_assert(RNA_property_type(prop) == PROP_POINTER);
 
   /* This is a 'real' RNA property, not an IDProperty or a dynamic RNA property using an IDProperty
    * as backend storage. */
   if (pprop->set) {
-    if (ptr_value.type != nullptr && !RNA_struct_is_a(ptr_value.type, pprop->pointer_type)) {
+    if (ptr_value.has_type() && !RNA_struct_is_a(ptr_value.type, pprop->pointer_type)) {
       BKE_reportf(reports,
                   RPT_ERROR,
                   "%s: expected %s type, not %s",
                   __func__,
-                  pprop->pointer_type->identifier,
-                  ptr_value.type->identifier);
+                  pprop->pointer_type->identifier.c_str(),
+                  ptr_value.type->identifier.c_str());
       return;
     }
 
@@ -4593,10 +4559,10 @@ void RNA_property_pointer_set(PointerRNA *ptr,
     const bool is_id_refcounting = (prop->flag & PROP_ID_REFCOUNT) != 0;
 
     const PointerRNA old_id_ptr = pprop->get(ptr);
-    BLI_assert_msg(!is_id_refcounting || !old_id_ptr.data || RNA_struct_is_ID(old_id_ptr.type),
+    BLI_assert_msg(!is_id_refcounting || !old_id_ptr || RNA_struct_is_ID(old_id_ptr.type),
                    "If the property is tagged with ID reference-counting, "
                    "its current value should be null or an ID");
-    const ID *old_id = (old_id_ptr.type && RNA_struct_is_ID(old_id_ptr.type)) ?
+    const ID *old_id = (old_id_ptr.has_type() && RNA_struct_is_ID(old_id_ptr.type)) ?
                            old_id_ptr.data_as<ID>() :
                            nullptr;
     const int old_id_old_refcount = old_id ? ID_REFCOUNTING_USERS(old_id) : 0;
@@ -4607,7 +4573,7 @@ void RNA_property_pointer_set(PointerRNA *ptr,
     const int new_id_old_refcount = new_id ? ID_REFCOUNTING_USERS(new_id) : 0;
 #endif
 
-    if (!((prop->flag & PROP_NEVER_NULL) && ptr_value.data == nullptr) &&
+    if (!((prop->flag & PROP_NEVER_NULL) && !ptr_value) &&
         !((prop->flag & PROP_ID_SELF_CHECK) && ptr->owner_id == ptr_value.owner_id))
     {
       pprop->set(ptr, ptr_value, reports);
@@ -4622,10 +4588,10 @@ void RNA_property_pointer_set(PointerRNA *ptr,
      * tweaked, e.g. by adding a special 'skip checks' flag to such RNA properties. */
     PointerRNA current_id_ptr = pprop->get(ptr);
     BLI_assert_msg(
-        !is_id_refcounting || !current_id_ptr.data || RNA_struct_is_ID(current_id_ptr.type),
+        !is_id_refcounting || !current_id_ptr || RNA_struct_is_ID(current_id_ptr.type),
         "If the property is tagged with ID reference-counting, its current value should be "
         "null or an ID");
-    ID *current_id = (current_id_ptr.type && RNA_struct_is_ID(current_id_ptr.type)) ?
+    ID *current_id = (current_id_ptr.has_type() && RNA_struct_is_ID(current_id_ptr.type)) ?
                          static_cast<ID *>(current_id_ptr.data) :
                          nullptr;
 
@@ -4675,11 +4641,25 @@ void RNA_property_pointer_set(PointerRNA *ptr,
   }
 
   /* Assigning to an IDProperty. */
+  const IDPropertyStructTypeInfo *struct_info = idprop ? IDP_struct_type_info(idprop->type) :
+                                                         nullptr;
+  if (struct_info) {
+    BKE_reportf(reports,
+                RPT_ERROR,
+                "%s: cannot assign to struct '%s'",
+                __func__,
+                struct_info->rna_identifier.c_str());
+    return;
+  }
+
   ID *value = static_cast<ID *>(ptr_value.data);
 
-  if (ptr_value.type != nullptr && !RNA_struct_is_a(ptr_value.type, RNA_ID)) {
-    BKE_reportf(
-        reports, RPT_ERROR, "%s: expected ID type, not %s", __func__, ptr_value.type->identifier);
+  if (ptr_value.has_type() && !RNA_struct_is_a(ptr_value.type, RNA_ID)) {
+    BKE_reportf(reports,
+                RPT_ERROR,
+                "%s: expected ID type, not %s",
+                __func__,
+                ptr_value.type->identifier.c_str());
     return;
   }
   if (value && (value->flag & ID_FLAG_EMBEDDED_DATA) != 0) {
@@ -4712,18 +4692,25 @@ void RNA_property_pointer_set(PointerRNA *ptr,
   else if (prop->flag & PROP_EDITABLE) {
     if (IDProperty *group = RNA_struct_system_idprops(ptr, true)) {
       IDP_ReplaceInGroup(
-          group, bke::idprop::create(prop->identifier, value, IDP_FLAG_STATIC_TYPE).release());
+          group,
+          bke::idprop::create(prop->identifier.ref(), value, IDP_FLAG_STATIC_TYPE).release());
     }
   }
 }
 
-PointerRNA RNA_property_pointer_get_default(PointerRNA * /*ptr*/, PropertyRNA * /*prop*/)
+PointerRNA RNA_property_pointer_get_default(Main &bmain, PointerRNA & /*ptr*/, PropertyRNA &prop)
 {
-  // PointerPropertyRNA *pprop = (PointerPropertyRNA *)prop;
+  BLI_assert(RNA_property_type(&prop) == PROP_POINTER);
+  auto *pprop = reinterpret_cast<PointerPropertyRNA *>(&prop);
 
-  // BLI_assert(RNA_property_type(prop) == PROP_POINTER);
+  if (RNA_struct_is_a(pprop->pointer_type, RNA_ID)) {
+    if (pprop->id_default_session_uid != 0) {
+      ID *id = BKE_libblock_find_session_uid(&bmain, pprop->id_default_session_uid);
+      return RNA_id_pointer_create(id);
+    }
+  }
 
-  return PointerRNA_NULL; /* FIXME: there has to be a way... */
+  return {};
 }
 
 void RNA_property_pointer_add(PointerRNA *ptr, PropertyRNA *prop)
@@ -4736,19 +4723,31 @@ void RNA_property_pointer_add(PointerRNA *ptr, PropertyRNA *prop)
     /* already exists */
   }
   else if (prop->flag & PROP_IDPROPERTY) {
-    IDProperty *group;
-
-    group = RNA_struct_system_idprops(ptr, true);
+    IDProperty *group = RNA_struct_system_idprops(ptr, true);
     if (group) {
-      IDP_AddToGroup(group,
-                     bke::idprop::create_group(prop->identifier, IDP_FLAG_STATIC_TYPE).release());
+      PointerPropertyRNA *pprop = reinterpret_cast<PointerPropertyRNA *>(prop);
+      StructRNA *type = pprop->type_fn ? pprop->type_fn(ptr) : pprop->pointer_type;
+      if (const IDPropertyStructTypeInfo *info = rna_struct_idprop_struct_type(type)) {
+        IDProperty *new_idprop = IDP_NewStruct(
+            prop->identifier.ref(), *info, IDP_FLAG_STATIC_TYPE);
+        if (pprop->struct_default_fn) {
+          info->free(new_idprop->data.pointer);
+          new_idprop->data.pointer = rna_property_pointer_struct_create_default(*prop, *info);
+        }
+        IDP_AddToGroup(group, new_idprop);
+      }
+      else {
+        IDP_AddToGroup(
+            group,
+            bke::idprop::create_group(prop->identifier.ref(), IDP_FLAG_STATIC_TYPE).release());
+      }
     }
   }
   else {
     printf("%s %s.%s: only supported for id properties.\n",
            __func__,
-           ptr->type->identifier,
-           prop->identifier);
+           ptr->type->identifier.c_str(),
+           prop->identifier.c_str());
   }
 }
 
@@ -4768,8 +4767,8 @@ void RNA_property_pointer_remove(PointerRNA *ptr, PropertyRNA *prop)
   else {
     printf("%s %s.%s: only supported for id properties.\n",
            __func__,
-           ptr->type->identifier,
-           prop->identifier);
+           ptr->type->identifier.c_str(),
+           prop->identifier.c_str());
   }
 }
 
@@ -4777,8 +4776,11 @@ static void rna_property_collection_get_idp(CollectionPropertyIterator *iter)
 {
   CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(iter->prop);
 
-  rna_pointer_create_with_ancestors(
-      iter->parent, cprop->item_type, rna_iterator_array_get(iter), iter->ptr);
+  BLI_assert(iter->idprop_type);
+  void *data = (iter->idprop_type.value() == IDP_ARRAY) ?
+                   rna_iterator_array_dereference_get(iter) :
+                   rna_iterator_array_get(iter);
+  rna_pointer_create_with_ancestors(iter->parent, cprop->item_type, data, iter->ptr);
 }
 
 void RNA_property_collection_begin(PointerRNA *ptr,
@@ -4796,25 +4798,42 @@ void RNA_property_collection_begin(PointerRNA *ptr,
     iter->prop = prop;
 
     if (idprop) {
-      rna_iterator_array_begin(iter,
-                               ptr,
-                               IDP_property_array_get(idprop),
-                               sizeof(IDProperty),
-                               idprop->len,
-                               false,
-                               nullptr);
+      BLI_assert(ELEM(idprop->type, IDP_IDPARRAY, IDP_ARRAY));
+      iter->idprop_type = idprop->type;
+      if (idprop->type == IDP_ARRAY) {
+        /* NOTE: AFAICT, this is effectively dead code currently? There does not seem to be any way
+         * to create such an IDProp array of groups for a RNA collection property anyway. --mont29
+         */
+        BLI_assert(idprop->subtype == IDP_GROUP);
+        rna_iterator_array_begin(iter,
+                                 ptr,
+                                 IDP_array_voidp_get(idprop),
+                                 sizeof(IDProperty *),
+                                 idprop->len,
+                                 false,
+                                 nullptr);
+      }
+      else {
+        rna_iterator_array_begin(iter,
+                                 ptr,
+                                 IDP_property_array_get(idprop),
+                                 sizeof(IDProperty),
+                                 idprop->len,
+                                 false,
+                                 nullptr);
+      }
     }
     else {
       rna_iterator_array_begin(iter, ptr, nullptr, sizeof(IDProperty), 0, false, nullptr);
+      iter->idprop_type = IDP_IDPARRAY; /* Dummy place-holder value. */
     }
 
     if (iter->valid) {
       rna_property_collection_get_idp(iter);
     }
-
-    iter->idprop = 1;
   }
   else {
+    BLI_assert(rna_property_can_access_pointer_data(*ptr, *prop));
     CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(prop);
     cprop->begin(iter, ptr);
   }
@@ -4825,7 +4844,7 @@ void RNA_property_collection_next(CollectionPropertyIterator *iter)
   CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(
       rna_ensure_property(iter->prop));
 
-  if (iter->idprop) {
+  if (iter->idprop_type) {
     rna_iterator_array_next(iter);
 
     if (iter->valid) {
@@ -4843,7 +4862,7 @@ void RNA_property_collection_skip(CollectionPropertyIterator *iter, int num)
       rna_ensure_property(iter->prop));
   int i;
 
-  if (num > 1 && (iter->idprop || (cprop->flag_internal & PROP_INTERN_RAW_ARRAY))) {
+  if (num > 1 && (iter->idprop_type || (cprop->flag_internal & PROP_INTERN_RAW_ARRAY))) {
     /* fast skip for array */
     ArrayIterator *internal = &iter->internal.array;
 
@@ -4868,7 +4887,7 @@ void RNA_property_collection_end(CollectionPropertyIterator *iter)
   CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(
       rna_ensure_property(iter->prop));
 
-  if (iter->idprop) {
+  if (iter->idprop_type) {
     rna_iterator_array_end(iter);
   }
   else {
@@ -4886,6 +4905,7 @@ int RNA_property_collection_length(PointerRNA *ptr, PropertyRNA *prop)
   if ((idprop = rna_idproperty_check(&prop, ptr))) {
     return idprop->len;
   }
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *prop));
   if (cprop->length) {
     return cprop->length(ptr);
   }
@@ -4965,6 +4985,13 @@ void RNA_property_collection_add(PointerRNA *ptr, PropertyRNA *prop, PointerRNA 
   }
 
   if ((idprop = rna_idproperty_check(&prop, ptr))) {
+    if (idprop->type != IDP_IDPARRAY) {
+      /* Arrays of groups are read-only. */
+      if (r_ptr) {
+        *r_ptr = {};
+      }
+      return;
+    }
     IDProperty *item;
 
     item = bke::idprop::create_group("", IDP_FLAG_STATIC_TYPE).release();
@@ -4982,7 +5009,7 @@ void RNA_property_collection_add(PointerRNA *ptr, PropertyRNA *prop, PointerRNA 
 
     group = RNA_struct_system_idprops(ptr, true);
     if (group) {
-      idprop = IDP_NewIDPArray(prop->identifier);
+      idprop = IDP_NewIDPArray(prop->identifier.ref());
       IDP_AddToGroup(group, idprop);
 
       item = bke::idprop::create_group("", IDP_FLAG_STATIC_TYPE).release();
@@ -5022,6 +5049,10 @@ bool RNA_property_collection_remove(PointerRNA *ptr, PropertyRNA *prop, int key)
   }
 
   if ((idprop = rna_idproperty_check(&prop, ptr))) {
+    if (idprop->type != IDP_IDPARRAY) {
+      /* Arrays of groups are read-only. */
+      return false;
+    }
     IDProperty tmp, *array;
     int len;
 
@@ -5053,47 +5084,59 @@ bool RNA_property_collection_remove(PointerRNA *ptr, PropertyRNA *prop, int key)
   return false;
 }
 
-bool RNA_property_collection_move(PointerRNA *ptr, PropertyRNA *prop, int key, int pos)
+eRNAStatus RNA_property_collection_move(PointerRNA *ptr,
+                                        PropertyRNA *prop,
+                                        int src_index,
+                                        int dst_index)
 {
-  IDProperty *idprop;
-
   BLI_assert(RNA_property_type(prop) == PROP_COLLECTION);
 
   bool is_liboverride;
   if (!property_collection_liboverride_editable(ptr, prop, &is_liboverride)) {
-    return false;
+    return eRNAStatus::Immutable;
   }
 
+  IDProperty *idprop;
   if ((idprop = rna_idproperty_check(&prop, ptr))) {
-    IDProperty tmp, *array;
-    int len;
+    if (idprop->type != IDP_IDPARRAY) {
+      /* Arrays of groups are read-only. */
+      return eRNAStatus::Immutable;
+    }
+    int len = idprop->len;
+    IDProperty *array = IDP_property_array_get(idprop);
 
-    len = idprop->len;
-    array = IDP_property_array_get(idprop);
-
-    if (key >= 0 && key < len && pos >= 0 && pos < len && key != pos) {
-      if (is_liboverride && (array[key].flag & IDP_FLAG_OVERRIDELIBRARY_LOCAL) == 0) {
-        /* We can only move items that we actually inserted in the local override. */
-        return false;
-      }
-
-      memcpy(&tmp, &array[key], sizeof(IDProperty));
-      if (pos < key) {
-        memmove(array + pos + 1, array + pos, sizeof(IDProperty) * (key - pos));
-      }
-      else {
-        memmove(array + key, array + key + 1, sizeof(IDProperty) * (pos - key));
-      }
-      memcpy(&array[pos], &tmp, sizeof(IDProperty));
+    if (src_index < 0 || src_index >= len || dst_index < 0 || dst_index >= len) {
+      return eRNAStatus::IndexOutOfRange;
     }
 
-    return true;
+    if (is_liboverride && (array[src_index].flag & IDP_FLAG_OVERRIDELIBRARY_LOCAL) == 0) {
+      /* We can only move items that we actually inserted in the local override. */
+      return eRNAStatus::Immutable;
+    }
+
+    if (src_index != dst_index) {
+      IDProperty tmp;
+      memcpy(&tmp, &array[src_index], sizeof(IDProperty));
+      if (dst_index < src_index) {
+        memmove(array + dst_index + 1,
+                array + dst_index,
+                sizeof(IDProperty) * (src_index - dst_index));
+      }
+      else {
+        memmove(array + src_index,
+                array + src_index + 1,
+                sizeof(IDProperty) * (dst_index - src_index));
+      }
+      memcpy(&array[dst_index], &tmp, sizeof(IDProperty));
+    }
+    return eRNAStatus::Success;
   }
   if (prop->flag & PROP_IDPROPERTY) {
-    return true;
+    /* No-init empty collection. */
+    return eRNAStatus::IndexOutOfRange;
   }
 
-  return false;
+  return eRNAStatus::Unsupported;
 }
 
 void RNA_property_collection_clear(PointerRNA *ptr, PropertyRNA *prop)
@@ -5108,6 +5151,10 @@ void RNA_property_collection_clear(PointerRNA *ptr, PropertyRNA *prop)
   }
 
   if ((idprop = rna_idproperty_check(&prop, ptr))) {
+    if (idprop->type != IDP_IDPARRAY) {
+      /* Arrays of groups are read-only. */
+      return;
+    }
     if (is_liboverride) {
       /* We can only move items that we actually inserted in the local override. */
       int len = idprop->len;
@@ -5190,6 +5237,7 @@ bool RNA_property_collection_lookup_int(PointerRNA *ptr,
 {
   CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(
       rna_ensure_property(prop));
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *cprop));
 
   BLI_assert(RNA_property_type(prop) == PROP_COLLECTION);
 
@@ -5222,12 +5270,13 @@ bool RNA_property_collection_lookup_string_index(
 {
   CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(
       rna_ensure_property(prop));
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *cprop));
 
   BLI_assert(RNA_property_type(prop) == PROP_COLLECTION);
 
   if (!key) {
     *r_index = -1;
-    *r_ptr = PointerRNA_NULL;
+    *r_ptr = {};
     return false;
   }
 
@@ -5246,11 +5295,10 @@ bool RNA_property_collection_lookup_string_index(
 
   RNA_property_collection_begin(ptr, prop, &iter);
   for (; iter.valid; RNA_property_collection_next(&iter), index++) {
-    if (iter.ptr.data && iter.ptr.type->nameproperty) {
+    if (iter.ptr && iter.ptr.type->nameproperty) {
       nameprop = iter.ptr.type->nameproperty;
 
-      name = RNA_property_string_get_alloc(
-          &iter.ptr, nameprop, name_buf, sizeof(name_buf), &namelen);
+      name = RNA_property_string_get_alloc(&iter.ptr, nameprop, name_buf, &namelen);
 
       if ((keylen == namelen) && STREQ(name, key)) {
         *r_ptr = iter.ptr;
@@ -5295,6 +5343,7 @@ bool RNA_property_collection_assign_int(PointerRNA *ptr,
 {
   CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(
       rna_ensure_property(prop));
+  BLI_assert(rna_property_can_access_pointer_data(*ptr, *cprop));
 
   BLI_assert(RNA_property_type(prop) == PROP_COLLECTION);
 
@@ -5610,7 +5659,7 @@ static int rna_raw_access(ReportList *reports,
     /* no item property pointer, can still be id property, or
      * property of a type derived from the collection pointer type */
     RNA_PROP_BEGIN (ptr, itemptr, prop) {
-      if (itemptr.data) {
+      if (itemptr) {
         if (itemprop) {
           /* we got the property already */
           iprop = itemprop;
@@ -5914,11 +5963,19 @@ static void update_idprop_bool(PointerRNA &rna_ptr, PropertyRNA &rna_prop, IDPro
       IDP_bool_set(&idprop, RNA_property_boolean_get_default(&rna_ptr, &rna_prop));
     }
   };
+  /* If stored value was array and property is not (or vice versa), it can't be meaningfully
+   * converted; use default. Happens when node group is switched and the same socket identifier
+   * now maps to a very different socket. */
+  if ((idprop.type == IDP_ARRAY) != (rna_array_size != 0)) {
+    fill_new();
+    return;
+  }
   switch (eIDPropertyType(idprop.type)) {
     case IDP_STRING:
     case IDP_IDPARRAY:
     case IDP_ID:
-    case IDP_GROUP: {
+    case IDP_GROUP:
+    IDP_ANY_STRUCT_TYPE_CASE: {
       fill_new();
       break;
     }
@@ -5929,7 +5986,8 @@ static void update_idprop_bool(PointerRNA &rna_ptr, PropertyRNA &rna_prop, IDPro
         case IDP_ID:
         case IDP_STRING:
         case IDP_ARRAY:
-        case IDP_GROUP: {
+        case IDP_GROUP:
+        IDP_ANY_STRUCT_TYPE_CASE: {
           BLI_assert_unreachable();
           fill_new();
           break;
@@ -6044,11 +6102,19 @@ static void update_idprop_int(PointerRNA &rna_ptr, PropertyRNA &rna_prop, IDProp
       IDP_int_set(&idprop, RNA_property_int_get_default(&rna_ptr, &rna_prop));
     }
   };
+  /* If stored value was array and property is not (or vice versa), it can't be meaningfully
+   * converted; use default. Happens when node group is switched and the same socket identifier
+   * now maps to a very different socket. */
+  if ((idprop.type == IDP_ARRAY) != (rna_array_size != 0)) {
+    fill_new();
+    return;
+  }
   switch (eIDPropertyType(idprop.type)) {
     case IDP_STRING:
     case IDP_IDPARRAY:
     case IDP_ID:
-    case IDP_GROUP: {
+    case IDP_GROUP:
+    IDP_ANY_STRUCT_TYPE_CASE: {
       fill_new();
       break;
     }
@@ -6059,7 +6125,8 @@ static void update_idprop_int(PointerRNA &rna_ptr, PropertyRNA &rna_prop, IDProp
         case IDP_ID:
         case IDP_STRING:
         case IDP_ARRAY:
-        case IDP_GROUP: {
+        case IDP_GROUP:
+        IDP_ANY_STRUCT_TYPE_CASE: {
           BLI_assert_unreachable();
           fill_new();
           break;
@@ -6175,11 +6242,19 @@ static void update_idprop_float(PointerRNA &rna_ptr, PropertyRNA &rna_prop, IDPr
       IDP_float_set(&idprop, RNA_property_float_get_default(&rna_ptr, &rna_prop));
     }
   };
+  /* If stored value was array and property is not (or vice versa), it can't be meaningfully
+   * converted; use default. Happens when node group is switched and the same socket identifier
+   * now maps to a very different socket. */
+  if ((idprop.type == IDP_ARRAY) != (rna_array_size != 0)) {
+    fill_new();
+    return;
+  }
   switch (eIDPropertyType(idprop.type)) {
     case IDP_STRING:
     case IDP_IDPARRAY:
     case IDP_ID:
-    case IDP_GROUP: {
+    case IDP_GROUP:
+    IDP_ANY_STRUCT_TYPE_CASE: {
       fill_new();
       break;
     }
@@ -6190,7 +6265,8 @@ static void update_idprop_float(PointerRNA &rna_ptr, PropertyRNA &rna_prop, IDPr
         case IDP_ID:
         case IDP_STRING:
         case IDP_ARRAY:
-        case IDP_GROUP: {
+        case IDP_GROUP:
+        IDP_ANY_STRUCT_TYPE_CASE: {
           BLI_assert_unreachable();
           fill_new();
           break;
@@ -6289,7 +6365,29 @@ static void update_idprop_float(PointerRNA &rna_ptr, PropertyRNA &rna_prop, IDPr
   }
 }
 
-void RNA_sync_system_properties(PointerRNA &ptr, IDProperty &idprops)
+static void update_idprop_id(Main &bmain,
+                             PointerRNA &rna_ptr,
+                             PropertyRNA &rna_prop,
+                             const StructRNA *prop_srna,
+                             IDProperty &idprop)
+{
+  const auto fill_new = [&]() {
+    IDP_ClearProperty(&idprop);
+    idprop.type = IDP_ID;
+    PointerRNA default_ptr = RNA_property_pointer_get_default(bmain, rna_ptr, rna_prop);
+    IDP_AssignID(&idprop, default_ptr.data_as<ID>(), 0);
+  };
+  if (idprop.type == IDP_ID) {
+    ID *id = IDP_ID_get(&idprop);
+    if (!id || RNA_struct_is_a(RNA_id_pointer_create(id).type, prop_srna)) {
+      return;
+    }
+  }
+  fill_new();
+}
+
+static void sync_system_properties(
+    Main &bmain, PointerRNA &ptr, IDProperty &idprops, const bool ensure, const bool do_cleanup)
 {
   BLI_assert(idprops.type == IDP_GROUP);
   Set<IDProperty *> used_props;
@@ -6298,7 +6396,7 @@ void RNA_sync_system_properties(PointerRNA &ptr, IDProperty &idprops)
     if (RNA_property_builtin(&rna_prop)) {
       continue;
     }
-    if (STREQ(rna_prop.identifier, "rna_type")) {
+    if (rna_prop.identifier == "rna_type"_ustr) {
       /* Avoid infinite loop trying to create property group for this property that's defined
        * automatically for every type, including the base type "RNA_Struct". */
       continue;
@@ -6307,7 +6405,14 @@ void RNA_sync_system_properties(PointerRNA &ptr, IDProperty &idprops)
     const StringRefNull identifier = RNA_property_identifier(&rna_prop);
     IDProperty *idprop = IDP_GetPropertyFromGroup(&idprops, identifier);
     if (!idprop) {
-      continue;
+      if (ensure) {
+        /* Create an invalid property, to be filled correctly later by the code for each type. */
+        idprop = bke::idprop::create_group(identifier).release();
+        IDP_AddToGroup(&idprops, idprop);
+      }
+      else {
+        continue;
+      }
     }
 
     used_props.add_new(idprop);
@@ -6331,7 +6436,8 @@ void RNA_sync_system_properties(PointerRNA &ptr, IDProperty &idprops)
           idprop->type = IDP_STRING;
           idprop->subtype = IDP_STRING_SUB_UTF8;
           int len;
-          char *string = RNA_property_string_get_default_alloc(&ptr, &rna_prop, nullptr, 0, &len);
+          char *string = RNA_property_string_get_default_alloc(
+              &ptr, &rna_prop, std::nullopt, &len);
           idprop->data.pointer = string;
           idprop->len = len + 1;
           idprop->totallen = len;
@@ -6349,9 +6455,14 @@ void RNA_sync_system_properties(PointerRNA &ptr, IDProperty &idprops)
       case PROP_POINTER: {
         StructRNA *prop_srna = RNA_property_pointer_type(&ptr, &rna_prop);
         if (RNA_struct_is_ID(prop_srna)) {
-          if (idprop->type != IDP_ID) {
+          update_idprop_id(bmain, ptr, rna_prop, prop_srna, *idprop);
+        }
+        else if (const IDPropertyStructTypeInfo *info = rna_struct_idprop_struct_type(prop_srna)) {
+          if (idprop->type != info->idp_type || idprop->data.pointer == nullptr) {
             IDP_ClearProperty(idprop);
-            idprop->type = IDP_ID;
+            idprop->type = info->idp_type;
+            idprop->flag |= IDP_FLAG_STATIC_TYPE;
+            idprop->data.pointer = rna_property_pointer_struct_create_default(rna_prop, *info);
           }
         }
         else {
@@ -6361,7 +6472,7 @@ void RNA_sync_system_properties(PointerRNA &ptr, IDProperty &idprops)
             continue;
           }
           PointerRNA prop_ptr = RNA_property_pointer_get(&ptr, &rna_prop);
-          RNA_sync_system_properties(prop_ptr, *idprop);
+          sync_system_properties(bmain, prop_ptr, *idprop, ensure, do_cleanup);
         }
         break;
       }
@@ -6374,11 +6485,29 @@ void RNA_sync_system_properties(PointerRNA &ptr, IDProperty &idprops)
   }
 
   /* Remove old properties no longer used by the RNA type. */
-  for (IDProperty &prop : idprops.data.group.items_mutable()) {
-    if (!used_props.contains(&prop)) {
-      IDP_FreeFromGroup(&idprops, &prop);
+  if (do_cleanup) {
+    for (IDProperty &prop : idprops.data.group.items_mutable()) {
+      if (!used_props.contains(&prop)) {
+        IDP_FreeFromGroup(&idprops, &prop);
+      }
     }
   }
+}
+
+void RNA_sync_system_properties(Main &bmain,
+                                PointerRNA &ptr,
+                                IDProperty &idprops,
+                                const bool do_cleanup)
+{
+  sync_system_properties(bmain, ptr, idprops, false, do_cleanup);
+}
+
+void RNA_ensure_and_sync_system_properties(Main &bmain,
+                                           PointerRNA &ptr,
+                                           IDProperty &idprops,
+                                           const bool do_cleanup)
+{
+  sync_system_properties(bmain, ptr, idprops, true, do_cleanup);
 }
 
 /* Standard iterator functions */
@@ -6392,7 +6521,7 @@ void rna_iterator_listbase_begin(CollectionPropertyIterator *iter,
 
   ListBaseIterator *internal = &iter->internal.listbase;
 
-  internal->link = (lb) ? static_cast<Link *>(lb->first) : nullptr;
+  internal->link = (lb) ? static_cast<Link *>(lb->first_) : nullptr;
   internal->skip = skip;
 
   iter->valid = (internal->link != nullptr);
@@ -6518,12 +6647,12 @@ PointerRNA rna_array_lookup_int(
     PointerRNA *ptr, StructRNA *type, void *data, size_t itemsize, int64_t length, int64_t index)
 {
   if (index < 0 || index >= length) {
-    return PointerRNA_NULL;
+    return {};
   }
   if (index > std::numeric_limits<uint64_t>::max() / itemsize) [[unlikely]] {
     /* This path is never expected to execute. Assert and trace if it ever does. */
     BLI_assert_unreachable();
-    return PointerRNA_NULL;
+    return {};
   }
 
   return RNA_pointer_create_with_parent(
@@ -6539,7 +6668,7 @@ bool RNA_boolean_get(PointerRNA *ptr, const char *name)
   if (prop) {
     return RNA_property_boolean_get(ptr, prop);
   }
-  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   return false;
 }
 
@@ -6551,7 +6680,7 @@ void RNA_boolean_set(PointerRNA *ptr, const char *name, bool value)
     RNA_property_boolean_set(ptr, prop, value);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6563,7 +6692,7 @@ void RNA_boolean_get_array(PointerRNA *ptr, const char *name, bool *values)
     RNA_property_boolean_get_array(ptr, prop, values);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6575,7 +6704,7 @@ void RNA_boolean_set_array(PointerRNA *ptr, const char *name, const bool *values
     RNA_property_boolean_set_array(ptr, prop, values);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6586,7 +6715,7 @@ int RNA_int_get(PointerRNA *ptr, const char *name)
   if (prop) {
     return RNA_property_int_get(ptr, prop);
   }
-  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   return 0;
 }
 
@@ -6598,7 +6727,7 @@ void RNA_int_set(PointerRNA *ptr, const char *name, int value)
     RNA_property_int_set(ptr, prop, value);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6610,7 +6739,7 @@ void RNA_int_get_array(PointerRNA *ptr, const char *name, int *values)
     RNA_property_int_get_array(ptr, prop, values);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6622,7 +6751,7 @@ void RNA_int_set_array(PointerRNA *ptr, const char *name, const int *values)
     RNA_property_int_set_array(ptr, prop, values);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6633,7 +6762,7 @@ float RNA_float_get(PointerRNA *ptr, const char *name)
   if (prop) {
     return RNA_property_float_get(ptr, prop);
   }
-  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   return 0;
 }
 
@@ -6645,7 +6774,7 @@ void RNA_float_set(PointerRNA *ptr, const char *name, float value)
     RNA_property_float_set(ptr, prop, value);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6657,7 +6786,7 @@ void RNA_float_get_array(PointerRNA *ptr, const char *name, float *values)
     RNA_property_float_get_array(ptr, prop, values);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6669,7 +6798,7 @@ void RNA_float_set_array(PointerRNA *ptr, const char *name, const float *values)
     RNA_property_float_set_array(ptr, prop, values);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6680,7 +6809,7 @@ int RNA_enum_get(PointerRNA *ptr, const char *name)
   if (prop) {
     return RNA_property_enum_get(ptr, prop);
   }
-  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   return 0;
 }
 
@@ -6692,7 +6821,7 @@ void RNA_enum_set(PointerRNA *ptr, const char *name, int value)
     RNA_property_enum_set(ptr, prop, value);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6706,80 +6835,82 @@ void RNA_enum_set_identifier(bContext *C, PointerRNA *ptr, const char *name, con
       RNA_property_enum_set(ptr, prop, value);
     }
     else {
-      printf("%s: %s.%s has no enum id '%s'.\n", __func__, ptr->type->identifier, name, id);
+      printf(
+          "%s: %s.%s has no enum id '%s'.\n", __func__, ptr->type->identifier.c_str(), name, id);
     }
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
 bool RNA_enum_is_equal(bContext *C, PointerRNA *ptr, const char *name, const char *enumname)
 {
   PropertyRNA *prop = RNA_struct_find_property(ptr, name);
-  const EnumPropertyItem *item;
-  bool free;
 
   if (prop) {
-    int i;
+    Vector<EnumPropertyItem> items_buffer;
+    const Span<EnumPropertyItem> items = RNA_property_enum_items(C, ptr, prop, items_buffer);
     bool cmp = false;
 
-    RNA_property_enum_items(C, ptr, prop, &item, nullptr, &free);
-    i = RNA_enum_from_identifier(item, enumname);
+    const int i = RNA_enum_from_identifier(items, enumname);
     if (i != -1) {
-      cmp = (item[i].value == RNA_property_enum_get(ptr, prop));
-    }
-
-    if (free) {
-      MEM_delete(item);
+      cmp = (items[i].value == RNA_property_enum_get(ptr, prop));
     }
 
     if (i != -1) {
       return cmp;
     }
 
-    printf("%s: %s.%s item %s not found.\n", __func__, ptr->type->identifier, name, enumname);
+    printf(
+        "%s: %s.%s item %s not found.\n", __func__, ptr->type->identifier.c_str(), name, enumname);
     return false;
   }
-  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   return false;
 }
 
-bool RNA_enum_value_from_id(const EnumPropertyItem *item, const char *identifier, int *r_value)
+bool RNA_enum_value_from_id(const Span<EnumPropertyItem> items,
+                            const char *identifier,
+                            int *r_value)
 {
-  const int i = RNA_enum_from_identifier(item, identifier);
+  const int i = RNA_enum_from_identifier(items, identifier);
   if (i != -1) {
-    *r_value = item[i].value;
+    *r_value = items[i].value;
     return true;
   }
   return false;
 }
 
-bool RNA_enum_id_from_value(const EnumPropertyItem *item, int value, const char **r_identifier)
+bool RNA_enum_id_from_value(const Span<EnumPropertyItem> items,
+                            const int value,
+                            const char **r_identifier)
 {
-  const int i = RNA_enum_from_value(item, value);
+  const int i = RNA_enum_from_value(items, value);
   if (i != -1) {
-    *r_identifier = item[i].identifier;
+    *r_identifier = items[i].identifier;
     return true;
   }
   return false;
 }
 
-bool RNA_enum_icon_from_value(const EnumPropertyItem *item, int value, int *r_icon)
+bool RNA_enum_icon_from_value(const Span<EnumPropertyItem> items, const int value, int *r_icon)
 {
-  const int i = RNA_enum_from_value(item, value);
+  const int i = RNA_enum_from_value(items, value);
   if (i != -1) {
-    *r_icon = item[i].icon;
+    *r_icon = items[i].icon;
     return true;
   }
   return false;
 }
 
-bool RNA_enum_name_from_value(const EnumPropertyItem *item, int value, const char **r_name)
+bool RNA_enum_name_from_value(const Span<EnumPropertyItem> items,
+                              const int value,
+                              const char **r_name)
 {
-  const int i = RNA_enum_from_value(item, value);
+  const int i = RNA_enum_from_value(items, value);
   if (i != -1) {
-    *r_name = item[i].name;
+    *r_name = items[i].name;
     return true;
   }
   return false;
@@ -6789,7 +6920,7 @@ std::string RNA_string_get(PointerRNA *ptr, const char *name)
 {
   PropertyRNA *prop = RNA_struct_find_property(ptr, name);
   if (!prop) {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
     return {};
   }
   return RNA_property_string_get(ptr, prop);
@@ -6803,20 +6934,22 @@ void RNA_string_get(PointerRNA *ptr, const char *name, char *value)
     RNA_property_string_get(ptr, prop, value);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
     value[0] = '\0';
   }
 }
 
-char *RNA_string_get_alloc(
-    PointerRNA *ptr, const char *name, char *fixedbuf, int fixedlen, int *r_len)
+char *RNA_string_get_alloc(PointerRNA *ptr,
+                           const char *name,
+                           std::optional<MutableCStr> fixedbuf,
+                           int *r_len)
 {
   PropertyRNA *prop = RNA_struct_find_property(ptr, name);
 
   if (prop) {
-    return RNA_property_string_get_alloc(ptr, prop, fixedbuf, fixedlen, r_len);
+    return RNA_property_string_get_alloc(ptr, prop, fixedbuf, r_len);
   }
-  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   if (r_len != nullptr) {
     *r_len = 0;
   }
@@ -6830,7 +6963,7 @@ int RNA_string_length(PointerRNA *ptr, const char *name)
   if (prop) {
     return RNA_property_string_length(ptr, prop);
   }
-  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   return 0;
 }
 
@@ -6842,7 +6975,7 @@ void RNA_string_set(PointerRNA *ptr, const char *name, const char *value)
     RNA_property_string_set(ptr, prop, value);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6853,9 +6986,9 @@ PointerRNA RNA_pointer_get(PointerRNA *ptr, const char *name)
   if (prop) {
     return RNA_property_pointer_get(ptr, prop);
   }
-  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
 
-  return PointerRNA_NULL;
+  return {};
 }
 
 void RNA_pointer_set(PointerRNA *ptr, const char *name, PointerRNA ptr_value)
@@ -6866,7 +6999,7 @@ void RNA_pointer_set(PointerRNA *ptr, const char *name, PointerRNA ptr_value)
     RNA_property_pointer_set(ptr, prop, ptr_value, nullptr);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6878,7 +7011,7 @@ void RNA_pointer_add(PointerRNA *ptr, const char *name)
     RNA_property_pointer_add(ptr, prop);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6890,7 +7023,7 @@ void RNA_collection_begin(PointerRNA *ptr, const char *name, CollectionPropertyI
     RNA_property_collection_begin(ptr, prop, iter);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6902,7 +7035,7 @@ void RNA_collection_add(PointerRNA *ptr, const char *name, PointerRNA *r_value)
     RNA_property_collection_add(ptr, prop, r_value);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6914,7 +7047,7 @@ void RNA_collection_clear(PointerRNA *ptr, const char *name)
     RNA_property_collection_clear(ptr, prop);
   }
   else {
-    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+    printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   }
 }
 
@@ -6925,7 +7058,7 @@ int RNA_collection_length(PointerRNA *ptr, const char *name)
   if (prop) {
     return RNA_property_collection_length(ptr, prop);
   }
-  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   return 0;
 }
 
@@ -6936,7 +7069,7 @@ bool RNA_collection_is_empty(PointerRNA *ptr, const char *name)
   if (prop) {
     return RNA_property_collection_is_empty(ptr, prop);
   }
-  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier, name);
+  printf("%s: %s.%s not found.\n", __func__, ptr->type->identifier.c_str(), name);
   return false;
 }
 
@@ -6944,7 +7077,7 @@ bool RNA_property_is_set_ex(PointerRNA *ptr, PropertyRNA *prop, bool use_ghost)
 {
   prop = rna_ensure_property(prop);
   if (prop->flag & PROP_IDPROPERTY) {
-    IDProperty *idprop = rna_system_idproperty_find(ptr, prop->identifier);
+    IDProperty *idprop = rna_system_idproperty_find(ptr, prop->identifier.c_str());
     return ((idprop != nullptr) && (use_ghost == false || !(idprop->flag & IDP_FLAG_GHOST)));
   }
   return true;
@@ -6954,7 +7087,7 @@ bool RNA_property_is_set(PointerRNA *ptr, PropertyRNA *prop)
 {
   prop = rna_ensure_property(prop);
   if (prop->flag & PROP_IDPROPERTY) {
-    IDProperty *idprop = rna_system_idproperty_find(ptr, prop->identifier);
+    IDProperty *idprop = rna_system_idproperty_find(ptr, prop->identifier.c_str());
     return ((idprop != nullptr) && !(idprop->flag & IDP_FLAG_GHOST));
   }
   return true;
@@ -6964,7 +7097,7 @@ void RNA_property_unset(PointerRNA *ptr, PropertyRNA *prop)
 {
   prop = rna_ensure_property(prop);
   if (prop->flag & PROP_IDPROPERTY) {
-    rna_system_idproperty_free(ptr, prop->identifier);
+    rna_system_idproperty_free(ptr, prop->identifier.c_str());
   }
 }
 
@@ -7009,10 +7142,14 @@ bool RNA_property_is_idprop(const PropertyRNA *prop)
 bool RNA_property_is_unlink(PropertyRNA *prop)
 {
   const int flag = RNA_property_flag(prop);
-  if (RNA_property_type(prop) == PROP_STRING) {
-    return (flag & PROP_NEVER_UNLINK) == 0;
+  switch (RNA_property_type(prop)) {
+    case PROP_STRING:
+      return (flag & PROP_NEVER_UNLINK) == 0;
+    case PROP_POINTER:
+      return (flag & (PROP_NEVER_UNLINK | PROP_NEVER_NULL)) == 0;
+    default:
+      return false;
   }
-  return (flag & (PROP_NEVER_UNLINK | PROP_NEVER_NULL)) == 0;
 }
 
 std::string RNA_pointer_as_string_id(bContext *C, PointerRNA *ptr)
@@ -7028,6 +7165,9 @@ std::string RNA_pointer_as_string_id(bContext *C, PointerRNA *ptr)
     propname = RNA_property_identifier(prop);
 
     if (STREQ(propname, "rna_type")) {
+      continue;
+    }
+    if (RNA_property_is_shadowed(*ptr, *prop)) {
       continue;
     }
 
@@ -7048,7 +7188,7 @@ std::string RNA_pointer_as_string_id(bContext *C, PointerRNA *ptr)
 
 static std::optional<std::string> rna_pointer_as_string__bldata(PointerRNA *ptr)
 {
-  if (ptr->type == nullptr || ptr->owner_id == nullptr) {
+  if (!ptr->has_type() || !ptr->has_owner_id()) {
     return "None";
   }
   if (RNA_struct_is_ID(ptr->type)) {
@@ -7063,7 +7203,7 @@ std::optional<std::string> RNA_pointer_as_string(bContext *C,
                                                  PointerRNA *ptr_prop)
 {
   IDProperty *prop;
-  if (ptr_prop->data == nullptr) {
+  if (!*ptr_prop) {
     return "None";
   }
   if ((prop = rna_idproperty_check(&prop_ptr, ptr)) && prop->type != IDP_ID) {
@@ -7336,8 +7476,8 @@ std::string RNA_property_as_string(
       break;
     case PROP_STRING: {
       const std::string str_value = RNA_property_string_get(ptr, prop);
-      const std::string escaped = BLI_str_escape(str_value.c_str());
-      ss << fmt::format("\"{}\"", escaped.c_str());
+      const std::string escaped = BLI_str_escape(str_value);
+      ss << fmt::format("\"{}\"", escaped);
       break;
     }
     case PROP_ENUM: {
@@ -7348,24 +7488,16 @@ std::string RNA_property_as_string(
       if (RNA_property_flag(prop) & PROP_ENUM_FLAG) {
         /* represent as a python set */
         if (val) {
-          const EnumPropertyItem *item_array;
-          bool free;
+          Vector<EnumPropertyItem> items_buffer;
 
           ss << "{";
 
-          RNA_property_enum_items(C, ptr, prop, &item_array, nullptr, &free);
-          if (item_array) {
-            const EnumPropertyItem *item = item_array;
-            bool is_first = true;
-            for (; item->identifier; item++) {
-              if (item->identifier[0] && item->value & val) {
-                ss << fmt::format(fmt::runtime(is_first ? "'{}'" : ", '{}'"), item->identifier);
-                is_first = false;
-              }
-            }
-
-            if (free) {
-              MEM_delete(item_array);
+          bool is_first = true;
+          for (const EnumPropertyItem &item : RNA_property_enum_items(C, ptr, prop, items_buffer))
+          {
+            if (item.identifier[0] && item.value & val) {
+              ss << fmt::format(fmt::runtime(is_first ? "'{}'" : ", '{}'"), item.identifier);
+              is_first = false;
             }
           }
 
@@ -7423,7 +7555,7 @@ std::string RNA_property_as_string(
 
 const char *RNA_function_identifier(FunctionRNA *func)
 {
-  return func->identifier;
+  return func->identifier.c_str();
 }
 
 const char *RNA_function_ui_description(FunctionRNA *func)
@@ -7457,7 +7589,7 @@ PropertyRNA *RNA_function_find_parameter(PointerRNA * /*ptr*/,
 {
   PropertyRNA *parm;
 
-  parm = static_cast<PropertyRNA *>(func->cont.properties.first);
+  parm = func->cont.properties.first();
   for (; parm; parm = parm->next) {
     if (STREQ(RNA_property_identifier(parm), identifier)) {
       break;
@@ -7483,7 +7615,7 @@ ParameterList *RNA_parameter_list_create(ParameterList *parms,
                                          PointerRNA * /*ptr*/,
                                          FunctionRNA *func)
 {
-  PointerRNA null_ptr = PointerRNA_NULL;
+  PointerRNA null_ptr = {};
   void *data;
   int alloc_size = 0, size;
 
@@ -7586,7 +7718,7 @@ void RNA_parameter_list_free(ParameterList *parms)
 {
   PropertyRNA *parm;
 
-  parm = static_cast<PropertyRNA *>(parms->func->cont.properties.first);
+  parm = parms->func->cont.properties.first();
   void *data = parms->data;
   for (; parm; parm = parm->next) {
     if (parm->type == PROP_COLLECTION) {
@@ -7637,7 +7769,7 @@ void RNA_parameter_list_begin(ParameterList *parms, ParameterIterator *iter)
   // RNA_pointer_create_discrete(nullptr, RNA_Function, parms->func, &iter->funcptr); /* UNUSED */
 
   iter->parms = parms;
-  iter->parm = static_cast<PropertyRNA *>(parms->func->cont.properties.first);
+  iter->parm = parms->func->cont.properties.first();
   iter->valid = iter->parm != nullptr;
   iter->offset = 0;
 
@@ -7697,7 +7829,7 @@ void RNA_parameter_get_lookup(ParameterList *parms, const char *identifier, void
 {
   PropertyRNA *parm;
 
-  parm = static_cast<PropertyRNA *>(parms->func->cont.properties.first);
+  parm = parms->func->cont.properties.first();
   for (; parm; parm = parm->next) {
     if (STREQ(RNA_property_identifier(parm), identifier)) {
       break;
@@ -7767,7 +7899,7 @@ void RNA_parameter_set_lookup(ParameterList *parms, const char *identifier, cons
 {
   PropertyRNA *parm;
 
-  parm = static_cast<PropertyRNA *>(parms->func->cont.properties.first);
+  parm = parms->func->cont.properties.first();
   for (; parm; parm = parm->next) {
     if (STREQ(RNA_property_identifier(parm), identifier)) {
       break;
@@ -7856,7 +7988,7 @@ std::optional<StringRefNull> RNA_translate_ui_text(
   return rna_translate_ui_text(text, text_ctxt, type, prop, translate);
 }
 
-bool RNA_property_reset(PointerRNA *ptr, PropertyRNA *prop, int index)
+bool RNA_property_reset(Main *bmain, PointerRNA *ptr, PropertyRNA *prop, int index)
 {
   int len;
 
@@ -7932,14 +8064,20 @@ bool RNA_property_reset(PointerRNA *ptr, PropertyRNA *prop, int index)
     }
 
     case PROP_STRING: {
-      char *value = RNA_property_string_get_default_alloc(ptr, prop, nullptr, 0, nullptr);
+      char *value = RNA_property_string_get_default_alloc(ptr, prop, std::nullopt, nullptr);
       RNA_property_string_set(ptr, prop, value);
       MEM_delete(value);
       return true;
     }
 
     case PROP_POINTER: {
-      PointerRNA value = RNA_property_pointer_get_default(ptr, prop);
+      PointerRNA value;
+      if (bmain) {
+        value = RNA_property_pointer_get_default(*bmain, *ptr, *prop);
+      }
+      else {
+        value = {};
+      }
       RNA_property_pointer_set(ptr, prop, value, nullptr);
       return true;
     }

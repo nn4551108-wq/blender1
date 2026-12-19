@@ -230,10 +230,15 @@ bool deg_iterator_objects_step(DEGObjectIterData *data)
 
     const bool use_preview = object_orig == data->object_orig_with_preview;
     if (use_preview) {
-      object_duplilist_preview(data->graph, object, data->settings->viewer_path, data->dupli_list);
-      deg_iterator_duplis_init(data, object);
-      data->id_node_index++;
-      return true;
+      /* The preview may add duplis without replacing the object, in which case the object is
+       * still iterated as usual below, and #dupli_list may already contain the preview duplis. */
+      if (object_duplilist_preview(
+              data->graph, object, data->settings->viewer_path, data->dupli_list))
+      {
+        deg_iterator_duplis_init(data, object);
+        data->id_node_index++;
+        return true;
+      }
     }
 
     int ob_visibility = OB_VISIBLE_ALL;
@@ -241,6 +246,8 @@ bool deg_iterator_objects_step(DEGObjectIterData *data)
       ob_visibility = BKE_object_visibility(object, data->eval_mode);
 
       if (!DEG_iterator_object_is_visible(data->eval_mode, object)) {
+        /* Discard preview duplis, otherwise they would be attributed to the next object. */
+        data->dupli_list.clear();
         continue;
       }
     }
@@ -251,9 +258,10 @@ bool deg_iterator_objects_step(DEGObjectIterData *data)
       {
         BLI_assert(deg::deg_validate_eval_copy_datablock(&object->id));
         object_duplilist(data->graph, object, data->settings->included_objects, data->dupli_list);
-        deg_iterator_duplis_init(data, object);
       }
     }
+    /* The list may contain preview duplis even if #object_duplilist wasn't called. */
+    deg_iterator_duplis_init(data, object);
 
     if (ob_visibility & (OB_VISIBLE_SELF | OB_VISIBLE_PARTICLES)) {
       BLI_assert(deg::deg_validate_eval_copy_datablock(&object->id));
@@ -294,7 +302,7 @@ static Object *find_object_with_preview_geometry(const ViewerPath &viewer_path)
   if (viewer_path.path.is_empty()) {
     return nullptr;
   }
-  const ViewerPathElem *elem = static_cast<const ViewerPathElem *>(viewer_path.path.first);
+  const ViewerPathElem *elem = viewer_path.path.first();
   if (elem->type != VIEWER_PATH_ELEM_TYPE_ID) {
     return nullptr;
   }
@@ -306,7 +314,7 @@ static Object *find_object_with_preview_geometry(const ViewerPath &viewer_path)
     return nullptr;
   }
   Object *object = reinterpret_cast<Object *>(id_elem->id);
-  if (elem->next->type != VIEWER_PATH_ELEM_TYPE_MODIFIER) {
+  if (elem->next == nullptr || elem->next->type != VIEWER_PATH_ELEM_TYPE_MODIFIER) {
     return nullptr;
   }
   const ModifierViewerPathElem *modifier_elem = reinterpret_cast<const ModifierViewerPathElem *>(

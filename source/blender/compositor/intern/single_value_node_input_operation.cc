@@ -13,18 +13,19 @@
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
 
-#include "COM_operation.hh"
+#include "NOD_geometry_nodes_bundle.hh"
+
+#include "COM_input_operation.hh"
 #include "COM_result.hh"
 #include "COM_single_value_node_input_operation.hh"
 #include "COM_utilities.hh"
 
 namespace blender::compositor {
 
-const StringRef SingleValueNodeInputOperation::output_identifier_ = StringRef("Output");
-
 SingleValueNodeInputOperation::SingleValueNodeInputOperation(Context &context,
-                                                             const bNodeSocket &input_socket)
-    : Operation(context), input_socket_(input_socket)
+                                                             const bNodeSocket &input_socket,
+                                                             const ComputeContext &compute_context)
+    : InputOperation(context), input_socket_(input_socket), compute_context_(compute_context)
 {
   this->populate_result(get_node_socket_result_type(&input_socket));
 }
@@ -148,20 +149,22 @@ void SingleValueNodeInputOperation::execute()
       result.set_single_value(value);
       break;
     }
+    case SOCK_BUNDLE: {
+      result.set_single_value(nodes::Bundle::create());
+      break;
+    }
+    case SOCK_CLOSURE: {
+      result.set_single_value(Closure::create_builtin(
+          *input_socket_.default_value_typed<bNodeSocketValueClosure>(), compute_context_));
+      break;
+    }
+    case SOCK_CUSTOM:
+    case SOCK_DYNAMIC:
+      /* An undefined socket, its value does not matter. */
+      break;
     default:
-      BLI_assert_unreachable();
       break;
   }
-}
-
-Result &SingleValueNodeInputOperation::get_result()
-{
-  return Operation::get_result(output_identifier_);
-}
-
-void SingleValueNodeInputOperation::populate_result(const ResultType type)
-{
-  Operation::populate_result(output_identifier_, type);
 }
 
 }  // namespace blender::compositor

@@ -17,7 +17,6 @@
 #include "BLI_string_utf8.hh"
 
 #include "BKE_global.hh"
-#include "BKE_lib_id.hh" /* For #BKE_id_is_in_global_main. */
 #include "BKE_scene.hh"
 
 #include "DNA_view3d_types.h"
@@ -241,7 +240,12 @@ static PyObject *pygpu_offscreen_bind(BPyGPUOffScreen *self)
   ret->is_explicitly_bound = false;
   Py_INCREF(self);
 
-  pygpu_offscreen_stack_context_enter(ret);
+  PyObject *enter_ret = pygpu_offscreen_stack_context_enter(ret);
+  if (enter_ret == nullptr) [[unlikely]] {
+    Py_DECREF(ret);
+    return nullptr;
+  }
+  Py_DECREF(enter_ret);
   ret->is_explicitly_bound = true;
 
   return reinterpret_cast<PyObject *>(ret);
@@ -265,7 +269,7 @@ static PyObject *pygpu_offscreen_unbind(BPyGPUOffScreen *self, PyObject *args, P
 
   static const char *_keywords[] = {"restore", nullptr};
   static _PyArg_Parser _parser = {
-      "|$" /* Optional keyword only arguments. */
+      "|$" /* Optional, keyword only arguments. */
       "O&" /* `restore` */
       ":unbind",
       _keywords,
@@ -300,7 +304,7 @@ static PyObject *pygpu_offscreen__tp_new(PyTypeObject * /*self*/, PyObject *args
   static _PyArg_Parser _parser = {
       "i"  /* `width` */
       "i"  /* `height` */
-      "|$" /* Optional keyword only arguments. */
+      "|$" /* Optional, keyword only arguments. */
       "O&" /* `format` */
       ":GPUOffScreen.__new__",
       _keywords,
@@ -430,7 +434,7 @@ static PyObject *pygpu_offscreen_draw_view3d(BPyGPUOffScreen *self, PyObject *ar
       "O"  /* `region` */
       "O&" /* `view_matrix` */
       "O&" /* `projection_matrix` */
-      "|$" /* Optional keyword only arguments. */
+      "|$" /* Optional, keyword only arguments. */
       "O&" /* `do_color_management` */
       "O&" /* `draw_background` */
       ":draw_view3d",
@@ -467,9 +471,12 @@ static PyObject *pygpu_offscreen_draw_view3d(BPyGPUOffScreen *self, PyObject *ar
     return nullptr;
   }
 
-  BLI_assert(BKE_id_is_in_global_main(&scene->id));
-
-  depsgraph = BKE_scene_ensure_depsgraph(G_MAIN, scene, view_layer);
+  Main *bmain = scene->id.owner_bmain_for_write();
+  if (!bmain) {
+    PyErr_SetString(PyExc_RuntimeError, "Cannot draw off-screen with an evaluated scene");
+    return nullptr;
+  }
+  depsgraph = BKE_scene_ensure_depsgraph(bmain, scene, view_layer);
 
   GPU_offscreen_bind(self->ofs, true);
 

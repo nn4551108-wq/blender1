@@ -11,8 +11,6 @@
 #  include "gpu_shader_compat.hh"
 
 #  include "GPU_shader_shared.hh"
-
-#  include "gpu_shader_fullscreen_infos.hh"
 #endif
 
 #include "gpu_shader_create_info.hh"
@@ -180,4 +178,49 @@ GPU_SHADER_CREATE_END()
 /* Runtime create info. */
 GPU_SHADER_CREATE_INFO(gpu_framebuffer_layer_viewport_test)
 FRAGMENT_OUT(0, int2, out_value)
+GPU_SHADER_CREATE_END()
+
+/* Ray tracing */
+GPU_SHADER_CREATE_INFO(gpu_ray_query_test)
+COMPUTE_SOURCE("gpu_ray_query_test.glsl")
+LOCAL_GROUP_SIZE(1, 1, 1)
+SPECIALIZATION_CONSTANT(uint, intersection_mask_in, 0u)
+STORAGE_BUF(0, read, float4, ray_pos_in[])
+STORAGE_BUF(1, read, float4, ray_dir_in[])
+STORAGE_BUF(2, write, uint, hit_out[])
+ACCELERATION_STRUCTURE(0, scene_as)
+BUILTINS(BuiltinBits::RAY_QUERY)
+DO_STATIC_COMPILATION()
+GPU_SHADER_CREATE_END()
+
+/* Ray query from a fragment shader (one ray per fragment). */
+GPU_SHADER_CREATE_INFO(gpu_ray_query_raster_test)
+VERTEX_SOURCE("gpu_ray_query_raster_test.glsl")
+FRAGMENT_SOURCE("gpu_ray_query_raster_test.glsl")
+FRAGMENT_OUT(0, int, hit_out)
+STORAGE_BUF(0, read, float4, ray_pos_in[])
+STORAGE_BUF(1, read, float4, ray_dir_in[])
+ACCELERATION_STRUCTURE(0, scene_as)
+BUILTINS(BuiltinBits::RAY_QUERY | BuiltinBits::VERTEX_ID)
+DO_STATIC_COMPILATION()
+GPU_SHADER_CREATE_END()
+
+/* Read the per-instance custom index (Metal userID) at the committed hit. */
+GPU_SHADER_CREATE_INFO(gpu_ray_query_custom_index_test)
+COMPUTE_SOURCE("gpu_ray_query_custom_index_test.glsl")
+LOCAL_GROUP_SIZE(1, 1, 1)
+STORAGE_BUF(0, read, float4, ray_pos_in[])
+STORAGE_BUF(1, read, float4, ray_dir_in[])
+STORAGE_BUF(2, write, uint, custom_index_out[])
+ACCELERATION_STRUCTURE(0, scene_as)
+BUILTINS(BuiltinBits::RAY_QUERY)
+DO_STATIC_COMPILATION()
+GPU_SHADER_CREATE_END()
+
+GPU_SHADER_CREATE_INFO(gpu_buffer_binding_array_test)
+BUFFER_BINDING_ARRAY(0, read, float4, in_buffers)
+BUFFER_BINDING_ARRAY(1, write, float4, out_buffers)
+/* Runtime-only. Buffer binding arrays are Vulkan-only for now. */
+/* TODO: Enable static compilation when Metal support is added and OpenGL backend is removed. */
+// DO_STATIC_COMPILATION()
 GPU_SHADER_CREATE_END()

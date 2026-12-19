@@ -41,6 +41,7 @@
 #include "GPU_state.hh"
 #include "GPU_texture.hh"
 
+#include "COM_meta_data.hh"
 #include "COM_node_operation.hh"
 #include "COM_utilities.hh"
 
@@ -100,9 +101,8 @@ static void node_declare(NodeDeclarationBuilder &b)
       .custom_draw(socket_items::ui::draw_extend_socket_fn<FileOutputItemsAccessor>());
 }
 
-static void node_init(const bContext *C, PointerRNA *node_pointer)
+static void node_init(bNodeTree *node_tree, bNode *node)
 {
-  bNode *node = node_pointer->data_as<bNode>();
   NodeCompositorFileOutput *data = MEM_new<NodeCompositorFileOutput>(__func__);
   node->storage = data;
   data->save_as_render = true;
@@ -110,15 +110,17 @@ static void node_init(const bContext *C, PointerRNA *node_pointer)
   data->file_name = BLI_strdup("{blend_name}");
 
   BKE_image_format_init(&data->format);
-  BKE_image_format_media_type_set(
-      &data->format, node_pointer->owner_id, MEDIA_TYPE_MULTI_LAYER_IMAGE);
+  BKE_image_format_media_type_set(&data->format, &node_tree->id, MEDIA_TYPE_MULTI_LAYER_IMAGE);
   BKE_image_format_update_color_space_for_type(&data->format);
+}
 
+static void node_init_api(const bContext *C, PointerRNA *node_ptr)
+{
+  bNode *node = node_ptr->data_as<bNode>();
+  NodeCompositorFileOutput &data = node_storage(*node);
   Scene *scene = CTX_data_scene(C);
-  if (scene) {
-    const RenderData *render_data = &scene->r;
-    STRNCPY(data->directory, render_data->pic);
-  }
+  const RenderData *render_data = &scene->r;
+  STRNCPY(data.directory, render_data->pic);
 }
 
 static void node_free_storage(bNode *node)
@@ -173,7 +175,7 @@ static Vector<bke::path_templates::Error> compute_image_path(const StringRefNull
   char base_path[FILE_MAX] = "";
   STRNCPY(base_path, directory.c_str());
   const std::string full_file_name = file_name + file_name_suffix;
-  BLI_path_append(base_path, FILE_MAX, full_file_name.c_str());
+  BLI_path_append(base_path, full_file_name.c_str());
 
   bke::path_templates::VariableMap template_variables;
   BKE_blender_project_read_callback(&bmain, [&](const bke::BlenderProject *project) {
@@ -185,7 +187,7 @@ static Vector<bke::path_templates::Error> compute_image_path(const StringRefNull
   /* Substitute #### frame variables if not doing an animation render. For animation renders, this
    * is handled internally by the following function. */
   if (!is_animation_render) {
-    BLI_path_frame(base_path, FILE_MAX, frame_number, 0);
+    BLI_path_frame(base_path, frame_number, 0);
   }
 
   return BKE_image_path_from_imformat(r_image_path,
@@ -266,7 +268,8 @@ static void output_path_layout(ui::Layout &layout,
   }
   else {
     for (const bke::path_templates::Error &error : path_errors) {
-      layout.label(BKE_path_template_error_to_string(error, image_path).c_str(), ICON_ERROR);
+      layout.label(BKE_path_template_error_to_string(error, image_path).c_str(),
+                   ICON_STATUS_ERROR);
     }
   }
 }
@@ -401,7 +404,7 @@ static void node_extra_info(NodeExtraInfoParams &parameters)
     NodeExtraInfoRow row;
     row.text = RPT_("Node Unsupported");
     row.tooltip = TIP_("The File Output node is only supported for scene compositing");
-    row.icon = ICON_ERROR;
+    row.icon = ICON_STATUS_ERROR;
     parameters.rows.append(std::move(row));
   }
 }
@@ -461,7 +464,7 @@ class FileOutputOperation : public NodeOperation {
     for (const int i : IndexRange(storage.items_count)) {
       const NodeCompositorFileOutputItem &item = storage.items[i];
       const std::string identifier = FileOutputItemsAccessor::socket_identifier_for_item(item);
-      const Result &result = this->get_input(identifier);
+      const Result &result = this->get_input(UString(identifier));
       /* We only write images, not single values. */
       if (result.is_single_value()) {
         continue;
@@ -574,7 +577,7 @@ class FileOutputOperation : public NodeOperation {
     for (const int i : IndexRange(storage.items_count)) {
       const NodeCompositorFileOutputItem &item = storage.items[i];
       const std::string identifier = FileOutputItemsAccessor::socket_identifier_for_item(item);
-      const Result &input_result = this->get_input(identifier);
+      const Result &input_result = this->get_input(UString(identifier));
       this->add_pass_for_result(file_output, input_result, item.name, pass_view);
 
       this->add_meta_data_for_result(file_output, input_result, item.name);
@@ -592,7 +595,7 @@ class FileOutputOperation : public NodeOperation {
     if (result.is_single_value()) {
       /* For single values, we fill a buffer that covers the domain of the operation with the value
        * of the result. */
-      data.allocate_texture(this->compute_domain(), true, ResultStorageType::CPU);
+      data.allocate_texture(this->compute_domain(), true, ResultStorageType::CPUImage);
       const GPointer single_value = result.single_value();
       const int64_t pixel_count = int64_t(data.domain().data_size.x) * data.domain().data_size.y;
       single_value.type()->fill_assign_n(
@@ -601,7 +604,6 @@ class FileOutputOperation : public NodeOperation {
     else if (this->context().use_gpu()) {
       Result result_cpu = result.download_to_cpu();
       data.share_data(result_cpu);
-      result_cpu.release();
     }
     else {
       data.share_data(result);
@@ -612,7 +614,7 @@ class FileOutputOperation : public NodeOperation {
         /* Use lowercase rgba for Cryptomatte layers because the EXR internal compression rules
          * specify that all uppercase RGBA channels will be compressed, and Cryptomatte should not
          * be compressed. */
-        if (result.meta_data.is_cryptomatte_layer()) {
+        if (result.meta_data().is_cryptomatte_layer()) {
           file_output.add_pass(pass_name, view_name, "rgba", data);
         }
         else {
@@ -646,12 +648,12 @@ class FileOutputOperation : public NodeOperation {
       case ResultType::Scene:
       case ResultType::Text:
       case ResultType::Mask:
+      case ResultType::Bundle:
+      case ResultType::Closure:
         /* Not supported. */
         BLI_assert_unreachable();
         break;
     }
-
-    data.release();
   }
 
   /* Read the data stored the given result and add a view of the given name and read buffer. */
@@ -661,7 +663,6 @@ class FileOutputOperation : public NodeOperation {
     if (this->context().use_gpu()) {
       Result result_cpu = result.download_to_cpu();
       data.share_data(result_cpu);
-      result_cpu.release();
     }
     else {
       data.share_data(result);
@@ -696,12 +697,12 @@ class FileOutputOperation : public NodeOperation {
       case ResultType::Scene:
       case ResultType::Text:
       case ResultType::Mask:
+      case ResultType::Bundle:
+      case ResultType::Closure:
         /* Not supported. */
         BLI_assert_unreachable();
         break;
     }
-
-    data.release();
   }
 
   /* Add Cryptomatte meta data to the file if they exist for the given result of the given layer
@@ -710,31 +711,31 @@ class FileOutputOperation : public NodeOperation {
   {
     StringRef cryptomatte_layer_name = bke::cryptomatte::BKE_cryptomatte_extract_layer_name(name);
 
-    if (result.meta_data.is_cryptomatte_layer()) {
+    if (result.meta_data().is_cryptomatte_layer()) {
       file_output.add_meta_data(
           bke::cryptomatte::BKE_cryptomatte_meta_data_key(cryptomatte_layer_name, "name"),
           cryptomatte_layer_name);
     }
 
-    if (!result.meta_data.cryptomatte.manifest.empty()) {
+    if (!result.meta_data().cryptomatte.manifest.empty()) {
       file_output.add_meta_data(
           bke::cryptomatte::BKE_cryptomatte_meta_data_key(cryptomatte_layer_name, "manifest"),
-          result.meta_data.cryptomatte.manifest);
+          result.meta_data().cryptomatte.manifest);
     }
 
-    if (!result.meta_data.cryptomatte.hash.empty()) {
+    if (!result.meta_data().cryptomatte.hash.empty()) {
       file_output.add_meta_data(
           bke::cryptomatte::BKE_cryptomatte_meta_data_key(cryptomatte_layer_name, "hash"),
-          result.meta_data.cryptomatte.hash);
+          result.meta_data().cryptomatte.hash);
     }
 
-    if (!result.meta_data.cryptomatte.conversion.empty()) {
+    if (!result.meta_data().cryptomatte.conversion.empty()) {
       file_output.add_meta_data(
           bke::cryptomatte::BKE_cryptomatte_meta_data_key(cryptomatte_layer_name, "conversion"),
-          result.meta_data.cryptomatte.conversion);
+          result.meta_data().cryptomatte.conversion);
     }
 
-    for (const auto &item : result.meta_data.fields.items()) {
+    for (const auto &item : result.meta_data().fields.items()) {
       file_output.add_meta_data(item.key, item.value);
     }
   }
@@ -816,6 +817,11 @@ class FileOutputOperation : public NodeOperation {
     }
     return this->context().render_context()->is_animation_render;
   }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
+  }
 };
 
 static NodeOperation *get_compositor_operation(Context &context, const bNode &node)
@@ -837,7 +843,8 @@ static void node_register()
   ntype.draw_buttons_ex = node_draw_buttons_extended;
   ntype.insert_link = node_insert_link;
   ntype.register_operators = node_register_operators;
-  ntype.initfunc_api = node_init;
+  ntype.initfunc = node_init;
+  ntype.initfunc_api = node_init_api;
   bke::node_type_storage(ntype, "NodeCompositorFileOutput", node_free_storage, node_copy_storage);
   ntype.blend_write_storage_content = node_blend_write;
   ntype.blend_data_read_storage_content = node_blend_read;

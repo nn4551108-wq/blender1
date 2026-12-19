@@ -33,11 +33,13 @@ static void node_declare(NodeDeclarationBuilder &b)
 
   b.add_input<decl::Int>("X"_ustr)
       .default_value(0)
+      .subtype(PROP_PIXEL)
       .min(0)
 
       .description("The X position of the lower left corner of the crop region");
   b.add_input<decl::Int>("Y"_ustr)
       .default_value(0)
+      .subtype(PROP_PIXEL)
       .min(0)
 
       .description("The Y position of the lower left corner of the crop region");
@@ -69,9 +71,14 @@ class CropOperation : public NodeOperation {
 
   void execute() override
   {
+    if (!this->compute_cropping_bounds().has_value()) {
+      this->allocate_default_remaining_outputs();
+      return;
+    }
+
     if (this->is_identity()) {
-      const Result &input = this->get_input("Image");
-      Result &output = this->get_result("Image");
+      const Result &input = this->get_input("Image"_ustr);
+      Result &output = this->get_result("Image"_ustr);
       output.share_data(input);
       return;
     }
@@ -101,16 +108,16 @@ class CropOperation : public NodeOperation {
     gpu::Shader *shader = this->context().get_shader("compositor_alpha_crop");
     GPU_shader_bind(shader);
 
-    const Bounds<int2> bounds = this->compute_cropping_bounds();
+    const Bounds<int2> bounds = this->compute_cropping_bounds().value();
     GPU_shader_uniform_2iv(shader, "lower_bound", bounds.min);
     GPU_shader_uniform_2iv(shader, "upper_bound", bounds.max);
 
-    const Result &input_image = this->get_input("Image");
+    const Result &input_image = this->get_input("Image"_ustr);
     input_image.bind_as_texture(shader, "input_tx");
 
     const Domain domain = this->compute_domain();
 
-    Result &output_image = this->get_result("Image");
+    Result &output_image = this->get_result("Image"_ustr);
     output_image.allocate_texture(domain);
     output_image.bind_as_image(shader, "output_img");
 
@@ -123,12 +130,12 @@ class CropOperation : public NodeOperation {
 
   void execute_alpha_crop_cpu()
   {
-    const Bounds<int2> bounds = this->compute_cropping_bounds();
+    const Bounds<int2> bounds = this->compute_cropping_bounds().value();
 
-    const Result &input = this->get_input("Image");
+    const Result &input = this->get_input("Image"_ustr);
 
     const Domain domain = this->compute_domain();
-    Result &output = this->get_result("Image");
+    Result &output = this->get_result("Image"_ustr);
     output.allocate_texture(domain);
 
     parallel_for(domain.data_size, [&](const int2 texel) {
@@ -154,20 +161,24 @@ class CropOperation : public NodeOperation {
 
   void execute_image_crop_gpu()
   {
-    const Bounds<int2> bounds = this->compute_cropping_bounds();
+    const Bounds<int2> bounds = this->compute_cropping_bounds().value();
 
     gpu::Shader *shader = this->context().get_shader("compositor_image_crop_float4");
     GPU_shader_bind(shader);
 
     GPU_shader_uniform_2iv(shader, "lower_bound", bounds.min);
 
-    const Result &input_image = this->get_input("Image");
+    const Result &input_image = this->get_input("Image"_ustr);
     input_image.bind_as_texture(shader, "input_tx");
 
     const int2 size = bounds.size();
+    Domain domain = input_image.domain();
+    domain.data_size = size;
+    domain.display_size = size;
+    domain.data_offset = int2(0);
 
-    Result &output_image = this->get_result("Image");
-    output_image.allocate_texture(Domain(size, this->compute_domain().transformation));
+    Result &output_image = this->get_result("Image"_ustr);
+    output_image.allocate_texture(domain);
     output_image.bind_as_image(shader, "output_img");
 
     compute_dispatch_threads_at_least(shader, size);
@@ -179,13 +190,18 @@ class CropOperation : public NodeOperation {
 
   void execute_image_crop_cpu()
   {
-    const Bounds<int2> bounds = this->compute_cropping_bounds();
+    const Bounds<int2> bounds = this->compute_cropping_bounds().value();
 
-    const Result &input = this->get_input("Image");
+    const Result &input = this->get_input("Image"_ustr);
 
     const int2 size = bounds.size();
-    Result &output = this->get_result("Image");
-    output.allocate_texture(Domain(size, this->compute_domain().transformation));
+    Domain domain = input.domain();
+    domain.data_size = size;
+    domain.display_size = size;
+    domain.data_offset = int2(0);
+
+    Result &output = this->get_result("Image"_ustr);
+    output.allocate_texture(domain);
 
     parallel_for(size, [&](const int2 texel) {
       output.store_pixel(texel, input.load_pixel<Color>(texel + bounds.min));
@@ -195,13 +211,13 @@ class CropOperation : public NodeOperation {
   /* Returns true if the operation does nothing and the input can be passed through. */
   bool is_identity()
   {
-    const Result &input = this->get_input("Image");
+    const Result &input = this->get_input("Image"_ustr);
     /* Single value inputs can't be cropped and are returned as is. */
     if (input.is_single_value()) {
       return true;
     }
 
-    const Bounds<int2> bounds = this->compute_cropping_bounds();
+    const Bounds<int2> bounds = *this->compute_cropping_bounds();
     const int2 input_size = input.domain().data_size;
     /* The cropping bounds cover the whole image, so no cropping happens. */
     if (bounds.min == int2(0) && bounds.max == input_size) {
@@ -211,28 +227,30 @@ class CropOperation : public NodeOperation {
     return false;
   }
 
-  Bounds<int2> compute_cropping_bounds()
+  std::optional<Bounds<int2>> compute_cropping_bounds()
   {
-    const int2 input_size = this->get_input("Image").domain().data_size;
+    const Result &input = this->get_input("Image"_ustr);
+    const int2 input_size = input.domain().data_size;
+    const float2 pixel_size = input.domain().pixel_size;
 
-    const int x = math::clamp(
-        this->get_input("X").get_single_value_default<int>(), 0, input_size.x - 1);
-    const int y = math::clamp(
-        this->get_input("Y").get_single_value_default<int>(), 0, input_size.y - 1);
-    const int width = math::max(1, this->get_input("Width").get_single_value_default<int>());
-    const int height = math::max(1, this->get_input("Height").get_single_value_default<int>());
+    const int x = this->get_input("X"_ustr).get_single_value_default<int>();
+    const int y = this->get_input("Y"_ustr).get_single_value_default<int>();
+    const int width = math::max(1, this->get_input("Width"_ustr).get_single_value_default<int>());
+    const int height = math::max(1,
+                                 this->get_input("Height"_ustr).get_single_value_default<int>());
 
     const Bounds<int2> input_bounds = Bounds<int2>(int2(0), input_size);
 
-    const Bounds<int2> crop_bounds = Bounds<int2>(int2(x, y), int2(x + width, y + height));
-    return *bounds::intersect(crop_bounds, input_bounds);
+    const Bounds<int2> crop_bounds = Bounds<int2>(
+        int2(float2(x, y) * pixel_size), int2(float2(x + width, y + height) * pixel_size));
+    return bounds::intersect(crop_bounds, input_bounds);
   }
 
   /* If true, the region outside of the cropping bounds will be set to a zero alpha value instead
    * of actually cropping the size of the image. */
   bool is_alpha_crop()
   {
-    return this->get_input("Alpha Crop").get_single_value_default<bool>();
+    return this->get_input("Alpha Crop"_ustr).get_single_value_default<bool>();
   }
 };
 

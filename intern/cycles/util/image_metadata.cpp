@@ -2,21 +2,26 @@
  *
  * SPDX-License-Identifier: Apache-2.0 */
 
+#include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <csetjmp>
 #include <cstdio>
+#include <cstring>
 
 #include <OpenImageIO/filesystem.h>
 #include <OpenImageIO/typedesc.h>
 
 #include "util/color.h"
 #include "util/colorspace.h"
+#include "util/debug.h"
 #include "util/image.h"
 #include "util/image_maketx.h"
 #include "util/image_metadata.h"
 #include "util/log.h"
 #include "util/param.h"
 #include "util/path.h"
+#include "util/string.h"
 #include "util/types_image.h"
 
 CCL_NAMESPACE_BEGIN
@@ -143,6 +148,12 @@ void ImageMetaData::finalize(const ImageAlphaType alpha_type)
     else if (type == IMAGE_DATA_TYPE_BYTE4 || type == IMAGE_DATA_TYPE_USHORT4) {
       type = IMAGE_DATA_TYPE_HALF4;
     }
+  }
+
+  /* For Blender tx files, match colorspace used by maketx to generate the file.
+   * THis is needed because TIFF files can not store arbitrary colorspace metadata. */
+  if (!tile_need_conform) {
+    colorspace = make_tx_get_file_colorspace(*this);
   }
 
   ignore_alpha = alpha_type == IMAGE_ALPHA_IGNORE;
@@ -280,16 +291,19 @@ void ImageMetaData::detect_tiles(ImageInput &input,
   }
   else {
     tile_need_conform = false;
-
-    /* For tx files, use the color space hint to determine if this was encoded
-     * as scene linear, scene linear + sRGB or data. */
-    if (!colorspace_file_hint.empty()) {
-      colorspace = ustring(colorspace_file_hint);
-    }
   }
 
   bool has_tiles = false;
   bool is_small_image = false;
+
+  /* Load multiple small tiles together if min_tile_size is specified. */
+  uint32_t load_tile_size = spec.tile_width;
+  uint32_t min_tile_size = DebugFlags().texture_cache.min_tile_size;
+  if (min_tile_size > 0) {
+    min_tile_size = is_power_of_two(min_tile_size) ? min_tile_size :
+                                                     next_power_of_two(min_tile_size);
+    load_tile_size = std::max(load_tile_size, min_tile_size);
+  }
 
   if (!is_power_of_two(spec.tile_width)) {
     LOG_DEBUG << "Image " << OIIO::Filesystem::filename(filepath)
@@ -309,7 +323,7 @@ void ImageMetaData::detect_tiles(ImageInput &input,
               << " has tiles, but tile size too small (found " << spec.tile_width << ", minimum "
               << KERNEL_IMAGE_TEX_PADDING * 4 << ")";
   }
-  else if (width < spec.tile_width && height < spec.tile_width) {
+  else if (width < load_tile_size && height < load_tile_size) {
     /* We don't currently supporting using tiles for images smaller than the tile
      * size, and it's also unnecessary. To enable this, we'd need to solve the
      * problem where interpolation at tile pixel centers does not match full image
@@ -320,7 +334,7 @@ void ImageMetaData::detect_tiles(ImageInput &input,
     is_small_image = true;
   }
   else {
-    tile_size = spec.tile_width;
+    tile_size = load_tile_size;
     has_tiles = true;
   }
 
@@ -329,7 +343,7 @@ void ImageMetaData::detect_tiles(ImageInput &input,
 
   if (has_tiles_and_mipmaps) {
     for (int miplevel = 0;; miplevel++) {
-      if (!input.seek_subimage(0, miplevel)) {
+      if (!input.seek_subimage(this->subimage, miplevel)) {
         LOG_DEBUG << "Image " << OIIO::Filesystem::filename(filepath)
                   << " has tiles, but missing mip levels";
         has_tiles_and_mipmaps = false;
@@ -343,7 +357,7 @@ void ImageMetaData::detect_tiles(ImageInput &input,
       }
     }
 
-    input.seek_subimage(0, 0);
+    input.seek_subimage(this->subimage, 0);
   }
 
   /* Tiled tx files need to either have mipmaps, or be small enough not to need mipmaps. */
@@ -352,7 +366,130 @@ void ImageMetaData::detect_tiles(ImageInput &input,
   }
 }
 
-bool ImageMetaData::oiio_load_metadata(OIIO::string_view filepath, OIIO::ImageSpec *r_spec)
+/* Views of a part with multiple views, from the EXR multiView attribute. */
+static vector<string> exr_part_multiview(const ImageSpec &spec)
+{
+  vector<string> views;
+  const OIIO::ParamValue *param = spec.find_attribute("multiView");
+  if (param && param->type().basetype == TypeDesc::STRING) {
+    const ustring *names = static_cast<const ustring *>(param->data());
+    for (int i = 0; i < param->nvalues() * param->type().numelements(); i++) {
+      views.push_back(names[i].string());
+    }
+  }
+  return views;
+}
+
+/* Test if the channel is part of the pass with the given name, and get its view. */
+static bool exr_channel_in_pass(const string &channel_name,
+                                const string &part_name,
+                                const string &part_view,
+                                const vector<string> &part_multiview,
+                                const string &pass_name,
+                                string &r_view)
+{
+  /* Add part name as prefix, like "R" in a part named "Pass". */
+  string full_name = channel_name;
+  if (!part_name.empty() && !string_startswith(full_name, part_name + ".")) {
+    full_name = part_name + "." + full_name;
+  }
+
+  /* Without part view, the first view of multiple views in one part is the default. */
+  r_view = (part_view.empty() && !part_multiview.empty()) ? part_multiview[0] : part_view;
+
+  /* Unnamed RGBA channels are the Combined pass, and Z is Depth. */
+  if (full_name.size() == 1) {
+    const char id = toupper(full_name[0]);
+    return (pass_name == "Combined" && strchr("RGBA", id)) || (pass_name == "Depth" && id == 'Z');
+  }
+
+  /* "Layer.Pass.R", or "Layer.Pass.left.R" for multiple views in one part. */
+  if (!string_startswith(full_name, pass_name + ".")) {
+    return false;
+  }
+  const string remainder = full_name.substr(pass_name.size() + 1);
+  const size_t dot = remainder.find('.');
+  if (dot == string::npos) {
+    return true;
+  }
+  const string view = remainder.substr(0, dot);
+  if (remainder.find('.', dot + 1) != string::npos ||
+      std::find(part_multiview.begin(), part_multiview.end(), view) == part_multiview.end())
+  {
+    return false;
+  }
+  r_view = view;
+  return true;
+}
+
+/* Find the subimage and channels of a pass in a multi-layer EXR file, named
+ * "Layer.Pass", or "Pass" for an unnamed layer. This follows how Blender reads
+ * these files, with parts for each pass, layer or view, or a single part. For
+ * multiple views, use the left view if any or else the first, as Blender does. */
+static bool find_exr_pass(ImageInput &in,
+                          const string &pass_name,
+                          int &r_subimage,
+                          int &r_channel_begin,
+                          int &r_channel_end)
+{
+  bool found = false;
+  string found_view;
+
+  for (int subimage = 0; in.seek_subimage(subimage, 0); subimage++) {
+    const ImageSpec &spec = in.spec();
+    const string part_view = spec.get_string_attribute("view");
+    const vector<string> part_multiview = exr_part_multiview(spec);
+
+    /* Part name without view suffix, like "Layer.Pass-left". */
+    string part_name = spec.get_string_attribute("oiio:subimagename");
+    for (const char *separator : {".", "-"}) {
+      if (!part_view.empty() && string_endswith(part_name, separator + part_view)) {
+        part_name.resize(part_name.size() - part_view.size() - 1);
+        break;
+      }
+    }
+
+    /* OpenImageIO orders the channels of a pass contiguously, e.g. RGBA. */
+    int channel = 0;
+    while (channel < spec.nchannels) {
+      string view;
+      if (!exr_channel_in_pass(
+              spec.channelnames[channel], part_name, part_view, part_multiview, pass_name, view))
+      {
+        channel++;
+        continue;
+      }
+
+      const int channel_begin = channel;
+      string next_view;
+      while (channel < spec.nchannels &&
+             exr_channel_in_pass(spec.channelnames[channel],
+                                 part_name,
+                                 part_view,
+                                 part_multiview,
+                                 pass_name,
+                                 next_view) &&
+             next_view == view)
+      {
+        channel++;
+      }
+
+      if (!found || (view == "left" && found_view != "left")) {
+        found = true;
+        found_view = view;
+        r_subimage = subimage;
+        r_channel_begin = channel_begin;
+        r_channel_end = channel;
+      }
+    }
+  }
+
+  return found;
+}
+
+bool ImageMetaData::oiio_load_metadata(OIIO::string_view filepath,
+                                       OIIO::string_view subimage_name,
+                                       OIIO::ImageSpec *r_spec)
 {
   /* Perform preliminary checks, with meaningful logging. */
   if (!OIIO::Filesystem::exists(filepath)) {
@@ -381,6 +518,31 @@ bool ImageMetaData::oiio_load_metadata(OIIO::string_view filepath, OIIO::ImageSp
     return false;
   }
 
+  /* Find the channels of a multi-layer EXR pass, or else read the first subimage. */
+  subimage = 0;
+  channel_begin = 0;
+  int channel_end = spec.nchannels;
+  for (int i = 0; i < 4; i++) {
+    channel_shuffle[i] = i;
+  }
+  if (!subimage_name.empty()) {
+    find_exr_pass(*in, subimage_name, subimage, channel_begin, channel_end);
+    in->seek_subimage(subimage, 0);
+    spec = in->spec();
+
+    /* OpenImageIO orders UV pass channels as A,U,V, reorder to U,V,A like Blender. */
+    const auto channel_id = [&](const int i) {
+      return toupper(spec.channelnames[channel_begin + i].back());
+    };
+    if (channel_end - channel_begin == 3 && channel_id(0) == 'A' && channel_id(1) == 'U' &&
+        channel_id(2) == 'V')
+    {
+      channel_shuffle[0] = 1;
+      channel_shuffle[1] = 2;
+      channel_shuffle[2] = 0;
+    }
+  }
+
   if (spec.depth > 1) {
     LOG_WARNING << "Image file " << filepath << " has unsupported depth of " << spec.depth;
     return false;
@@ -390,17 +552,22 @@ bool ImageMetaData::oiio_load_metadata(OIIO::string_view filepath, OIIO::ImageSp
   height = spec.height;
   is_compressible_as_srgb = false;
 
-  /* Check the main format, and channel formats. */
-  size_t channel_size = spec.format.basesize();
+  /* Check the main format, and channel formats. For a subset of channels use
+   * the format of its first channel. */
+  const bool is_channel_subset = channel_begin != 0 || channel_end != spec.nchannels;
+  const TypeDesc format = is_channel_subset ? spec.channelformat(channel_begin) : spec.format;
+  size_t channel_size = format.basesize();
 
   bool is_float = false;
   bool is_half = false;
 
-  if (spec.format.is_floating_point()) {
+  if (format.is_floating_point()) {
     is_float = true;
   }
 
-  for (size_t channel = 0; channel < spec.channelformats.size(); channel++) {
+  for (int channel = channel_begin; channel < min(channel_end, int(spec.channelformats.size()));
+       channel++)
+  {
     channel_size = max(channel_size, spec.channelformats[channel].basesize());
     if (spec.channelformats[channel].is_floating_point()) {
       is_float = true;
@@ -408,12 +575,12 @@ bool ImageMetaData::oiio_load_metadata(OIIO::string_view filepath, OIIO::ImageSp
   }
 
   /* check if it's half float */
-  if (spec.format == TypeDesc::HALF) {
+  if (format == TypeDesc::HALF) {
     is_half = true;
   }
 
   /* set type and channels */
-  channels = spec.nchannels;
+  channels = channel_end - channel_begin;
 
   if (is_half) {
     type = (channels > 1) ? IMAGE_DATA_TYPE_HALF4 : IMAGE_DATA_TYPE_HALF;
@@ -421,7 +588,7 @@ bool ImageMetaData::oiio_load_metadata(OIIO::string_view filepath, OIIO::ImageSp
   else if (is_float) {
     type = (channels > 1) ? IMAGE_DATA_TYPE_FLOAT4 : IMAGE_DATA_TYPE_FLOAT;
   }
-  else if (spec.format == TypeDesc::USHORT) {
+  else if (format == TypeDesc::USHORT) {
     type = (channels > 1) ? IMAGE_DATA_TYPE_USHORT4 : IMAGE_DATA_TYPE_USHORT;
   }
   else {
@@ -485,15 +652,17 @@ static void conform_pixels_to_metadata_type(const ImageMetaData &metadata,
   const int channels = metadata.channels;
   const bool is_rgba = metadata.is_rgba();
 
-  /* Associate alpha. */
-  if (channels == 4 && metadata.is_unassociated_alpha) {
+  /* Shuffle channels, unless the order is the identity {0, 1, 2, 3}. */
+  const int *shuffle = metadata.channel_shuffle;
+  if (channels <= 4 && !std::is_sorted(shuffle, shuffle + 4)) {
     for (int64_t j = 0; j < height; j++) {
       StorageType *pixel = pixels + j * in_y_stride;
-      for (int64_t i = 0; i < width; i++, pixel += 4) {
-        const StorageType alpha = pixel[3];
-        pixel[0] = util_image_multiply_native(pixel[0], alpha);
-        pixel[1] = util_image_multiply_native(pixel[1], alpha);
-        pixel[2] = util_image_multiply_native(pixel[2], alpha);
+      for (int64_t i = 0; i < width; i++, pixel += x_stride) {
+        StorageType tmp[4];
+        std::copy_n(pixel, channels, tmp);
+        for (int c = 0; c < channels; c++) {
+          pixel[c] = tmp[shuffle[c]];
+        }
       }
     }
   }
@@ -537,6 +706,20 @@ static void conform_pixels_to_metadata_type(const ImageMetaData &metadata,
           out_pixels[i * 4 + 2] = in_pixels[i * x_stride];
           out_pixels[i * 4 + 1] = in_pixels[i * x_stride];
           out_pixels[i * 4 + 0] = in_pixels[i * x_stride];
+        }
+      }
+    }
+
+    /* Associate alpha, after conversion to RGBA so it works for
+     * grayscale + alpha too. */
+    if (metadata.is_unassociated_alpha && channels != 3) {
+      for (int64_t j = 0; j < height; j++) {
+        StorageType *pixel = pixels + j * out_y_stride;
+        for (int64_t i = 0; i < width; i++, pixel += 4) {
+          const StorageType alpha = pixel[3];
+          pixel[0] = util_image_multiply_native(pixel[0], alpha);
+          pixel[1] = util_image_multiply_native(pixel[1], alpha);
+          pixel[2] = util_image_multiply_native(pixel[2], alpha);
         }
       }
     }
@@ -669,10 +852,10 @@ static bool load_pixels_oiio(const ImageMetaData &metadata,
     readpixels = &tmppixels[0];
   }
 
-  if (!in->read_image(0,
+  if (!in->read_image(metadata.subimage,
                       0,
-                      0,
-                      channels,
+                      metadata.channel_begin,
+                      metadata.channel_begin + channels,
                       FileFormat,
                       (flip_y) ? (uchar *)readpixels + (height - 1) * read_y_stride :
                                  (uchar *)readpixels,
@@ -720,6 +903,15 @@ bool ImageMetaData::oiio_load_pixels(OIIO::string_view filepath,
 
   if (!in->open(filepath, spec, config)) {
     return false;
+  }
+
+  /* Subimage was resolved by oiio_load_metadata. */
+  if (subimage != 0) {
+    if (!in->seek_subimage(subimage, 0)) {
+      LOG_ERROR << "Image file " << filepath << " has no subimage " << subimage;
+      return false;
+    }
+    spec = in->spec();
   }
 
   if (spec.depth > 1) {

@@ -2,19 +2,23 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup draw_engine
+ */
+
 #pragma once
 
 #include "GPU_shader_shared_utils.hh"
 
 #define WORKBENCH_SHADER_SHARED_H
 
-struct [[host_shared]] SolidLightData {
+struct SolidLightData {
   float4 direction;
   float4 specular_color;
   float4 diffuse_color_wrap; /* rgb: diffuse col a: wrapped lighting factor */
 };
 
-struct [[host_shared]] WorldData {
+struct WorldData {
   float2 viewport_size;
   float2 viewport_size_inv;
   float4 object_outline_color;
@@ -24,7 +28,7 @@ struct [[host_shared]] WorldData {
   float shadow_mul;
   float shadow_add;
   /* - 16 bytes alignment - */
-  struct SolidLightData lights[4];
+  SolidLightData lights[4];
   float4 ambient_color;
 
   int cavity_sample_start;
@@ -40,17 +44,17 @@ struct [[host_shared]] WorldData {
   float curvature_ridge;
   float curvature_valley;
   float ui_scale;
-  float _pad0;
+  float alpha_hash_scale;
 
   int matcap_orientation;
   bool32_t use_specular;
+  bool32_t xray_mode;
   float xray_alpha;
-  int _pad1;
 
   float4 background_color;
 };
 
-struct [[host_shared]] ExtrudedFrustum {
+struct ExtrudedFrustum {
   /** \note float3 array padded to float4. */
   float4 corners[16];
   float4 planes[12];
@@ -60,8 +64,9 @@ struct [[host_shared]] ExtrudedFrustum {
   int _pad1;
 };
 
-struct [[host_shared]] ShadowPassData {
+struct ShadowPassData {
   float4 far_plane;
   packed_float3 light_direction_ws;
-  int _padding;
+  /* Pixel size at 1 unit from the View origin. */
+  float pixel_size;
 };

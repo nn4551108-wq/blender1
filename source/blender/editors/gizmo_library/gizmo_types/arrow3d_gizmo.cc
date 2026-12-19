@@ -36,6 +36,7 @@
 #include "MEM_guardedalloc.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -43,6 +44,7 @@
 
 #include "ED_gizmo_library.hh"
 #include "ED_screen.hh"
+#include "ED_transform.hh"
 #include "ED_view3d.hh"
 
 /* own includes */
@@ -407,6 +409,10 @@ static wmOperatorStatus gizmo_arrow_modal(bContext *C,
     float value = gizmo_value_from_offset(
         data, inter, ofs_new, constrained, inverted, use_precision);
 
+    if (tweak_flag & WM_GIZMO_TWEAK_SNAP) {
+      const float incremental_snap_step = RNA_float_get(gz->ptr, "incremental_snap_step");
+      value = roundf(value / incremental_snap_step) * incremental_snap_step;
+    }
     WM_gizmo_target_property_float_set(C, gz, gz_prop, value);
     /* get clamped value */
     value = WM_gizmo_target_property_float_get(gz, gz_prop);
@@ -532,6 +538,12 @@ void ED_gizmo_arrow3d_set_range_fac(wmGizmo *gz, const float range_fac)
   arrow->data.range_fac = range_fac;
 }
 
+void ED_gizmo_arrow3d_reset_offset(wmGizmo *gz)
+{
+  ArrowGizmo3D *arrow = reinterpret_cast<ArrowGizmo3D *>(gz);
+  arrow->data.offset = 0.0f;
+}
+
 static void GIZMO_GT_arrow_3d(wmGizmoType *gzt)
 {
   /* identifiers */
@@ -548,7 +560,7 @@ static void GIZMO_GT_arrow_3d(wmGizmoType *gzt)
   gzt->property_update = gizmo_arrow_property_update;
   gzt->exit = gizmo_arrow_exit;
 
-  gzt->struct_size = sizeof(ArrowGizmo3D);
+  gzt->set_struct_type<ArrowGizmo3D>();
 
   /* rna */
   static const EnumPropertyItem rna_enum_draw_style_items[] = {
@@ -557,38 +569,43 @@ static void GIZMO_GT_arrow_3d(wmGizmoType *gzt)
       {ED_GIZMO_ARROW_STYLE_BOX, "BOX", 0, "Box", ""},
       {ED_GIZMO_ARROW_STYLE_CONE, "CONE", 0, "Cone", ""},
       {ED_GIZMO_ARROW_STYLE_PLANE, "PLANE", 0, "Plane", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
   static const EnumPropertyItem rna_enum_draw_options_items[] = {
       {ED_GIZMO_ARROW_DRAW_FLAG_STEM, "STEM", 0, "Stem", ""},
       {ED_GIZMO_ARROW_DRAW_FLAG_ORIGIN, "ORIGIN", 0, "Origin", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
   static const EnumPropertyItem rna_enum_transform_items[] = {
       {ED_GIZMO_ARROW_XFORM_FLAG_INVERTED, "INVERT", 0, "Inverted", ""},
       {ED_GIZMO_ARROW_XFORM_FLAG_CONSTRAINED, "CONSTRAIN", 0, "Constrained", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  RNA_def_enum(gzt->srna,
-               "draw_style",
-               rna_enum_draw_style_items,
-               ED_GIZMO_ARROW_STYLE_NORMAL,
-               "Draw Style",
-               "");
-  RNA_def_enum_flag(gzt->srna,
-                    "draw_options",
-                    rna_enum_draw_options_items,
-                    ED_GIZMO_ARROW_DRAW_FLAG_STEM,
-                    "Draw Options",
-                    "");
-  RNA_def_enum_flag(gzt->srna, "transform", rna_enum_transform_items, 0, "Transform", "");
+  rna::StructBuilder srna = gzt->srna;
+  srna.add_enum("draw_style")
+      .label("Draw Style")
+      .items(rna_enum_draw_style_items)
+      .default_value(ED_GIZMO_ARROW_STYLE_NORMAL);
+  srna.add_enum_flag("draw_options")
+      .label("Draw Options")
+      .items(rna_enum_draw_options_items)
+      .default_value(ED_GIZMO_ARROW_DRAW_FLAG_STEM);
+  srna.add_enum_flag("transform").label("Transform").items(rna_enum_transform_items);
 
-  RNA_def_float(
-      gzt->srna, "length", 1.0f, -FLT_MAX, FLT_MAX, "Arrow Line Length", "", -FLT_MAX, FLT_MAX);
-  RNA_def_float_vector(
-      gzt->srna, "aspect", 2, nullptr, 0, FLT_MAX, "Aspect", "Cone/box style only", 0.0f, FLT_MAX);
-
+  srna.add_float("length")
+      .label("Arrow Line Length")
+      .default_value(1.0f)
+      .range(-FLT_MAX, FLT_MAX)
+      .step(1);
+  srna.add_float_array("aspect", 2, PROP_XYZ)
+      .label("Aspect")
+      .description("Cone/box style only")
+      .range(0, FLT_MAX)
+      .step(1);
+  srna.add_float("incremental_snap_step")
+      .label("Incremental snap step")
+      .description("Offset to snap in steps")
+      .default_value(SNAP_INCREMENTAL_SNAP_STEP)
+      .range(0.0f, FLT_MAX)
+      .step(1);
   WM_gizmotype_target_property_def(gzt, "offset", PROP_FLOAT, 1);
 }
 

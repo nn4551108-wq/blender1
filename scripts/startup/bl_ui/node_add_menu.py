@@ -11,6 +11,7 @@ __all__ = (
 import bpy
 from bpy.types import Menu
 from bpy.app.translations import (
+    pgettext_n as n_,
     pgettext_iface as iface_,
     contexts as i18n_contexts,
 )
@@ -92,13 +93,23 @@ class NodeMenu(Menu):
         return context.space_data.type == 'NODE_EDITOR'
 
     @classmethod
-    def node_operator(cls, layout, node_type, *, label=None, poll=None, search_weight=0.0, translate=True):
+    def node_operator(
+            cls,
+            layout,
+            node_type,
+            *,
+            label=None,
+            poll=None,
+            search_weight=0.0,
+            translate=True,
+            sync_sockets=False):
         """The main operator defined for the node menu.
         \n(e.g. 'Add Node' for AddNodeMenu, or 'Swap Node' for SwapNodeMenu)."""
 
         bl_rna = bpy.types.Node.bl_rna_get_subclass(node_type)
         if not label:
-            label = bl_rna.name if bl_rna else iface_("Unknown")
+            label = bl_rna.name if bl_rna else n_("Unknown")
+            translate = True
 
         if poll is True or poll is None:
             translation_context = bl_rna.translation_context if bl_rna else i18n_contexts.default
@@ -110,6 +121,7 @@ class NodeMenu(Menu):
                 search_weight=search_weight,
             )
             props.type = node_type
+            props.sync_sockets = sync_sockets
 
             if hasattr(props, "use_transform"):
                 props.use_transform = cls.use_transform
@@ -125,16 +137,21 @@ class NodeMenu(Menu):
             layout,
             node_idname,
             property_name,
+            *,
             search_weight=0.0,
-            defaults_callback=None):
+            defaults_callback=None,
+            ignore_values=set(),
+            sync_sockets=False):
         """Similar to `node_operator`, but with extra entries based on a enum property while in search."""
         operators = []
-        operators.append(cls.node_operator(layout, node_idname, search_weight=search_weight))
+        operators.append(cls.node_operator(layout, node_idname, search_weight=search_weight, sync_sockets=sync_sockets))
 
         if getattr(context, "is_menu_search", False):
             node_type = getattr(bpy.types, node_idname)
             translation_context = node_type.bl_rna.properties[property_name].translation_context
             for item in node_type.bl_rna.properties[property_name].enum_items_static:
+                if item.identifier in ignore_values:
+                    continue
                 props = cls.node_operator(
                     layout,
                     node_idname,
@@ -144,6 +161,7 @@ class NodeMenu(Menu):
                     ),
                     translate=False,
                     search_weight=search_weight,
+                    sync_sockets=sync_sockets,
                 )
                 prop = props.settings.add()
                 prop.name = property_name
@@ -258,6 +276,16 @@ class NodeMenu(Menu):
                 props.use_transform = cls.use_transform
 
         return operators
+
+    def evaluate_closure_node(self, context, layout):
+        def set_props(identifier, props):
+            prop = props.settings.add()
+            prop.name = "width"
+            prop.value = repr(240)
+
+        self.node_operator_with_searchable_enum(
+            context, layout, "NodeEvaluateClosure", "closure_socket_type", ignore_values={"NONE"}, sync_sockets=True,
+            defaults_callback=set_props)
 
     @classmethod
     def typed_bundle(cls, layout, label):
@@ -489,6 +517,7 @@ class NODE_MT_layout_base(NodeMenu):
 
     def draw(self, _context):
         layout = self.layout
+        self.node_operator(layout, "NodeComment")
         self.node_operator(layout, "NodeFrame", search_weight=-1)
         self.node_operator(layout, "NodeReroute")
 

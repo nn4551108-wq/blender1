@@ -104,8 +104,9 @@ void BKE_brush_randomize_texture_coords(Paint *paint, bool mask);
 void BKE_brush_curve_preset(Brush *b, eCurveMappingPreset preset);
 
 namespace bke::brush {
+void curves_ensure(Brush &brush);
 void common_pressure_curves_init(Brush &brush);
-}
+}  // namespace bke::brush
 
 /**
  * Combine the brush strength based on the distances and brush settings with the existing factors.
@@ -141,27 +142,32 @@ float BKE_brush_sample_tex_3d(const Paint *paint,
                               const Brush *br,
                               const MTex *mtex,
                               const float3 &point,
-                              float4 &rgba,
                               int thread,
-                              ImagePool *pool);
-float BKE_brush_sample_masktex(
-    const Paint *paint, Brush *br, const float2 &point, int thread, ImagePool *pool);
+                              ImagePool *pool,
+                              float4 &r_rgba);
+float BKE_brush_sample_masktex(const Paint *paint,
+                               Brush *br,
+                               const MTex *mtex,
+                               const float2 &point,
+                               float pressure,
+                               int thread,
+                               ImagePool *pool);
 
 /**
  * Get the mask texture for this given object mode.
  *
  * This is preferred above using mtex/mask_mtex attributes directly as due to legacy these
- * attributes got switched in sculpt mode.
+ * attributes got switched in sculpt mode and subsequently vertex paint.
  */
-const MTex *BKE_brush_mask_texture_get(const Brush *brush, eObjectMode object_mode);
+const MTex *BKE_brush_mask_texture_get(const Brush *brush, PaintMode paint_mode);
 
 /**
  * Get the color texture for this given object mode.
  *
  * This is preferred above using mtex/mask_mtex attributes directly as due to legacy these
- * attributes got switched in sculpt mode.
+ * attributes got switched in sculpt mode and subsequently vertex paint.
  */
-const MTex *BKE_brush_color_texture_get(const Brush *brush, eObjectMode object_mode);
+const MTex *BKE_brush_color_texture_get(const Brush *brush, PaintMode paint_mode);
 
 /**
  * Radial control.
@@ -169,6 +175,10 @@ const MTex *BKE_brush_color_texture_get(const Brush *brush, eObjectMode object_m
 ImBuf *BKE_brush_gen_radial_control_imbuf(Brush *br, bool secondary, bool display_gradient);
 
 /* Unified strength size and color. */
+
+bool BKE_brush_use_unified_size(const Paint *paint, const Brush *brush);
+bool BKE_brush_use_unified_strength(const Paint *paint, const Brush *brush);
+bool BKE_brush_use_unified_color(const Paint *paint, const Brush *brush);
 
 struct BrushColorJitterSettings {
   int flag;
@@ -233,10 +243,15 @@ bool BKE_brush_has_cube_tip(const Brush *brush, PaintMode paint_mode);
 
 namespace bke::brush {
 float normal_weight_get(const Brush &brush, bool invert);
-}
+float tip_rotation_get(const Paint &paint, const Brush &brush);
+}  // namespace bke::brush
 
 /* debugging only */
 void BKE_brush_debug_print_state(Brush *br);
+
+namespace bke::brush {
+bool implements_3d_texture_paint(const Brush &brush);
+}
 
 /* -------------------------------------------------------------------- */
 /** \name Brush Capabilities
@@ -257,6 +272,7 @@ bool supports_plane_height(const Brush &brush);
 bool supports_plane_depth(const Brush &brush);
 bool supports_jitter(const Brush &brush);
 bool supports_normal_weight(const Brush &brush);
+bool supports_rake(const Brush &brush);
 bool supports_rake_factor(const Brush &brush);
 bool supports_persistence(const Brush &brush);
 bool supports_pinch_factor(const Brush &brush);
@@ -266,6 +282,7 @@ bool supports_sculpt_plane(const Brush &brush);
 bool supports_color(const Brush &brush);
 bool supports_secondary_cursor_color(const Brush &brush);
 bool supports_smooth_stroke(const Brush &brush);
+bool supports_restore_step(const Brush &brush);
 bool supports_space_attenuation(const Brush &brush);
 bool supports_strength_pressure(const Brush &brush);
 bool supports_size_pressure(const Brush &brush);

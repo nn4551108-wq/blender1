@@ -12,10 +12,12 @@
 #include <cstdio>
 #include <cstring>
 
+#include "DNA_space_types.h"
 #include "MEM_guardedalloc.h"
 
 #include "BLI_listbase.hh"
 #include "BLI_math_color_c.hh"
+#include "BLI_math_matrix.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_rand.hh"
 #include "BLI_string.hh"
@@ -23,6 +25,7 @@
 
 #include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
+#include "IMB_partial_update.hh"
 
 #include "DNA_brush_types.h"
 #include "DNA_material_types.h"
@@ -32,10 +35,9 @@
 #include "DNA_scene_types.h"
 
 #include "BKE_brush.hh"
+#include "BKE_bvh.hh"
 #include "BKE_colorband.hh"
 #include "BKE_context.hh"
-#include "BKE_curves.hh"
-#include "BKE_grease_pencil.hh"
 #include "BKE_image.hh"
 #include "BKE_image_gpu.hh"
 #include "BKE_library.hh"
@@ -44,6 +46,7 @@
 #include "BKE_mesh.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_object.hh"
+#include "BKE_object_types.hh"
 #include "BKE_paint.hh"
 #include "BKE_paint_types.hh"
 #include "BKE_scene.hh"
@@ -60,6 +63,7 @@
 #include "ED_object.hh"
 #include "ED_paint.hh"
 #include "ED_screen.hh"
+#include "ED_view3d.hh"
 
 #include "WM_api.hh"
 #include "WM_message.hh"
@@ -67,9 +71,12 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "IMB_colormanagement.hh"
+
+#include "mesh_paint.hh"
 
 #include "../paint_intern.hh"
 
@@ -117,7 +124,7 @@ void imapaint_region_tiles(
 }
 
 void ED_imapaint_dirty_region(
-    Image *ima, ImBuf *ibuf, ImageUser *iuser, int x, int y, int w, int h, bool find_old)
+    Image *ima, ImBuf *ibuf, ImageUser *iuser, int x, int y, int w, int h)
 {
   int tilex, tiley, tilew, tileh, tx, ty;
   int srcx = 0, srcy = 0;
@@ -138,18 +145,16 @@ void ED_imapaint_dirty_region(
 
   for (ty = tiley; ty <= tileh; ty++) {
     for (tx = tilex; tx <= tilew; tx++) {
-      ED_image_paint_tile_push(
-          undo_tiles, ima, ibuf, iuser, tx, ty, nullptr, nullptr, false, find_old);
+      ED_image_paint_tile_push(undo_tiles, ima, ibuf, iuser, tx, ty, nullptr, nullptr);
     }
   }
 
-  BKE_image_mark_dirty(ima, ibuf);
+  IMB_mark_dirty(ibuf);
 }
 
-void imapaint_image_update(
-    SpaceImage *sima, Image *image, ImBuf *ibuf, ImageUser *iuser, short texpaint)
+void imapaint_image_update(ImBuf *ibuf)
 {
-  if (BLI_rcti_is_empty(&imapaintpartial.dirty_region)) {
+  if (ibuf == nullptr || BLI_rcti_is_empty(&imapaintpartial.dirty_region)) {
     return;
   }
 
@@ -157,20 +162,13 @@ void imapaint_image_update(
    * make sure that partial updating is working but uses more GPU memory as the gpu texture will
    * have 4 channels. When so the whole texture needs to be re-uploaded to the GPU using the new
    * texture format. */
-  if (ibuf != nullptr && ibuf->color_mode == ImColorMode::BW) {
+  if (ELEM(ibuf->color_mode, ImColorMode::BW, ImColorMode::BW_A)) {
     ibuf->color_mode = ImColorMode::RGBA;
-    BKE_image_partial_update_mark_full_update(image);
+    IMB_partial_update_mark_full(ibuf);
     return;
   }
 
-  /* TODO: should set_tpage create ->rect? */
-  if (texpaint || (sima && sima->lock)) {
-    const int w = BLI_rcti_size_x(&imapaintpartial.dirty_region);
-    const int h = BLI_rcti_size_y(&imapaintpartial.dirty_region);
-    /* Testing with partial update in uv editor too. */
-    BKE_image_update_gputexture(
-        image, iuser, imapaintpartial.dirty_region.xmin, imapaintpartial.dirty_region.ymin, w, h);
-  }
+  IMB_partial_update_mark_region(ibuf, imapaintpartial.dirty_region);
 }
 
 /** \} */
@@ -274,9 +272,8 @@ static bool image_paint_poll_ex(bContext *C, bool check_tool)
   }
 
   if (SpaceImage *sima = CTX_wm_space_image(C)) {
-    if (sima->image != nullptr &&
-        (!ID_IS_EDITABLE(sima->image) || ID_IS_OVERRIDE_LIBRARY(sima->image)))
-    {
+    const Image *image = ED_space_image(sima);
+    if (image != nullptr && (!ID_IS_EDITABLE(image) || ID_IS_OVERRIDE_LIBRARY(image))) {
       return false;
     }
     if (sima->mode == SI_MODE_PAINT) {
@@ -436,7 +433,7 @@ bool get_imapaint_zoom(bContext *C, float *zoomx, float *zoomy)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_IMAGE) {
-    SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+    SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
     if (sima->mode == SI_MODE_PAINT) {
       ARegion *region = CTX_wm_region(C);
       ED_space_image_get_zoom(sima, region, zoomx, zoomy);
@@ -461,9 +458,9 @@ static void toggle_paint_cursor(Scene &scene, bool enable)
   Paint &p = settings->imapaint.paint;
 
   if (p.runtime->paint_cursor && !enable) {
-    WM_paint_cursor_end(static_cast<wmPaintCursor *>(p.runtime->paint_cursor));
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(p.runtime->paint_cursor));
     p.runtime->paint_cursor = nullptr;
-    paint_cursor_delete_textures();
+    bke::paint::cursor_reinitialize_textures(p);
   }
   else if (enable) {
     ED_paint_cursor_start(&p, ED_image_tools_paint_poll);
@@ -481,7 +478,7 @@ void ED_space_image_paint_update(Main *bmain, wmWindowManager *wm, Scene *scene)
 
     for (ScrArea &area : screen->areabase) {
       if (area.spacetype == SPACE_IMAGE) {
-        if ((static_cast<SpaceImage *>(area.spacedata.first))->mode == SI_MODE_PAINT) {
+        if ((area.spacedata.first_as<SpaceImage>())->mode == SI_MODE_PAINT) {
           enabled = true;
         }
       }
@@ -494,7 +491,7 @@ void ED_space_image_paint_update(Main *bmain, wmWindowManager *wm, Scene *scene)
     ED_paint_cursor_start(&imapaint->paint, ED_image_tools_paint_poll);
   }
   else {
-    paint_cursor_delete_textures();
+    bke::paint::cursor_reinitialize_textures(imapaint->paint);
   }
 }
 
@@ -608,16 +605,130 @@ void PAINT_OT_grab_clone(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* properties */
-  RNA_def_float_vector(ot->srna,
-                       "delta",
-                       2,
-                       nullptr,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Delta",
-                       "Delta offset of clone image in 0.0 to 1.0 coordinates",
-                       -1.0f,
-                       1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("delta", 2, PROP_XYZ)
+      .label("Delta")
+      .description("Delta offset of clone image in 0.0 to 1.0 coordinates")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1);
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Set Clone Source Operator
+ * \{ */
+
+static bool paint_clone_source_set_poll(bContext *C)
+{
+  if (!USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
+    return false;
+  }
+  const Object *ob = CTX_data_active_object(C);
+  if (!ob || !(ob->mode & OB_MODE_TEXTURE_PAINT) || !ob->runtime->sculpt_session) {
+    return false;
+  }
+  const Brush *brush = image_paint_brush(C);
+  return brush && brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE;
+}
+
+static std::optional<float3> clone_source_raycast(const Depsgraph &depsgraph,
+                                                  const ARegion &region,
+                                                  const View3D &v3d,
+                                                  const Object &ob,
+                                                  const float2 &position)
+{
+  float3 start;
+  float3 end;
+  if (!ED_view3d_win_to_segment_clipped(&depsgraph, &region, &v3d, position, start, end, true)) {
+    return std::nullopt;
+  }
+  const Object &ob_eval = *DEG_get_evaluated(&depsgraph, &ob);
+  const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(&ob_eval);
+  if (mesh_eval == nullptr || mesh_eval->faces_num == 0) {
+    return std::nullopt;
+  }
+  const float4x4 &world_to_object = ob_eval.world_to_object();
+  start = math::transform_point(world_to_object, start);
+  end = math::transform_point(world_to_object, end);
+
+  const bke::bvh::Ray ray(start, end - start, 1.0f);
+  const std::optional<bke::bvh::RayHit> hit = mesh_eval->bvh_tris().ray_intersect(ray);
+  if (!hit) {
+    return std::nullopt;
+  }
+  return hit->position(ray);
+}
+
+static void clone_source_location_update(
+    bContext *C, SculptSession &ss, ARegion &region, const View3D &v3d, const float2 &position)
+{
+  const Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
+  const Object &ob = *CTX_data_active_object(C);
+  if (const std::optional<float3> hit = clone_source_raycast(depsgraph, region, v3d, ob, position))
+  {
+    ss.texture_paint.paint_clone_source_location = *hit;
+  }
+  else {
+    const RegionView3D &rv3d = *CTX_wm_region_view3d(C);
+    float3 location;
+    ED_view3d_win_to_3d(&v3d, &region, -float3(rv3d.ofs), position, location);
+    ss.texture_paint.paint_clone_source_location = math::transform_point(ob.world_to_object(),
+                                                                         location);
+  }
+  ss.texture_paint.paint_clone_source_offset.reset();
+  ED_region_tag_redraw(&region);
+}
+
+static wmOperatorStatus paint_clone_source_set_exec(bContext *C, wmOperator *op)
+{
+  ARegion *region = CTX_wm_region(C);
+  const View3D *v3d = CTX_wm_view3d(C);
+  if (region == nullptr || region->regiontype != RGN_TYPE_WINDOW || v3d == nullptr) {
+    return OPERATOR_CANCELLED;
+  }
+  const float2 position(RNA_float_get(op->ptr, "mouse_x"), RNA_float_get(op->ptr, "mouse_y"));
+  Object *ob = CTX_data_active_object(C);
+  SculptSession *ss = ob->runtime->sculpt_session;
+  clone_source_location_update(C, *ss, *region, *v3d, position);
+  return OPERATOR_FINISHED;
+}
+
+static wmOperatorStatus paint_clone_source_set_invoke(bContext *C,
+                                                      wmOperator *op,
+                                                      const wmEvent *event)
+{
+  RNA_float_set(op->ptr, "mouse_x", event->mval[0]);
+  RNA_float_set(op->ptr, "mouse_y", event->mval[1]);
+  return paint_clone_source_set_exec(C, op);
+}
+
+void PAINT_OT_clone_source_set(wmOperatorType *ot)
+{
+  ot->name = "Set Clone Source";
+  ot->idname = "PAINT_OT_clone_source_set";
+  ot->description = "Set the location on the mesh surface the clone brush samples from";
+
+  ot->invoke = paint_clone_source_set_invoke;
+  ot->exec = paint_clone_source_set_exec;
+  ot->poll = paint_clone_source_set_poll;
+
+  ot->flag = OPTYPE_REGISTER | OPTYPE_DEPENDS_ON_CURSOR;
+
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("mouse_x")
+      .default_value(0.0f)
+      .range(0.0f, FLT_MAX)
+      .label("Mouse X")
+      .description("Region space position of the clone source")
+      .soft_range(0.0f, 10000.0f);
+  srna.add_float("mouse_y")
+      .default_value(0.0f)
+      .range(0.0f, FLT_MAX)
+      .label("Mouse Y")
+      .description("Region space position of the clone source")
+      .soft_range(0.0f, 10000.0f);
 }
 
 /** \} */
@@ -625,70 +736,6 @@ void PAINT_OT_grab_clone(wmOperatorType *ot)
 /* -------------------------------------------------------------------- */
 /** \name Texture Paint Toggle Operator
  * \{ */
-
-static float3 paint_init_pivot_mesh(Object *ob)
-{
-  const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob);
-  if (!mesh_eval) {
-    mesh_eval = id_cast<const Mesh *>(ob->data);
-  }
-
-  const std::optional<Bounds<float3>> bounds = mesh_eval->bounds_min_max();
-  if (!bounds) {
-    return float3(0.0f);
-  }
-
-  return math::midpoint(bounds->min, bounds->max);
-}
-
-static float3 paint_init_pivot_curves(Object *ob)
-{
-  const Curves &curves = *id_cast<const Curves *>(ob->data);
-  const std::optional<Bounds<float3>> bounds = curves.geometry.wrap().bounds_min_max();
-  if (bounds.has_value()) {
-    return math::midpoint(bounds->min, bounds->max);
-  }
-  return float3(0);
-}
-
-static float3 paint_init_pivot_grease_pencil(Object *ob, const int frame)
-{
-  const GreasePencil &grease_pencil = *id_cast<const GreasePencil *>(ob->data);
-  const std::optional<Bounds<float3>> bounds = grease_pencil.bounds_min_max(frame);
-  if (bounds.has_value()) {
-    return math::midpoint(bounds->min, bounds->max);
-  }
-  return float3(0.0f);
-}
-
-/* TODO: Move this out of paint image... */
-void paint_init_pivot(Object *ob, Scene *scene, Paint *paint)
-{
-  bke::PaintRuntime &paint_runtime = *paint->runtime;
-
-  float3 location;
-  switch (ob->type) {
-    case OB_MESH:
-      location = paint_init_pivot_mesh(ob);
-      break;
-    case OB_CURVES:
-      location = paint_init_pivot_curves(ob);
-      break;
-    case OB_GREASE_PENCIL:
-      location = paint_init_pivot_grease_pencil(ob, scene->r.cfra);
-      break;
-    default:
-      BLI_assert_unreachable();
-      paint_runtime.last_stroke_valid = false;
-      return;
-  }
-
-  mul_m4_v3(ob->object_to_world().ptr(), location);
-
-  paint_runtime.last_stroke_valid = true;
-  paint_runtime.average_stroke_counter = 1;
-  copy_v3_v3(paint_runtime.average_stroke_accum, location);
-}
 
 void ED_object_texture_paint_mode_enter_ex(Main &bmain,
                                            Scene &scene,
@@ -721,29 +768,31 @@ void ED_object_texture_paint_mode_enter_ex(Main &bmain,
     ED_space_image_sync(&bmain, ima, false);
   }
 
-  ob.mode |= OB_MODE_TEXTURE_PAINT;
+  if (USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
+    ed::sculpt_paint::mode_enter_generic(bmain, depsgraph, scene, ob, OB_MODE_TEXTURE_PAINT);
 
-  BKE_paint_init(&bmain, &scene, PaintMode::Texture3D);
-
-  BKE_paint_brushes_validate(&bmain, &imapaint.paint);
-
-  if (U.glreslimit != 0) {
-    BKE_image_free_all_gpu_texture_caches(&bmain);
+    /* Initialize the screen space clone source offset so that it's immediatly clear what the tool
+     * does. */
+    SculptSession *ss = ob.runtime->sculpt_session;
+    ss->texture_paint.paint_clone_source_offset = float2(-80.0f, 80.0f) * UI_SCALE_FAC;
   }
-  BKE_image_paint_set_mipmap(&bmain, false);
+  else {
+    ob.mode |= OB_MODE_TEXTURE_PAINT;
+    BKE_paint_init(&bmain, &scene, PaintMode::Texture3D);
+    BKE_paint_brushes_validate(&bmain, &imapaint.paint);
+    toggle_paint_cursor(scene, true);
 
-  toggle_paint_cursor(scene, true);
+    Mesh *mesh = BKE_mesh_from_object(&ob);
+    BLI_assert(mesh != nullptr);
+    DEG_id_tag_update(&mesh->id, ID_RECALC_SYNC_TO_EVAL);
 
-  Mesh *mesh = BKE_mesh_from_object(&ob);
-  BLI_assert(mesh != nullptr);
-  DEG_id_tag_update(&mesh->id, ID_RECALC_SYNC_TO_EVAL);
+    /* Ensure we have evaluated data for bounding box. */
+    BKE_scene_graph_evaluated_ensure(&depsgraph, &bmain);
 
-  /* Ensure we have evaluated data for bounding box. */
-  BKE_scene_graph_evaluated_ensure(&depsgraph, &bmain);
-
-  /* Set pivot to bounding box center. */
-  Object *ob_eval = DEG_get_evaluated(&depsgraph, &ob);
-  paint_init_pivot(ob_eval ? ob_eval : &ob, &scene, &imapaint.paint);
+    /* Set pivot to bounding box center. */
+    Object *ob_eval = DEG_get_evaluated(&depsgraph, &ob);
+    paint_init_pivot(ob_eval ? ob_eval : &ob, &scene, &imapaint.paint);
+  }
 
   WM_main_add_notifier(NC_SCENE | ND_MODE, &scene);
 }
@@ -758,15 +807,16 @@ void ED_object_texture_paint_mode_enter(bContext *C)
   ED_object_texture_paint_mode_enter_ex(bmain, scene, depsgraph, ob);
 }
 
-void ED_object_texture_paint_mode_exit_ex(Main &bmain, Scene &scene, Object &ob)
+void ED_object_texture_paint_mode_exit_ex(Main & /*bmain*/, Scene &scene, Object &ob)
 {
-  ob.mode &= ~OB_MODE_TEXTURE_PAINT;
-
-  if (U.glreslimit != 0) {
-    BKE_image_free_all_gpu_texture_caches(&bmain);
+  if (USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
+    ed::sculpt_paint::mode_exit_generic(scene, ob, OB_MODE_TEXTURE_PAINT);
   }
-  BKE_image_paint_set_mipmap(&bmain, true);
-  toggle_paint_cursor(scene, false);
+  else {
+    ob.mode &= ~OB_MODE_TEXTURE_PAINT;
+
+    toggle_paint_cursor(scene, false);
+  }
 
   Mesh *mesh = BKE_mesh_from_object(&ob);
   BLI_assert(mesh != nullptr);
@@ -852,7 +902,7 @@ static wmOperatorStatus brush_colors_flip_exec(bContext *C, wmOperator * /*op*/)
   Paint *paint = BKE_paint_get_active_from_context(C);
   Brush *br = BKE_paint_brush(paint);
 
-  if (BKE_paint_use_unified_color(paint)) {
+  if (BKE_brush_use_unified_color(paint, br)) {
     UnifiedPaintSettings &ups = paint->unified_paint_settings;
     swap_v3_v3(ups.color, ups.secondary_color);
     BKE_brush_color_sync_legacy(&ups);
@@ -920,8 +970,8 @@ void ED_imapaint_bucket_fill(bContext *C, float const color[3], wmOperator *op, 
 {
   SpaceImage *sima = CTX_wm_space_image(C);
 
-  if (sima && sima->image) {
-    Image *ima = sima->image;
+  Image *ima = (sima) ? ED_space_image(sima) : nullptr;
+  if (ima) {
 
     ED_image_undo_push_begin(op->type->name, PaintMode::Texture2D);
 
@@ -945,7 +995,7 @@ static bool texture_paint_object_poll(bContext *C)
   return false;
 }
 
-float3 seed_hsv_jitter()
+float3 BKE_paint_seed_hsv_jitter()
 {
   RandomNumberGenerator rng = RandomNumberGenerator::from_random_seed();
   return float3{rng.get_float(), rng.get_float(), rng.get_float()};

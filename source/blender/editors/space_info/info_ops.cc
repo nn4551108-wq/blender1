@@ -14,6 +14,8 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "BLI_listbase_iterator.hh"
+
 #include "BLT_translation.hh"
 
 #include "BKE_bpath.hh"
@@ -27,6 +29,8 @@
 #include "BKE_report.hh"
 #include "BKE_screen.hh"
 
+#include "SEQ_relations.hh"
+
 #include "WM_api.hh"
 #include "WM_types.hh"
 
@@ -34,6 +38,7 @@
 #include "UI_interface_layout.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "info_intern.hh"
@@ -172,9 +177,7 @@ static wmOperatorStatus pack_all_invoke(bContext *C, wmOperator *op, const wmEve
   Image *ima;
 
   /* First check for dirty images. */
-  for (ima = static_cast<Image *>(bmain->images.first); ima;
-       ima = static_cast<Image *>(ima->id.next))
-  {
+  for (ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
     if (BKE_image_is_dirty(ima)) {
       break;
     }
@@ -235,13 +238,12 @@ static const EnumPropertyItem unpack_all_method_items[] = {
     {PF_KEEP, "KEEP", 0, "Disable auto-pack, keep all packed files", ""},
     {PF_REMOVE, "REMOVE", 0, "Remove Pack", ""},
     /* {PF_ASK, "ASK", 0, "Ask for each file", ""}, */
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus unpack_all_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  ePF_FileStatus method = ePF_FileStatus(RNA_enum_get(op->ptr, "method"));
+  ePF_FileStatus method = RNA_enum_get<ePF_FileStatus>(op->ptr, "method");
 
   if (method != PF_KEEP) {
     WM_cursor_wait(true);
@@ -295,8 +297,12 @@ void FILE_OT_unpack_all(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(
-      ot->srna, "method", unpack_all_method_items, PF_USE_LOCAL, "Method", "How to unpack");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("method")
+      .label("Method")
+      .description("How to unpack")
+      .items(unpack_all_method_items)
+      .default_value(PF_USE_LOCAL);
 }
 
 /** \} */
@@ -323,7 +329,6 @@ static const EnumPropertyItem unpack_item_method_items[] = {
      "Write file to original location (overwrite existing file)",
      ""},
     /* {PF_ASK, "ASK", 0, "Ask for each file", ""}, */
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus unpack_item_exec(bContext *C, wmOperator *op)
@@ -332,7 +337,7 @@ static wmOperatorStatus unpack_item_exec(bContext *C, wmOperator *op)
   ID *id;
   char idname[MAX_ID_NAME - 2];
   const short type = RNA_int_get(op->ptr, "id_type");
-  ePF_FileStatus method = ePF_FileStatus(RNA_enum_get(op->ptr, "method"));
+  ePF_FileStatus method = RNA_enum_get<ePF_FileStatus>(op->ptr, "method");
 
   /* Ideally this would be an enum, since it's not - use the list lookup as a type check. */
   if (which_libbase(bmain, type) == nullptr) [[unlikely]] {
@@ -395,19 +400,21 @@ void FILE_OT_unpack_item(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_enum(
-      ot->srna, "method", unpack_item_method_items, PF_USE_LOCAL, "Method", "How to unpack");
-  RNA_def_string(
-      ot->srna, "id_name", nullptr, BKE_ST_MAXNAME, "ID Name", "Name of ID block to unpack");
-  RNA_def_int(ot->srna,
-              "id_type",
-              ID_IM,
-              0,
-              INT_MAX,
-              "ID Type",
-              "Identifier type of ID block",
-              0,
-              INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("method")
+      .label("Method")
+      .description("How to unpack")
+      .items(unpack_item_method_items)
+      .default_value(PF_USE_LOCAL);
+  srna.add_string("id_name")
+      .label("ID Name")
+      .description("Name of ID block to unpack")
+      .maxlength(BKE_ST_MAXNAME);
+  srna.add_int("id_type")
+      .label("ID Type")
+      .description("Identifier type of ID block")
+      .default_value(ID_IM)
+      .range(0, INT_MAX);
 }
 
 /** \} */
@@ -534,9 +541,16 @@ static wmOperatorStatus find_missing_files_exec(bContext *C, wmOperator *op)
   const std::string searchpath = RNA_string_get(op->ptr, "directory");
   const bool find_all = RNA_boolean_get(op->ptr, "find_all");
 
-  BKE_bpath_missing_files_find(bmain, searchpath.c_str(), op->reports, find_all);
-  /* Redraw sequencer since media presence cache might have changed. */
-  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, nullptr);
+  BPathSummary summary;
+  BKE_bpath_missing_files_find(bmain, searchpath.c_str(), op->reports, find_all, &summary);
+
+  if (summary.count_changed > 0) {
+    /* Notify sequencers to clear media presence and image caches. */
+    for (Scene &scene : bmain->scenes) {
+      seq::relations_refresh_all(&scene);
+    }
+    WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, nullptr);
+  }
 
   return OPERATOR_FINISHED;
 }
@@ -565,11 +579,10 @@ void FILE_OT_find_missing_files(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(ot->srna,
-                  "find_all",
-                  false,
-                  "Find All",
-                  "Find all files in the search path (not just missing)");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("find_all")
+      .label("Find All")
+      .description("Find all files in the search path (not just missing)");
 
   WM_operator_properties_filesel(ot,
                                  0,

@@ -26,7 +26,6 @@ namespace blender::nodes::node_composite_movie_distortion_cc {
 static const EnumPropertyItem type_items[] = {
     {int(compositor::DistortionType::Undistort), "UNDISTORT", 0, N_("Undistort"), ""},
     {int(compositor::DistortionType::Distort), "DISTORT", 0, N_("Distort"), ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -42,11 +41,10 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Color>("Image"_ustr).structure_type(StructureType::Dynamic);
 }
 
-static void node_init(const bContext *C, PointerRNA *ptr)
+static void node_init_api(const bContext *C, PointerRNA *node_ptr)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
+  bNode *node = node_ptr->data_as<bNode>();
   Scene *scene = CTX_data_scene(C);
-
   node->id = id_cast<ID *>(scene->clip);
   id_us_plus(node->id);
 }
@@ -64,9 +62,9 @@ class MovieDistortionOperation : public NodeOperation {
 
   void execute() override
   {
-    const Result &input_image = this->get_input("Image");
+    const Result &input_image = this->get_input("Image"_ustr);
     if (input_image.is_single_value() || !this->get_movie_clip()) {
-      Result &output_image = this->get_result("Image");
+      Result &output_image = this->get_result("Image"_ustr);
       output_image.share_data(input_image);
       return;
     }
@@ -91,14 +89,14 @@ class MovieDistortionOperation : public NodeOperation {
     gpu::Shader *shader = context().get_shader("compositor_movie_distortion");
     GPU_shader_bind(shader);
 
-    Result &input_image = get_input("Image");
+    const Result &input_image = get_input("Image"_ustr);
     GPU_texture_extend_mode(input_image, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
     GPU_texture_filter_mode(input_image, true);
     input_image.bind_as_texture(shader, "input_tx");
 
     distortion_grid.bind_as_texture(shader, "distortion_grid_tx");
 
-    Result &output_image = get_result("Image");
+    Result &output_image = get_result("Image"_ustr);
     output_image.allocate_texture(distortion_grid.domain());
     output_image.bind_as_image(shader, "output_img");
 
@@ -112,9 +110,9 @@ class MovieDistortionOperation : public NodeOperation {
 
   void execute_cpu(const Result &distortion_grid)
   {
-    Result &input = get_input("Image");
+    const Result &input = get_input("Image"_ustr);
 
-    Result &output = get_result("Image");
+    Result &output = get_result("Image"_ustr);
     output.allocate_texture(distortion_grid.domain());
 
     parallel_for(distortion_grid.domain().data_size, [&](const int2 texel) {
@@ -125,7 +123,8 @@ class MovieDistortionOperation : public NodeOperation {
 
   DistortionType get_distortion_type()
   {
-    return DistortionType(this->get_input("Type").get_single_value_default<MenuValue>().value);
+    return DistortionType(
+        this->get_input("Type"_ustr).get_single_value_default<MenuValue>().value);
   }
 
   MovieClip *get_movie_clip()
@@ -151,7 +150,7 @@ static void node_register()
   ntype.nclass = NODE_CLASS_DISTORT;
   ntype.declare = node_declare;
   ntype.draw_buttons = node_draw_buttons;
-  ntype.initfunc_api = node_init;
+  ntype.initfunc_api = node_init_api;
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

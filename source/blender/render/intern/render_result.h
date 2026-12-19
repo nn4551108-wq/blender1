@@ -19,7 +19,6 @@ namespace blender {
 
 struct ColorManagedDisplaySettings;
 struct ColorManagedViewSettings;
-struct ExrReadHandle;
 struct ImBuf;
 struct Render;
 struct RenderData;
@@ -29,6 +28,9 @@ struct ReportList;
 struct rcti;
 
 /* New */
+
+/** New value for #RenderResult::layers_version, unique among all render results. */
+uint64_t render_result_layers_version_new();
 
 /**
  * Called by main render as well for parts will read info from Render *re to define layers.
@@ -42,13 +44,6 @@ struct RenderResult *render_result_new(struct Render *re,
                                        const char *viewname);
 
 void render_result_passes_allocated_ensure(struct RenderResult *rr);
-
-/**
- * From `imbuf`, if a handle was returned and
- * it's not a single-layer multi-view we convert this to render result.
- */
-struct RenderResult *render_result_new_from_exr(
-    ExrReadHandle *exrhandle, const char *colorspace, bool predivide, int rectx, int recty);
 
 void render_result_view_new(struct RenderResult *rr, const char *viewname);
 void render_result_views_new(struct RenderResult *rr, const struct RenderData *rd);
@@ -141,9 +136,7 @@ void render_result_free_gpu_texture_caches(struct RenderResult *rr);
 #define FOREACH_VIEW_LAYER_TO_RENDER_BEGIN(re_, iter_) \
   { \
     ViewLayer *iter_; \
-    for (iter_ = static_cast<ViewLayer *>((re_)->scene->view_layers.first); iter_ != NULL; \
-         iter_ = iter_->next) \
-    { \
+    for (iter_ = (re_)->scene->view_layers.first(); iter_ != NULL; iter_ = iter_->next) { \
       if (!G.background && (re_)->r.scemode & R_SINGLE_LAYER) { \
         if (!STREQ(iter_->name, re->single_view_layer)) { \
           continue; \

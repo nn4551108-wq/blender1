@@ -22,6 +22,7 @@
 #include "DEG_depsgraph_build.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_path.hh"
 
@@ -51,7 +52,7 @@ static bool driverdropper_init(bContext *C, wmOperator *op)
 
   Button *but = context_active_but_prop_get(C, &ddr->ptr, &ddr->prop, &ddr->index);
 
-  if ((ddr->ptr.data == nullptr) || (ddr->prop == nullptr) ||
+  if (!ddr->ptr || (ddr->prop == nullptr) ||
       (RNA_property_driver_editable(&ddr->ptr, ddr->prop) == false) || (but->flag & BUT_DRIVEN))
   {
     MEM_delete(ddr);
@@ -210,12 +211,11 @@ void UI_OT_eyedropper_driver(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_INTERNAL;
 
   /* properties */
-  RNA_def_enum(ot->srna,
-               "mapping_type",
-               prop_driver_create_mapping_types,
-               0,
-               "Mapping Type",
-               "Method used to match target and driven properties");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("mapping_type")
+      .label("Mapping Type")
+      .description("Method used to match target and driven properties")
+      .items(prop_driver_create_mapping_types);
 }
 
 }  // namespace blender::ui

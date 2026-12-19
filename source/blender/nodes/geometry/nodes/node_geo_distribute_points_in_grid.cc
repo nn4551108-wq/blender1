@@ -216,7 +216,7 @@ static void node_geo_exec(GeoNodeExecParams params)
       break;
   }
 
-  PointCloud *pointcloud = BKE_pointcloud_new_nomain(positions.size());
+  PointCloud *pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points, positions.size());
   pointcloud->positions_for_write().copy_from(positions);
 
   geometry::debug_randomize_point_order(pointcloud);
@@ -240,7 +240,6 @@ static void node_rna(StructRNA *srna)
        0,
        "Grid",
        "Distribute the points in a grid pattern inside of the volume"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   RNA_def_node_enum(srna,

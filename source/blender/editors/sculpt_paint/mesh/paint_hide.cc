@@ -36,6 +36,7 @@
 #include "ED_screen.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "bmesh.hh"
@@ -222,7 +223,7 @@ static void flush_face_changes_node(Mesh &mesh,
   const OffsetIndices<int> faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
 
-  bke::SpanAttributeWriter<bool> hide_poly = attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter<bool> hide_poly = attributes.ensure_for_write_span<bool>(
       ".hide_poly", bke::AttrDomain::Face);
 
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
@@ -267,7 +268,7 @@ static void flush_face_changes(Mesh &mesh, const Span<bool> hide_vert)
 {
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
 
-  bke::SpanAttributeWriter<bool> hide_poly = attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter<bool> hide_poly = attributes.ensure_for_write_span<bool>(
       ".hide_poly", bke::AttrDomain::Face);
 
   bke::mesh_face_hide_from_vert(mesh.faces(), mesh.corner_verts(), hide_vert, hide_poly.span);
@@ -279,7 +280,7 @@ static void flush_edge_changes(Mesh &mesh, const Span<bool> hide_vert)
 {
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
 
-  bke::SpanAttributeWriter<bool> hide_edge = attributes.lookup_or_add_for_write_only_span<bool>(
+  bke::SpanAttributeWriter<bool> hide_edge = attributes.ensure_for_write_only_span<bool>(
       ".hide_edge", bke::AttrDomain::Edge);
   bke::mesh_edge_hide_from_vert(mesh.edges(), hide_vert, hide_edge.span);
   hide_edge.finish();
@@ -295,7 +296,7 @@ static void vert_hide_update(const Depsgraph &depsgraph,
 
   Mesh &mesh = *id_cast<Mesh *>(object.data);
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
-  bke::SpanAttributeWriter<bool> hide_vert = attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter<bool> hide_vert = attributes.ensure_for_write_span<bool>(
       ".hide_vert", bke::AttrDomain::Point);
 
   bool any_changed = false;
@@ -354,9 +355,11 @@ static void grid_hide_update(Depsgraph &depsgraph,
           calc_hide(grids[i], new_hide[i]);
         }
 
-        if (std::all_of(grids.index_range().begin(), grids.index_range().end(), [&](const int i) {
-              return bits::spans_equal(grid_hidden[grids[i]], new_hide[i]);
-            }))
+        if (std::all_of(grids.index_range().begin(),
+                        grids.index_range().end(),
+                        [&](const int i) {
+                          return bits::spans_equal(grid_hidden[grids[i]], new_hide[i]);
+                        }))
         {
           return;
         }
@@ -409,7 +412,7 @@ static void partialvis_update_bmesh_verts(const Set<BMVert *, 0> &verts,
 static void partialvis_update_bmesh_faces(const Set<BMFace *, 0> &faces)
 {
   for (BMFace *f : faces) {
-    if (paint_is_bmesh_face_hidden(f)) {
+    if (BKE_paint_is_bmesh_face_hidden(f)) {
       BM_elem_flag_enable(f, BM_ELEM_HIDDEN);
     }
     else {
@@ -522,7 +525,7 @@ static wmOperatorStatus hide_show_all_exec(bContext *C, wmOperator *op)
   Object &ob = *CTX_data_active_object(C);
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
 
-  const VisAction action = VisAction(RNA_enum_get(op->ptr, "action"));
+  const VisAction action = RNA_enum_get<VisAction>(op->ptr, "action");
 
   bke::pbvh::Tree &pbvh = bke::object::pbvh_ensure(*depsgraph, ob);
 
@@ -639,7 +642,7 @@ static wmOperatorStatus hide_show_masked_exec(bContext *C, wmOperator *op)
   Object &ob = *CTX_data_active_object(C);
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
 
-  const VisAction action = VisAction(RNA_enum_get(op->ptr, "action"));
+  const VisAction action = RNA_enum_get<VisAction>(op->ptr, "action");
 
   bke::pbvh::Tree &pbvh = bke::object::pbvh_ensure(*depsgraph, ob);
 
@@ -682,15 +685,14 @@ static void hide_show_operator_properties(wmOperatorType *ot)
   static const EnumPropertyItem action_items[] = {
       {int(VisAction::Hide), "HIDE", 0, "Hide", "Hide vertices"},
       {int(VisAction::Show), "SHOW", 0, "Show", "Show vertices"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  RNA_def_enum(ot->srna,
-               "action",
-               action_items,
-               int(VisAction::Hide),
-               "Visibility Action",
-               "Whether to hide or show vertices");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("action")
+      .label("Visibility Action")
+      .description("Whether to hide or show vertices")
+      .items(action_items)
+      .default_value(int(VisAction::Hide));
 }
 
 void PAINT_OT_hide_show_masked(wmOperatorType *ot)
@@ -732,7 +734,7 @@ static void invert_visibility_mesh(const Depsgraph &depsgraph,
 
   Mesh &mesh = *id_cast<Mesh *>(object.data);
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
-  bke::SpanAttributeWriter<bool> hide_poly = attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter<bool> hide_poly = attributes.ensure_for_write_span<bool>(
       ".hide_poly", bke::AttrDomain::Face);
 
   undo::push_nodes(depsgraph, object, node_mask, undo::Type::HideFace);
@@ -985,7 +987,7 @@ static void grow_shrink_visibility_mesh(const Depsgraph &depsgraph,
     return;
   }
 
-  bke::SpanAttributeWriter<bool> hide_vert = attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter<bool> hide_vert = attributes.ensure_for_write_span<bool>(
       ".hide_vert", bke::AttrDomain::Point);
   const VArraySpan hide_poly = *attributes.lookup_or_default<bool>(
       ".hide_poly", bke::AttrDomain::Face, false);
@@ -1144,7 +1146,7 @@ static wmOperatorStatus visibility_filter_exec(bContext *C, wmOperator *op)
 
   bke::pbvh::Tree &pbvh = bke::object::pbvh_ensure(depsgraph, object);
 
-  const VisAction mode = VisAction(RNA_enum_get(op->ptr, "action"));
+  const VisAction mode = RNA_enum_get<VisAction>(op->ptr, "action");
 
   IndexMaskMemory memory;
   const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
@@ -1181,7 +1183,7 @@ static wmOperatorStatus visibility_filter_exec(bContext *C, wmOperator *op)
 
 void PAINT_OT_visibility_filter(wmOperatorType *ot)
 {
-  static EnumPropertyItem actions[] = {
+  static const EnumPropertyItem actions[] = {
       {int(VisAction::Show),
        "GROW",
        0,
@@ -1192,7 +1194,6 @@ void PAINT_OT_visibility_filter(wmOperatorType *ot)
        0,
        "Shrink Visibility",
        "Shrink the visibility by one face based on mesh topology"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   ot->name = "Visibility Filter";
@@ -1204,23 +1205,19 @@ void PAINT_OT_visibility_filter(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_enum(ot->srna, "action", actions, int(VisAction::Show), "Action", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("action").label("Action").items(actions).default_value(int(VisAction::Show));
 
-  RNA_def_int(ot->srna,
-              "iterations",
-              1,
-              1,
-              100,
-              "Iterations",
-              "Number of times that the filter is going to be applied",
-              1,
-              100);
-  RNA_def_boolean(
-      ot->srna,
-      "auto_iteration_count",
-      true,
-      "Auto Iteration Count",
-      "Use an automatic number of iterations based on the number of vertices of the sculpt");
+  srna.add_int("iterations")
+      .label("Iterations")
+      .description("Number of times that the filter is going to be applied")
+      .default_value(1)
+      .range(1, 100);
+  srna.add_bool("auto_iteration_count")
+      .label("Auto Iteration Count")
+      .description(
+          "Use an automatic number of iterations based on the number of vertices of the sculpt")
+      .default_value(true);
 }
 
 /** \} */
@@ -1251,12 +1248,21 @@ static void partialvis_gesture_update_mesh(gesture::GestureData &gesture_data)
     return;
   }
 
+  const View3D *v3d = gesture_data.vc.v3d;
+  RegionView3D *rv3d = gesture_data.vc.rv3d;
+  const bool clipping_enabled = RV3D_CLIPPING_ENABLED(v3d, rv3d);
+  if (clipping_enabled) {
+    ED_view3d_clipping_local(rv3d, object->object_to_world().ptr());
+  }
   const bool value = action_to_hide(action);
   const Span<float3> positions = bke::pbvh::vert_positions_eval(depsgraph, *object);
   const Span<float3> normals = bke::pbvh::vert_normals_eval(depsgraph, *object);
   vert_hide_update(
       depsgraph, *object, node_mask, [&](const Span<int> verts, MutableSpan<bool> hide) {
         for (const int i : verts.index_range()) {
+          if (clipping_enabled && ED_view3d_clipping_test(rv3d, positions[verts[i]], true)) {
+            continue;
+          }
           if (gesture::is_affected(gesture_data, positions[verts[i]], normals[verts[i]])) {
             hide[i] = value;
           }
@@ -1274,6 +1280,13 @@ static void partialvis_gesture_update_grids(Depsgraph &depsgraph,
 
   SubdivCCG &subdiv_ccg = *object->runtime->sculpt_session->subdiv_ccg;
 
+  const View3D *v3d = gesture_data.vc.v3d;
+  RegionView3D *rv3d = gesture_data.vc.rv3d;
+  const bool clipping_enabled = RV3D_CLIPPING_ENABLED(v3d, rv3d);
+  if (clipping_enabled) {
+    ED_view3d_clipping_local(rv3d, object->object_to_world().ptr());
+  }
+
   const bool value = action_to_hide(action);
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
   const Span<float3> positions = subdiv_ccg.positions;
@@ -1282,6 +1295,9 @@ static void partialvis_gesture_update_grids(Depsgraph &depsgraph,
     const Span<float3> grid_positions = positions.slice(bke::ccg::grid_range(key, grid));
     const Span<float3> grid_normals = normals.slice(bke::ccg::grid_range(key, grid));
     for (const int i : grid_positions.index_range()) {
+      if (clipping_enabled && ED_view3d_clipping_test(rv3d, grid_positions[i], true)) {
+        continue;
+      }
       if (gesture::is_affected(gesture_data, grid_positions[i], grid_normals[i])) {
         hide[i].set(value);
       }
@@ -1291,7 +1307,19 @@ static void partialvis_gesture_update_grids(Depsgraph &depsgraph,
 
 static void partialvis_gesture_update_bmesh(gesture::GestureData &gesture_data)
 {
+  const View3D *v3d = gesture_data.vc.v3d;
+  RegionView3D *rv3d = gesture_data.vc.rv3d;
+  Object *object = gesture_data.vc.obact;
+
+  const bool clipping_enabled = RV3D_CLIPPING_ENABLED(v3d, rv3d);
+  if (clipping_enabled) {
+    ED_view3d_clipping_local(rv3d, object->object_to_world().ptr());
+  }
+
   const auto selection_test_fn = [&](const BMVert *v) {
+    if (clipping_enabled && ED_view3d_clipping_test(rv3d, v->co, true)) {
+      return false;
+    }
     return gesture::is_affected(gesture_data, v->co, v->no);
   };
 
@@ -1350,8 +1378,8 @@ static void hide_show_init_properties(bContext & /*C*/,
   operation->op.apply_for_symmetry_pass = hide_show_apply_for_symmetry_pass;
   operation->op.end = hide_show_end;
 
-  operation->action = VisAction(RNA_enum_get(op.ptr, "action"));
-  gesture_data.selection_type = gesture::SelectionType(RNA_enum_get(op.ptr, "area"));
+  operation->action = RNA_enum_get<VisAction>(op.ptr, "action");
+  gesture_data.selection_type = RNA_enum_get<gesture::SelectionType>(op.ptr, "area");
 }
 
 static wmOperatorStatus hide_show_gesture_box_exec(bContext *C, wmOperator *op)
@@ -1411,15 +1439,14 @@ static void hide_show_operator_gesture_properties(wmOperatorType *ot)
        0,
        "Inside",
        "Hide or show vertices inside the selection"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  RNA_def_enum(ot->srna,
-               "area",
-               area_items,
-               int(gesture::SelectionType::Inside),
-               "Visibility Area",
-               "Which vertices to hide or show");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("area")
+      .label("Visibility Area")
+      .description("Which vertices to hide or show")
+      .items(area_items)
+      .default_value(int(gesture::SelectionType::Inside));
 }
 
 void PAINT_OT_hide_show(wmOperatorType *ot)

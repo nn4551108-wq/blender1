@@ -11,6 +11,7 @@
 #include "NOD_socket_search_link.hh"
 
 #include "node_function_util.hh"
+#include "node_shader_util.hh"
 
 namespace blender::nodes::node_fn_set_string_case_cc {
 
@@ -20,9 +21,16 @@ enum class Case {
 };
 
 static const EnumPropertyItem case_items[] = {
-    {int(Case::Uppercase), "UPPERCASE", 0, "Uppercase", "Convert all characters to uppercase"},
-    {int(Case::Lowercase), "LOWERCASE", 0, "Lowercase", "Convert all characters to lowercase"},
-    {},
+    {int(Case::Uppercase),
+     "UPPERCASE",
+     0,
+     N_("Uppercase"),
+     N_("Convert all characters to uppercase")},
+    {int(Case::Lowercase),
+     "LOWERCASE",
+     0,
+     N_("Lowercase"),
+     N_("Convert all characters to lowercase")},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -60,7 +68,7 @@ static std::string apply_string_case(const std::string &s, const Case mode)
   }
 
   Array<char, 64> out(len_chars * 4 + 1);
-  BLI_str_utf32_as_utf8(out.data(), utf32.data(), out.size());
+  BLI_str_utf32_as_utf8(out, utf32.data());
   return std::string(out.data());
 }
 
@@ -71,10 +79,10 @@ static void node_gather_link_search_ops(GatherLinkSearchOpParams &params)
   }
 
   if (params.in_out() == SOCK_IN) {
-    for (const EnumPropertyItem *item = case_items; item->identifier != nullptr; item++) {
-      if (item->name != nullptr && item->identifier[0] != '\0') {
-        const int value = item->value;
-        params.add_item(IFACE_(item->name), [value](LinkSearchOpParams &params) {
+    for (const EnumPropertyItem &item : case_items) {
+      if (item.name != nullptr && item.identifier[0] != '\0') {
+        const int value = item.value;
+        params.add_item(IFACE_(item.name), [value](LinkSearchOpParams &params) {
           bNode &node = params.add_node("FunctionNodeSetStringCase"_ustr);
           bke::node_find_socket(node, SOCK_IN, "Case"_ustr)
               ->default_value_typed<bNodeSocketValueMenu>()
@@ -105,7 +113,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  fn_cmp_node_type_base(&ntype, "FunctionNodeSetStringCase"_ustr);
+  common_node_type_base(&ntype, "FunctionNodeSetStringCase"_ustr);
   ntype.ui_name = "Set String Case";
   ntype.ui_description = "Convert the case of a string";
   ntype.nclass = NODE_CLASS_CONVERTER;

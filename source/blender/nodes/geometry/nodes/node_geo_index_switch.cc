@@ -5,6 +5,7 @@
 #include <fmt/format.h>
 
 #include "node_geometry_util.hh"
+#include "shader/node_shader_util.hh"
 
 #include "UI_interface_c.hh"
 #include "UI_interface_layout.hh"
@@ -149,6 +150,7 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
+  layout.prop(ptr, "data_type", UI_ITEM_NONE, "", ICON_NONE);
   bNode &node = *static_cast<bNode *>(ptr->data);
   NodeIndexSwitch &storage = node_storage(node);
   if (ui::Layout *panel = layout.panel(C, "index_switch_items", false, IFACE_("Items"))) {
@@ -335,10 +337,10 @@ class LazyFunctionForIndexSwitchNode : public LazyFunction {
   {
     SocketValueVariant index_variant = params.get_input<SocketValueVariant>(0);
     if (index_variant.is_context_dependent_field() && can_be_field_) {
-      this->execute_field(index_variant.get<Field<int>>(), params);
+      this->execute_field(index_variant.ensure_type<Field<int>>(), params);
     }
     else {
-      this->execute_single(index_variant.get<int>(), params);
+      this->execute_single(index_variant.ensure_type<int>(), params);
     }
   }
 
@@ -397,7 +399,7 @@ class LazyFunctionForIndexSwitchNode : public LazyFunction {
     GField output_field(FieldOperation::from(std::move(switch_fn), std::move(input_fields)));
 
     void *output_ptr = params.get_output_data_ptr(0);
-    SocketValueVariant::ConstructIn(output_ptr, std::move(output_field));
+    SocketValueVariant::construct_in(output_ptr, std::move(output_field));
     params.output_set(0);
   }
 };
@@ -410,8 +412,8 @@ class IndexSwitchOperation : public NodeOperation {
 
   void execute() override
   {
-    Result &output = this->get_result("Output");
-    const int index = this->get_input("Index").get_single_value_default<int>();
+    Result &output = this->get_result("Output"_ustr);
+    const int index = this->get_input("Index"_ustr).get_single_value_default<int>();
     const NodeIndexSwitch &storage = node_storage(node());
 
     if (!IndexRange(storage.items_num).contains(index)) {
@@ -419,10 +421,15 @@ class IndexSwitchOperation : public NodeOperation {
       return;
     }
 
-    const std::string identifier = IndexSwitchItemsAccessor::socket_identifier_for_item(
-        storage.items[index]);
+    const UString identifier = UString(
+        IndexSwitchItemsAccessor::socket_identifier_for_item(storage.items[index]));
     const Result &input = this->get_input(identifier);
     output.share_data(input);
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    return false;
   }
 };
 
@@ -431,19 +438,20 @@ static NodeOperation *get_compositor_operation(Context &context, const bNode &no
   return new IndexSwitchOperation(context, node);
 }
 
-static const EnumPropertyItem *data_type_items_callback(bContext * /*C*/,
-                                                        PointerRNA *ptr,
-                                                        PropertyRNA * /*prop*/,
-                                                        bool *r_free)
+static Span<EnumPropertyItem> data_type_items_callback(bContext * /*C*/,
+                                                       PointerRNA *ptr,
+                                                       PropertyRNA * /*prop*/,
+                                                       Vector<EnumPropertyItem> &r_items)
 {
-  *r_free = true;
   const bNodeTree &ntree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
   bke::bNodeTreeType *ntree_type = ntree.typeinfo;
   return enum_items_filter(
-      rna_enum_node_socket_data_type_items, [&](const EnumPropertyItem &item) -> bool {
+      rna_enum_node_socket_data_type_items,
+      [&](const EnumPropertyItem &item) -> bool {
         bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(item.value);
         return ntree_type->valid_socket_type(ntree_type, socket_type);
-      });
+      },
+      r_items);
 }
 
 static void node_rna(StructRNA *srna)
@@ -505,7 +513,7 @@ static void register_node()
 {
   static bke::bNodeType ntype;
 
-  geo_cmp_node_type_base(&ntype, "GeometryNodeIndexSwitch"_ustr, GEO_NODE_INDEX_SWITCH);
+  common_node_type_base(&ntype, "GeometryNodeIndexSwitch"_ustr, GEO_NODE_INDEX_SWITCH);
   ntype.ui_name = "Index Switch";
   ntype.ui_description = "Choose between an arbitrary number of values with an index";
   ntype.enum_name_legacy = "INDEX_SWITCH";
