@@ -62,7 +62,8 @@ static int node_shader_gpu_tex_image(GPUMaterial *mat,
   GPUNodeLink **texco = &in[0].link;
   if (!*texco) {
     *texco = GPU_attribute(mat, CD_AUTO_FROM_NAME, "");
-    node_shader_gpu_bump_tex_coord(mat, node, texco);
+    GPU_node_graph_link(
+        GPU_material_node_graph(*mat), "differentiate_texco_float4", {*texco}, {texco});
   }
 
   node_shader_gpu_tex_mapping(mat, node, in, out);
