@@ -1556,10 +1556,10 @@ if(WITH_IO_GREASE_PENCIL AND TEST_SRC_DIR_EXISTS)
 endif()
 
 if(WITH_CODEC_FFMPEG AND TEST_SRC_DIR_EXISTS)
-  add_python_test(
+  add_blender_test(
     ffmpeg
-    ${CMAKE_CURRENT_LIST_DIR}/ffmpeg_tests.py
-    --blender "${TEST_BLENDER_EXE}"
+    --python ${CMAKE_CURRENT_LIST_DIR}/ffmpeg_tests.py
+    --
     --testdir "${TEST_SRC_DIR}/ffmpeg"
   )
 endif()
