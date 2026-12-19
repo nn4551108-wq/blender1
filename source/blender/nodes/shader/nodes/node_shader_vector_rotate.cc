@@ -30,12 +30,7 @@ static void sh_node_vector_rotate_declare(NodeDeclarationBuilder &b)
   b.use_custom_socket_order();
   b.allow_any_socket_order();
   b.add_default_layout();
-
-  b.add_input<decl::Vector>("Vector"_ustr)
-      .min(0.0f)
-      .max(1.0f)
-      .hide_value()
-      .default_input_type(NODE_DEFAULT_INPUT_AUTO);
+  b.add_input<decl::Vector>("Vector"_ustr).min(0.0f).max(1.0f).hide_value();
   b.add_output<decl::Vector>("Vector"_ustr).align_with_previous();
   b.add_input<decl::Vector>("Center"_ustr).description("Point to rotate around");
   b.add_input<decl::Vector>("Axis"_ustr)

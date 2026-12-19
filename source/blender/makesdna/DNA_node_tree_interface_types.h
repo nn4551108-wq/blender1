@@ -126,9 +126,14 @@ enum NodeDefaultInputType : short {
   NODE_DEFAULT_INPUT_SCENE_FRAME = 8,
   NODE_DEFAULT_INPUT_UNIFORM_IMAGE_COORDINATES = 9,
   NODE_DEFAULT_INPUT_SELF_OBJECT = 10,
+  /* For shader node group sockets, automatically use the default input type of
+   * the socket it is linked to inside the group. */
   NODE_DEFAULT_INPUT_AUTO = 11,
+  /* Generated texture coordinates. */
   NODE_DEFAULT_INPUT_GENERATED = 12,
+  /* UV texture coordinates. */
   NODE_DEFAULT_INPUT_UV = 13,
+  /* Tangent along surface. */
   NODE_DEFAULT_INPUT_TANGENT = 14,
 };
 

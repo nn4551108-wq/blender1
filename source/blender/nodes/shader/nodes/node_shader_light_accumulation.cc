@@ -21,22 +21,22 @@ static void node_declare(NodeDeclarationBuilder &b)
    * `shader_tree_tag_by_ancestor` and `shader_tree_link_error` are updated accordingly.  */
   b.add_input<decl::Color>("Diffuse Light"_ustr)
       .default_value({0.0f, 0.0f, 0.0f, 1.0f})
-      .default_input_type(NODE_DEFAULT_INPUT_AUTO);
+      .hide_value();
   b.add_input<decl::Color>("Diffuse Color"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
-      .default_input_type(NODE_DEFAULT_INPUT_AUTO);
+      .hide_value();
   b.add_input<decl::Color>("Glossy Light"_ustr)
       .default_value({0.0f, 0.0f, 0.0f, 1.0f})
-      .default_input_type(NODE_DEFAULT_INPUT_AUTO);
+      .hide_value();
   b.add_input<decl::Color>("Glossy Color"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
-      .default_input_type(NODE_DEFAULT_INPUT_AUTO);
+      .hide_value();
   b.add_input<decl::Color>("Transmission Light"_ustr)
       .default_value({0.0f, 0.0f, 0.0f, 1.0f})
-      .default_input_type(NODE_DEFAULT_INPUT_AUTO);
+      .hide_value();
   b.add_input<decl::Color>("Transmission Color"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
-      .default_input_type(NODE_DEFAULT_INPUT_AUTO);
+      .hide_value();
 
   b.add_input<decl::Float>("Weight"_ustr).available(is_gpu_internal);
   b.add_input<decl::Int>("LightIndex"_ustr).available(is_gpu_internal);
