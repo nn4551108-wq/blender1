@@ -1434,10 +1434,10 @@ if(WITH_ALEMBIC AND TEST_SRC_DIR_EXISTS)
   get_filename_component(real_include_dir ${ALEMBIC_INCLUDE_DIR} REALPATH)
   get_filename_component(ALEMBIC_ROOT_DIR ${real_include_dir} DIRECTORY)
 
-  add_python_test(
+  add_blender_test(
     io_alembic_export_tests
-    ${CMAKE_CURRENT_LIST_DIR}/alembic_export_tests.py
-    --blender "${TEST_BLENDER_EXE}"
+    --python ${CMAKE_CURRENT_LIST_DIR}/alembic_export_tests.py
+    --
     --testdir "${TEST_SRC_DIR}/alembic"
     --alembic-root "${ALEMBIC_ROOT_DIR}"
   )
