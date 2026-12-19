@@ -3,3 +3,4 @@ Referenced by commit 7f4096be412, Core: treat already-existing directory as 'ok'
 Referenced by issue #165255, Fix #165230: Regression: rendering to the current directory broken
 Referenced by issue #165230, Regression: rendering to the current directory (filename-only) broken
 Referenced by issue #145173, Core: treat already-existing directory as 'ok' in recursive mkdir
+Referenced by issue #168412, Stereoscopic Rendering with Placeholders turned on creates extra 0 byte files
