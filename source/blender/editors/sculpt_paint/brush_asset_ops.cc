@@ -68,6 +68,7 @@ static wmOperatorStatus brush_asset_activate_exec(bContext *C, wmOperator *op)
      * purposes, this is an acceptable workaround for now until a proper python API is created
      * for this use case. */
     asset::list::storage_fetch_blocking(asset_system::all_library_reference(), *C);
+    asset::list::storage_fetch_blocking(asset_system::current_file_library_reference(), *C);
   }
   const asset_system::AssetRepresentation *asset =
       asset::operator_asset_reference_props_get_asset_from_all_library(*C, *op->ptr, op->reports);

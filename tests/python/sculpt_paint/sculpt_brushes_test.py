@@ -573,6 +573,66 @@ class MeshBrushTests(unittest.TestCase):
         self._activate_brush("Erase Multires Displacement")
         self._check_stroke(BackendType.MULTIRES, AttributeType.POSITION)
 
+class MeshBrushTextureTests(unittest.TestCase):
+    def _initialize(self, backend):
+        """
+        Reset the file to the initial working state, unfortunately `setUp` does not work with subTest if using the
+        latter as parameterized tests.
+        """
+        bpy.ops.wm.open_mainfile(
+            filepath=str(
+                args.testdir /
+                "brush_textures/sculpt_local_brush.blend"),
+            load_ui=False)
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.ed.undo_push()
+        generate_monkey(backend)
+        bpy.ops.sculpt.sculptmode_toggle()
+
+    def _activate_local_brush(self):
+        """
+        Activate a specified brush
+        """
+        result = bpy.ops.brush.asset_activate(
+            asset_library_type='LOCAL',
+            relative_asset_identifier="Brush/Texture Test")
+        self.assertEqual({'FINISHED'}, result)
+
+    def _load_image_to_texture(self, texture_name, image_name):
+        texture = bpy.data.textures[texture_name]
+        texture.image = bpy.data.images.load("//{}".format(image_name))
+
+    def _perform_stroke(self):
+        context_override = bpy.context.copy()
+        set_view3d_context_override(context_override)
+        with bpy.context.temp_override(**context_override):
+            bpy.ops.sculpt.brush_stroke(
+                stroke=generate_stroke(
+                    context_override),
+                override_location=True, **opts)
+
+
+    def test_vdm_brush_creates_valid_data(self):
+        for backend in BackendType:
+            with self.subTest(backend):
+                self._initialize(backend)
+                self._activate_local_brush()
+
+                brush = bpy.context.tool_settings.sculpt.brush
+                brush.use_color_as_displacement = True
+                self._load_image_to_texture("Texture", "red_64_64.png")
+
+                initial_data = get_attribute_data(backend, AttributeType.POSITION)
+                self._perform_stroke()
+                new_data = get_attribute_data(backend, AttributeType.POSITION)
+
+                all_valid = all([not math.isinf(pos) and not math.isnan(pos) for pos in new_data])
+                any_different = any([orig != new for (orig, new) in zip(initial_data, new_data)])
+                self.assertTrue(all_valid, "All position components should be rational values")
+                self.assertTrue(any_different, "At least one position should be different from its original value")
+
+
+
 
 def main():
     global args

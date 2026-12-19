@@ -77,7 +77,10 @@ static const asset_system::AssetRepresentation *get_local_asset_from_weak_ref(
   list::storage_fetch(&library_ref, &C);
 
   const asset_system::AssetRepresentation *matching_asset = nullptr;
+  printf("%s\n", __func__);
   list::iterate(library_ref, [&](asset_system::AssetRepresentation &asset) {
+    AssetWeakReference current_weak_ref = asset.make_weak_reference();
+    printf("Comparing '%s' to '%s'\n", current_weak_ref.relative_asset_identifier, weak_ref.relative_asset_identifier);
     if (asset.make_weak_reference() == weak_ref) {
       matching_asset = &asset;
       return false;
@@ -113,8 +116,11 @@ const asset_system::AssetRepresentation *find_asset_from_weak_ref(
     return nullptr;
   }
 
+  printf("%s\n", __func__);
   const asset_system::AssetRepresentation *matching_asset = nullptr;
   list::iterate(library_ref, [&](asset_system::AssetRepresentation &asset) {
+    AssetWeakReference current_weak_ref = asset.make_weak_reference();
+    printf("Comparing '%s' to '%s'\n", current_weak_ref.relative_asset_identifier, weak_ref.relative_asset_identifier);
     if (asset.make_weak_reference() == weak_ref) {
       matching_asset = &asset;
       return false;
