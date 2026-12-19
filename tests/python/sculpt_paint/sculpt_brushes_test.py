@@ -204,6 +204,110 @@ class MeshBrushTests(unittest.TestCase):
         self.assertEqual(right_changed_without, 0)
         self.assertEqual(right_changed_with, left_changed_without)
         self.assertAlmostEqual(max_right_disp_with, max_left_disp_with, places=5)
+    
+    def test_draw_brush_gravity_x_symmetry(self):
+        from bpy_extras.view3d_utils import location_3d_to_region_2d
+        from mathutils import Vector
+
+        def run_stroke(gravity):
+            self._initialize(BackendType.MESH)
+            self._activate_brush("Draw")
+
+            obj = bpy.context.active_object
+            mesh = obj.data
+            mesh.use_mirror_x = True
+
+            sculpt = bpy.context.tool_settings.sculpt
+            sculpt.brush.use_unified_size = False
+            sculpt.brush.size = 10
+
+            empty = bpy.data.objects.new("GravityObj", None)
+            bpy.context.collection.objects.link(empty)
+            empty.rotation_euler = (0.0, math.radians(45.0), 0.0)
+            bpy.context.view_layer.update()
+
+            sculpt.gravity_object = empty
+            sculpt.gravity = gravity
+
+            initial_positions = [v.co.copy() for v in mesh.vertices]
+
+            context_override = bpy.context.copy()
+            set_view3d_context_override(context_override)
+
+            region = context_override["region"]
+            rv3d = context_override["area"].spaces.active.region_3d
+
+            candidates = [
+                v for v in mesh.vertices
+                if -0.8 < v.co.x < -0.5
+                and -0.2 < v.co.z < 0.3
+                and v.co.y < -0.4
+            ]
+            self.assertTrue(candidates, "No suitable front-facing vertex found")
+            target_v = min(candidates, key=lambda v: v.co.y)
+
+            screen_co = location_3d_to_region_2d(
+                region,
+                rv3d,
+                obj.matrix_world @ target_v.co,
+            )
+            self.assertIsNotNone(screen_co)
+
+            stroke = [
+                {
+                    "name": "stroke",
+                    "mouse": (screen_co.x + i, screen_co.y),
+                    "mouse_event": (screen_co.x + i, screen_co.y),
+                    "is_start": (i == 0),
+                    "location": (0, 0, 0),
+                    "pressure": 1.0,
+                    "time": 1.0,
+                    "size": 10.0,
+                    "x_tilt": 0.0,
+                    "y_tilt": 0.0,
+                }
+                for i in range(5)
+            ]
+
+            with bpy.context.temp_override(**context_override):
+                result = bpy.ops.sculpt.brush_stroke(
+                    stroke=stroke,
+                    override_location=True,
+                )
+
+            self.assertIn("FINISHED", result)
+
+            return initial_positions, [v.co.copy() for v in mesh.vertices]
+
+        initial, no_gravity = run_stroke(0.0)
+        _, with_gravity = run_stroke(0.5)
+
+        gravity_displacement = [
+            after - before
+            for after, before in zip(with_gravity, no_gravity)
+        ]
+
+        left_gravity = [
+            delta for vertex, delta in zip(initial, gravity_displacement)
+            if vertex.x < -1e-5
+        ]
+
+        right_gravity = [
+            delta for vertex, delta in zip(initial, gravity_displacement)
+            if vertex.x > 1e-5
+        ]
+
+        self.assertTrue(left_gravity)
+        self.assertTrue(right_gravity)
+
+        sum_left = sum(left_gravity, Vector((0.0, 0.0, 0.0)))
+        sum_right = sum(right_gravity, Vector((0.0, 0.0, 0.0)))
+
+        self.assertGreater(max(delta.length for delta in left_gravity), 1e-3)
+        self.assertGreater(max(delta.length for delta in right_gravity), 1e-3)
+
+        self.assertAlmostEqual(sum_right.x, -sum_left.x, places=4)
+        self.assertAlmostEqual(sum_right.z, sum_left.z, places=4)
         
     def test_grab_brush_x_symmetry(self):
         from bpy_extras.view3d_utils import location_3d_to_region_2d
