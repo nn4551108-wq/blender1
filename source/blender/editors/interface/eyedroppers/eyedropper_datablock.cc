@@ -17,6 +17,7 @@
 #include "DNA_object_types.h"
 #include "DNA_screen_types.h"
 
+#include "BLI_listbase.hh"
 #include "BLI_math_vector_c.hh"
 #include "BLI_string_utf8.hh"
 
@@ -31,6 +32,7 @@
 
 #include "WM_api.hh"
 #include "WM_types.hh"
+#include "wm_event_system.hh"
 
 #include "ED_outliner.hh"
 #include "ED_screen.hh"
@@ -116,6 +118,19 @@ static void datadropper_exit(bContext *C, wmOperator *op)
 {
   wmWindow *win = CTX_wm_window(C);
 
+#ifdef __APPLE__
+  /* The window handling confirmation or cancellation owns the final cleanup. Unlink the
+   * other handlers before the window manager frees the shared operator. This also runs
+   * when closing a participating window. */
+  for (wmWindow &other : CTX_wm_manager(C)->windows) {
+    if (&other != win && WM_operator_find_modal_by_type(&other, op->type) == op) {
+      WM_event_remove_modal_handler(&other.runtime->modalhandlers, op, false);
+      WM_cursor_modal_restore(&other);
+      WM_window_status_area_tag_redraw(&other);
+      WM_event_add_mousemove(&other);
+    }
+  }
+#endif
   WM_cursor_modal_restore(win);
 
   if (op->customdata) {
@@ -295,6 +310,19 @@ static wmOperatorStatus datadropper_modal(bContext *C, wmOperator *op, const wmE
   return OPERATOR_RUNNING_MODAL;
 }
 
+#ifdef __APPLE__
+static bool datadropper_window_available(const wmWindow &win)
+{
+  /* The Screen Editing key-map is always present, even in an idle window. */
+  for (const wmEventHandler &handler : win.runtime->modalhandlers) {
+    if (ELEM(handler.type, WM_HANDLER_TYPE_OP, WM_HANDLER_TYPE_UI)) {
+      return false;
+    }
+  }
+  return WM_cursor_modal_is_set_ok(&win);
+}
+#endif
+
 /* Modal Operator init */
 static wmOperatorStatus datadropper_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
@@ -307,6 +335,17 @@ static wmOperatorStatus datadropper_invoke(bContext *C, wmOperator *op, const wm
 
     /* add temp handler */
     WM_event_add_modal_handler(C, op);
+#ifdef __APPLE__
+    /* Cocoa delivers mouse events to the window under the cursor, even while the
+     * eyedropper is active in another window. Use its local coordinates and the
+     * usual modal key-map. Leave windows with active modal handlers alone. */
+    for (wmWindow &other : CTX_wm_manager(C)->windows) {
+      if (&other != win && datadropper_window_available(other)) {
+        WM_cursor_modal_set(&other, WM_CURSOR_EYEDROPPER);
+        WM_event_add_modal_handler_ex(&other, nullptr, nullptr, op);
+      }
+    }
+#endif
 
     return OPERATOR_RUNNING_MODAL;
   }

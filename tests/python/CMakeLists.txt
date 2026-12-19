@@ -1825,6 +1825,7 @@ if(WITH_UI_TESTS)
   # list explicitly so changes bisecting/updated are sure to re-run CMake.
   set(_ui_tests
     test_editor_types.test_open_editor_types
+    test_eyedropper.object_eyedropper_windows
     test_search_in_editors.test_properties_search
     test_search_in_editors.test_outliner_search
     test_search_in_editors.test_dopesheet_search
