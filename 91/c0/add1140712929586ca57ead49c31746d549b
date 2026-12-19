@@ -1,2 +1,2 @@
 Referenced by issue #168396, Render artifacts with certain compositor scenes/compositor setups
-Referenced by issue #168402, Crash using oneAPI + CPU rendering with Cycle stexture cache
+Referenced by issue #168402, Crash using oneAPI + CPU rendering with Cycles texture cache
