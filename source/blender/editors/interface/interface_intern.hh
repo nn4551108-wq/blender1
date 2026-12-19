@@ -434,6 +434,8 @@ struct ButtonPush : public Button {
 
 /** Derived struct for #ButtonType::Num */
 struct ButtonNumber : public Button {
+  /** Drag sensitivity can differ from the unit-aligned arrow increment. */
+  float drag_step_size = 0.0f;
   float step_size = 0.0f;
   float precision = 0.0f;
 };

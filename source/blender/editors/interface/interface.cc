@@ -3258,14 +3258,14 @@ static void get_but_string_unit(
       str, get_but_scale_unit(but, value), precision, unit_type, *unit, pad, do_suffix);
 }
 
-static float get_but_step_unit(Button *but, float step_default)
+static float get_but_step_unit(Button *but, float step_default, int system)
 {
   const int unit_type = RNA_SUBTYPE_UNIT_VALUE(button_unit_type_get(but));
   const double step_orig = double(step_default) * double(UI_PRECISION_FLOAT_SCALE);
   /* Scaling up 'step_orig ' here is a bit arbitrary,
    * its just giving better scales from user POV */
   const double scale_step = get_but_scale_unit(but, step_orig * 10);
-  const double step = BKE_unit_closest_scalar(scale_step, but->block->unit->system, unit_type);
+  const double step = BKE_unit_closest_scalar(scale_step, system, unit_type);
 
   /* -1 is an error value */
   if (step == -1.0f) {
@@ -3273,8 +3273,7 @@ static float get_but_step_unit(Button *but, float step_default)
   }
 
   const double scale_unit = get_but_scale_unit(but, 1.0);
-  const double step_unit = BKE_unit_closest_scalar(
-      scale_unit, but->block->unit->system, unit_type);
+  const double step_unit = BKE_unit_closest_scalar(scale_unit, system, unit_type);
   double step_final;
 
   BLI_assert(step > 0.0);
@@ -5306,11 +5305,19 @@ static Button *def_but_rna(Block *block,
   if ((proptype == PROP_FLOAT) && button_is_unit(but)) {
     if (type == ButtonType::Num) {
       ButtonNumber *number_but = static_cast<ButtonNumber *>(but);
-      number_but->step_size = get_but_step_unit(but, number_but->step_size);
+      const float step_default = number_but->step_size;
+      number_but->step_size = get_but_step_unit(but, step_default, block->unit->system);
+      /* Use the same physical distance per pixel for both length systems. The gap between
+       * inches and thou otherwise makes small Imperial steps much too slow (see #165770).
+       * Keep arrow clicks and snapping in the scene's units. */
+      number_but->drag_step_size = (block->unit->system == USER_UNIT_IMPERIAL &&
+                                    button_unit_type_get(but) == PROP_UNIT_LENGTH) ?
+                                       get_but_step_unit(but, step_default, USER_UNIT_METRIC) :
+                                       number_but->step_size;
     }
     if (type == ButtonType::NumSlider) {
       ButtonNumberSlider *number_but = static_cast<ButtonNumberSlider *>(but);
-      number_but->step_size = get_but_step_unit(but, number_but->step_size);
+      number_but->step_size = get_but_step_unit(but, number_but->step_size, block->unit->system);
     }
   }
 
@@ -6667,6 +6674,7 @@ void button_number_step_size_set(Button *but, float step_size)
   BLI_assert(but->type == ButtonType::Num);
 
   but_number->step_size = step_size;
+  but_number->drag_step_size = step_size;
   BLI_assert(step_size > 0);
 }
 

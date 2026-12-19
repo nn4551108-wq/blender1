@@ -103,6 +103,51 @@ def _button_reset_value(wm, region, data, prop, t, e, expected_value, index=0):
     t.assertEqual(getattr(data, prop), expected_value)
 
 
+def test_unit_number_button_drag_sensitivity():
+    import bpy
+
+    e, t = _test_vars(window := _test_window())
+    wm = bpy.context.window_manager
+    units = bpy.context.scene.unit_settings
+    mod = bpy.data.objects["Cube"].modifiers.new(name="Solidify", type='SOLIDIFY')
+    area = next(a for a in window.screen.areas if a.type == 'PROPERTIES')
+    area.spaces.active.context = 'MODIFIER'
+    yield
+    yield
+    region = next(r for r in area.regions if r.type == 'WINDOW')
+
+    def drag(system, unit, *, fine=False):
+        # Leave the active button so the next drag uses the new unit settings.
+        yield e.cursor_position_set(window.width // 2, window.height // 2, move=True)
+        yield
+        units.system = system
+        units.length_unit = unit
+        mod.thickness = 0.0
+        area.tag_redraw()
+        yield
+        yield
+
+        xy = wm.try_activate_rna_button(region, mod, "thickness", 'HIGHLIGHT')
+        t.assertTrue(xy)
+        x, y = xy
+        mouse = e.shift.leftmouse if fine else e.leftmouse
+        yield from mouse.cursor_motion([(x + dx, y) for dx in range(0, 101, 10)])
+        yield
+        return mod.thickness
+
+    metric = yield from drag('METRIC', 'METERS')
+    t.assertGreater(metric, 0.0)
+    for unit in ('FEET', 'INCHES', 'ADAPTIVE'):
+        imperial = yield from drag('IMPERIAL', unit)
+        t.assertAlmostEqual(imperial, metric, places=6, msg=unit)
+
+    fine_metric = yield from drag('METRIC', 'METERS', fine=True)
+    fine_imperial = yield from drag('IMPERIAL', 'FEET', fine=True)
+    t.assertGreater(fine_metric, 0.0)
+    t.assertLess(fine_metric, metric)
+    t.assertAlmostEqual(fine_imperial, fine_metric, places=6)
+
+
 def test_string_buttons_interactions():
     _register()
     e, t = _test_vars(window := _test_window())

@@ -6015,9 +6015,9 @@ static bool numedit_but_NUM(ButtonNumber *but,
                               0;
 
     /* Mouse location isn't screen clamped to the screen so use a linear mapping
-     * 2px == 1-int, or 1px == 1-ClickStep */
+     * 2px == 1-int, or 1px == 1 drag step */
     if (is_float) {
-      fac *= 0.01f * but->step_size;
+      fac *= 0.01f * but->drag_step_size;
       switch (scale_type) {
         case PROP_SCALE_LINEAR: {
           tempf = float(data->startvalue) + float(mx - data->dragstartx) * fac;
