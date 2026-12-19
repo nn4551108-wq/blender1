@@ -18,3 +18,4 @@ Referenced by issue #168405, Vulkan crash when stopping OpenXR after Voxel Remes
 Referenced by issue #168403, Compositor: Large image alpha is cropped when using the GPU
 Referenced by issue #168409, Blender Crashes when making a new material
 Referenced by issue #167924, "K" (knife tool) crashes Blender
+Referenced by issue #168412, Stereoscopic Rendering with Placeholders turned on creates extra 0 byte files
