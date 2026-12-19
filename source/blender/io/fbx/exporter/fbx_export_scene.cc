@@ -26,6 +26,7 @@
 #include "BKE_modifier.hh"
 #include "BKE_object.hh"
 #include "BKE_report.hh"
+#include "BKE_subdiv_modifier.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_math_vector.hh"
@@ -41,7 +42,6 @@
 #include "DNA_scene_types.h"
 #include "IMB_colormanagement.hh"
 #include "IO_mesh_utils.hh"
-#include "IO_subdiv_disabler.hh"
 
 namespace blender::io::fbx {
 
@@ -476,59 +476,76 @@ static ufbxw_light export_light(FbxExportContext &ctx,
   return flight;
 }
 
-static bool applies_mesh_modifiers(const FbxExportContext &ctx,
-                                   const FbxExportNode &record,
-                                   Object &object)
+static const SubsurfModifierData *export_subdiv_modifier(const FbxExportContext &ctx,
+                                                         const FbxExportNode &record,
+                                                         Object &object)
 {
+  if (!ctx.params.export_subdivision || record.instance_mesh || object.type != OB_MESH) {
+    return nullptr;
+  }
+
+  /* FBX needs separate viewport and render levels from the modifier itself. */
+  const Mesh *cage = BKE_object_get_evaluated_mesh_no_subsurf(&object);
+  const SubsurfRuntimeData *runtime = cage ? cage->runtime->subsurf_runtime_data : nullptr;
+  if (ctx.params.apply_modifiers && !runtime) {
+    return nullptr;
+  }
+
+  const Scene *scene = DEG_get_evaluated_scene(ctx.depsgraph);
+  const int mode = ctx.params.evaluation_mode == DAG_EVAL_RENDER ? eModifierMode_Render :
+                                                                   eModifierMode_Realtime;
+  for (ModifierData *md = object.modifiers.last(); md; md = md->prev) {
+    if (md->type == eModifierType_ParticleSystem || !BKE_modifier_is_enabled(scene, md, mode)) {
+      continue;
+    }
+    if (md->type != eModifierType_Subsurf ||
+        (ctx.params.apply_modifiers && md->runtime != runtime))
+    {
+      return nullptr;
+    }
+    const auto *subdiv = reinterpret_cast<const SubsurfModifierData *>(md);
+    return subdiv->subdivType == SUBSURF_TYPE_CATMULL_CLARK ? subdiv : nullptr;
+  }
+  return nullptr;
+}
+
+struct MeshModifiers {
+  const SubsurfModifierData *subdiv;
+  bool apply;
+};
+
+static MeshModifiers mesh_modifiers_for_export(const FbxExportContext &ctx,
+                                               const FbxExportNode &record,
+                                               Object &object)
+{
+  const SubsurfModifierData *subdiv = export_subdiv_modifier(ctx, record, object);
   if (!ctx.params.apply_modifiers) {
-    return false;
+    return {subdiv, false};
   }
   const Scene *scene = DEG_get_evaluated_scene(ctx.depsgraph);
   const int mode = ctx.params.evaluation_mode == DAG_EVAL_RENDER ? eModifierMode_Render :
                                                                    eModifierMode_Realtime;
   for (ModifierData &modifier : object.modifiers) {
+    if (subdiv && &modifier == &subdiv->modifier) {
+      continue;
+    }
     if (BKE_modifier_is_enabled(scene, &modifier, mode) &&
         !is_skin_modifier(ctx, record, modifier))
     {
-      return true;
+      return {subdiv, true};
     }
   }
-  return false;
+  return {subdiv, false};
 }
 
-/* The Catmull-Clark modifier to export. When applying modifiers, it is the one that
- * SubdivModifierDisabler disabled. */
-static const SubsurfModifierData *export_subdiv_modifier(const FbxExportContext &ctx,
-                                                         const Object &object)
-{
-  if (!ctx.params.export_subdivision) {
-    return nullptr;
-  }
-  const ModifierData *subdiv = nullptr;
-  if (ctx.params.apply_modifiers) {
-    for (const ModifierData &modifier : object.modifiers) {
-      if (modifier.type == eModifierType_Subsurf &&
-          (modifier.mode & eModifierMode_DisableTemporary))
-      {
-        subdiv = &modifier;
-      }
-    }
-  }
-  else {
-    const ModifierMode mode = ctx.params.evaluation_mode == DAG_EVAL_RENDER ?
-                                  eModifierMode_Render :
-                                  eModifierMode_Realtime;
-    subdiv = io::SubdivModifierDisabler::get_subdiv_modifier(
-        DEG_get_input_scene(ctx.depsgraph), &object, mode);
-  }
-  return reinterpret_cast<const SubsurfModifierData *>(subdiv);
-}
+/* Linked meshes can have different subdivision modifiers even when exporting the original mesh. */
+using MeshMap = Map<std::pair<const ID *, const SubsurfModifierData *>, FbxExportMesh>;
 
 static void export_mesh_data(FbxExportContext &ctx,
                              const FbxExportNode &record,
                              Object &object,
-                             const bool apply_mesh_modifiers,
-                             Map<const ID *, FbxExportMesh> &meshes)
+                             const MeshModifiers &modifiers,
+                             MeshMap &meshes)
 {
   const Mesh *original_mesh = !record.instance_mesh && record.object->type == OB_MESH ?
                                   id_cast<const Mesh *>(record.object->data) :
@@ -536,7 +553,7 @@ static void export_mesh_data(FbxExportContext &ctx,
   const Key *shape_keys = original_mesh ? original_mesh->key : nullptr;
   const bool skinned = !record.skin_armatures.is_empty();
   if (!shape_keys || shape_keys->block.is_empty() || shape_keys->block.is_single() ||
-      apply_mesh_modifiers)
+      modifiers.apply)
   {
     shape_keys = nullptr;
   }
@@ -545,12 +562,16 @@ static void export_mesh_data(FbxExportContext &ctx,
    * shape mix, so importing it with the exported shape weights would apply the shape keys twice.
    * Meta-balls have no modifiers, and only their evaluated object has a mesh. */
   const bool apply_modifiers = original_mesh ?
-                                   apply_mesh_modifiers :
+                                   modifiers.apply :
                                    ctx.params.apply_modifiers || record.object->type == OB_MBALL;
+  const SubsurfModifierData *subdiv = modifiers.subdiv;
   MeshCoerceForExport prepared;
-  const Mesh *mesh = record.instance_mesh ? record.instance_mesh :
-                                            mesh_coerce_for_export_setup(
-                                                prepared, ctx.depsgraph, &object, apply_modifiers);
+  const Mesh *mesh = record.instance_mesh;
+  if (!mesh) {
+    mesh = subdiv && apply_modifiers ?
+               BKE_object_get_evaluated_mesh_no_subsurf(&object) :
+               mesh_coerce_for_export_setup(prepared, ctx.depsgraph, &object, apply_modifiers);
+  }
   const bool is_wire_curve = record.object->type == OB_CURVES_LEGACY &&
                              ctx.params.export_loose_edges;
   if (!mesh && (original_mesh || is_wire_curve) && apply_modifiers) {
@@ -609,15 +630,14 @@ static void export_mesh_data(FbxExportContext &ctx,
       shape_channels = &ctx.shape_keys[index].channels;
     }
 
-    const FbxExportMesh result = export_mesh(
-        ctx.fbx,
-        mesh,
-        ctx.params,
-        object,
-        evaluated_keys,
-        shape_channels,
-        geometry_transform,
-        record.instance_mesh ? nullptr : export_subdiv_modifier(ctx, *record.object));
+    const FbxExportMesh result = export_mesh(ctx.fbx,
+                                             mesh,
+                                             ctx.params,
+                                             object,
+                                             evaluated_keys,
+                                             shape_channels,
+                                             geometry_transform,
+                                             subdiv);
     const Mesh *property_mesh = original_mesh ? DEG_get_evaluated(ctx.depsgraph, original_mesh) :
                                                 mesh;
     export_custom_properties(ctx, result.mesh.id, property_mesh->id);
@@ -631,7 +651,7 @@ static void export_mesh_data(FbxExportContext &ctx,
   /* Skin deformers belong to the geometry and reference this instance's bones and bind pose. */
   const FbxExportMesh fmesh = skinned || !geometry_key ?
                                   create_mesh() :
-                                  meshes.lookup_or_add_cb(geometry_key, create_mesh);
+                                  meshes.lookup_or_add_cb({geometry_key, subdiv}, create_mesh);
   ufbxw_mesh_add_instance(ctx.fbx, fmesh.mesh, record.fnode);
   if (skinned || fmesh.has_shapes) {
     const ufbxw_bind_pose pose = ufbxw_create_bind_pose(ctx.fbx);
@@ -654,10 +674,9 @@ static void export_mesh_data(FbxExportContext &ctx,
 
 void export_object_data(FbxExportContext &ctx)
 {
-  Map<const ID *, FbxExportMesh> meshes;
+  MeshMap meshes;
 
-  /* Node index and whether mesh modifiers are applied. */
-  Vector<std::pair<int64_t, bool>> skinned_meshes;
+  Vector<std::pair<int64_t, MeshModifiers>> skinned_meshes;
   bool needs_bind_evaluation = false;
 
   for (const int64_t i : ctx.nodes.index_range()) {
@@ -666,15 +685,13 @@ void export_object_data(FbxExportContext &ctx)
       continue;
     }
 
+    Object *object = ctx.get_evaluated_object(i);
     if (!record.skin_armatures.is_empty()) {
-      /* Evaluating the rest pose does not change which modifiers are enabled. */
-      const bool apply_mesh_modifiers = applies_mesh_modifiers(
-          ctx, record, *ctx.get_evaluated_object(i));
-      skinned_meshes.append({i, apply_mesh_modifiers});
-      needs_bind_evaluation |= apply_mesh_modifiers;
+      const MeshModifiers modifiers = mesh_modifiers_for_export(ctx, record, *object);
+      skinned_meshes.append({i, modifiers});
+      needs_bind_evaluation |= modifiers.apply;
       continue;
     }
-    Object *object = ctx.get_evaluated_object(i);
     export_custom_properties(ctx, record.fnode.id, object->id);
     if (object->type == OB_CAMERA) {
       const ufbxw_camera camera = export_camera(ctx, record, *object);
@@ -691,7 +708,8 @@ void export_object_data(FbxExportContext &ctx)
       continue;
     }
     if (object->type == OB_MESH || record.instance_mesh || is_other_geometry_type(*object)) {
-      export_mesh_data(ctx, record, *object, applies_mesh_modifiers(ctx, record, *object), meshes);
+      export_mesh_data(
+          ctx, record, *object, mesh_modifiers_for_export(ctx, record, *object), meshes);
     }
   }
 
@@ -702,11 +720,15 @@ void export_object_data(FbxExportContext &ctx)
     /* Reevaluating the rigs in rest pose can affect other objects, so export those first. */
     evaluate_bind_meshes(ctx);
   }
-  for (const auto &[i, apply_mesh_modifiers] : skinned_meshes) {
+  for (auto &[i, modifiers] : skinned_meshes) {
     Object *object = ctx.get_evaluated_object(i);
     const FbxExportNode &record = ctx.nodes[i];
     export_custom_properties(ctx, record.fnode.id, object->id);
-    export_mesh_data(ctx, record, *object, apply_mesh_modifiers, meshes);
+    if (needs_bind_evaluation) {
+      /* Re-evaluation can replace the evaluated modifier. */
+      modifiers.subdiv = export_subdiv_modifier(ctx, record, *object);
+    }
+    export_mesh_data(ctx, record, *object, modifiers, meshes);
   }
   if (needs_bind_evaluation && ctx.params.export_animation) {
     /* Restore the evaluated pose before sampling animation. */

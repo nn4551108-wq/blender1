@@ -162,20 +162,15 @@ static std::string generated_image_path(FbxExportContext &ctx, const Image &imag
   char name[FILE_MAXFILE];
   STRNCPY(name, BKE_id_name(image.id));
   BLI_path_make_safe_filename(name);
-  std::string filename = name;
   if (const PackedFile *packed = image_packed_file(image)) {
     const eImbFileType type = IMB_test_image_type_from_memory(
         static_cast<const uchar *>(packed->data), size_t(packed->size));
-    const char *extensions[BKE_IMAGE_PATH_EXT_MAX];
-    if (type != IMB_FTYPE_NONE &&
-        BKE_image_path_ext_from_imtype(BKE_ftype_to_imtype(type, nullptr), extensions) > 0 &&
-        !BLI_path_extension_check_array(name, extensions))
-    {
-      filename += extensions[0];
+    if (type != IMB_FTYPE_NONE) {
+      BKE_image_path_ext_from_imtype_ensure(name, BKE_ftype_to_imtype(type, nullptr));
     }
   }
-  const char *extension = BLI_path_extension_or_end(filename.c_str());
-  const StringRef stem(filename.c_str(), extension - filename.c_str());
+  const char *extension = BLI_path_extension_or_end(name);
+  const StringRef stem(name, extension - name);
   std::string dir = "textures/packed/";
   if (image.id.lib) {
     char lib_name[FILE_MAXFILE];
@@ -184,7 +179,7 @@ static std::string generated_image_path(FbxExportContext &ctx, const Image &imag
     dir += std::string(lib_name) + "/";
   }
   for (int suffix = 0;; suffix++) {
-    std::string path = suffix == 0 ? dir + filename :
+    std::string path = suffix == 0 ? dir + name :
                                      fmt::format("{}{}_{}{}", dir, stem, suffix, extension);
     std::string key = path;
     BLI_str_tolower_ascii(key.data(), key.size());

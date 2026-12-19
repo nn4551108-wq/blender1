@@ -102,7 +102,7 @@ def models(text):
 def geometry_vertex_counts(text):
     """(name, vertex count) of each mesh geometry."""
     return [(name, int(n) // 3) for name, n in
-            re.findall(r'Geometry: \d+, "Geometry::([^"]*)", "Mesh" \{\s*Vertices: \*(\d+)', text)]
+            re.findall(r'Geometry: \d+, "Geometry::([^"]*)", "Mesh" \{[^{}]*Vertices: \*(\d+)', text)]
 
 
 def fbx_arrays(text, name, convert=int):
@@ -1872,7 +1872,7 @@ class FBXExportTest(unittest.TestCase):
         self.assertEqual(len(re.findall(r'PreviewDivisionLevels: 2', text)), 1)
         self.assertEqual(len(re.findall(r'RenderDivisionLevels: 3', text)), 1)
         self.assertEqual(len(re.findall(r'BoundaryRule: 1', text)), 1)
-        # The disabled modifier is restored after export.
+        # The viewport still shows the subdivided mesh.
         depsgraph = bpy.context.evaluated_depsgraph_get()
         self.assertEqual(len(cage.evaluated_get(depsgraph).data.vertices), 98)
 
@@ -1898,6 +1898,20 @@ class FBXExportTest(unittest.TestCase):
         applied = bpy.data.objects['Applied']
         self.assertEqual(len(applied.modifiers), 0)
         self.assertEqual(len(applied.data.vertices), 26)
+
+    def test_subdivision_linked_meshes(self):
+        mesh = self.cube_mesh('Shared')
+        self.mesh_object('Plain', mesh)
+        cage = self.mesh_object('Cage', mesh)
+        cage.modifiers.new('Array', 'ARRAY').count = 2
+        cage.modifiers.new('Subdivision', 'SUBSURF').levels = 2
+
+        # Only the cage has subdivision settings, even when both objects use the original mesh.
+        for apply, vertices in ((True, 16), (False, 8)):
+            with self.subTest(apply_modifiers=apply):
+                text = self.export(ascii=True, export_subdivision=True, apply_modifiers=apply)
+                self.assertEqual(text.count('PreviewDivisionLevels: 2'), 1)
+                self.assertEqual(sorted(count for _, count in geometry_vertex_counts(text)), [8, vertices])
 
     def test_subdivision_simple_modifier_is_applied(self):
         # FBX has no Simple subdivision scheme, so the modifier is applied, without subdivision info.

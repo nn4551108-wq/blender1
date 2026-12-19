@@ -27,12 +27,15 @@
 #include "BKE_context.hh"
 #include "BKE_image.hh"
 #include "BKE_image_gpu.hh"
+#include "BKE_image_pack.hh"
+#include "BKE_image_tiles.hh"
 #include "BKE_paint.hh"
 #include "BKE_paint_types.hh"
 #include "BKE_report.hh"
 
 #include "DEG_depsgraph.hh"
 
+#include "ED_image.hh"
 #include "ED_paint.hh"
 #include "ED_screen.hh"
 
@@ -1675,14 +1678,14 @@ void *paint_2d_new_stroke(bContext *C, wmOperator *op, const BrushStrokeMode mod
   s->brush_type = brush->image_brush_type;
   s->blend = brush->blend;
 
-  s->image = s->sima->image;
+  s->image = ED_space_image(s->sima);
   s->symmetry = settings->imapaint.paint.symmetry_flags;
 
   if (s->image == nullptr) {
     MEM_delete(s);
     return nullptr;
   }
-  if (BKE_image_has_packedfile(s->image) && s->image->rr != nullptr) {
+  if (BKE_image_has_packedfile(s->image) && s->image->type == IMA_TYPE_MULTILAYER) {
     BKE_report(op->reports, RPT_WARNING, "Packed MultiLayer files cannot be painted");
     MEM_delete(s);
     return nullptr;
@@ -1886,7 +1889,7 @@ void paint_2d_bucket_fill(const bContext *C,
 {
   SpaceImage *sima = CTX_wm_space_image(C);
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Image *ima = sima->image;
+  Image *ima = ED_space_image(sima);
 
   ImagePaintState *s = static_cast<ImagePaintState *>(ps);
 
@@ -1907,7 +1910,7 @@ void paint_2d_bucket_fill(const bContext *C,
   float image_init[2];
   paint_2d_transform_mouse(v2d, mouse_init, image_init);
 
-  int tile_number = BKE_image_get_tile_from_pos(ima, image_init, image_init, uv_origin);
+  int tile_number = BKE_image_tile_from_uv(ima, image_init, image_init, uv_origin);
 
   ImageUser local_iuser, *iuser;
   if (s != nullptr) {
@@ -1918,7 +1921,7 @@ void paint_2d_bucket_fill(const bContext *C,
   }
   else {
     iuser = &local_iuser;
-    BKE_imageuser_default(iuser);
+    BKE_image_user_default(iuser);
     iuser->tile = tile_number;
   }
 
@@ -2083,7 +2086,7 @@ void paint_2d_gradient_fill(
     const bContext *C, Brush *br, const float mouse_init[2], const float mouse_final[2], void *ps)
 {
   SpaceImage *sima = CTX_wm_space_image(C);
-  Image *ima = sima->image;
+  Image *ima = ED_space_image(sima);
   ImagePaintState *s = static_cast<ImagePaintState *>(ps);
 
   ImBuf *ibuf;
@@ -2102,7 +2105,7 @@ void paint_2d_gradient_fill(
   }
 
   float uv_origin[2];
-  int tile_number = BKE_image_get_tile_from_pos(ima, image_init, image_init, uv_origin);
+  int tile_number = BKE_image_tile_from_uv(ima, image_init, image_init, uv_origin);
   ImageUser *iuser = paint_2d_get_tile_iuser(s, tile_number);
   if (!iuser) {
     return;

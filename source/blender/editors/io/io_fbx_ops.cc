@@ -23,6 +23,7 @@
 #  include "ED_outliner.hh"
 
 #  include "RNA_access.hh"
+#  include "RNA_builder.hh"
 #  include "RNA_define.hh"
 
 #  include "BLT_translation.hh"
@@ -47,7 +48,6 @@ const EnumPropertyItem rna_enum_fbx_mtl_name_collision_mode_items[] = {
      0,
      "Reference Existing",
      "If a material with the same name already exists, reference that instead of importing"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem fbx_texture_mode[] = {
@@ -59,7 +59,6 @@ static const EnumPropertyItem fbx_texture_mode[] = {
     {int(eFBXTextureMode::Absolute), "ABSOLUTE", 0, "Absolute", "Always write absolute paths"},
     {int(eFBXTextureMode::Copy), "COPY", 0, "Copy", "Copy textures to the destination directory"},
     {int(eFBXTextureMode::Embed), "EMBED", 0, "Embed", "Embed image files in the FBX file"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem fbx_vertex_colors_mode[] = {
@@ -73,8 +72,7 @@ static const EnumPropertyItem fbx_vertex_colors_mode[] = {
      "LINEAR",
      0,
      "Linear",
-     "Vertex colors in the file are in linear color space"},
-    {0, nullptr, 0, nullptr, nullptr}};
+     "Vertex colors in the file are in linear color space"}};
 
 static const EnumPropertyItem fbx_smoothing_mode[] = {
     {int(eFBXSmoothingMode::Normals),
@@ -89,7 +87,6 @@ static const EnumPropertyItem fbx_smoothing_mode[] = {
      0,
      "Smoothing Groups",
      "Export smoothing group bit flags"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem fbx_scene_units[] = {
@@ -100,7 +97,6 @@ static const EnumPropertyItem fbx_scene_units[] = {
     {int(eFBXSceneUnits::Inches), "INCHES", 0, "Inches", ""},
     {int(eFBXSceneUnits::Feet), "FEET", 0, "Feet", ""},
     {int(eFBXSceneUnits::Yards), "YARDS", 0, "Yards", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem fbx_object_types[] = {
@@ -114,7 +110,6 @@ static const EnumPropertyItem fbx_object_types[] = {
      0,
      "Other",
      "Other geometry types (curves, metaballs, etc.)"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem fbx_animation_mode[] = {
@@ -125,7 +120,6 @@ static const EnumPropertyItem fbx_animation_mode[] = {
      "Actions",
      "Export one take per Action: assigned directly, through NLA strips, or unused Actions with a "
      "slot for an exported object. NLA strips that use part of an Action get their own take"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem fbx_evaluation_mode[] = {
@@ -139,7 +133,6 @@ static const EnumPropertyItem fbx_evaluation_mode[] = {
      0,
      "Viewport",
      "Use Viewport settings for object visibility, modifier settings, etc"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus wm_fbx_import_exec(bContext *C, wmOperator *op)
@@ -256,8 +249,6 @@ static void wm_fbx_import_draw(bContext *C, wmOperator *op)
 
 void WM_OT_fbx_import(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Import FBX";
   ot->description = "Import FBX file into current scene";
   ot->idname = "WM_OT_fbx_import";
@@ -278,92 +269,91 @@ void WM_OT_fbx_import(wmOperatorType *ot)
                                  FILE_DEFAULTDISPLAY,
                                  FILE_SORT_DEFAULT);
 
-  RNA_def_float(ot->srna, "global_scale", 1.0f, 1e-6f, 1e6f, "Scale", "", 0.001f, 1000.0f);
-  RNA_def_boolean(
-      ot->srna,
-      "bake_space_transform",
-      false,
-      "Bake Space Transform",
-      "Apply unit, scale and axis conversion to geometry and bones, instead of root transforms");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("global_scale")
+      .label("Scale")
+      .default_value(1.0f)
+      .range(1e-6f, 1e6f)
+      .soft_range(0.001f, 1000.0f)
+      .step(1);
+  srna.add_bool("bake_space_transform")
+      .label("Bake Space Transform")
+      .description(
+          "Apply unit, scale and axis conversion to geometry and bones, instead of root "
+          "transforms");
 
-  RNA_def_boolean(ot->srna,
-                  "use_manual_orientation",
-                  false,
-                  "Manual Orientation",
-                  "Specify FBX file orientation, instead of using the one stored in the file");
-  prop = RNA_def_enum(
-      ot->srna, "forward_axis", io_transform_axis, IO_AXIS_NEGATIVE_Z, "Forward Axis", "");
-  RNA_def_property_update_runtime(prop, io_ui_forward_axis_update);
-  prop = RNA_def_enum(ot->srna, "up_axis", io_transform_axis, IO_AXIS_Y, "Up Axis", "");
-  RNA_def_property_update_runtime(prop, io_ui_up_axis_update);
+  srna.add_bool("use_manual_orientation")
+      .label("Manual Orientation")
+      .description("Specify FBX file orientation, instead of using the one stored in the file");
+  srna.add_enum("forward_axis")
+      .label("Forward Axis")
+      .items(io_transform_axis)
+      .default_value(IO_AXIS_NEGATIVE_Z)
+      .update(io_ui_forward_axis_update);
+  srna.add_enum("up_axis")
+      .label("Up Axis")
+      .items(io_transform_axis)
+      .default_value(IO_AXIS_Y)
+      .update(io_ui_up_axis_update);
 
-  RNA_def_enum(
-      ot->srna,
-      "mtl_name_collision_mode",
-      rna_enum_fbx_mtl_name_collision_mode_items,
-      int(eFBXMtlNameCollisionMode::MakeUnique),
-      "Material Name Collision",
-      "Behavior when the name of an imported material conflicts with an existing material");
-  RNA_def_enum(ot->srna,
-               "import_colors",
-               fbx_vertex_colors_mode,
-               int(eFBXVertexColorMode::sRGB),
-               "Vertex Colors",
-               "Import vertex color attributes");
-  RNA_def_boolean(ot->srna,
-                  "use_custom_normals",
-                  true,
-                  "Custom Normals",
-                  "Import custom normals, if available (otherwise Blender will compute them)");
-  RNA_def_boolean(ot->srna,
-                  "use_custom_props",
-                  true,
-                  "Custom Properties",
-                  "Import user properties as custom properties");
-  RNA_def_boolean(ot->srna,
-                  "use_custom_props_enum_as_string",
-                  true,
-                  "Enums As Strings",
-                  "Store custom property enumeration values as strings");
-  RNA_def_boolean(ot->srna,
-                  "import_subdivision",
-                  false,
-                  "Subdivision Data",
-                  "Import FBX subdivision information as subdivision surface modifiers");
-  RNA_def_boolean(ot->srna,
-                  "ignore_leaf_bones",
-                  false,
-                  "Ignore Leaf Bones",
-                  "Ignore the last bone at the end of each chain (used to mark the length of the "
-                  "previous bone)");
-  RNA_def_boolean(ot->srna,
-                  "auto_bone_orientation",
-                  true,
-                  "Auto Bone Orientation",
-                  "Rotate bones to point along the skeleton");
-  RNA_def_boolean(
-      ot->srna,
-      "validate_meshes",
-      true,
-      "Validate Meshes",
-      "Ensure the data is valid "
-      "(when disabled, data may be imported which causes crashes displaying or editing)");
+  srna.add_enum("mtl_name_collision_mode")
+      .label("Material Name Collision")
+      .description(
+          "Behavior when the name of an imported material conflicts with an existing material")
+      .items(rna_enum_fbx_mtl_name_collision_mode_items)
+      .default_value(int(eFBXMtlNameCollisionMode::MakeUnique));
+  srna.add_enum("import_colors")
+      .label("Vertex Colors")
+      .description("Import vertex color attributes")
+      .items(fbx_vertex_colors_mode)
+      .default_value(int(eFBXVertexColorMode::sRGB));
 
-  RNA_def_boolean(ot->srna, "use_anim", true, "Import Animation", "Import FBX animation");
-  prop = RNA_def_float(ot->srna,
-                       "anim_offset",
-                       1.0f,
-                       -1e6f,
-                       1e6f,
-                       "Offset",
-                       "Offset to apply to animation timestamps, in frames",
-                       -1e4f,
-                       1e4f);
-  RNA_def_property_ui_range(prop, -1e4f, 1e4f, 100, 1);
+  srna.add_bool("use_custom_normals")
+      .label("Custom Normals")
+      .description("Import custom normals, if available (otherwise Blender will compute them)")
+      .default_value(true);
+  srna.add_bool("use_custom_props")
+      .label("Custom Properties")
+      .description("Import user properties as custom properties")
+      .default_value(true);
+  srna.add_bool("use_custom_props_enum_as_string")
+      .label("Enums As Strings")
+      .description("Store custom property enumeration values as strings")
+      .default_value(true);
+  srna.add_bool("import_subdivision")
+      .label("Subdivision Data")
+      .description("Import FBX subdivision information as subdivision surface modifiers");
+  srna.add_bool("ignore_leaf_bones")
+      .label("Ignore Leaf Bones")
+      .description(
+          "Ignore the last bone at the end of each chain (used to mark the length of the "
+          "previous bone)");
+  srna.add_bool("auto_bone_orientation")
+      .label("Auto Bone Orientation")
+      .description("Rotate bones to point along the skeleton")
+      .default_value(true);
+  srna.add_bool("validate_meshes")
+      .label("Validate Meshes")
+      .description(
+          "Ensure the data is valid "
+          "(when disabled, data may be imported which causes crashes displaying or editing)")
+      .default_value(true);
+
+  srna.add_bool("use_anim")
+      .label("Import Animation")
+      .description("Import FBX animation")
+      .default_value(true);
+  srna.add_float("anim_offset")
+      .label("Offset")
+      .description("Offset to apply to animation timestamps, in frames")
+      .default_value(1.0f)
+      .range(-1e6f, 1e6f)
+      .soft_range(-1e4f, 1e4f)
+      .step(100)
+      .precision(1);
 
   /* Only show `.fbx` files by default. */
-  prop = RNA_def_string(ot->srna, "filter_glob", "*.fbx", 0, "Extension Filter", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_string("filter_glob").label("Extension Filter").default_value("*.fbx").hidden();
 }
 
 static wmOperatorStatus wm_fbx_export_invoke(bContext *C,
@@ -443,8 +433,8 @@ static void wm_fbx_export_draw(bContext *C, wmOperator *op)
     ui::Layout &row = col->row(false);
     uiItemL_respect_property_split(&row, IFACE_("Types"), ICON_NONE);
     ui::Layout &grid = row.grid_flow(true, 2, true, true, true);
-    for (const EnumPropertyItem *item = fbx_object_types; item->identifier; item++) {
-      grid.prop_enum(ptr, "object_types", item->identifier, std::nullopt, ICON_NONE);
+    for (const EnumPropertyItem &item : fbx_object_types) {
+      grid.prop_enum(ptr, "object_types", item.identifier, std::nullopt, ICON_NONE);
     }
     col->prop(ptr, "evaluation_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col->prop(ptr, "texture_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
@@ -507,8 +497,6 @@ static bool wm_fbx_export_check(bContext * /*C*/, wmOperator *op)
 
 void WM_OT_fbx_export(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Export FBX (experimental)";
   ot->description = "Export current scene to an FBX file";
   ot->idname = "WM_OT_fbx_export";
@@ -529,149 +517,134 @@ void WM_OT_fbx_export(wmOperatorType *ot)
                                  FILE_DEFAULTDISPLAY,
                                  FILE_SORT_DEFAULT);
 
-  RNA_def_enum(ot->srna,
-               "texture_mode",
-               fbx_texture_mode,
-               int(eFBXTextureMode::Relative),
-               "Texture Mode",
-               "How to reference or store textures");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("texture_mode")
+      .label("Texture Mode")
+      .description("How to reference or store textures")
+      .items(fbx_texture_mode)
+      .default_value(int(eFBXTextureMode::Relative));
+  srna.add_bool("ascii_format")
+      .label("ASCII Format")
+      .description("Export file in ASCII format, export as binary otherwise");
+  srna.add_bool("selected_objects_only")
+      .label("Selection Only")
+      .description(
+          "Only export selected objects. Unselected parents of selected objects are exported as "
+          "empty transforms");
+  srna.add_bool("export_custom_properties")
+      .label("Custom Properties")
+      .description("Export custom properties as FBX user properties")
+      .default_value(true);
+  srna.add_enum_flag("object_types")
+      .label("Object Types")
+      .description("Which kind of object to export")
+      .items(fbx_object_types)
+      .default_value(int(eFBXObjectTypes::All));
+  srna.add_bool("visible_objects_only")
+      .label("Visible Only")
+      .description(
+          "Only export visible objects. Invisible parents of exported objects are exported as "
+          "empty transforms");
+  srna.add_enum("evaluation_mode")
+      .label("Evaluation")
+      .description(
+          "Determines visibility of objects, modifier settings, and other areas where there are "
+          "different settings for viewport and rendering")
+      .items(fbx_evaluation_mode)
+      .default_value(DAG_EVAL_VIEWPORT);
 
-  RNA_def_boolean(ot->srna,
-                  "ascii_format",
-                  false,
-                  "ASCII Format",
-                  "Export file in ASCII format, export as binary otherwise");
-  RNA_def_boolean(ot->srna,
-                  "selected_objects_only",
-                  false,
-                  "Selection Only",
-                  "Only export selected objects. Unselected parents of selected objects are "
-                  "exported as empty transforms");
-  RNA_def_boolean(ot->srna,
-                  "export_custom_properties",
-                  true,
-                  "Custom Properties",
-                  "Export custom properties as FBX user properties");
-  RNA_def_enum_flag(ot->srna,
-                    "object_types",
-                    fbx_object_types,
-                    int(eFBXObjectTypes::All),
-                    "Object Types",
-                    "Which kind of object to export");
-  RNA_def_boolean(ot->srna,
-                  "visible_objects_only",
-                  false,
-                  "Visible Only",
-                  "Only export visible objects. Invisible parents of exported objects are "
-                  "exported as empty transforms");
-  RNA_def_enum(ot->srna,
-               "evaluation_mode",
-               fbx_evaluation_mode,
-               DAG_EVAL_VIEWPORT,
-               "Evaluation",
-               "Determines visibility of objects, modifier settings, and other areas where there "
-               "are different settings for viewport and rendering");
-  PropertyRNA *axis_prop = RNA_def_enum(
-      ot->srna, "forward_axis", io_transform_axis, IO_AXIS_Y, "Forward Axis", "");
-  RNA_def_property_update_runtime(axis_prop, io_ui_forward_axis_update);
-  axis_prop = RNA_def_enum(ot->srna, "up_axis", io_transform_axis, IO_AXIS_Z, "Up Axis", "");
-  RNA_def_property_update_runtime(axis_prop, io_ui_up_axis_update);
-  RNA_def_float(
-      ot->srna,
-      "global_scale",
-      1.0f,
-      0.0001f,
-      10000.0f,
-      "Scale",
-      "Value by which to enlarge or shrink the objects with respect to the world's origin",
-      0.0001f,
-      10000.0f);
-  RNA_def_enum(ot->srna,
-               "convert_scene_units",
-               fbx_scene_units,
-               int(eFBXSceneUnits::Centimeters),
-               "Units",
-               "Length unit of the exported file. Lengths are converted into it, taking the "
-               "scene Unit Scale into account");
-  RNA_def_boolean(ot->srna,
-                  "bake_axis_conversion",
-                  false,
-                  "Bake Axis Conversion",
-                  "Bake the axis conversion and scale into object transforms and data, instead of "
-                  "applying them to the root objects");
-  RNA_def_enum(ot->srna,
-               "export_colors",
-               fbx_vertex_colors_mode,
-               int(eFBXVertexColorMode::sRGB),
-               "Vertex Colors",
-               "Export vertex color attributes");
+  srna.add_enum("forward_axis")
+      .label("Forward Axis")
+      .items(io_transform_axis)
+      .default_value(IO_AXIS_Y)
+      .update(io_ui_forward_axis_update);
+  srna.add_enum("up_axis")
+      .label("Up Axis")
+      .items(io_transform_axis)
+      .default_value(IO_AXIS_Z)
+      .update(io_ui_up_axis_update);
+  srna.add_float("global_scale")
+      .label("Scale")
+      .description(
+          "Value by which to enlarge or shrink the objects with respect to the world's origin")
+      .default_value(1.0f)
+      .range(0.0001f, 10000.0f)
+      .step(1);
+  srna.add_enum("convert_scene_units")
+      .label("Units")
+      .description(
+          "Length unit of the exported file. Lengths are converted into it, taking the scene Unit "
+          "Scale into account")
+      .items(fbx_scene_units)
+      .default_value(int(eFBXSceneUnits::Centimeters));
+  srna.add_bool("bake_axis_conversion")
+      .label("Bake Axis Conversion")
+      .description(
+          "Bake the axis conversion and scale into object transforms and data, instead of "
+          "applying them to the root objects");
 
-  RNA_def_enum(ot->srna,
-               "smoothing",
-               fbx_smoothing_mode,
-               int(eFBXSmoothingMode::Normals),
-               "Smoothing",
-               "Smoothing data to export in addition to normals");
-  RNA_def_boolean(
-      ot->srna, "apply_modifiers", true, "Apply Modifiers", "Apply modifiers to exported meshes");
-  RNA_def_boolean(
-      ot->srna,
-      "export_subdivision",
-      false,
-      "Subdivision Surface",
-      "Export the last Catmull-Clark Subdivision Surface modifier as FBX subdivision levels");
-  RNA_def_boolean(ot->srna,
-                  "export_loose_edges",
-                  false,
-                  "Loose Edges",
-                  "Export edges that are not part of any face");
-  RNA_def_boolean(
-      ot->srna, "triangulate_meshes", false, "Triangulate Faces", "Export all faces as triangles");
-  RNA_def_boolean(ot->srna,
-                  "only_deform_bones",
-                  false,
-                  "Only Deform Bones",
-                  "Only export deforming bones, and non-deforming bones that have deforming "
-                  "children");
-  RNA_def_boolean(
-      ot->srna,
-      "add_leaf_bones",
-      true,
-      "Add Leaf Bones",
-      "Add a bone at the end of each bone chain to specify the length of the last bone "
-      "(use this when you intend to edit the armature from exported data)");
-  RNA_def_boolean(ot->srna,
-                  "export_tangents",
-                  false,
-                  "Tangent Space",
-                  "Export tangents and binormals for each UV map");
-  RNA_def_boolean(
-      ot->srna, "export_animation", true, "Animation", "Export baked keyframe animation");
-  RNA_def_enum(ot->srna,
-               "animation_mode",
-               fbx_animation_mode,
-               int(eFBXAnimationMode::Actions),
-               "Mode",
-               "How animation is grouped into FBX takes");
-  RNA_def_boolean(ot->srna,
-                  "animation_slide_to_zero",
-                  true,
-                  "Start at Zero",
-                  "Start each Action take at time zero instead of at the Action's first frame");
-  RNA_def_float(ot->srna,
-                "animation_frame_step",
-                1.0f,
-                0.01f,
-                100.0f,
-                "Sampling Rate",
-                "How often to evaluate animated values (in frames)",
-                0.1f,
-                10.0f);
+  srna.add_enum("export_colors")
+      .label("Vertex Colors")
+      .description("Export vertex color attributes")
+      .items(fbx_vertex_colors_mode)
+      .default_value(int(eFBXVertexColorMode::sRGB));
+  srna.add_enum("smoothing")
+      .label("Smoothing")
+      .description("Smoothing data to export in addition to normals")
+      .items(fbx_smoothing_mode)
+      .default_value(int(eFBXSmoothingMode::Normals));
+  srna.add_bool("apply_modifiers")
+      .label("Apply Modifiers")
+      .description("Apply modifiers to exported meshes")
+      .default_value(true);
+  srna.add_bool("export_subdivision")
+      .label("Subdivision Surface")
+      .description(
+          "Export the last Catmull-Clark Subdivision Surface modifier as FBX subdivision levels");
+  srna.add_bool("export_loose_edges")
+      .label("Loose Edges")
+      .description("Export edges that are not part of any face");
+  srna.add_bool("triangulate_meshes")
+      .label("Triangulate Faces")
+      .description("Export all faces as triangles");
 
-  prop = RNA_def_string(ot->srna, "filter_glob", "*.fbx", 0, "Extension Filter", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_string(ot->srna, "collection", nullptr, MAX_ID_NAME - 2, "Collection", nullptr);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_bool("only_deform_bones")
+      .label("Only Deform Bones")
+      .description(
+          "Only export deforming bones, and non-deforming bones that have deforming children");
+  srna.add_bool("add_leaf_bones")
+      .label("Add Leaf Bones")
+      .description(
+          "Add a bone at the end of each bone chain to specify the length of the last bone (use "
+          "this when you intend to edit the armature from exported data)")
+      .default_value(true);
+  srna.add_bool("export_tangents")
+      .label("Tangent Space")
+      .description("Export tangents and binormals for each UV map");
+
+  srna.add_bool("export_animation")
+      .label("Animation")
+      .description("Export baked keyframe animation")
+      .default_value(true);
+  srna.add_enum("animation_mode")
+      .label("Mode")
+      .description("How animation is grouped into FBX takes")
+      .items(fbx_animation_mode)
+      .default_value(int(eFBXAnimationMode::Actions));
+  srna.add_bool("animation_slide_to_zero")
+      .label("Start at Zero")
+      .description("Start each Action take at time zero instead of at the Action's first frame")
+      .default_value(true);
+  srna.add_float("animation_frame_step")
+      .label("Sampling Rate")
+      .description("How often to evaluate animated values (in frames)")
+      .default_value(1.0f)
+      .range(0.01f, 100.0f)
+      .soft_range(0.1f, 10.0f)
+      .step(1);
+
+  srna.add_string("filter_glob").label("Extension Filter").default_value("*.fbx").hidden();
+  srna.add_string("collection").label("Collection").maxlength(MAX_ID_NAME - 2).hidden();
 }
 
 namespace ed::io {
