@@ -3440,7 +3440,8 @@ void button_string_get_ex(Button *but,
       else {
         const int int_digits_num = integer_digits_f(value);
         if (use_exp_float) {
-          if (int_digits_num < -6 || int_digits_num > 12) {
+          /* Fixed-point editing cannot show the first significant digit below this limit. */
+          if (int_digits_num <= -UI_PRECISION_FLOAT_MAX || int_digits_num > 12) {
             SNPRINTF_UTF8(str, "%.*g", prec, value);
             if (r_use_exp_float) {
               *r_use_exp_float = true;

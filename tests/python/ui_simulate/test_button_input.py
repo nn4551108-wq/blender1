@@ -324,3 +324,25 @@ def test_string_buttons_interactions():
     t.assertEqual(data.string_force_search_value_prop, "AB")
 
     yield from _button_reset_value(wm, region, data, "string_force_search_value_prop", t, e, "")
+
+
+def test_small_number_edit_precision():
+    import bpy
+
+    e, t = _test_vars(window := _test_window())
+    wm = bpy.context.window_manager
+    obj = bpy.data.objects["Cube"]
+    area = next(area for area in window.screen.areas if area.type == 'PROPERTIES')
+    area.spaces.active.context = 'OBJECT'
+    yield
+    yield
+    region = next(region for region in area.regions if region.type == 'WINDOW')
+
+    # Append an expression to the edit string so confirming it exercises the displayed
+    # value, even if the button would normally skip applying an unchanged string.
+    for value in (1e-6, 1e-7, 1e-8, -1e-7, 4.25e-7, 9.99e-7, 0.0):
+        obj.scale.x = value
+        yield
+        t.assertTrue(wm.try_activate_rna_button(region, obj, "scale", 'TEXT_EDITING', index=0))
+        yield e.end().text("+0").ret()
+        t.assertAlmostEqual(obj.scale.x, value, delta=1e-12)
