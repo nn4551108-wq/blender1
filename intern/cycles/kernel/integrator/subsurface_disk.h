@@ -32,8 +32,62 @@ ccl_device_inline Spectrum subsurface_disk_eval(const Spectrum radius,
   return (pdf > 0.0f) ? eval / pdf : zero_spectrum();
 }
 
+/* Burley profile as the disk method effectively applies it, per unit surface area of the exit
+ * point.
+ *
+ * The method probes along the 3 axes of the shading frame & combines them with power heuristic.
+ * Averaged over all random choices, an exit point receives the profile at the real distance * 
+ * a weighted mean of one / the distance to each probe axis (See subsurface_disk()).
+ * The exact profile would use one / the real distance instead.
+ * This is what ReSTIR-SSS converges to, so it's the target that exit point reuse has to match. */
+ccl_device_inline Spectrum subsurface_disk_exit_profile(const Spectrum radius,
+                                                        const float3 P,
+                                                        const float3 Ng,
+                                                        const float3 exit_P,
+                                                        const float3 exit_Ng)
+{
+  float3 frame_T;
+  float3 frame_B;
+  make_orthonormals(Ng, &frame_T, &frame_B);
+
+  const float3 axes[3] = {Ng, frame_T, frame_B};
+  const float pick_pdf[3] = {0.5f, 0.25f, 0.25f};
+
+  const float3 offset = exit_P - P;
+  const float distance_squared = len_squared(offset);
+
+  /* Probability of reaching this exit point along each axis, as in the sampling code. */
+  float axis_pdf[3];
+  float sum_squared_pdf = 0.0f;
+  for (int i = 0; i < 3; i++) {
+    axis_pdf[i] = pick_pdf[i] * fabsf(dot(axes[i], exit_Ng));
+    sum_squared_pdf += sqr(axis_pdf[i]);
+  }
+
+  if (sum_squared_pdf == 0.0f || distance_squared == 0.0f) {
+    return zero_spectrum();
+  }
+
+  /* Weighted mean of one over the distance to the probe axis. */
+  float inverse_axis_distance = 0.0f;
+  for (int i = 0; i < 3; i++) {
+    const float axis_distance_squared = distance_squared - sqr(dot(offset, axes[i]));
+    if (axis_distance_squared > 0.0f) {
+      inverse_axis_distance += sqr(axis_pdf[i]) / sqrtf(axis_distance_squared);
+    }
+  }
+  inverse_axis_distance /= sum_squared_pdf;
+
+  return bssrdf_eval(radius, sqrtf(distance_squared)) * (inverse_axis_distance * 0.5f * M_1_PI_F);
+}
+
 /* Subsurface scattering step, from a point on the surface to other
- * nearby points on the same object. */
+ * nearby points on the same object.
+ *
+ * Not an exact sampling of the Burley profile. The sampled radius is measured to the probe axis,
+ * but the profile is evaluated at the real distance to the hit.
+ * The weights are exact only where the two agree, and slightly too bright elsewhere.
+ * See subsurface_disk_exit_profile() for what is actually rendered (costs 1 extra div per hit). */
 ccl_device_inline bool subsurface_disk(KernelGlobals kg,
                                        IntegratorState state,
                                        RNGState rng_state,
@@ -172,6 +226,20 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
     /* Evaluate profiles. */
     const Spectrum weight = subsurface_disk_eval(radius, disk_r, r) * w;
 
+//     Spectrum weight = subsurface_disk_eval(radius, disk_r, r) * w;
+// #if RESTIR_SSS_EXACT_AREA_PDF
+//     /* The profile at the real distance is a radial density, so the area-measure ratio against
+//      * the sampling pdf at the projected radius also needs disk_r / r. */
+//     weight *= (r > 0.0f) ? disk_r / r : 0.0f;
+// #endif
+
+//     if (INTEGRATOR_STATE(state, path, bounce) == 0) {
+//       ccl_debug_printf("subsurface_disk(): pixel=%u: hit=%d: disk_r=%f: r=%f: ratio=%f\n",
+//                        INTEGRATOR_STATE(state, path, render_pixel_index),
+//                        hit, (double)disk_r, (double)r,
+//                        (double)((r > 0.0f) ? disk_r / r : 0.0f));
+//     }
+
     /* Store result. */
     ss_isect.Ng[hit] = hit_Ng;
     weights[hit] = weight;
@@ -198,6 +266,22 @@ ccl_device_inline bool subsurface_disk(KernelGlobals kg,
       INTEGRATOR_STATE_WRITE(state, path, throughput) *= resampled_weight;
       ss_isect.hits[0] = ss_isect.hits[hit];
       ss_isect.Ng[0] = ss_isect.Ng[hit];
+
+      if (INTEGRATOR_STATE(state, path, bounce) == 0) {
+        const float3 exit_P = ray.P + ray.D * ss_isect.hits[hit].t;
+        const float exit_distance = len(exit_P - P);
+        const Spectrum effective = subsurface_disk_exit_profile(
+            radius, P, Ng, exit_P, ss_isect.Ng[hit]);
+
+        const float exact = (exit_distance > 0.0f) ?
+                                average(bssrdf_eval(radius, exit_distance)) * 0.5f * M_1_PI_F /
+                                    exit_distance :
+                                0.0f;
+        ccl_debug_printf("subsurface_disk(): pixel=%u: hit=%d: effective=%f: exact=%f: ratio=%f\n",
+                         INTEGRATOR_STATE(state, path, render_pixel_index),
+                         hit, (double)average(effective), (double)exact,
+                         (double)((exact > 0.0f) ? average(effective) / exact : 0.0f));
+      }
 
       ray.P = ray.P + ray.D * ss_isect.hits[hit].t;
       ray.D = ss_isect.Ng[hit];
