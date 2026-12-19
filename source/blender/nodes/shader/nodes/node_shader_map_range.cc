@@ -34,13 +34,18 @@ NODE_STORAGE_FUNCS(NodeMapRange)
 static void sh_node_map_range_declare(NodeDeclarationBuilder &b)
 {
   b.is_function_node();
+
   b.add_input<decl::Float>("Value"_ustr).min(-10000.0f).max(10000.0f).default_value(1.0f);
   b.add_input<decl::Float>("From Min"_ustr).min(-10000.0f).max(10000.0f);
   b.add_input<decl::Float>("From Max"_ustr).min(-10000.0f).max(10000.0f).default_value(1.0f);
   b.add_input<decl::Float>("To Min"_ustr).min(-10000.0f).max(10000.0f);
   b.add_input<decl::Float>("To Max"_ustr).min(-10000.0f).max(10000.0f).default_value(1.0f);
   b.add_input<decl::Float>("Steps"_ustr).min(-10000.0f).max(10000.0f).default_value(4.0f);
-  b.add_input<decl::Vector>("Vector"_ustr).min(0.0f).max(1.0f).hide_value();
+  b.add_input<decl::Vector>("Vector"_ustr)
+      .min(0.0f)
+      .max(1.0f)
+      .hide_value()
+      .default_input_type(NODE_DEFAULT_INPUT_AUTO);
   b.add_input<decl::Vector>("From Min"_ustr, "From_Min_FLOAT3"_ustr);
   b.add_input<decl::Vector>("From Max"_ustr, "From_Max_FLOAT3"_ustr).default_value(float3(1.0f));
   b.add_input<decl::Vector>("To Min"_ustr, "To_Min_FLOAT3"_ustr);

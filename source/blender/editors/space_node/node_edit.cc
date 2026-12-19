@@ -1440,6 +1440,11 @@ void NODE_OT_activate_viewer(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 }
 
+static bool test_inline_shader_nodes_poll(bContext *C)
+{
+  return ED_operator_node_active(C) && ED_node_is_shader(CTX_wm_space_node(C));
+}
+
 static wmOperatorStatus test_inline_shader_nodes_exec(bContext *C, wmOperator * /*op*/)
 {
   SpaceNode &snode = *CTX_wm_space_node(C);
@@ -1470,7 +1475,7 @@ void NODE_OT_test_inlining_shader_nodes(wmOperatorType *ot)
   ot->idname = "NODE_OT_test_inlining_shader_nodes";
 
   ot->exec = test_inline_shader_nodes_exec;
-  ot->poll = ED_operator_node_active;
+  ot->poll = test_inline_shader_nodes_poll;
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 }
