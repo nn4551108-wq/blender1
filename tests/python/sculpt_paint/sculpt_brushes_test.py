@@ -318,6 +318,139 @@ class MeshBrushTests(unittest.TestCase):
         self.assertGreater(abs(avg_left_x), 1e-4)
         self.assertAlmostEqual(avg_right_x, -avg_left_x, places=5)
         self.assertAlmostEqual(avg_right_z, avg_left_z, places=5)
+        
+    def test_snake_hook_brush_x_symmetry_rake_rotation(self):
+        from bpy_extras.view3d_utils import location_3d_to_region_2d
+        from mathutils import Vector
+
+        def run_stroke(use_symmetry, rake_factor):
+            self._initialize(BackendType.MESH)
+            self._activate_brush("Snake Hook")
+
+            obj = bpy.context.active_object
+            mesh = obj.data
+            mesh.use_mirror_x = use_symmetry
+
+            sculpt = bpy.context.tool_settings.sculpt
+            sculpt.brush.use_unified_size = False
+            sculpt.brush.size = 12
+            sculpt.brush.rake_factor = rake_factor
+
+            initial_positions = [vertex.co.copy() for vertex in mesh.vertices]
+
+            context_override = bpy.context.copy()
+            set_view3d_context_override(context_override)
+
+            region = context_override["region"]
+            rv3d = context_override["area"].spaces.active.region_3d
+
+            # Pick a front-facing vertex well to the left of X = 0.
+            candidates = [
+                v for v in mesh.vertices
+                if -0.8 < v.co.x < -0.5
+                and -0.2 < v.co.z < 0.3
+                and v.co.y < -0.4
+            ]
+            self.assertTrue(candidates, "No suitable front-facing vertex found")
+            target_v = min(candidates, key=lambda v: v.co.y)
+
+            screen_co = location_3d_to_region_2d(
+                region,
+                rv3d,
+                obj.matrix_world @ target_v.co,
+            )
+            self.assertIsNotNone(screen_co)
+
+            # Compare strokes with and without symmetry and rake rotation.
+            offsets = [
+                (0.0, 0.0),
+                (5.0, 0.0),
+                (10.0, 0.0),
+                (10.0, 5.0),
+                (10.0, 10.0),
+                (5.0, 15.0),
+            ]
+            stroke = [
+                {
+                    "name": "stroke",
+                    "mouse": (screen_co.x + dx, screen_co.y + dy),
+                    "mouse_event": (screen_co.x + dx, screen_co.y + dy),
+                    "is_start": (i == 0),
+                    "location": (0, 0, 0),
+                    "pressure": 1.0,
+                    "time": 1.0,
+                    "size": 12.0,
+                    "x_tilt": 0.0,
+                    "y_tilt": 0.0,
+                }
+                for i, (dx, dy) in enumerate(offsets)
+            ]
+
+            with bpy.context.temp_override(**context_override):
+                result = bpy.ops.sculpt.brush_stroke(
+                    stroke=stroke,
+                    override_location=True,
+                )
+
+            self.assertIn('FINISHED', result)
+            return initial_positions, [
+                vertex.co.copy() for vertex in mesh.vertices
+            ]
+
+        # Run three cases: no symmetry with rake, symmetry without rake, and symmetry with rake.
+        initial, without_symm = run_stroke(False, 1.0)
+        _, with_symm_no_rake = run_stroke(True, 0.0)
+        _, with_symm_rake = run_stroke(True, 1.0)
+
+        left_changed_without = sum(
+            1 for before, after in zip(initial, without_symm)
+            if before.x < -1e-5 and (after - before).length > 1e-6
+        )
+        right_changed_without = sum(
+            1 for before, after in zip(initial, without_symm)
+            if before.x > 1e-5 and (after - before).length > 1e-6
+        )
+        right_changed_with = sum(
+            1 for before, after in zip(initial, with_symm_rake)
+            if before.x > 1e-5 and (after - before).length > 1e-6
+        )
+
+        self.assertGreater(left_changed_without, 0)
+        self.assertEqual(right_changed_without, 0)
+        self.assertEqual(right_changed_with, left_changed_without)
+
+        # Isolate the rake rotation contribution.
+        rake_effect_left = [
+            after_rake - after_no_rake
+            for before, after_no_rake, after_rake in zip(
+                initial, with_symm_no_rake, with_symm_rake
+            )
+            if before.x < -1e-5
+        ]
+        rake_effect_right = [
+            after_rake - after_no_rake
+            for before, after_no_rake, after_rake in zip(
+                initial, with_symm_no_rake, with_symm_rake
+            )
+            if before.x > 1e-5
+        ]
+        
+        self.assertTrue(rake_effect_left, "No left-side rake effect detected")
+        self.assertTrue(rake_effect_right, "No right-side rake effect detected")
+
+        max_rake_left = max(d.length for d in rake_effect_left)
+        max_rake_right = max(d.length for d in rake_effect_right)
+        
+        self.assertGreater(max_rake_left, 1e-3)
+        self.assertGreater(max_rake_right, 1e-3)
+        self.assertAlmostEqual(max_rake_right, max_rake_left, places=5)
+
+        sum_rake_left = sum(rake_effect_left, Vector((0.0, 0.0, 0.0)))
+        sum_rake_right = sum(rake_effect_right, Vector((0.0, 0.0, 0.0)))
+        
+        self.assertAlmostEqual(sum_rake_right.x, -sum_rake_left.x, places=4)
+        self.assertAlmostEqual(sum_rake_right.y, sum_rake_left.y, places=4)
+        self.assertAlmostEqual(sum_rake_right.z, sum_rake_left.z, places=4)
 
     def test_blob_brush_creates_valid_data(self):
         for backend in BackendType:
