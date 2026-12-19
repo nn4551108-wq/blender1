@@ -204,6 +204,120 @@ class MeshBrushTests(unittest.TestCase):
         self.assertEqual(right_changed_without, 0)
         self.assertEqual(right_changed_with, left_changed_without)
         self.assertAlmostEqual(max_right_disp_with, max_left_disp_with, places=5)
+        
+    def test_grab_brush_x_symmetry(self):
+        from bpy_extras.view3d_utils import location_3d_to_region_2d
+
+        def run_stroke(use_symmetry):
+            self._initialize(BackendType.MESH)
+            self._activate_brush("Grab")
+
+            obj = bpy.context.active_object
+            mesh = obj.data
+            mesh.use_mirror_x = use_symmetry
+
+            sculpt = bpy.context.tool_settings.sculpt
+            sculpt.brush.use_unified_size = False
+            sculpt.brush.size = 10
+
+            initial_positions = [vertex.co.copy() for vertex in mesh.vertices]
+
+            context_override = bpy.context.copy()
+            set_view3d_context_override(context_override)
+
+            region = context_override["region"]
+            rv3d = context_override["area"].spaces.active.region_3d
+
+            # Pick a front-facing vertex well to the left of X = 0
+            candidates = [
+                v for v in mesh.vertices
+                if -0.8 < v.co.x < -0.5
+                and -0.2 < v.co.z < 0.3
+                and v.co.y < -0.4
+            ]
+            self.assertTrue(candidates, "No suitable front-facing vertex found")
+            target_v = min(candidates, key=lambda v: v.co.y)
+
+            screen_co = location_3d_to_region_2d(
+                region,
+                rv3d,
+                obj.matrix_world @ target_v.co,
+            )
+            self.assertIsNotNone(screen_co)
+
+            stroke = [
+                {
+                    "name": "stroke",
+                    "mouse": (screen_co.x + i * 2.0, screen_co.y + i * 1.0),
+                    "mouse_event": (screen_co.x + i * 2.0, screen_co.y + i * 1.0),
+                    "is_start": (i == 0),
+                    "location": (0, 0, 0),
+                    "pressure": 1.0,
+                    "time": 1.0,
+                    "size": 10.0,
+                    "x_tilt": 0.0,
+                    "y_tilt": 0.0,
+                }
+                for i in range(5)
+            ]
+
+            with bpy.context.temp_override(**context_override):
+                result = bpy.ops.sculpt.brush_stroke(
+                    stroke=stroke,
+                    override_location=True,
+                )
+
+            self.assertIn('FINISHED', result)
+            return initial_positions, [
+                vertex.co.copy() for vertex in mesh.vertices
+            ]
+
+        initial, without_symmetry = run_stroke(False)
+        _, with_symmetry = run_stroke(True)
+
+        left_changed_without = sum(
+            1 for before, after in zip(initial, without_symmetry)
+            if before.x < -1e-5 and (after - before).length > 1e-6
+        )
+        right_changed_without = sum(
+            1 for before, after in zip(initial, without_symmetry)
+            if before.x > 1e-5 and (after - before).length > 1e-6
+        )
+
+        left_disps_with = [
+            after - before
+            for before, after in zip(initial, with_symmetry)
+            if before.x < -1e-5 and (after - before).length > 1e-6
+        ]
+        right_disps_with = [
+            after - before
+            for before, after in zip(initial, with_symmetry)
+            if before.x > 1e-5 and (after - before).length > 1e-6
+        ]
+        
+        self.assertGreater(left_changed_without, 0)
+        self.assertEqual(right_changed_without, 0)
+        
+        self.assertTrue(left_disps_with, "No left-side vertices were deformed")
+        self.assertTrue(right_disps_with, "No right-side vertices were deformed")
+        
+        self.assertEqual(len(left_disps_with), left_changed_without)
+        self.assertEqual(len(right_disps_with), left_changed_without)
+
+        max_left_disp = max(d.length for d in left_disps_with)
+        max_right_disp = max(d.length for d in right_disps_with)
+        
+        self.assertAlmostEqual(max_right_disp, max_left_disp, places=5)
+
+        avg_left_x = sum(d.x for d in left_disps_with) / len(left_disps_with)
+        avg_right_x = sum(d.x for d in right_disps_with) / len(right_disps_with)
+
+        avg_left_z = sum(d.z for d in left_disps_with) / len(left_disps_with)
+        avg_right_z = sum(d.z for d in right_disps_with) / len(right_disps_with)
+        
+        self.assertGreater(abs(avg_left_x), 1e-4)
+        self.assertAlmostEqual(avg_right_x, -avg_left_x, places=5)
+        self.assertAlmostEqual(avg_right_z, avg_left_z, places=5)
 
     def test_blob_brush_creates_valid_data(self):
         for backend in BackendType:
