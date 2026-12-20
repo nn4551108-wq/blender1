@@ -1,1 +1,2 @@
 Referenced by issue #168393, Curve to Tube node group incorrectly merging round caps
+Referenced by pull request #168449, Fix #168393: Preserve round caps when merging in Curve to Tube
