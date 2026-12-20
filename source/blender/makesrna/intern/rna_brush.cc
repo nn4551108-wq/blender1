@@ -3549,10 +3549,11 @@ static void rna_def_brush(BlenderRNA *brna)
           "Handle each pixel color as individual vector for displacement (area plane mapping "
           "only)")
       .update("rna_Brush_update")
-      .deprecated("After moving mask texture to mask texture slot, vector "
-                  "displacement is always enabled for the Draw brush's color texture",
-                  504,
-                  600);
+      .deprecated(
+          "After moving mask texture to mask texture slot, vector "
+          "displacement is always enabled for the Draw brush's color texture",
+          504,
+          600);
 
   srna.add_float("normal_weight", PROP_FACTOR)
       .sdna("normal_weight")
