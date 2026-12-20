@@ -265,6 +265,57 @@ ccl_device_forceinline float bssrdf_pdf(const Spectrum radius, const float r)
   return reduce_add(pdf) / bssrdf_num_channels(radius);
 }
 
+/* Burley profile as the disk method effectively applies it, per unit surface area of the exit
+ * point. */
+ccl_device_inline Spectrum bssrdf_disk_exit_profile(const Spectrum radius,
+                                                    const float3 P,
+                                                    const float3 Ng,
+                                                    const float3 exit_P,
+                                                    const float3 exit_Ng)
+{
+  float3 frame_T;
+  float3 frame_B;
+  make_orthonormals(Ng, &frame_T, &frame_B);
+
+  const float3 axes[3] = {
+    Ng,
+    frame_T,
+    frame_B
+  };
+  const float pick_pdf[3] = {
+    0.5f,
+    0.25f,
+    0.25f
+  };
+
+  const float3 offset = exit_P - P;
+  const float distance_squared = len_squared(offset);
+
+  /* Probability of reaching this exit point along each axis, as in the sampling code. */
+  float axis_pdf[3];
+  float sum_squared_pdf = 0.0f;
+  for (int i = 0; i < 3; i++) {
+    axis_pdf[i] = pick_pdf[i] * fabsf(dot(axes[i], exit_Ng));
+    sum_squared_pdf += sqr(axis_pdf[i]);
+  }
+
+  if (sum_squared_pdf == 0.0f || distance_squared == 0.0f) {
+    return zero_spectrum();
+  }
+
+  /* Weighted mean of one over the distance to the probe axis. */
+  float inverse_axis_distance = 0.0f;
+  for (int i = 0; i < 3; i++) {
+    const float axis_distance_squared = distance_squared - sqr(dot(offset, axes[i]));
+    if (axis_distance_squared > 0.0f) {
+      inverse_axis_distance += sqr(axis_pdf[i]) / sqrtf(axis_distance_squared);
+    }
+  }
+  inverse_axis_distance /= sum_squared_pdf;
+
+  return bssrdf_eval(radius, sqrtf(distance_squared)) * (inverse_axis_distance * 0.5f * M_1_PI_F);
+}
+
 /* Setup */
 
 ccl_device_inline ccl_private Bssrdf *bssrdf_alloc(ccl_private ShaderData *sd, Spectrum weight)

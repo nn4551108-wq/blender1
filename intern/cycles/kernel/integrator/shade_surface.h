@@ -19,6 +19,7 @@
 #include "kernel/integrator/mnee.h"
 
 #include "kernel/integrator/guiding.h"
+#include "kernel/integrator/restir_sss.h"
 #include "kernel/integrator/shadow_linking.h"
 #include "kernel/integrator/subsurface.h"
 #include "kernel/integrator/volume_stack.h"
@@ -1471,24 +1472,19 @@ ccl_debug_printf("integrate_surface(): px=%u is_sss_exit_primary=%u\n",
         const ccl_global float *record = film_pass_pixel_render_buffer(kg, state, render_buffer) +
                                          kernel_data.film.pass_restir_sss_exit;
 
-        if (record[RESTIR_SSS_ENTRY_VALID] == 1.0f) {
-          const Spectrum entry_radius = rgb_to_spectrum(make_float3(
-              record[RESTIR_SSS_ENTRY_RADIUS],
-              record[RESTIR_SSS_ENTRY_RADIUS + 1],
-              record[RESTIR_SSS_ENTRY_RADIUS + 2]));
-          const Spectrum effective = subsurface_disk_exit_profile(
-              entry_radius,
-              make_float3(record[RESTIR_SSS_ENTRY_POSITION],
-                          record[RESTIR_SSS_ENTRY_POSITION + 1],
-                          record[RESTIR_SSS_ENTRY_POSITION + 2]),
-              make_float3(record[RESTIR_SSS_ENTRY_NORMAL],
-                          record[RESTIR_SSS_ENTRY_NORMAL + 1],
-                          record[RESTIR_SSS_ENTRY_NORMAL + 2]),
-              sd.P,
-              sd.Ng);
-          ccl_debug_printf("integrate_surface(): pixel=%u: entry_valid=1: effective=%f\n",
-                           INTEGRATOR_STATE(state, path, render_pixel_index),
-                           (double)average(effective));
+        RestirSssEntry entry;
+        if (restir_sss_entry_unpack(record, &entry)) {
+          const float3 expected = spectrum_to_rgb(restir_sss_exit_contribution(entry, sd.P, sd.Ng));
+          const float3 exit_throughput = make_float3(record[RESTIR_SSS_EXIT_THROUGHPUT],
+                                                     record[RESTIR_SSS_EXIT_THROUGHPUT + 1],
+                                                     record[RESTIR_SSS_EXIT_THROUGHPUT + 2]);
+          ccl_debug_printf(
+              "integrate_surface(): pixel=%u: weight=%f: ratio_r=%f: ratio_g=%f: ratio_b=%f\n",
+              INTEGRATOR_STATE(state, path, render_pixel_index),
+              (double)restir_sss_exit_weight(kg, entry, record, sd.P, sd.Ng),
+              (double)((expected.x > 0.0f) ? exit_throughput.x / expected.x : 0.0f),
+              (double)((expected.y > 0.0f) ? exit_throughput.y / expected.y : 0.0f),
+              (double)((expected.z > 0.0f) ? exit_throughput.z / expected.z : 0.0f));
         }
       }
 

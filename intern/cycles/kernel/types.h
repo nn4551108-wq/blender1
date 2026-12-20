@@ -64,6 +64,8 @@ CCL_NAMESPACE_BEGIN
 
 // MARK: - SSS exit record. Entry point of a disk subsurface path
 
+#define RESTIR_SSS_EXIT_THROUGHPUT 2
+
 #define RESTIR_SSS_ENTRY_VALID 8
 #define RESTIR_SSS_ENTRY_POSITION 9
 #define RESTIR_SSS_ENTRY_NORMAL 12
