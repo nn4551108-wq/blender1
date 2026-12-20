@@ -1457,11 +1457,12 @@ static wmOperatorStatus actkeys_columnselect_exec(bContext *C, wmOperator *op)
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
     ChannelArena channels = ed::action::get_data_channels(*C);
+    ListBaseT<TimeMarker> *markers = ED_context_get_markers(C);
 
     if (mode == ACTKEYS_COLUMNSEL_MARKERS_BETWEEN) {
-      if (ED_markers_get_selected(ac.markers).size() >= 2) {
+      if (ED_markers_get_selected(markers).size() >= 2) {
         float min, max;
-        ED_markers_get_minmax(ac.markers, true, &min, &max);
+        ED_markers_get_minmax(markers, true, &min, &max);
         const Bounds<float> range = {min - 0.5f, max + 0.5f};
         for (DataChannel *channel : channels.data_channels) {
           channel->change_datapoint_selection(SelectionMode::ADD, range);
@@ -1485,7 +1486,7 @@ static wmOperatorStatus actkeys_columnselect_exec(bContext *C, wmOperator *op)
           column_frames.add(float(ac.scene->r.cfra));
           break;
         case ACTKEYS_COLUMNSEL_MARKERS_COLUMN:
-          for (const TimeMarker *marker : ED_markers_get_selected(ac.markers)) {
+          for (const TimeMarker *marker : ED_markers_get_selected(markers)) {
             column_frames.add(float(marker->frame));
           }
           break;
@@ -1903,9 +1904,10 @@ static wmOperatorStatus actkeys_select_leftright_exec(bContext *C, wmOperator *o
     /* Sync marker support */
     if (mode == SelectionMode::ADD) {
       SpaceAction *saction = reinterpret_cast<SpaceAction *>(ac.sl);
+      ListBaseT<TimeMarker> *markers = ED_context_get_markers(C);
 
-      if (saction && ac.markers && (saction->flag & SACTION_MARKERS_MOVE)) {
-        for (TimeMarker &marker : *ac.markers) {
+      if (saction && markers && (saction->flag & SACTION_MARKERS_MOVE)) {
+        for (TimeMarker &marker : *markers) {
           if (((leftright == ACTKEYS_LRSEL_LEFT) && (marker.frame < ac.scene->r.cfra)) ||
               ((leftright == ACTKEYS_LRSEL_RIGHT) && (marker.frame >= ac.scene->r.cfra)))
           {
