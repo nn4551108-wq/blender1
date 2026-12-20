@@ -50,6 +50,7 @@
 #include "BKE_grease_pencil.hh"
 #include "BKE_idtype.hh"
 #include "BKE_image.hh"
+#include "BKE_image_pack.hh"
 #include "BKE_layer.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_override.hh"
@@ -2996,9 +2997,29 @@ static wmOperatorStatus outliner_delete_exec(bContext *C, wmOperator *op)
                               object_delete_data.objects_set,
                               object_batch_delete_hierarchy_tag_fn);
 
+    /* Hierarchy delete also removes child objects via the parenting chain; guard exactly the
+     * objects tagged for deletion (ID_TAG_DOIT), which is the complete set deleted below. */
+    {
+      Vector<Object *> tagged_objects;
+      for (Object &ob : bmain->objects) {
+        if (ob.id.tag & ID_TAG_DOIT) {
+          tagged_objects.append(&ob);
+        }
+      }
+      blender::ed::object::object_delete_cancel_lightprobe_baking(C, op->reports, tagged_objects);
+    }
+
     outliner_batch_delete_object_hierarchy(bmain, scene);
   }
   else {
+    {
+      Vector<Object *> objects_to_delete;
+      for (Object *ob : object_delete_data.objects_set) {
+        objects_to_delete.append(ob);
+      }
+      blender::ed::object::object_delete_cancel_lightprobe_baking(
+          C, op->reports, objects_to_delete);
+    }
     outliner_do_object_delete(
         C, op->reports, scene, object_delete_data.objects_set, outliner_object_delete_fn);
   }

@@ -15,6 +15,7 @@
 
 #include "BKE_context.hh"
 #include "BKE_geometry_set.hh"
+#include "BKE_image_render.hh"
 #include "BKE_movieclip.hh"
 #include "BKE_object_types.hh"
 #include "BKE_view3d_runtime.hh"
@@ -339,13 +340,39 @@ static const EnumPropertyItem rna_enum_space_image_mode_ui_items[] = {
     SI_ITEM_MASK,
 };
 
-static const EnumPropertyItem rna_enum_space_image_mode_items_data[] = {
-    SI_ITEM_VIEW("IMAGE_EDITOR", "Image Editor", ICON_IMAGE),
-    SI_ITEM_UV,
+static const EnumPropertyItem rna_enum_space_image_render_stage_items_data[] = {
+    {IMA_RENDER_STAGE_LAYERS,
+     "LAYERS",
+     ICON_RENDERLAYERS,
+     "Layers",
+     "Display render layers and passes, as rendered before compositing"},
+    {IMA_RENDER_STAGE_COMPOSITOR,
+     "COMPOSITOR",
+     ICON_NODE_COMPOSITING,
+     "Compositor",
+     "Display the compositor output or a viewer node"},
+    {IMA_RENDER_STAGE_SEQUENCER,
+     "SEQUENCER",
+     ICON_SEQUENCE,
+     "Sequencer",
+     "Display the sequencer output"},
 };
 
-const Span<EnumPropertyItem> rna_enum_space_image_mode_items =
-    rna_enum_space_image_mode_items_data;
+const Span<EnumPropertyItem> rna_enum_space_image_render_stage_items =
+    rna_enum_space_image_render_stage_items_data;
+
+static const EnumPropertyItem rna_enum_space_image_subtype_items_data[] = {
+    {SI_SUBTYPE_IMAGE, "IMAGE_EDITOR", ICON_IMAGE, "Image Editor", "View and edit images"},
+    {SI_SUBTYPE_UV, "UV", ICON_UV, "UV Editor", "View and edit UVs"},
+    {SI_SUBTYPE_RENDER_VIEWER,
+     "RENDER_VIEWER",
+     ICON_RENDER_STILL,
+     "Render Viewer",
+     "View the render result or compositor viewer of the scene"},
+};
+
+const Span<EnumPropertyItem> rna_enum_space_image_subtype_items =
+    rna_enum_space_image_subtype_items_data;
 
 #undef SI_ITEM_VIEW
 #undef SI_ITEM_UV
@@ -732,6 +759,7 @@ static const EnumPropertyItem spreadsheet_table_id_type_items[] = {
 
 #  include "BKE_anim_data.hh"
 #  include "BKE_brush.hh"
+#  include "BKE_compositor.hh"
 #  include "BKE_context.hh"
 #  include "BKE_global.hh"
 #  include "BKE_icons.hh"
@@ -740,13 +768,16 @@ static const EnumPropertyItem spreadsheet_table_id_type_items[] = {
 #  include "BKE_key.hh"
 #  include "BKE_layer.hh"
 #  include "BKE_lib_id.hh"
+#  include "BKE_library.hh"
 #  include "BKE_main.hh"
 #  include "BKE_nla.hh"
 #  include "BKE_node.hh"
 #  include "BKE_paint.hh"
 #  include "BKE_preferences.h"
+#  include "BKE_render_slots.hh"
 #  include "BKE_scene.hh"
 #  include "BKE_scene_context.hh"
+#  include "BKE_scene_runtime.hh"
 #  include "BKE_screen.hh"
 #  include "BKE_studiolight.h"
 #  include "BKE_workspace.hh"
@@ -780,6 +811,7 @@ static const EnumPropertyItem spreadsheet_table_id_type_items[] = {
 #  include "SEQ_relations.hh"
 
 #  include "RE_engine.h"
+#  include "RE_pipeline.h"
 
 #  include "rna_screen_utils.hh"
 
@@ -1277,6 +1309,61 @@ static void rna_SpaceView3D_use_local_camera_set(PointerRNA *ptr, bool value)
     if (scene != nullptr) {
       v3d->camera = scene->camera;
     }
+  }
+}
+
+/** The scene displayed in a window with the overlay's screen, if any. */
+static Scene *rna_View3DOverlay_scene_find(const PointerRNA *ptr)
+{
+  const bScreen *screen = id_cast<const bScreen *>(ptr->owner_id);
+  const Main *bmain = screen->id.owner_bmain();
+  if (!bmain) {
+    return nullptr;
+  }
+  return ED_screen_scene_find(screen, bmain->wm.first());
+}
+
+static float rna_View3DOverlay_wireframe_threshold_get(PointerRNA *ptr)
+{
+  const Scene *scene = rna_View3DOverlay_scene_find(ptr);
+  return scene ? scene->display.wireframe_threshold : 1.0f;
+}
+
+static void rna_View3DOverlay_wireframe_threshold_set(PointerRNA *ptr, const float value)
+{
+  if (Scene *scene = rna_View3DOverlay_scene_find(ptr)) {
+    if (ID_IS_EDITABLE(&scene->id)) {
+      scene->display.wireframe_threshold = value;
+    }
+  }
+}
+
+static int rna_View3DOverlay_wireframe_threshold_editable(const PointerRNA *ptr,
+                                                          const char **r_info)
+{
+  const Scene *scene = rna_View3DOverlay_scene_find(ptr);
+  if (!scene) {
+    if (r_info) {
+      *r_info = N_("Scene not found");
+    }
+    return 0;
+  }
+  if (!ID_IS_EDITABLE(&scene->id)) {
+    if (r_info) {
+      *r_info = N_("The scene is linked from a library");
+    }
+    return 0;
+  }
+  return PROP_EDITABLE;
+}
+
+static void rna_View3DOverlay_wireframe_threshold_update(Main * /*bmain*/,
+                                                         Scene * /*scene*/,
+                                                         PointerRNA *ptr)
+{
+  if (Scene *scene = rna_View3DOverlay_scene_find(ptr)) {
+    DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
+    WM_main_add_notifier(NC_SCENE | ND_RENDER_OPTIONS, scene);
   }
 }
 
@@ -2014,14 +2101,218 @@ static PointerRNA rna_SpaceImageEditor_uvedit_get(PointerRNA *ptr)
   return RNA_pointer_create_with_parent(*ptr, RNA_SpaceUVEditor, ptr->data);
 }
 
+static void rna_SpaceImageEditor_viewer_tag_update(SpaceImage *sima)
+{
+  /* Run the compositor when the viewer becomes visible, to create and fill the viewer image. */
+  if ((sima->flag & SI_RENDER_VIEWER) && sima->iuser.render_stage == IMA_RENDER_STAGE_COMPOSITOR &&
+      sima->render_display_compositor == SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER &&
+      sima->iuser_scene)
+  {
+    DEG_id_tag_update(&sima->iuser_scene->id, ID_RECALC_COMPOSITOR);
+  }
+}
+
 static void rna_SpaceImageEditor_mode_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
+  SpaceImage *sima = ptr->data_as<SpaceImage>();
+  if (sima->iuser_scene == nullptr) {
+    sima->iuser_scene = scene;
+  }
+  rna_SpaceImageEditor_viewer_tag_update(sima);
+
   if (scene != nullptr) {
     ED_space_image_paint_update(bmain, bmain->wm.first(), scene);
   }
 
   /* The mode defines the tool. */
   rna_space_active_tool_reset(ptr);
+}
+
+static Span<EnumPropertyItem> rna_SpaceImageEditor_ui_mode_itemf(bContext * /*C*/,
+                                                                 PointerRNA *ptr,
+                                                                 PropertyRNA * /*prop*/,
+                                                                 Vector<EnumPropertyItem> &r_items)
+{
+  const SpaceImage *sima = ptr->data_as<SpaceImage>();
+  if (!(sima->flag & SI_RENDER_VIEWER)) {
+    return rna_enum_space_image_mode_ui_items;
+  }
+
+  /* Painting is not supported in the Render Viewer. */
+  RNA_enum_items_add_value(r_items, rna_enum_space_image_mode_ui_items, SI_MODE_VIEW);
+  RNA_enum_items_add_value(r_items, rna_enum_space_image_mode_ui_items, SI_MODE_MASK);
+  return r_items;
+}
+
+static void rna_SpaceImageEditor_render_viewer_update(Main * /*bmain*/,
+                                                      Scene *scene,
+                                                      PointerRNA *ptr)
+{
+  SpaceImage *sima = ptr->data_as<SpaceImage>();
+  if (sima->iuser_scene == nullptr) {
+    sima->iuser_scene = scene;
+  }
+  rna_SpaceImageEditor_viewer_tag_update(sima);
+}
+
+static bool rna_SpaceImageEditor_has_composite(const Scene *scene)
+{
+  return scene && (bke::compositor::is_enabled(*scene, bke::compositor::ExecutionMode::Render) ||
+                   bke::compositor::is_enabled(*scene, bke::compositor::ExecutionMode::Preview));
+}
+
+static bool rna_SpaceImageEditor_has_sequencer(const Scene *sequencer_scene)
+{
+  return sequencer_scene && sequencer_scene->ed && sequencer_scene->ed->seqbase.first();
+}
+
+/* Rendering a scene that uses the sequencer renders only its strips, so it has no other stages. */
+static bool rna_SpaceImageEditor_uses_sequencer(Scene *scene)
+{
+  return scene && RE_seq_render_active(scene, &scene->r);
+}
+
+static int rna_SpaceImageEditor_render_stage_get(PointerRNA *ptr)
+{
+  return BKE_image_space_render_stage(ptr->data_as<SpaceImage>());
+}
+
+static void rna_SpaceImageEditor_render_stage_set(PointerRNA *ptr, const int value)
+{
+  ptr->data_as<SpaceImage>()->iuser.render_stage = eImageRenderStage(value);
+}
+
+static bool rna_SpaceImageEditor_show_render_snapshot_get(PointerRNA *ptr)
+{
+  return BKE_image_space_shows_render_snapshot(ptr->data_as<SpaceImage>());
+}
+
+static bool rna_SpaceImageEditor_has_render_stages_get(PointerRNA *ptr)
+{
+  /* The stage menu is shown unless render layers are the only stage. */
+  const SpaceImage *sima = ptr->data_as<SpaceImage>();
+  if (sima->iuser.render_stage == IMA_RENDER_STAGE_SEQUENCER) {
+    return true;
+  }
+
+  bScreen *screen = id_cast<bScreen *>(ptr->owner_id);
+  const Main *bmain = screen->id.owner_bmain();
+  const wmWindow *win = bmain ? ED_screen_window_find(screen, bmain->wm.first()) : nullptr;
+  if (win == nullptr) {
+    return false;
+  }
+
+  Scene *scene = WM_window_get_active_scene(win);
+  const WorkSpace *workspace = WM_window_get_active_workspace(win);
+  return rna_SpaceImageEditor_uses_sequencer(scene) || rna_SpaceImageEditor_has_composite(scene) ||
+         rna_SpaceImageEditor_has_sequencer(workspace ? workspace->sequencer_scene : nullptr);
+}
+
+static Span<EnumPropertyItem> rna_SpaceImageEditor_render_stage_itemf(
+    bContext *C, PointerRNA *ptr, PropertyRNA * /*prop*/, Vector<EnumPropertyItem> &r_items)
+{
+  if (C == nullptr) {
+    return rna_enum_space_image_render_stage_items;
+  }
+
+  const SpaceImage *sima = ptr->data_as<SpaceImage>();
+
+  if (rna_SpaceImageEditor_uses_sequencer(CTX_data_scene(C))) {
+    RNA_enum_items_add_value(
+        r_items, rna_enum_space_image_render_stage_items, IMA_RENDER_STAGE_SEQUENCER);
+    return r_items;
+  }
+
+  RNA_enum_items_add_value(
+      r_items, rna_enum_space_image_render_stage_items, IMA_RENDER_STAGE_LAYERS);
+
+  /* Only offer the composite when the scene has compositing. */
+  if (rna_SpaceImageEditor_has_composite(CTX_data_scene(C)) ||
+      BKE_image_space_render_stage(sima) == IMA_RENDER_STAGE_COMPOSITOR)
+  {
+    RNA_enum_items_add_value(
+        r_items, rna_enum_space_image_render_stage_items, IMA_RENDER_STAGE_COMPOSITOR);
+  }
+
+  /* Only offer the sequencer output when there is a sequencer scene with strips. */
+  if (rna_SpaceImageEditor_has_sequencer(CTX_data_sequencer_scene(C)) ||
+      sima->iuser.render_stage == IMA_RENDER_STAGE_SEQUENCER)
+  {
+    RNA_enum_items_add_value(
+        r_items, rna_enum_space_image_render_stage_items, IMA_RENDER_STAGE_SEQUENCER);
+  }
+
+  return r_items;
+}
+
+static Image *rna_SpaceImageEditor_render_image_get(const SpaceImage *sima)
+{
+  if (!(sima->flag & SI_RENDER_VIEWER) || sima->iuser_scene == nullptr) {
+    return nullptr;
+  }
+  return BKE_image_scene_render_get(sima->iuser_scene);
+}
+
+/* Scene with the render slots shown in the Render Viewer. */
+static Scene *rna_SpaceImageEditor_render_slot_scene_get(const SpaceImage *sima)
+{
+  return (sima->flag & SI_RENDER_VIEWER) ? sima->iuser_scene : nullptr;
+}
+
+static int rna_SpaceImageEditor_render_slot_get(PointerRNA *ptr)
+{
+  const Scene *scene = rna_SpaceImageEditor_render_slot_scene_get(ptr->data_as<SpaceImage>());
+  return (scene) ? BKE_render_slot_active_index(scene) : 0;
+}
+
+static void rna_SpaceImageEditor_render_slot_set(PointerRNA *ptr, const int value)
+{
+  Scene *scene = rna_SpaceImageEditor_render_slot_scene_get(ptr->data_as<SpaceImage>());
+  if (scene && value >= 0 && value < BKE_render_slots_num(scene)) {
+    BKE_render_slot_set_active(scene, value);
+  }
+}
+
+static void rna_SpaceImageEditor_render_slot_update(Main * /*bmain*/,
+                                                    Scene * /*scene*/,
+                                                    PointerRNA *ptr)
+{
+  Image *ima = rna_SpaceImageEditor_render_image_get(ptr->data_as<SpaceImage>());
+  if (ima) {
+    WM_main_add_notifier(NC_IMAGE | ND_DRAW, ima);
+  }
+}
+
+static Span<EnumPropertyItem> rna_SpaceImageEditor_render_slot_itemf(
+    bContext * /*C*/, PointerRNA *ptr, PropertyRNA * /*prop*/, Vector<EnumPropertyItem> &r_items)
+{
+  Scene *scene = rna_SpaceImageEditor_render_slot_scene_get(ptr->data_as<SpaceImage>());
+  if (scene == nullptr) {
+    return rna_enum_dummy_NULL_items;
+  }
+
+  /* Separators between still renders, snapshots and the animation slot. */
+  int prev_group = -1;
+  for (const auto [index, slot] : scene->runtime->render_slots.list.enumerate()) {
+    const int group = (slot.flag & RENDER_SLOT_ANIMATION) ? 2 :
+                      (slot.flag & RENDER_SLOT_SNAPSHOT)  ? 1 :
+                                                            0;
+    if (prev_group != -1 && group != prev_group) {
+      r_items.append(RNA_ENUM_ITEM_SEPR);
+    }
+    prev_group = group;
+
+    EnumPropertyItem item = {};
+    item.value = int(index);
+    item.identifier = slot.name;
+    item.name = slot.name;
+    item.icon = (group == 2) ? ICON_RENDER_ANIMATION :
+                (group == 1) ? ICON_RENDER_SNAPSHOT :
+                               ICON_RENDER_STILL;
+    r_items.append(item);
+  }
+
+  return r_items;
 }
 
 static void rna_SpaceImageEditor_show_stereo_set(PointerRNA *ptr, bool value)
@@ -2042,45 +2333,22 @@ static bool rna_SpaceImageEditor_show_stereo_get(PointerRNA *ptr)
   return (sima->iuser.flag & IMA_SHOW_STEREO) != 0;
 }
 
-static void rna_SpaceImageEditor_show_stereo_update(Main * /*bmain*/,
-                                                    Scene * /*scene*/,
-                                                    PointerRNA *ptr)
-{
-  SpaceImage *sima = static_cast<SpaceImage *>(ptr->data);
-  Image *ima = sima->image;
-
-  if (ima) {
-    if (ima->rr) {
-      BKE_image_multilayer_index(ima->rr, &sima->iuser);
-    }
-    else {
-      BKE_image_multiview_index(ima, &sima->iuser);
-    }
-  }
-}
-
 static void rna_SpaceImageEditor_show_sequencer_scene_set(PointerRNA *ptr, bool value)
 {
+  /* The sequencer scene is shown in the sequence stage of the Render Viewer. */
   SpaceImage *sima = ptr->data_as<SpaceImage>();
-
   if (value) {
-    sima->iuser.flag |= IMA_SHOW_SEQUENCER_SCENE;
+    sima->iuser.render_stage = IMA_RENDER_STAGE_SEQUENCER;
   }
-  else {
-    sima->iuser.flag &= ~IMA_SHOW_SEQUENCER_SCENE;
+  else if (sima->iuser.render_stage == IMA_RENDER_STAGE_SEQUENCER) {
+    sima->iuser.render_stage = IMA_RENDER_STAGE_COMPOSITOR;
   }
 }
 
 static bool rna_SpaceImageEditor_show_sequencer_scene_get(PointerRNA *ptr)
 {
   SpaceImage *sima = ptr->data_as<SpaceImage>();
-  return (sima->iuser.flag & IMA_SHOW_SEQUENCER_SCENE) != 0;
-}
-
-static bool rna_SpaceImageEditor_show_render_get(PointerRNA *ptr)
-{
-  SpaceImage *sima = static_cast<SpaceImage *>(ptr->data);
-  return ED_space_image_show_render(sima);
+  return sima->iuser.render_stage == IMA_RENDER_STAGE_SEQUENCER;
 }
 
 static bool rna_SpaceImageEditor_show_paint_get(PointerRNA *ptr)
@@ -2127,13 +2395,27 @@ static bool rna_SpaceImageEditor_show_maskedit_get(PointerRNA *ptr)
   return ED_space_image_check_show_maskedit(sima, obedit);
 }
 
+static PointerRNA rna_SpaceImageEditor_image_get(PointerRNA *ptr)
+{
+  SpaceImage *sima = static_cast<SpaceImage *>(ptr->data);
+  Image *ima = ED_space_image(sima);
+  return RNA_id_pointer_create(ima ? &ima->id : nullptr);
+}
+
 static void rna_SpaceImageEditor_image_set(PointerRNA *ptr,
                                            PointerRNA value,
                                            ReportList * /*reports*/)
 {
   SpaceImage *sima = static_cast<SpaceImage *>(ptr->data);
+  const eSpaceImage_Mode mode_prev = sima->mode;
   ED_space_image_set(
       ptr->owner_id->owner_bmain_for_write(), sima, static_cast<Image *>(value.data), false);
+
+  /* Assigning a render result, viewer or regular image switches between Render Viewer and Image
+   * Editor, which can change the mode and thereby the tool. */
+  if (sima->mode != mode_prev) {
+    rna_space_active_tool_reset(ptr);
+  }
 }
 
 static void rna_SpaceImageEditor_mask_set(PointerRNA *ptr,
@@ -2252,28 +2534,10 @@ static void rna_SpaceImageEditor_cursor_location_set(PointerRNA *ptr, const floa
   }
 }
 
-static void rna_SpaceImageEditor_image_update(Main * /*bmain*/, Scene *scene, PointerRNA *ptr)
+static void rna_SpaceImageEditor_image_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
   SpaceImage *sima = static_cast<SpaceImage *>(ptr->data);
-  Image *ima = sima->image;
-
-  /* make sure all the iuser settings are valid for the sima image */
-  if (ima) {
-    if (ima->rr) {
-      if (BKE_image_multilayer_index(sima->image->rr, &sima->iuser) == nullptr) {
-        BKE_image_init_imageuser(sima->image, &sima->iuser);
-      }
-    }
-    else {
-      BKE_image_multiview_index(ima, &sima->iuser);
-    }
-  }
-
-  /* If the new image is the viewer image, we tag the compositor to execute to update the viewer
-   * image. */
-  if (ima && ima->source == IMA_SRC_VIEWER && ima->type == IMA_TYPE_COMPOSITE) {
-    DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
-  }
+  rna_SpaceImageEditor_viewer_tag_update(sima);
 }
 
 static void rna_SpaceImageEditor_scopes_update(bContext *C, PointerRNA *ptr)
@@ -2286,7 +2550,7 @@ static void rna_SpaceImageEditor_scopes_update(bContext *C, PointerRNA *ptr)
   ibuf = ED_space_image_acquire_buffer(sima, &lock, 0, true);
   if (ibuf) {
     ED_space_image_scopes_update(C, sima, ibuf, true);
-    WM_main_add_notifier(NC_IMAGE, sima->image);
+    WM_main_add_notifier(NC_IMAGE, ED_space_image(sima));
   }
   ED_space_image_release_buffer(sima, ibuf, lock);
 }
@@ -4779,6 +5043,12 @@ static void rna_def_space_outliner(BlenderRNA *brna)
       .description("Show grease pencil effects")
       .update(NC_SPACE | ND_SPACE_OUTLINER);
 
+  srna.add_bool("show_indirect_children_objects")
+      .sdna_negative("filter", SO_FILTER_NO_INDIRECT_OBJECT_CHILDREN)
+      .label("Show Indirect Objects")
+      .description("Show children objects that are in different collections")
+      .update(NC_SPACE | ND_SPACE_OUTLINER);
+
   srna.add_bool("use_filter_pose_bones")
       .sdna_negative("filter", SO_FILTER_NO_POSE_BONES)
       .label("Show Pose Bones")
@@ -5385,14 +5655,21 @@ static void rna_def_space_view3d_overlay(BlenderRNA *brna)
       .update(NC_SPACE | ND_SPACE_VIEW3D);
 
   srna.add_float("wireframe_threshold", PROP_FACTOR)
-      .sdna("overlay.wireframe_threshold")
       .label("Wireframe Threshold")
       .description(
           "Adjust the angle threshold for displaying edges "
           "(1.0 for all)")
       .range(0.0f, 1.0f)
       .animatable(false)
-      .update(NC_SPACE | ND_SPACE_VIEW3D);
+      .funcs("rna_View3DOverlay_wireframe_threshold_get",
+             "rna_View3DOverlay_wireframe_threshold_set")
+      .editable_func("rna_View3DOverlay_wireframe_threshold_editable")
+      .update("rna_View3DOverlay_wireframe_threshold_update")
+      .deprecated(
+          "Accesses the value of the scene displayed with the viewport, "
+          "use scene.display.wireframe_threshold instead",
+          504,
+          600);
 
   srna.add_float("wireframe_opacity", PROP_FACTOR)
       .sdna("overlay.wireframe_opacity")
@@ -6487,7 +6764,8 @@ static void rna_def_space_image(BlenderRNA *brna)
 
   /* image */
   srna.add_pointer("image")
-      .funcs(nullptr, "rna_SpaceImageEditor_image_set")
+      .struct_type("Image")
+      .funcs("rna_SpaceImageEditor_image_get", "rna_SpaceImageEditor_image_set")
       .editable_func("rna_ID_owner_editable_if_in_bmain")
       .label("Image")
       .description("Image displayed and edited in this space")
@@ -6571,7 +6849,7 @@ static void rna_def_space_image(BlenderRNA *brna)
       .label("Show Stereo")
       .description("Display the image in Stereo 3D")
       .icon(ICON_CAMERA_STEREO)
-      .update(NC_SPACE | ND_SPACE_IMAGE, "rna_SpaceImageEditor_show_stereo_update");
+      .update(NC_SPACE | ND_SPACE_IMAGE);
 
   srna.add_bool("show_sequencer_scene")
       .funcs("rna_SpaceImageEditor_show_sequencer_scene_get",
@@ -6600,9 +6878,72 @@ static void rna_def_space_image(BlenderRNA *brna)
   srna.add_enum("ui_mode")
       .sdna("mode")
       .items(rna_enum_space_image_mode_ui_items)
+      .funcs(nullptr, nullptr, "rna_SpaceImageEditor_ui_mode_itemf")
       .label("Mode")
       .description("Editing context being displayed")
       .update(NC_SPACE | ND_SPACE_IMAGE, "rna_SpaceImageEditor_mode_update");
+
+  srna.add_bool("is_render_viewer")
+      .sdna("flag", SI_RENDER_VIEWER)
+      .editable(false)
+      .label("Is Render Viewer")
+      .description(
+          "The editor is a Render Viewer, showing the render result or compositor viewer of the "
+          "scene");
+
+  srna.add_enum("render_stage")
+      .sdna("iuser.render_stage")
+      .items(rna_enum_space_image_render_stage_items)
+      .funcs("rna_SpaceImageEditor_render_stage_get",
+             "rna_SpaceImageEditor_render_stage_set",
+             "rna_SpaceImageEditor_render_stage_itemf")
+      .label("Render Pipeline Stage")
+      .description("Stage of the render pipeline to display in the Render Viewer")
+      .update(NC_SPACE | ND_SPACE_IMAGE, "rna_SpaceImageEditor_render_viewer_update");
+
+  srna.add_bool("has_render_stages")
+      .funcs("rna_SpaceImageEditor_has_render_stages_get", nullptr)
+      .editable(false)
+      .label("Has Render Pipeline Stages")
+      .description("There is compositor or sequencer output to display besides render layers");
+
+  static const EnumPropertyItem render_display_compositor_items[] = {
+      {SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT,
+       "OUTPUT",
+       ICON_NONE,
+       "Output",
+       "Display the output of the compositor, as written by final renders"},
+      {SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER,
+       "ACTIVE_VIEWER",
+       ICON_NONE,
+       "Viewer",
+       "Display the active viewer node, or the interactively composited output if there is none"},
+  };
+
+  srna.add_enum("render_display_compositor")
+      .sdna("render_display_compositor")
+      .items(render_display_compositor_items)
+      .label("Display")
+      .description("What to display of the compositor: its output or a viewer node")
+      .update(NC_SPACE | ND_SPACE_IMAGE, "rna_SpaceImageEditor_render_viewer_update");
+
+  srna.add_enum("render_slot")
+      .items(rna_enum_dummy_NULL_items)
+      .funcs("rna_SpaceImageEditor_render_slot_get",
+             "rna_SpaceImageEditor_render_slot_set",
+             "rna_SpaceImageEditor_render_slot_itemf")
+      .enum_no_translate()
+      .animatable(false)
+      .label("Slot")
+      .description("Render slot to display and composite")
+      .update(0, "rna_SpaceImageEditor_render_slot_update");
+
+  srna.add_pointer("render_scene")
+      .sdna("iuser_scene")
+      .struct_type("Scene")
+      .editable(false)
+      .label("Render Scene")
+      .description("Scene displayed in the Render Viewer");
 
   /* transform */
   srna.add_float_array("cursor_location", 2, PROP_XYZ)
@@ -6641,10 +6982,16 @@ static void rna_def_space_image(BlenderRNA *brna)
 
   /* state */
   srna.add_bool("show_render")
-      .funcs("rna_SpaceImageEditor_show_render_get")
+      .sdna("flag", SI_RENDER_VIEWER)
       .editable(false)
       .label("Show Render")
       .description("Show render related properties");
+
+  srna.add_bool("show_render_snapshot")
+      .funcs("rna_SpaceImageEditor_show_render_snapshot_get", nullptr)
+      .editable(false)
+      .label("Shows Render Snapshot")
+      .description("A previous render or snapshot is shown, which is not interactively updated");
 
   srna.add_bool("show_paint")
       .funcs("rna_SpaceImageEditor_show_paint_get")
@@ -6884,7 +7231,9 @@ static void rna_def_space_sequencer_timeline_overlay(BlenderRNA *brna)
   srna.add_bool("show_fcurves")
       .sdna("timeline_overlay.flag", SEQ_TIMELINE_SHOW_FCURVES)
       .label("Show F-Curves")
-      .description("Display strip opacity/volume curve")
+      .description(
+          "Display opacity and volume animation over strips, and scale sound waveforms by volume "
+          "(if disabled, shows the original waveform)")
       .update(NC_SPACE | ND_SPACE_SEQUENCER);
 
   srna.add_bool("show_strip_name")

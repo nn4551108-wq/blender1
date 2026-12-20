@@ -19,11 +19,8 @@ set(INC
   ../compositor/shaders/infos
   ../draw/engines/eevee
   ../draw/engines/gpencil
-  ../draw/engines/gpencil/shaders/infos
-  ../draw/engines/overlay/shaders/infos
   ../draw/engines/select
   ../draw/engines/workbench
-  ../draw/engines/workbench/shaders/infos
   ../draw/intern
   ../draw/intern/shaders
   metal/kernels
@@ -73,6 +70,7 @@ set(SRC
   intern/gpu_compute.cc
   intern/gpu_context.cc
   intern/gpu_debug.cc
+  intern/gpu_binding_array.cc
   intern/gpu_framebuffer.cc
   intern/gpu_immediate.cc
   intern/gpu_immediate_util.cc
@@ -154,6 +152,7 @@ set(SRC
   GPU_compute.hh
   GPU_context.hh
   GPU_debug.hh
+  GPU_binding_array.hh
   GPU_format.hh
   GPU_framebuffer.hh
   GPU_immediate.hh
@@ -287,6 +286,7 @@ set(VULKAN_SRC
   vulkan/vk_context.cc
   vulkan/vk_data_conversion.cc
   vulkan/vk_debug.cc
+  vulkan/vk_binding_array.cc
   vulkan/vk_descriptor_pools.cc
   vulkan/vk_descriptor_set.cc
   vulkan/vk_descriptor_set_layouts.cc
@@ -341,6 +341,7 @@ set(VULKAN_SRC
   vulkan/vk_context.hh
   vulkan/vk_data_conversion.hh
   vulkan/vk_debug.hh
+  vulkan/vk_binding_array.hh
   vulkan/vk_descriptor_pools.hh
   vulkan/vk_descriptor_set.hh
   vulkan/vk_descriptor_set_layouts.hh
@@ -532,9 +533,6 @@ endif()
 set(GLSL_SRC
   GPU_shader_shared.hh
 
-  shaders/infos/gpu_index_load_infos.hh
-
-  shaders/infos/gpu_shader_fullscreen_infos.hh
   shaders/infos/gpu_shader_print_infos.hh
   shaders/infos/gpu_srgb_to_framebuffer_space_infos.hh
 
@@ -568,13 +566,10 @@ set(GLSL_SRC
   shaders/gpu_shader_image.bsl.hh
   shaders/gpu_shader_simple.bsl.hh
 
-  shaders/common/gpu_shader_attribute_load_lib.glsl
   shaders/common/gpu_shader_attribute_load.bsl.hh
   shaders/common/gpu_shader_bicubic_sampler.bsl.hh
   shaders/common/gpu_shader_debug_gradients.bsl.hh
-  shaders/common/gpu_shader_fullscreen_vert.glsl
   shaders/common/gpu_shader_fullscreen.bsl.hh
-  shaders/common/gpu_shader_index_load_lib.glsl
   shaders/common/gpu_shader_index_load.bsl.hh
   shaders/common/gpu_shader_index_range_lib.bsl.hh
   shaders/common/gpu_shader_math_angle.bsl.hh
@@ -603,13 +598,14 @@ set(GLSL_SRC
   shaders/common/gpu_shader_math_vector_compare.bsl.hh
   shaders/common/gpu_shader_math_vector_reduce.bsl.hh
   shaders/common/gpu_shader_math_vector_safe.bsl.hh
-  shaders/common/gpu_shader_offset_indices_lib.glsl
+  shaders/common/gpu_shader_offset_indices.bsl.hh
   shaders/common/gpu_shader_print_lib.glsl
   shaders/common/gpu_shader_ray.bsl.hh
   shaders/common/gpu_shader_ray_utils.bsl.hh
   shaders/common/gpu_shader_sampling.bsl.hh
   shaders/common/gpu_shader_shared_exponent.bsl.hh
   shaders/common/gpu_shader_smaa_lib.glsl
+  shaders/common/gpu_shader_smaa_lib.bsl.hh
   shaders/common/gpu_shader_test_lib.bsl.hh
   shaders/common/gpu_shader_tiled_image_lookup.bsl.hh
   shaders/common/gpu_shader_utildefines.bsl.hh
@@ -693,7 +689,7 @@ set(GLSL_SRC
   shaders/material/gpu_shader_material_principled.bsl.hh
   shaders/material/gpu_shader_material_quaternion_to_rotation.bsl.hh
   shaders/material/gpu_shader_material_radial_tiling.bsl.hh
-  shaders/material/gpu_shader_material_radial_tiling_shared.glsl
+  shaders/material/gpu_shader_material_radial_tiling_shared.bsl.hh
   shaders/material/gpu_shader_material_random_value.bsl.hh
   shaders/material/gpu_shader_material_ray_portal.bsl.hh
   shaders/material/gpu_shader_material_raycast.bsl.hh
@@ -762,6 +758,7 @@ set(GLSL_TEST_SRC
   shaders/infos/gpu_shader_test_infos.hh
 
   tests/shaders/gpu_math_test.bsl.hh
+  tests/shaders/gpu_buffer_binding_array_test.glsl
   tests/shaders/gpu_buffer_texture_test.glsl
   tests/shaders/gpu_compute_1d_test.glsl
   tests/shaders/gpu_compute_2d_test.glsl
@@ -952,6 +949,7 @@ if(WITH_GTESTS)
 
   if(WITH_GPU_BACKEND_TESTS)
     list(APPEND TEST_SRC
+      tests/binding_array_test.cc
       tests/buffer_texture_test.cc
       tests/compute_test.cc
       tests/framebuffer_test.cc

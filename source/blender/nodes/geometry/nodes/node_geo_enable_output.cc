@@ -40,8 +40,12 @@ static void node_declare(NodeDeclarationBuilder &b)
     return;
   }
   const eNodeSocketDatatype data_type = eNodeSocketDatatype(node->custom1);
-
-  b.add_input(data_type, "Value"_ustr).hide_value().structure_type(StructureType::Dynamic);
+  b.add_input(data_type, "Value"_ustr)
+      .hide_value()
+      /* Pass through unlinked state in shader nodes. For other node systems
+       * #NODE_DEFAULT_INPUT_AUTO is not supported and does nothing. */
+      .default_input_type(NODE_DEFAULT_INPUT_AUTO)
+      .structure_type(StructureType::Dynamic);
   b.add_output(data_type, "Value"_ustr)
       .align_with_previous()
       .inferred_structure_type()
@@ -106,10 +110,10 @@ class EnableOutputOperation : public NodeOperation {
 
   void execute() override
   {
-    const bool keep = this->get_input("Enable").get_single_value_default<bool>();
-    Result &output = this->get_result("Value");
+    const bool keep = this->get_input("Enable"_ustr).get_single_value_default<bool>();
+    Result &output = this->get_result("Value"_ustr);
     if (keep) {
-      const Result &input = this->get_input("Value");
+      const Result &input = this->get_input("Value"_ustr);
       output.share_data(input);
     }
     else {

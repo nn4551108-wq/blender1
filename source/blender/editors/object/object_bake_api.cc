@@ -39,6 +39,8 @@
 #include "BKE_image.hh"
 #include "BKE_image_format.hh"
 #include "BKE_image_gpu.hh"
+#include "BKE_image_save.hh"
+#include "BKE_image_tiles.hh"
 #include "BKE_layer.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
@@ -67,6 +69,7 @@
 #include "WM_api.hh"
 #include "WM_types.hh"
 
+#include "ED_image.hh"
 #include "ED_mesh.hh"
 #include "ED_object.hh"
 #include "ED_render.hh"
@@ -189,6 +192,8 @@ static void bake_update_image(ScrArea *area, Image *image)
   if (area && area->spacetype == SPACE_IMAGE) { /* in case the user changed while baking */
     SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
     if (sima) {
+      /* The Render Viewer ignores the editor image. */
+      ED_space_image_render_viewer_set(sima, false);
       sima->image = image;
     }
   }
@@ -245,7 +250,7 @@ static bool write_internal_bake_pixels(Image *image,
   const size_t pixels_num = size_t(width) * size_t(height);
 
   ImageUser iuser;
-  BKE_imageuser_default(&iuser);
+  BKE_image_user_default(&iuser);
   iuser.tile = image_tile_number;
   ibuf = BKE_image_acquire_ibuf(image, &iuser, &lock);
 
@@ -517,7 +522,7 @@ static bool bake_object_check(const Main &bmain,
 
         for (ImageTile &tile : image->tiles) {
           ImageUser iuser;
-          BKE_imageuser_default(&iuser);
+          BKE_image_user_default(&iuser);
           iuser.tile = tile.tile_number;
 
           void *lock;
@@ -782,7 +787,7 @@ static bool bake_targets_init_internal(const BakeAPIRender *bkr,
     BakeImage *bk_image = &targets->images[i];
 
     ImageUser iuser;
-    BKE_imageuser_default(&iuser);
+    BKE_image_user_default(&iuser);
     iuser.tile = bk_image->tile_number;
 
     void *lock;
@@ -792,7 +797,7 @@ static bool bake_targets_init_internal(const BakeAPIRender *bkr,
       bk_image->width = ibuf->x;
       bk_image->height = ibuf->y;
       bk_image->offset = targets->pixels_num;
-      BKE_image_get_tile_uv(bk_image->image, bk_image->tile_number, bk_image->uv_offset);
+      BKE_image_tile_uv(bk_image->image, bk_image->tile_number, bk_image->uv_offset);
 
       targets->pixels_num += size_t(ibuf->x) * size_t(ibuf->y);
     }

@@ -2064,33 +2064,12 @@ static void node_blend_read_data_storage(BlendDataReader *reader, bNodeTree *ntr
       BLO_read_string(reader, &nss->bytecode);
       break;
     }
-    case SH_NODE_TEX_IMAGE: {
-      NodeTexImage *tex = static_cast<NodeTexImage *>(node->storage);
-      tex->iuser.scene = nullptr;
-      break;
-    }
-    case SH_NODE_TEX_ENVIRONMENT: {
-      NodeTexEnvironment *tex = static_cast<NodeTexEnvironment *>(node->storage);
-      tex->iuser.scene = nullptr;
-      break;
-    }
-    case CMP_NODE_IMAGE:
-    case CMP_NODE_VIEWER: {
-      ImageUser *iuser = static_cast<ImageUser *>(node->storage);
-      iuser->scene = nullptr;
-      break;
-    }
     case CMP_NODE_CRYPTOMATTE_LEGACY:
     case CMP_NODE_CRYPTOMATTE: {
       NodeCryptomatte *nc = static_cast<NodeCryptomatte *>(node->storage);
       BLO_read_string(reader, &nc->matte_id);
       BLO_read_struct_list(reader, CryptomatteEntry, &nc->entries);
       nc->runtime.layers.clear_no_delete();
-      break;
-    }
-    case TEX_NODE_IMAGE: {
-      ImageUser *iuser = static_cast<ImageUser *>(node->storage);
-      iuser->scene = nullptr;
       break;
     }
     default:
@@ -2185,7 +2164,7 @@ void node_tree_blend_read_data(BlendDataReader *reader, bNodeTree *ntree)
     direct_link_node_socket(reader, nullptr, &sock);
   }
 
-  ntree->tree_interface.read_data(reader);
+  ntree->tree_interface.read_data(reader, ntree->type);
 
   for (bNodeLink &link : ntree->links) {
     BLO_read_struct_multi_users(reader, bNode, &link.fromnode);
@@ -2697,14 +2676,20 @@ static void node_set_typeinfo(const bContext *C,
   BKE_ntree_update_tag_node_type(ntree, node);
 }
 
-/* WARNING: default_value must either be null or match the typeinfo at this point.
- * This function is called both for initializing new sockets and after loading files.
+/* This function is called both for initializing new sockets and after loading files.
+ * When set, default_value is expected to match the existing #bNodeSocket::type.
  */
 static void node_socket_set_typeinfo(bNodeTree *ntree,
                                      bNodeSocket *sock,
                                      bNodeSocketType *typeinfo)
 {
   if (typeinfo) {
+    if (sock->default_value && sock->type != typeinfo->type) {
+      /* Clear the default value if the socket type doesn't match the typeinfo from the idname.
+       * ID users aren't changed because they aren't counted yet when reading files. */
+      socket_value_free(sock->type, sock->default_value, false);
+      sock->default_value = nullptr;
+    }
     sock->typeinfo = typeinfo;
 
     /* deprecated integer type */
