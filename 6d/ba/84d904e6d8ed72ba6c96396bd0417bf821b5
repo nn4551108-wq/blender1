@@ -20,3 +20,4 @@ Referenced by issue #168409, Blender Crashes when making a new material
 Referenced by issue #167924, "K" (knife tool) crashes Blender
 Referenced by issue #168412, Stereoscopic Rendering with Placeholders turned on creates extra 0 byte files
 Referenced by issue #168417, my blender keeps crashing
+Referenced by issue #168427, Blender 5.3.1 Failed to load using Vulkan, using OpenGL instead. Immediately crashes after
