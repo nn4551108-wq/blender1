@@ -27,10 +27,8 @@
 
 #include "WM_api.hh"
 
-/* PR: START: of added includes */
 #include "RNA_access.hh"
 #include "RNA_define.hh"
-/* PR: END: of added includes */
 
 #include "GEO_resample_curves.hh"
 #include "GEO_smooth_curves.hh"
@@ -203,10 +201,8 @@ static bool execute_carver_on_drawing(const Object &ob_eval,
 static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator *op)
 {
 
-  /* PR:NOTE: Any comments added by this PR start with PR: */
   const bool integer_input = RNA_boolean_get(op->ptr, "integer_input");
 
-  /*PR: This section uses code adapted from WM_gesture_lasso_path_to_array*/
   PropertyRNA *path_data = RNA_struct_find_property(op->ptr, "path");
   BLI_assert(path_data != nullptr);
   if (!path_data) {
@@ -217,11 +213,6 @@ static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator
     return OPERATOR_PASS_THROUGH;
   }
 
-  /*
-  PR: Some vars where moved to the top level of
-  wmOperatorStatus grease_pencil_stroke_carver_exec
-  to avoid scope issues due to the added if-else block
- */
 
   Array<float2> lasso_pos(leng);
 
@@ -239,7 +230,6 @@ static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator
 
     const Array<int2> mcoords = WM_gesture_lasso_path_to_array(C, op);
 
-    /*PR: Is this now redundant? Probably doesn't hurt to leave it */
     if (mcoords.is_empty()) {
       return OPERATOR_PASS_THROUGH;
     }
@@ -263,11 +253,6 @@ static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator
 
   }
   else {
-    /* PR: Populate the lasso_pos array directly from path_data,
-    avoiding unwanted integer conversion. Again adapting code from
-    WM_gesture_lasso_path_to_array. Would this be better as a
-    separate function, so it can be used with future 2d boolean tools?
-    */
 
     int i = 0;
 
@@ -409,7 +394,6 @@ void GREASE_PENCIL_OT_stroke_carver(wmOperatorType *ot)
 
   ot->flag = OPTYPE_UNDO | OPTYPE_REGISTER;
 
-  /* PR: Add new property to operator */
   ot->prop = RNA_def_boolean(ot->srna, "integer_input", true, "Path Input is Integer Based", "");
   RNA_def_property_flag(ot->prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 
