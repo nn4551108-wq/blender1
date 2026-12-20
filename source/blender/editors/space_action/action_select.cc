@@ -14,8 +14,10 @@
 #include "MEM_guardedalloc.h"
 
 #include "BLI_array.hh"
+#include "BLI_function_ref.hh"
 #include "BLI_lasso_2d.hh"
 #include "BLI_listbase.hh"
+#include "BLI_math_vector.hh"
 #include "BLI_set.hh"
 #include "BLI_utildefines.hh"
 
@@ -1023,6 +1025,62 @@ static void region_select_action_keys(bAnimContext *ac,
   ANIM_animdata_freelist(&anim_data);
 }
 
+/**
+ * Change the selection of all keys whose center is inside a region-space shape.
+ *
+ * \param bounds: bounding box of the shape, in region space.
+ * \param is_inside: the shape test, called with the region-space position of a key.
+ */
+static void select_keys_in_region(ed::animfilter::ChannelArena &channels,
+                                  const bAnimContext &ac,
+                                  const rctf &bounds,
+                                  const eSelectOp sel_op,
+                                  const FunctionRef<bool(const float2 &key_pos)> is_inside)
+{
+  using namespace ed::animfilter;
+  if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
+    change_selection_on_all(channels, SEL_DESELECT);
+  }
+
+  SummaryChannel *root = channels.root();
+  if (!root) {
+    return;
+  }
+
+  const SelectionMode selection_mode = (sel_op == SEL_OP_SUB) ? SelectionMode::SUBTRACT :
+                                                                SelectionMode::ADD;
+  View2D *v2d = &ac.region->v2d;
+  rctf rectf;
+  ui::view2d_region_to_view_rctf(v2d, &bounds, &rectf);
+
+  const float first_channel = ANIM_UI_get_first_channel_top(v2d);
+  const float channel_step = ANIM_UI_get_channel_step();
+  const bool visit_root = ac.ads && (ac.ads->filterflag & ADS_FILTER_SUMMARY);
+
+  foreach_expanded(*root, visit_root, [&](AnimationChannel &channel, const int row_index) {
+    const float row_top = first_channel - row_index * channel_step;
+    /* The hitbox of a keyframe is a single point, in the middle of its row. */
+    const float row_mid = row_top - 0.5f * channel_step;
+    /* Skip rows based on bounding box height. */
+    if (row_mid < rectf.ymin || row_mid > rectf.ymax) {
+      return;
+    }
+
+    for (const KeyPoint &point : channel.datapoints()) {
+      /* Skip keyframes based on bounding box width. Can't break early, keys are in descending
+       * order on reversed NLA strips. */
+      if (point.frame < rectf.xmin || point.frame > rectf.xmax) {
+        continue;
+      }
+      float2 key_pos;
+      ui::view2d_view_to_region_fl(v2d, point.frame, row_mid, &key_pos.x, &key_pos.y);
+      if (is_inside(key_pos)) {
+        channel.change_datapoint_selection(selection_mode, {point.frame, point.frame});
+      }
+    }
+  });
+}
+
 /* ----------------------------------- */
 
 static wmOperatorStatus actkeys_lassoselect_exec(bContext *C, wmOperator *op)
@@ -1045,17 +1103,27 @@ static wmOperatorStatus actkeys_lassoselect_exec(bContext *C, wmOperator *op)
   }
 
   const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
-  const eEditKeyframes_Select selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
-  if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    deselect_action_keys(&ac, 1, SELECT_SUBTRACT);
-  }
 
   /* get settings from operator */
   BLI_lasso_boundbox(&rect, data_lasso.mcoords);
   BLI_rctf_rcti_copy(&rect_fl, &rect);
 
-  /* apply box_select action */
-  region_select_action_keys(&ac, &rect_fl, BEZT_OK_CHANNEL_LASSO, selectmode, &data_lasso);
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    ed::animfilter::ChannelArena &channels = ed::action::get_summary_tree(*C);
+    select_keys_in_region(channels, ac, rect_fl, sel_op, [&](const float2 &key_pos) {
+      return BLI_lasso_is_point_inside(
+          data_lasso.mcoords, int(key_pos.x), int(key_pos.y), INT_MAX);
+    });
+  }
+  else {
+    const eEditKeyframes_Select selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
+    if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
+      deselect_action_keys(&ac, 1, SELECT_SUBTRACT);
+    }
+
+    /* apply box_select action */
+    region_select_action_keys(&ac, &rect_fl, BEZT_OK_CHANNEL_LASSO, selectmode, &data_lasso);
+  }
 
   /* send notifier that keyframe selection has changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
@@ -1108,10 +1176,6 @@ static wmOperatorStatus action_circle_select_exec(bContext *C, wmOperator *op)
   const eSelectOp sel_op = ED_select_op_modal(
       RNA_enum_get<eSelectOp>(op->ptr, "mode"),
       WM_gesture_is_modal_first(static_cast<wmGesture *>(op->customdata)));
-  const eEditKeyframes_Select selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
-  if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    deselect_action_keys(&ac, 0, SELECT_SUBTRACT);
-  }
 
   data.mval[0] = x;
   data.mval[1] = y;
@@ -1123,8 +1187,22 @@ static wmOperatorStatus action_circle_select_exec(bContext *C, wmOperator *op)
   rect_fl.ymin = y - radius;
   rect_fl.ymax = y + radius;
 
-  /* apply region select action */
-  region_select_action_keys(&ac, &rect_fl, BEZT_OK_CHANNEL_CIRCLE, selectmode, &data);
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    const float2 center(x, y);
+    ed::animfilter::ChannelArena &channels = ed::action::get_summary_tree(*C);
+    select_keys_in_region(channels, ac, rect_fl, sel_op, [&](const float2 &key_pos) {
+      return math::distance_squared(key_pos, center) < data.radius_squared;
+    });
+  }
+  else {
+    const eEditKeyframes_Select selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
+    if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
+      deselect_action_keys(&ac, 0, SELECT_SUBTRACT);
+    }
+
+    /* apply region select action */
+    region_select_action_keys(&ac, &rect_fl, BEZT_OK_CHANNEL_CIRCLE, selectmode, &data);
+  }
 
   /* send notifier that keyframe selection has changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
