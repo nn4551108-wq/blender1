@@ -1,1 +1,2 @@
 Referenced by issue #162211, Reset to Default Value sets Unit Scale to minimum value (1e-09) instead of the factory value (1.0)
+Referenced by pull request #168448, Fix #162211: Scene: Unit settings reset to wrong values
