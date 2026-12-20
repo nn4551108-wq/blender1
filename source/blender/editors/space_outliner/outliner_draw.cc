@@ -39,6 +39,7 @@
 #include "BKE_grease_pencil.hh"
 #include "BKE_idtype.hh"
 #include "BKE_image.hh"
+#include "BKE_image_pack.hh"
 #include "BKE_key.hh"
 #include "BKE_layer.hh"
 #include "BKE_lib_id.hh"
@@ -1956,7 +1957,7 @@ static void outliner_draw_userbuts(ui::Block *block,
 
     const TreeStoreElem *tselem = TREESTORE(te);
 
-    if (tselem->type != TSE_SOME_ID && tselem->type != TSE_LAYER_COLLECTION) {
+    if (!ELEM(tselem->type, TSE_SOME_ID, TSE_LAYER_COLLECTION)) {
       return;
     }
 

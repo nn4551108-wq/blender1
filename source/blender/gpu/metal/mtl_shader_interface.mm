@@ -8,8 +8,6 @@
  * GPU shader interface (C --> GLSL)
  */
 
-#include "BLI_bitmap.hh"
-
 #include "GPU_capabilities.hh"
 
 #include "mtl_common.hh"
@@ -62,6 +60,10 @@ MTLShaderInterface::MTLShaderInterface(const char *name,
         break;
       case ShaderCreateInfo::Resource::BindType::ACCELERATION_STRUCTURE:
         tlas_len_++;
+        break;
+      case ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY:
+        /* TODO */
+        BLI_assert_unreachable();
         break;
     }
   }

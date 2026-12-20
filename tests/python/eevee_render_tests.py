@@ -132,7 +132,7 @@ BLOCKLIST_AMD_GL = [
 
 BLOCKLIST_INTEL_WINDOWS = [
     # Fails sporadically and causes all subsequent volume tests to fail (See #153612).
-    "volume_instance.blend"
+    "volume_instance.blend",
 ]
 
 BLOCKLIST_NVIDIA_GL = [

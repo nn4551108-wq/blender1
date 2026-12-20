@@ -69,11 +69,10 @@ uchar4 channel_color_from_rna_pointer(const PointerRNA &ptr)
   else if (RNA_struct_is_ID(ptr.type)) {
     blender::ui::theme::get_color_4ubv(TH_DOPESHEET_CHANNELOB, color);
   }
-  else if (ptr.type == RNA_ActionSlot || ptr.type == RNA_ActionLayer) {
+  else if (ELEM(ptr.type, RNA_ActionSlot, RNA_ActionLayer)) {
     blender::ui::theme::get_color_4ubv(TH_DOPESHEET_CHANNELSUBOB, color);
   }
-  else if (ptr.type == RNA_PoseBone || ptr.type == RNA_ActionGroup ||
-           ptr.type == RNA_GreasePencilLayerGroup || ptr.type == RNA_ShapeKey)
+  else if (ELEM(ptr.type, RNA_PoseBone, RNA_ActionGroup, RNA_GreasePencilLayerGroup, RNA_ShapeKey))
   {
     blender::ui::theme::get_color_4ubv(TH_GROUP, color);
   }
@@ -336,20 +335,23 @@ void draw_dopesheet_key_area(SummaryChannel &root,
 
 static AnimationChannel *find_channel_under_cursor(const SummaryChannel &root,
                                                    const View2D &v2d,
-                                                   const int channel_y)
+                                                   const int channel_y,
+                                                   const bool visit_root)
 {
-  const bool visit_root = true;
   const int index = ANIM_UI_get_channel_index(v2d, channel_y);
   return get_channel_by_index(&root, visit_root, index);
 }
 
 std::pair<AnimationChannel *, const KeyPoint *> dopesheet_key_area_closest_to_pos(
-    const SummaryChannel &root, const View2D &v2d, const int2 region_position)
+    const SummaryChannel &root,
+    const View2D &v2d,
+    const int2 region_position,
+    const bool visit_root)
 {
   DrawSettings settings;
 
   AnimationChannel *channel_under_cursor = find_channel_under_cursor(
-      root, v2d, ui::view2d_region_to_view_y(&v2d, region_position.y));
+      root, v2d, ui::view2d_region_to_view_y(&v2d, region_position.y), visit_root);
   if (!channel_under_cursor) {
     /* If there is no channel, there can be no key. */
     return {nullptr, nullptr};
