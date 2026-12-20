@@ -1067,8 +1067,7 @@ static void select_keys_in_region(ed::animfilter::ChannelArena &channels,
     }
 
     for (const KeyPoint &point : channel.datapoints()) {
-      /* Skip keyframes based on bounding box width. Can't break early, keys are in descending
-       * order on reversed NLA strips. */
+      /* Skip keyframes based on bounding box width. */
       if (point.frame < rectf.xmin || point.frame > rectf.xmax) {
         continue;
       }
