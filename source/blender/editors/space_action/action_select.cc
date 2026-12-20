@@ -681,9 +681,10 @@ static wmOperatorStatus actkeys_box_select_invoke(bContext *C,
       using namespace ed::animfilter;
       ChannelArena &channels = ed::action::get_summary_tree(*C);
       const SummaryChannel *root = channels.root();
-      is_key_at_position =
-          root &&
-          dopesheet_key_area_closest_to_pos(*root, ac.region->v2d, int2(mval[0], mval[1])).second;
+      const bool show_summary = ac.ads && (ac.ads->filterflag & ADS_FILTER_SUMMARY);
+      is_key_at_position = root && dopesheet_key_area_closest_to_pos(
+                                       *root, ac.region->v2d, int2(mval[0], mval[1]), show_summary)
+                                       .second;
     }
     else {
       is_key_at_position = actkeys_is_key_at_position(&ac, mval[0], mval[1]);
