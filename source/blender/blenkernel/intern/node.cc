@@ -6042,6 +6042,17 @@ void node_tree_update_all_users(Main *main, ID *id)
 
   bool need_update = false;
 
+  /* Tag geometry and compositor trees so direct modifier and effect users update too. */
+  if (id->id_type() == ID_NT && (id->flag & ID_FLAG_EMBEDDED_DATA) == 0 &&
+      (id->tag & ID_TAG_NO_MAIN) == 0 && !ID_MISSING(id))
+  {
+    bNodeTree *ntree = id_cast<bNodeTree *>(id);
+    if (ELEM(ntree->type, NTREE_GEOMETRY, NTREE_COMPOSIT)) {
+      BKE_ntree_update_tag_all(ntree);
+      need_update = true;
+    }
+  }
+
   /* Update all users of ngroup, to add/remove sockets as needed. */
   FOREACH_NODETREE_BEGIN (main, ntree, owner_id) {
     for (bNode *node : ntree->all_nodes()) {
