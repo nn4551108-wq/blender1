@@ -134,9 +134,9 @@ uint2 get_pixel_coord(sampler2D tex, float2 uv)
   return uint2(uv * size);
 }
 
-float4 apply_dither(float4 col, uint2 uv)
+float4 apply_dither(float4 col, uint2 uv, float weight)
 {
-  col.rgb += dither_random_value(uv) * 0.0033 * parameters.dither;
+  col.rgb += dither_random_value(uv) * 0.0033 * parameters.dither * weight;
   return col;
 }
 
@@ -175,6 +175,10 @@ float4 OCIO_ProcessColor(float4 col, float4 col_overlay)
   /* Convert to display space. */
   col = OCIO_to_display(col);
 
+  /* Remember how much of the pixel is actual color-managed image content, before overlays are
+   * merged in. Areas outside the image (e.g. the editor background) have zero alpha here. */
+  float image_alpha = col.a;
+
   /* Blend with overlay in UI color-space.
    *
    * UI color-space here refers to the display linear color space, i.e: The linear color space
@@ -199,7 +203,12 @@ float4 OCIO_ProcessColor(float4 col, float4 col_overlay)
 
   if (parameters.dither > 0.0) {
     uint2 texel = get_pixel_coord(image_texture, texCoord_interp.xy);
-    col = apply_dither(col, texel);
+    /* Only dither color-managed image content. The editor background and other overlays are
+     * flat UI colors that dithering would turn into noise. */
+    float dither_weight = parameters.do_overlay_merge ?
+                              clamp(image_alpha, 0.0, 1.0) * (1.0 - col_overlay.a) :
+                              1.0;
+    col = apply_dither(col, texel, dither_weight);
   }
 #endif
 
