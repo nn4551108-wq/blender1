@@ -29,3 +29,4 @@ Referenced by issue #168437, Texture Paint: Can't draw on faces which have a edg
 Referenced by issue #112945, Incorrect outcome (or crash) when rendering after copying many objects with many vertices (background rendering)
 Referenced by issue #168088, Blender Crashing: No Apparent Reason
 Referenced by issue #168308, Blender Crash
+Referenced by issue #168003, Crashing
