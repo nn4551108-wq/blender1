@@ -66,3 +66,4 @@ Referenced by issue #167349, LTS: Crash during Blender shutdown after an uncaugh
 Referenced by issue #167716, Vulkan Backend on macOS Interface Rendering Artifacts
 Referenced by issue #157973, materials flicker black in certain frames when rendered as video, but becomes normal when rendering that singular frame alone.
 Referenced by issue #168106, Object texture coordinates in instanced collection use the original reference always, even if the reference in question is inside the instance as well.
+Referenced by issue #168285, Crash When Reloading Library With Simulation Zone
