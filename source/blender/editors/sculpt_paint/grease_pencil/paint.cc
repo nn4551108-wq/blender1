@@ -1678,11 +1678,28 @@ static void convert_stroke_type(bke::greasepencil::Drawing &drawing,
   bke::CurvesGeometry &curves = drawing.strokes_for_write();
   const IndexMask selection = IndexRange::from_single(active_curve);
   const VArray<float> thresholds = VArray<float>::from_single(threshold, curves.curves_num());
+  const VArray<float> corner_radius_min = VArray<float>::from_single(threshold / 8.0f,
+                                                                     curves.curves_num());
+  const VArray<float> corner_radius_max = VArray<float>::from_single(threshold * 2.0f,
+                                                                     curves.curves_num());
+  const VArray<int> samples_max = VArray<int>::from_single(16, curves.curves_num());
+  const VArray<float> corner_angles = VArray<float>::from_single(DEG2RADF(70.0f),
+                                                                 curves.curves_num());
 
-  /* TODO: Detect or manually provide corners. */
-  const VArray<bool> corners = VArray<bool>::from_single(false, curves.points_num());
-  curves = geometry::fit_poly_to_bezier_curves(
-      curves, selection, thresholds, corners, geometry::FitMethod::Refit, {});
+  const Array<bool> corners = geometry::detect_corners_from_poly(curves.positions(),
+                                                                 curves.points_by_curve(),
+                                                                 selection,
+                                                                 corner_radius_min,
+                                                                 corner_radius_max,
+                                                                 samples_max,
+                                                                 corner_angles);
+
+  curves = geometry::fit_poly_to_bezier_curves(curves,
+                                               selection,
+                                               thresholds,
+                                               VArray<bool>::from_span(corners.as_span()),
+                                               geometry::FitMethod::Refit,
+                                               {});
 
   if (curve_type == CURVE_TYPE_CATMULL_ROM) {
     geometry::ConvertCurvesOptions options;

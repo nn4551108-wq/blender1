@@ -43,4 +43,26 @@ bke::CurvesGeometry fit_poly_to_bezier_curves(const bke::CurvesGeometry &src_cur
                                               FitMethod method,
                                               const bke::AttributeFilter &attribute_filter);
 
+/**
+ * Detect corners of poly curves. Returns a true for every point that is a corner.
+ *
+ * \param positions: 3D position of every point.
+ * \param points_by_curve: Points for every curve.
+ * \param curve_selection: A selection of curves to check. The unselected curves corners will be
+ * filled with false.
+ * \param corner_radius_min: Corners on the curve between points below this radius are ignored.
+ * \param corner_radius_max: Corners on the curve above this radius are ignored.
+ * \param samples_max: Prevent testing corners beyond this many points
+ * (prevents a large radius taking excessive time to compute).
+ * \param corner_angles: Angles above this value are considered corners
+ * (higher value for fewer corners).
+ */
+Array<bool> detect_corners_from_poly(Span<float3> positions,
+                                     OffsetIndices<int> points_by_curve,
+                                     const IndexMask &curve_selection,
+                                     const VArray<float> &corner_radius_min,
+                                     const VArray<float> &corner_radius_max,
+                                     const VArray<int> &samples_max,
+                                     const VArray<float> &corner_angles);
+
 }  // namespace blender::geometry

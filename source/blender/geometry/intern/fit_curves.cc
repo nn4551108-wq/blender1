@@ -72,8 +72,8 @@ bke::CurvesGeometry fit_poly_to_bezier_curves(const bke::CurvesGeometry &src_cur
 
         /* Both curve fitting algorithms expect the first and last points for non-cyclic curves to
          * be treated as if they were corners. */
-        const bool use_first_as_corner = !is_cyclic && !corners[points.first()];
-        const bool use_last_as_corner = !is_cyclic && !corners[points.last()];
+        const bool use_first_as_corner = !is_cyclic || corners[points.first()];
+        const bool use_last_as_corner = !is_cyclic || corners[points.last()];
         Vector<int, 32> src_corners;
         if (use_first_as_corner) {
           src_corners.append(0);
@@ -290,6 +290,56 @@ bke::CurvesGeometry fit_poly_to_bezier_curves(const bke::CurvesGeometry &src_cur
   }
 
   return dst_curves;
+}
+
+Array<bool> detect_corners_from_poly(const Span<float3> positions,
+                                     const OffsetIndices<int> points_by_curve,
+                                     const IndexMask &curve_selection,
+                                     const VArray<float> &corner_radius_min,
+                                     const VArray<float> &corner_radius_max,
+                                     const VArray<int> &samples_max,
+                                     const VArray<float> &corner_angles)
+{
+  Array<bool> corner_data(positions.size(), false);
+
+  if (curve_selection.is_empty()) {
+    return corner_data;
+  }
+
+  curve_selection.foreach_index(
+      [&](const int64_t curve_i) {
+        const IndexRange points = points_by_curve[curve_i];
+        if (points.size() < 2) {
+          return;
+        }
+        const Span<float3> curve_positions = positions.slice(points);
+        const float corner_angle = corner_angles[curve_i];
+        const float curve_corner_radius_min = corner_radius_min[curve_i];
+        const float curve_corner_radius_max = corner_radius_max[curve_i];
+        const uint curve_samples_max = samples_max[curve_i];
+
+        uint *corners = nullptr;
+        uint corners_len = 0;
+
+        curve_fit_corners_detect_fl(curve_positions.cast<float>().data(),
+                                    curve_positions.size(),
+                                    3,
+                                    curve_corner_radius_min,
+                                    curve_corner_radius_max,
+                                    curve_samples_max,
+                                    corner_angle,
+                                    &corners,
+                                    &corners_len);
+
+        for (const int i : IndexRange(corners_len)) {
+          corner_data[points[corners[i]]] = true;
+        }
+
+        free(corners);
+      },
+      exec_mode::grain_size(32));
+
+  return corner_data;
 }
 
 }  // namespace geometry

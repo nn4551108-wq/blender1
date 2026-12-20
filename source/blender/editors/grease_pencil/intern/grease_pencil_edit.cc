@@ -4778,13 +4778,32 @@ static void GREASE_PENCIL_OT_outline(wmOperatorType *ot)
 
 static bke::CurvesGeometry fit_poly_curves(bke::CurvesGeometry &curves,
                                            const IndexMask &selection,
-                                           const float threshold)
+                                           const float threshold,
+                                           const float corner_angle)
 {
   const VArray<float> thresholds = VArray<float>::from_single(threshold, curves.curves_num());
-  /* TODO: Detect or manually provide corners. */
-  const VArray<bool> corners = VArray<bool>::from_single(false, curves.points_num());
-  return geometry::fit_poly_to_bezier_curves(
-      curves, selection, thresholds, corners, geometry::FitMethod::Refit, {});
+  const VArray<float> corner_radius_min = VArray<float>::from_single(threshold / 8.0f,
+                                                                     curves.curves_num());
+  const VArray<float> corner_radius_max = VArray<float>::from_single(threshold * 2.0f,
+                                                                     curves.curves_num());
+  const VArray<int> samples_max = VArray<int>::from_single(16, curves.curves_num());
+  const VArray<float> corner_angles = VArray<float>::from_single(corner_angle,
+                                                                 curves.curves_num());
+
+  const Array<bool> corners = geometry::detect_corners_from_poly(curves.positions(),
+                                                                 curves.points_by_curve(),
+                                                                 selection,
+                                                                 corner_radius_min,
+                                                                 corner_radius_max,
+                                                                 samples_max,
+                                                                 corner_angles);
+
+  return geometry::fit_poly_to_bezier_curves(curves,
+                                             selection,
+                                             thresholds,
+                                             VArray<bool>::from_span(corners.as_span()),
+                                             geometry::FitMethod::Refit,
+                                             {});
 }
 
 static void convert_to_catmull_rom(bke::CurvesGeometry &curves,
@@ -4845,7 +4864,8 @@ static void convert_to_poly(bke::CurvesGeometry &curves, const IndexMask &select
 
 static void convert_to_bezier(bke::CurvesGeometry &curves,
                               const IndexMask &selection,
-                              const float threshold)
+                              const float threshold,
+                              const float corner_angle)
 {
   if (curves.is_single_type(CURVE_TYPE_BEZIER)) {
     return;
@@ -4854,7 +4874,7 @@ static void convert_to_bezier(bke::CurvesGeometry &curves,
   const IndexMask poly_curves_selection = curves.indices_for_curve_type(
       CURVE_TYPE_POLY, selection, memory);
   if (!poly_curves_selection.is_empty()) {
-    curves = fit_poly_curves(curves, poly_curves_selection, threshold);
+    curves = fit_poly_curves(curves, poly_curves_selection, threshold, corner_angle);
   }
 
   geometry::ConvertCurvesOptions options;
@@ -4867,7 +4887,8 @@ static void convert_to_bezier(bke::CurvesGeometry &curves,
 
 static void convert_to_nurbs(bke::CurvesGeometry &curves,
                              const IndexMask &selection,
-                             const float threshold)
+                             const float threshold,
+                             const float corner_angle)
 {
   if (curves.is_single_type(CURVE_TYPE_NURBS)) {
     return;
@@ -4877,7 +4898,7 @@ static void convert_to_nurbs(bke::CurvesGeometry &curves,
   const IndexMask poly_curves_selection = curves.indices_for_curve_type(
       CURVE_TYPE_POLY, selection, memory);
   if (!poly_curves_selection.is_empty()) {
-    curves = fit_poly_curves(curves, poly_curves_selection, threshold);
+    curves = fit_poly_curves(curves, poly_curves_selection, threshold, corner_angle);
   }
 
   geometry::ConvertCurvesOptions options;
@@ -4896,6 +4917,7 @@ static wmOperatorStatus grease_pencil_convert_curve_type_exec(bContext *C, wmOpe
 
   const CurveType dst_type = RNA_enum_get<CurveType>(op->ptr, "type");
   const float threshold = RNA_float_get(op->ptr, "threshold");
+  const float corner_angle = RNA_float_get(op->ptr, "corner_angle");
 
   std::atomic<bool> changed = false;
   const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
@@ -4916,10 +4938,10 @@ static wmOperatorStatus grease_pencil_convert_curve_type_exec(bContext *C, wmOpe
         convert_to_poly(curves, strokes);
         break;
       case CURVE_TYPE_BEZIER:
-        convert_to_bezier(curves, strokes, threshold);
+        convert_to_bezier(curves, strokes, threshold, corner_angle);
         break;
       case CURVE_TYPE_NURBS:
-        convert_to_nurbs(curves, strokes, threshold);
+        convert_to_nurbs(curves, strokes, threshold, corner_angle);
         break;
     }
 
@@ -4954,6 +4976,12 @@ static void grease_pencil_convert_curve_type_ui(bContext *C, wmOperator *op)
   }
 
   layout.prop(&ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+  if (dst_type == CURVE_TYPE_CATMULL_ROM) {
+    return;
+  }
+
+  layout.prop(&ptr, "corner_angle", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
 static void GREASE_PENCIL_OT_convert_curve_type(wmOperatorType *ot)
@@ -4983,6 +5011,14 @@ static void GREASE_PENCIL_OT_convert_curve_type(wmOperatorType *ot)
       .range(0.0f, 100.0f)
       .step(1)
       .subtype(PROP_DISTANCE);
+
+  srna.add_float("corner_angle", PROP_DISTANCE)
+      .label("Corner Angle")
+      .description("Angles above this are considered corners")
+      .default_value(DEG2RADF(70.0f))
+      .range(0.0f, M_PI)
+      .step(1)
+      .subtype(PROP_ANGLE);
 }
 
 /** \} */
