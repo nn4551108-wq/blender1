@@ -6961,10 +6961,22 @@ bScreen *ED_screen_animation_no_scrub(const wmWindowManager *wm)
   return nullptr;
 }
 
-bool ED_screen_has_animation_editor(const bScreen *screen)
+bool ED_screen_has_playback_controls(const bScreen *screen)
 {
   for (const ScrArea &area : screen->areabase) {
-    if (ELEM(area.spacetype, SPACE_ACTION, SPACE_GRAPH, SPACE_NLA, SPACE_SEQ)) {
+    if (!ELEM(area.spacetype, SPACE_ACTION, SPACE_GRAPH, SPACE_NLA, SPACE_SEQ)) {
+      continue;
+    }
+
+    if (area.spacetype == SPACE_ACTION) {
+      const SpaceAction *saction = area.spacedata.first_as<SpaceAction>();
+      if (saction->mode == SACTCONT_TIMELINE) {
+        return true;
+      }
+    }
+
+    const ARegion *footer = BKE_area_find_region_type(&area, RGN_TYPE_FOOTER);
+    if (footer && !(footer->flag & (RGN_FLAG_HIDDEN | RGN_FLAG_TOO_SMALL))) {
       return true;
     }
   }

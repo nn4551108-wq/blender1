@@ -601,7 +601,10 @@ void ED_screen_scrubbing_disable(bContext &C,
 wmWindow *ED_window_animation_playing_no_scrub(const wmWindowManager *wm);
 bScreen *ED_screen_animation_playing(const wmWindowManager *wm);
 bScreen *ED_screen_animation_no_scrub(const wmWindowManager *wm);
-bool ED_screen_has_animation_editor(const bScreen *screen);
+/**
+ * Check whether any editor in the screen shows the playback controls.
+ */
+bool ED_screen_has_playback_controls(const bScreen *screen);
 
 /**
  * Find the scene that is currently playing in a window/screen.
