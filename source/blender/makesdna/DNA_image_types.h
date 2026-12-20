@@ -26,6 +26,7 @@ struct MovieReader;
 struct PackedFile;
 struct RenderResult;
 struct Scene;
+struct StampData;
 
 /** #ImageUser::flag */
 enum eImageUser_Flag : short {
@@ -115,6 +116,13 @@ enum eImage_GenFlag : char {
 };
 ENUM_OPERATORS(eImage_GenFlag)
 
+/** #ImagePass.flag */
+enum eImagePassFlag : int {
+  /** Stored as half float. When loading a file, set if all channels of all views are half. */
+  IMA_PASS_HALF_FLOAT = (1 << 0),
+};
+ENUM_OPERATORS(eImagePassFlag)
+
 /** #Image.alpha_mode */
 enum eImageAlphaMode : char {
   IMA_ALPHA_STRAIGHT = 0,
@@ -136,14 +144,18 @@ enum eImageAlphaMode : char {
 struct ImageUser {
   /********************************* Saved Data ******************************/
 
-  /** Layer and pass selection. */
+  /** Layer and pass selection. An empty name selects an unnamed layer or pass if any, or else
+   * the first. */
+  char layer_name[/*MAX_NAME*/ 64] = "";
+  char pass_name[/*MAX_NAME*/ 64] = "";
+  /** Layer and pass indices of old files without names, converted to names when the selection
+   * changes. The pass index is for each view. Zero otherwise. */
   short layer = 0;
   short pass = 0;
 
   /** Multi-view selection. */
   short view = 0;
-  /** Index of the selected buffer. */
-  short multi_index = 0;
+  short _pad0 = 0;
 
   /** UDIM tile selection. */
   int tile = 0;
@@ -194,10 +206,34 @@ struct ImagePackedFile {
   char filepath[/*FILE_MAX*/ 1024] = "";
 };
 
+/** #RenderSlot.flag */
+enum {
+  /** Still render cached in a file, with #RenderSlot.cache_id. */
+  RENDER_SLOT_CACHED = 1 << 0,
+  /** Snapshot taken by the user, not replaced automatically. */
+  RENDER_SLOT_SNAPSHOT = 1 << 1,
+  /** The renderer holds the render result (as it was rendered last). */
+  RENDER_SLOT_IN_RENDERER = 1 << 2,
+};
+
+/**
+ * Render slots of a scene, runtime data in #bke::RenderSlots. Only read from old files as part of
+ * #Image.renderslots, which is deprecated.
+ */
 struct RenderSlot {
   struct RenderSlot *next = nullptr, *prev = nullptr;
   char name[/*MAX_NAME*/ 64] = "";
+  /** Render result. Cached slots have it only while displayed, read from their file. */
   struct RenderResult *render = nullptr;
+  /** Render info text and stamp data of cached slots, not stored in their file. */
+  char *text = nullptr;
+  struct StampData *stamp_data = nullptr;
+  int flag = 0;
+  /** Session unique ID of the cache file. */
+  int cache_id = 0;
+  /** Frame of the cached render. */
+  int cache_frame = 0;
+  int _pad1 = 0;
 };
 
 struct ImageTile_Runtime {
@@ -224,6 +260,27 @@ struct ImageTile {
   char label[64] = "";
 };
 
+struct ImagePass {
+  struct ImagePass *next = nullptr, *prev = nullptr;
+
+  /** Pass name, e.g. "Combined", "Depth", "AO", "Roughness". */
+  char name[/*MAX_NAME*/ 64] = "";
+  /** Channels IDs (like RGBA or XYZ). */
+  char chan_id[24] = "";
+  /** Number of channels. */
+  int channels_num = 0;
+  eImagePassFlag flag = {};
+};
+
+struct ImageLayer {
+  struct ImageLayer *next = nullptr, *prev = nullptr;
+
+  /** Layer name. */
+  char name[/*MAX_NAME*/ 64] = "";
+
+  ListBaseT<ImagePass> passes = {nullptr, nullptr};
+};
+
 struct Image {
 #ifdef __cplusplus
   /** See #ID_Type comment for why this is here. */
@@ -238,9 +295,8 @@ struct Image {
 
   /* sources from: */
   ListBaseT<ImageAnim> anims = {nullptr, nullptr};
-  struct RenderResult *rr = nullptr;
 
-  /** Moved to #Scene.render_slots, read for versioning only. */
+  /** Moved to scene runtime data, see #BKE_render_slots.hh. */
   DNA_DEPRECATED ListBaseT<RenderSlot> renderslots = {nullptr, nullptr};
   DNA_DEPRECATED short render_slot = 0;
   DNA_DEPRECATED short last_render_slot = 0;
@@ -289,6 +345,8 @@ struct Image {
   /* ImageTile list for UDIMs. */
   int active_tile_index = 0;
   ListBaseT<ImageTile> tiles = {nullptr, nullptr};
+
+  ListBaseT<ImageLayer> layers = {nullptr, nullptr};
 
   ListBaseT<ImageView> views = {nullptr, nullptr};
   struct Stereo3dFormat *stereo3d_format = nullptr;

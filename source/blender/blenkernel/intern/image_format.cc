@@ -1,4 +1,5 @@
 /* SPDX-FileCopyrightText: 2001-2002 NaN Holding BV. All rights reserved.
+ * SPDX-FileCopyrightText: 2003-2026 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
@@ -40,6 +41,15 @@ void BKE_image_format_init(ImageFormatData *imf)
   BKE_color_managed_view_settings_init(&imf->view_settings, &imf->display_settings, "AgX");
 
   BKE_color_managed_colorspace_settings_init(&imf->linear_colorspace_settings);
+}
+
+void BKE_image_format_init_for_render_cache(ImageFormatData *imf)
+{
+  BKE_image_format_init(imf);
+  imf->imtype = R_IMF_IMTYPE_MULTILAYER;
+  imf->depth = R_IMF_CHAN_DEPTH_32;
+  imf->exr_codec = R_IMF_EXR_CODEC_ZIP;
+  imf->views_format = R_IMF_VIEWS_MULTIVIEW;
 }
 
 void BKE_image_format_copy(ImageFormatData *imf_dst, const ImageFormatData *imf_src)
@@ -626,11 +636,6 @@ int BKE_image_path_ext_from_imformat(const ImageFormatData *im_format,
   return image_path_ext_from_imformat_impl(im_format->imtype, im_format, r_ext);
 }
 
-int BKE_image_path_ext_from_imtype(const char imtype, const char *r_ext[BKE_IMAGE_PATH_EXT_MAX])
-{
-  return image_path_ext_from_imformat_impl(imtype, nullptr, r_ext);
-}
-
 static bool do_ensure_image_extension(MutableCStr filepath,
                                       const char imtype,
                                       const ImageFormatData *im_format)
@@ -1120,16 +1125,6 @@ bool BKE_image_format_is_byte(const ImageFormatData *imf)
 }
 
 /* Color Management */
-
-void BKE_image_format_color_management_copy(ImageFormatData *imf, const ImageFormatData *imf_src)
-{
-  BKE_color_managed_view_settings_free(&imf->view_settings);
-
-  BKE_color_managed_display_settings_copy(&imf->display_settings, &imf_src->display_settings);
-  BKE_color_managed_view_settings_copy(&imf->view_settings, &imf_src->view_settings);
-  BKE_color_managed_colorspace_settings_copy(&imf->linear_colorspace_settings,
-                                             &imf_src->linear_colorspace_settings);
-}
 
 void BKE_image_format_color_management_copy_from_scene(ImageFormatData *imf, const Scene *scene)
 {
