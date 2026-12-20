@@ -2216,7 +2216,7 @@ enum class SeparateMode : int8_t {
   MATERIAL = 1,
   /* By each Layer. */
   LAYER = 2,
-  /* By */
+  /* By different fill ids. */
   LOOSE_PARTS = 3,
 };
 
