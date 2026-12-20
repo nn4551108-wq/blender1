@@ -61,6 +61,29 @@ class TestBpyPath(unittest.TestCase):
         assert_equal_abspath("////a.png", "", "a.png")
         assert_equal_abspath("///", "", "")
 
+    def test_resolve_ncase_relative(self):
+        import os
+        import tempfile
+        from contextlib import chdir
+        from pathlib import Path
+        from bpy.path import resolve_ncase
+
+        with tempfile.TemporaryDirectory() as tempdir, chdir(tempdir):
+            Path("Textures").mkdir()
+            if Path("textures").exists():
+                self.skipTest("Requires a case-sensitive filesystem")
+            Path("Textures/Wood.png").touch()
+
+            for path, expected in (
+                    (os.path.join("textures", "wood.png"), os.path.join("Textures", "Wood.png")),
+                    ("textures" + os.sep, "Textures" + os.sep),
+                    (os.path.join(".", "textures", ""), os.path.join(".", "Textures", "")),
+                    ("missing.png", "missing.png"),
+            ):
+                with self.subTest(path=path):
+                    self.assertEqual(resolve_ncase(path), expected)
+                    self.assertEqual(resolve_ncase(os.fsencode(path)), os.fsencode(expected))
+
     def test_template_escape(self):
         from bpy.path import template_escape
 

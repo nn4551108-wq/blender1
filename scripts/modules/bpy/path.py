@@ -295,13 +295,12 @@ def resolve_ncase(path):
 
         suffix = path[:0]  # "" but ensure byte/str match
         if not filename:  # Check if the directory ends with a slash.
-            if len(dirpath) < len(path):
-                suffix = path[:len(path) - len(dirpath)]
+            suffix = path[len(dirpath):]
 
             filename = _os.path.basename(dirpath)
             dirpath = _os.path.dirname(dirpath)
 
-        if not _os.path.exists(dirpath):
+        if dirpath and not _os.path.exists(dirpath):
             if dirpath == path:
                 return path, False
 
@@ -310,12 +309,13 @@ def resolve_ncase(path):
             if not found:
                 return path, False
 
-        # at this point, the directory exists but not the file
+        # Search the current directory without adding "./" to the result.
+        search_dir = dirpath or (b"." if isinstance(path, bytes) else ".")
 
         # we are expecting 'dirpath' to be a directory, but it could be a file
-        if _os.path.isdir(dirpath):
+        if _os.path.isdir(search_dir):
             try:
-                files = _os.listdir(dirpath)
+                files = _os.listdir(search_dir)
             except PermissionError:
                 # We might not have the permission to list dirpath...
                 return path, False
