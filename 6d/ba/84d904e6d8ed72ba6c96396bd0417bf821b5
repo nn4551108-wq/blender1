@@ -25,4 +25,4 @@ Referenced by issue #168428, blende  se bloch tout seul
 Referenced by issue #168429, Trouble opening Blender - Keeps crashing and won't open
 Referenced by issue #168432, Crash doing anything
 Referenced by issue #168433, Inconsistent object selection behaviour when hiding and unhiding it
-Referenced by issue #168437, Texture Paint: Can't draw across an entire object with xray. Can't draw on the edges facing away from the view.
+Referenced by issue #168437, Texture Paint: Can't draw on faces which have a edge perpendicular to view
