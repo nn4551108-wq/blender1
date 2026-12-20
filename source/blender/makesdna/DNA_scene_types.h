@@ -2547,9 +2547,9 @@ struct UnitSettings {
    * - Typically the scale should be applied using #BKE_unit_value_scale
    *   which supports different kinds of users and checks a none unit system.
    */
-  float scale_length = 0;
+  float scale_length = 1.0f;
   /** Imperial, metric etc. */
-  char system = 0;
+  char system = USER_UNIT_METRIC;
   /** Not implemented as a proper unit system yet. */
   char system_rotation = 0;
   short flag = 0;

@@ -3158,6 +3158,35 @@ Span<EnumPropertyItem> rna_UnitSettings_temperature_unit_itemf(bContext * /*C*/,
   return rna_UnitSettings_itemf_wrapper(units->system, B_UNIT_TEMPERATURE, r_items);
 }
 
+static int rna_UnitSettings_unit_default(PointerRNA *ptr, const int type)
+{
+  const UnitSettings *units = static_cast<const UnitSettings *>(ptr->data);
+  if (units->system == USER_UNIT_NONE) {
+    return USER_UNIT_ADAPTIVE;
+  }
+  return BKE_unit_base_of_type_get(units->system, type);
+}
+
+int rna_UnitSettings_length_unit_default(PointerRNA *ptr, PropertyRNA * /*prop*/)
+{
+  return rna_UnitSettings_unit_default(ptr, B_UNIT_LENGTH);
+}
+
+int rna_UnitSettings_mass_unit_default(PointerRNA *ptr, PropertyRNA * /*prop*/)
+{
+  return rna_UnitSettings_unit_default(ptr, B_UNIT_MASS);
+}
+
+int rna_UnitSettings_time_unit_default(PointerRNA *ptr, PropertyRNA * /*prop*/)
+{
+  return rna_UnitSettings_unit_default(ptr, B_UNIT_TIME);
+}
+
+int rna_UnitSettings_temperature_unit_default(PointerRNA *ptr, PropertyRNA * /*prop*/)
+{
+  return rna_UnitSettings_unit_default(ptr, B_UNIT_TEMPERATURE);
+}
+
 static void rna_UnitSettings_system_update(Main * /*bmain*/, Scene *scene, PointerRNA * /*ptr*/)
 {
   UnitSettings *unit = &scene->unit;
@@ -5086,6 +5115,7 @@ static void rna_def_unit_settings(BlenderRNA *brna)
   srna.add_enum("length_unit")
       .items(rna_enum_dummy_DEFAULT_items)
       .funcs(nullptr, nullptr, "rna_UnitSettings_length_unit_itemf")
+      .default_func("rna_UnitSettings_length_unit_default")
       .label("Length Unit")
       .description("Unit that will be used to display length values")
       .update(NC_WINDOW);
@@ -5093,6 +5123,7 @@ static void rna_def_unit_settings(BlenderRNA *brna)
   srna.add_enum("mass_unit")
       .items(rna_enum_dummy_DEFAULT_items)
       .funcs(nullptr, nullptr, "rna_UnitSettings_mass_unit_itemf")
+      .default_func("rna_UnitSettings_mass_unit_default")
       .label("Mass Unit")
       .description("Unit that will be used to display mass values")
       .update(NC_WINDOW);
@@ -5100,6 +5131,7 @@ static void rna_def_unit_settings(BlenderRNA *brna)
   srna.add_enum("time_unit")
       .items(rna_enum_dummy_DEFAULT_items)
       .funcs(nullptr, nullptr, "rna_UnitSettings_time_unit_itemf")
+      .default_func("rna_UnitSettings_time_unit_default")
       .label("Time Unit")
       .description("Unit that will be used to display time values")
       .update(NC_WINDOW);
@@ -5107,6 +5139,7 @@ static void rna_def_unit_settings(BlenderRNA *brna)
   srna.add_enum("temperature_unit")
       .items(rna_enum_dummy_DEFAULT_items)
       .funcs(nullptr, nullptr, "rna_UnitSettings_temperature_unit_itemf")
+      .default_func("rna_UnitSettings_temperature_unit_default")
       .label("Temperature Unit")
       .description("Unit that will be used to display temperature values")
       .update(NC_WINDOW);
