@@ -15,3 +15,4 @@ Referenced by issue #46235, Lens Flares no longer working in Blender's Internal 
 Referenced by issue #44662, Freestyle gives no visual output when the Save Buffers option is enabled
 Referenced by issue #44502, Advance Timeline 1 frame past movie sequence of JPG's and crash.  PNG's are fine.
 Referenced by issue #44310, Other render slots cleared after each render
+Referenced by pull request #168426, WIP: Render Viewer: Animation Output render slot
