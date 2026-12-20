@@ -707,7 +707,9 @@ When set, this path will be used at runtime to compile OptiX kernels."
 endif()
 
 # AMD HIP
-if(NOT APPLE AND NOT (WIN32 AND CMAKE_SYSTEM_PROCESSOR STREQUAL "ARM64"))
+if(NOT APPLE AND
+   NOT (WIN32 AND CMAKE_SYSTEM_PROCESSOR STREQUAL "ARM64") AND
+   NOT (UNIX AND CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64"))
   option(WITH_CYCLES_DEVICE_HIP "Enable Cycles AMD HIP support" ON)
   option(WITH_CYCLES_HIP_BINARIES "Build Cycles AMD HIP binaries" OFF)
   # We only support RDNA1 (gfx101X) and newer.
@@ -733,7 +735,9 @@ if(APPLE)
 endif()
 
 # oneAPI
-if(NOT APPLE AND NOT (WIN32 AND CMAKE_SYSTEM_PROCESSOR STREQUAL "ARM64"))
+if(NOT APPLE AND
+   NOT (WIN32 AND CMAKE_SYSTEM_PROCESSOR STREQUAL "ARM64") AND
+   NOT (UNIX AND CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64"))
   option(WITH_CYCLES_DEVICE_ONEAPI "Enable Cycles oneAPI compute support" OFF)
   option(WITH_CYCLES_ONEAPI_BINARIES "\
 Enable Ahead-Of-Time compilation for Cycles oneAPI device"
@@ -951,9 +955,15 @@ Globally enable in-shader asserts.
   OFF
 )
 
+option(WITH_GPU_SHADER_SOURCE_MINIFICATION "\
+Reduce amount of whitespaces and mangle identifiers to reduce shader size."
+  ON
+)
+
 mark_as_advanced(
   WITH_RENDERDOC
   WITH_GPU_SHADER_ASSERT
+  WITH_GPU_SHADER_SOURCE_MINIFICATION
 )
 
 option(WITH_GPU_SHADER_CPP_COMPILATION "\
@@ -1913,7 +1923,7 @@ Keep at '0' to automatically compute optimal values for each build."
     #       allows for a more optimal usage of available RAM & CPU resources.
     set(_compile_mem 500)
     if(WITH_COMPILER_ASAN)
-     if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.2.0")
+      if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.2.0")
         set(_compile_mem 1000)
       else()
         set(_compile_mem 4000)

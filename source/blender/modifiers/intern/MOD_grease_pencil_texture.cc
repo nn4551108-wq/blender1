@@ -41,28 +41,26 @@
 
 namespace blender {
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  auto *tmd = reinterpret_cast<GreasePencilTextureModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(tmd, modifier);
+  GreasePencilTextureModifierData *tmd = MEM_new<GreasePencilTextureModifierData>(__func__);
   modifier::greasepencil::init_influence_data(&tmd->influence, false);
+  return &tmd->modifier;
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static ModifierData *copy_data(const ModifierData *md, const int flag)
 {
   const auto *tmd = reinterpret_cast<const GreasePencilTextureModifierData *>(md);
-  auto *tmmd = reinterpret_cast<GreasePencilTextureModifierData *>(target);
-
-  modifier::greasepencil::free_influence_data(&tmmd->influence);
-
-  BKE_modifier_copydata_generic(md, target, flag);
+  GreasePencilTextureModifierData *tmmd = MEM_new<GreasePencilTextureModifierData>(__func__, *tmd);
   modifier::greasepencil::copy_influence_data(&tmd->influence, &tmmd->influence, flag);
+  return &tmmd->modifier;
 }
 
 static void free_data(ModifierData *md)
 {
   auto *tmd = reinterpret_cast<GreasePencilTextureModifierData *>(md);
   modifier::greasepencil::free_influence_data(&tmd->influence);
+  MEM_delete(tmd);
 }
 
 static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
@@ -90,13 +88,15 @@ static void write_stroke_transforms(bke::greasepencil::Drawing &drawing,
   bke::SpanAttributeWriter<float> u_scales = attributes.ensure_for_write_span<float>(
       "u_scale", bke::AttrDomain::Curve, bke::AttributeInitValue(1.0f));
 
-  curves.ensure_evaluated_lengths();
+  const OffsetIndices<int> evaluated_points_by_curve = curves.evaluated_points_by_curve();
+  const Span<float> evaluated_lengths = curves.evaluated_lengths();
 
   curves_mask.foreach_index(
       [&](int64_t curve_i) {
         const IndexRange points = points_by_curve[curve_i];
         const bool is_cyclic = cyclic[curve_i];
-        const Span<float> lengths = curves.evaluated_lengths_for_curve(curve_i, is_cyclic);
+        const Span<float> lengths = bke::curves::evaluated_lengths_for_curve(
+            evaluated_lengths, evaluated_points_by_curve, curve_i, is_cyclic);
         const float norm = normalize_u ? math::safe_rcp(lengths.last()) : 1.0f;
 
         u_translations.span[curve_i] += offset;
@@ -367,7 +367,9 @@ ModifierTypeInfo modifierType_GreasePencilTexture = {
         eModifierTypeFlag_EnableInEditmode | eModifierTypeFlag_SupportsMapping,
     /*icon*/ ICON_MOD_UVPROJECT,
 
+    /*new_data*/ new_data,
     /*copy_data*/ copy_data,
+    /*free_data*/ free_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
@@ -376,9 +378,7 @@ ModifierTypeInfo modifierType_GreasePencilTexture = {
     /*modify_mesh*/ nullptr,
     /*modify_geometry_set*/ modify_geometry_set,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ nullptr,
-    /*free_data*/ free_data,
     /*is_disabled*/ nullptr,
     /*update_depsgraph*/ nullptr,
     /*depends_on_time*/ nullptr,

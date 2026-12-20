@@ -7,6 +7,7 @@
  */
 
 #include "BKE_image.hh"
+#include "BKE_image_pack.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_material.hh"
 #include "BKE_node_legacy_types.hh"
@@ -255,7 +256,7 @@ static Image *load_texture_image(Main *bmain, const std::string &file_dir, const
     BKE_image_free_buffers(image); /* Free cached placeholder images. */
     char *data_dup = MEM_new_array_uninitialized<char>(tex.content.size, __func__);
     memcpy(data_dup, tex.content.data, tex.content.size);
-    BKE_image_packfiles_from_mem(nullptr, image, data_dup, tex.content.size);
+    BKE_image_pack_from_memory(nullptr, image, data_dup, tex.content.size);
 
     /* Make sure the image is not marked as "generated". */
     image->source = IMA_SRC_FILE;
@@ -320,6 +321,7 @@ static void add_image_texture(Main *bmain,
                               const char *socket_name,
                               float node_locy,
                               const StringRef default_uv,
+                              const bool use_base_color_alpha,
                               Set<StringRefNull> &done_bsdf_inputs)
 {
   Image *image = load_texture_image(bmain, file_dir, *ftex);
@@ -339,6 +341,7 @@ static void add_image_texture(Main *bmain,
   BLI_assert(image_node);
   image_node->id = &image->id;
   NodeTexImage *tex_image = static_cast<NodeTexImage *>(image_node->storage);
+  BKE_image_signal(bmain, image, &tex_image->iuser, IMA_SIGNAL_USER_NEW_IMAGE);
 
   /* Wrap mode. */
   tex_image->extension = SHD_IMAGE_EXTENSION_REPEAT;
@@ -403,7 +406,9 @@ static void add_image_texture(Main *bmain,
   else {
     link_sockets(ntree, image_node, "Color", bsdf, socket_name);
 
-    if (STREQ(socket_name, "Base Color") && !done_bsdf_inputs.contains("Alpha")) {
+    if (use_base_color_alpha && STREQ(socket_name, "Base Color") &&
+        !done_bsdf_inputs.contains("Alpha"))
+    {
       /* Link base color alpha (if we have one) to output alpha. */
       void *lock;
       ImBuf *ibuf = BKE_image_acquire_ibuf(image, nullptr, &lock);
@@ -418,6 +423,39 @@ static void add_image_texture(Main *bmain,
   }
 }
 
+static const ufbx_texture *get_enabled_texture(const ufbx_material_map &map)
+{
+  return map.texture_enabled ? map.texture : nullptr;
+}
+
+static bool is_same_texture(const ufbx_texture &a, const ufbx_texture &b)
+{
+  if (&a == &b) {
+    return true;
+  }
+  return a.has_file && b.has_file && a.file_index == b.file_index;
+}
+
+/* Figure if alpha channel of the base color texture should be used as the material alpha.
+ * A dedicated transparency texture takes priority, unless it is the same image as the base
+ * color texture. */
+static bool use_base_color_texture_alpha(const ufbx_material &fmat)
+{
+  const ufbx_texture *base_color = get_enabled_texture(fmat.pbr.base_color);
+  if (base_color == nullptr) {
+    return false;
+  }
+  for (const ufbx_material_map *map :
+       {&fmat.pbr.opacity, &fmat.fbx.transparency_factor, &fmat.fbx.transparency_color})
+  {
+    const ufbx_texture *transp = get_enabled_texture(*map);
+    if (transp != nullptr && !is_same_texture(*transp, *base_color)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 static void add_image_textures(Main *bmain,
                                const std::string &file_dir,
                                bNodeTree *ntree,
@@ -427,6 +465,7 @@ static void add_image_textures(Main *bmain,
 {
   float node_locy = node_locy_top;
   Set<StringRefNull> done_bsdf_inputs;
+  const bool use_base_color_alpha = use_base_color_texture_alpha(fmat);
 
   /* We primarily use images from "PBR" FBX mapping. */
   for (const FbxPbrTextureToSocket &entry : fbx_pbr_to_socket) {
@@ -459,6 +498,7 @@ static void add_image_textures(Main *bmain,
                       entry.socket,
                       node_locy,
                       default_uv,
+                      use_base_color_alpha,
                       done_bsdf_inputs);
     node_locy -= node_locy_step;
   }
@@ -486,6 +526,7 @@ static void add_image_textures(Main *bmain,
                       entry.socket,
                       node_locy,
                       default_uv,
+                      use_base_color_alpha,
                       done_bsdf_inputs);
     node_locy -= node_locy_step;
   }

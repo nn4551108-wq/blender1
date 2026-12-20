@@ -294,10 +294,12 @@ static void strip_draw_context_curve_get(const TimelineDrawContext &ctx,
                                      (ctx.sseq->flag & SEQ_SHOW_OVERLAY) != 0 &&
                                      (ctx.sseq->timeline_overlay.flag &
                                       SEQ_TIMELINE_SHOW_FCURVES) != 0;
-  const bool showing_waveform = (strip_ctx.strip->type == STRIP_TYPE_SOUND) &&
-                                !strip_ctx.strip_is_too_small &&
-                                seq_draw_waveforms_poll(ctx.sseq, strip_ctx.strip);
-  if (showing_curve_overlay || showing_waveform) {
+  const bool showing_volume_scaled_waveform = (strip_ctx.strip->type == STRIP_TYPE_SOUND) &&
+                                              !strip_ctx.strip_is_too_small &&
+                                              ((ctx.sseq->timeline_overlay.flag &
+                                                SEQ_TIMELINE_SHOW_FCURVES) != 0) &&
+                                              seq_draw_waveforms_poll(ctx.sseq, strip_ctx.strip);
+  if (showing_curve_overlay || showing_volume_scaled_waveform) {
     const char *prop_name = strip_ctx.strip->type == STRIP_TYPE_SOUND ? "volume" : "blend_alpha";
     strip_ctx.curve = id_data_find_fcurve(
         &ctx.scene->id, strip_ctx.strip, RNA_Strip, prop_name, 0, nullptr);
@@ -553,11 +555,14 @@ static void draw_seq_waveform_overlay(const TimelineDrawContext &ctx,
       }
     }
 
-    float volume = strip->volume;
-    if (strip_ctx.curve != nullptr) {
-      float evaltime = draw_start_frame + (i * frames_per_pixel);
-      volume = evaluate_fcurve(strip_ctx.curve, evaltime);
-      CLAMP_MIN(volume, 0.0f);
+    float volume = 1.0f;
+    if ((ctx.sseq->timeline_overlay.flag & SEQ_TIMELINE_SHOW_FCURVES) != 0) {
+      volume = strip->volume;
+      if (strip_ctx.curve != nullptr) {
+        float evaltime = draw_start_frame + (i * frames_per_pixel);
+        volume = evaluate_fcurve(strip_ctx.curve, evaltime);
+        CLAMP_MIN(volume, 0.0f);
+      }
     }
 
     value_min *= volume;
@@ -738,12 +743,12 @@ static void draw_handle_transform_text(const TimelineDrawContext &ctx,
   }
 
   char numstr[64];
-  BLF_set_default();
+  const BLFStyle font_style = BLF_default_style();
 
   /* Calculate if strip is wide enough for showing the labels. */
   size_t numstr_len = SNPRINTF_UTF8_RLEN(
       numstr, "%d%d", int(strip_ctx.left_handle), int(strip_ctx.right_handle));
-  const float tot_width = BLF_width(BLF_default(), numstr, numstr_len);
+  const float tot_width = BLF_width(font_style, StringRef(numstr, numstr_len));
 
   if (strip_ctx.strip_length / ctx.pixelx < 20 + tot_width) {
     return;
@@ -761,7 +766,7 @@ static void draw_handle_transform_text(const TimelineDrawContext &ctx,
   else {
     numstr_len = SNPRINTF_UTF8_RLEN(numstr, "%d", int(strip_ctx.right_handle - 1));
     text_x = strip_ctx.right_handle -
-             (text_margin + ctx.pixelx * BLF_width(BLF_default(), numstr, numstr_len));
+             (text_margin + ctx.pixelx * BLF_width(font_style, StringRef(numstr, numstr_len)));
   }
   ui::view2d_text_cache_add(ctx.v2d, text_x, text_y, numstr, numstr_len, col);
 }
@@ -1140,8 +1145,8 @@ static void draw_seq_text_overlay(const TimelineDrawContext &ctx,
 
   /* Check to see if some duration digits would be partially cut off. If so, hide the number
    * entirely to avoid appearing like the wrong value at a glance. */
-  BLF_set_default();
-  float overlay_string_width = BLF_width(BLF_default(), overlay_string, overlay_string_len);
+  float overlay_string_width = BLF_width(BLF_default_style(),
+                                         StringRef(overlay_string, overlay_string_len));
   if ((flag & SEQ_TIMELINE_SHOW_STRIP_DURATION) &&
       ctx.pixelx * overlay_string_width > BLI_rctf_size_x(&rect))
   {
@@ -1670,23 +1675,26 @@ static void draw_strip_texts(const TimelineDrawContext &ctx,
     }
 
     const FontFlags font_flags = ((data->flag & SEQ_TEXT_BOLD) ? BLF_BOLD : BLF_NONE) |
-                                 ((data->flag & SEQ_TEXT_ITALIC) ? BLF_ITALIC : BLF_NONE) |
-                                 BLF_CLIPPING | BLF_SHADOW;
+                                 ((data->flag & SEQ_TEXT_ITALIC) ? BLF_ITALIC : BLF_NONE);
 
     const int font = seq::text_effect_font_get(*data);
     float font_size = std::min(data->text_size, content_height_px * 0.5f);
     const float lightness = srgb_to_grayscale(data->color);
     const bool outline_is_dark = lightness > 0.37f;
-    float outline_dark_color[4] = {0, 0, 0, 0.8f * data->color[3]};
-    float outline_light_color[4] = {1, 1, 1, 0.8f * data->color[3]};
+    const float4 outline_dark_color = {0, 0, 0, 0.8f * data->color[3]};
+    const float4 outline_light_color = {1, 1, 1, 0.8f * data->color[3]};
 
-    BLF_enable(font, font_flags);
-    BLF_size(font, font_size);
-    BLF_shadow(
-        font, FontShadowType::None, outline_is_dark ? outline_dark_color : outline_light_color);
-    BLF_shadow_offset(font, 1, -1);
+    BLFStyle font_style;
+    font_style.fontid = font;
+    font_style.size = font_size;
+    font_style.flags = font_flags;
 
-    BLF_color4fv(font, data->color);
+    BLFDrawParams params;
+    params.shadow = FontShadowType::Sharp;
+    params.shadow_color = outline_is_dark ? outline_dark_color : outline_light_color;
+    params.shadow_offset = int2(1, -1);
+
+    params.color = float4(data->color);
 
     constexpr float margin = 2.0f;
     const float x1 = batch.pos_to_pixel_space_x(strip.left_handle) + margin;
@@ -1694,11 +1702,9 @@ static void draw_strip_texts(const TimelineDrawContext &ctx,
     const float y1 = batch.pos_to_pixel_space_y(strip.bottom) + margin;
     const float y2 = batch.pos_to_pixel_space_y(strip.strip_content_top) - margin;
 
-    BLF_clipping(font, int(x1), int(y1), int(x2), int(y2));
-    BLF_position(font, x1 + margin, (y1 + y2) * 0.5f - font_size * 0.25f, 0.0f);
-    BLF_draw(font, data->text_ptr, data->text_len_bytes);
-
-    BLF_disable(font, font_flags);
+    params.clip_rect = rcti{int(x1), int(x2), int(y1), int(y2)};
+    params.position = float3(x1 + margin, (y1 + y2) * 0.5f - font_size * 0.25f, 0.0f);
+    BLF_draw(font_style, params, StringRef(data->text_ptr, data->text_len_bytes));
   }
 
   GPU_matrix_pop_projection();
