@@ -1,0 +1,1 @@
+Referenced by issue #162211, Reset to Default Value sets Unit Scale to minimum value (1e-09) instead of the factory value (1.0)
