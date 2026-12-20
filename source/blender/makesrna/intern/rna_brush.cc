@@ -3543,7 +3543,7 @@ static void rna_def_brush(BlenderRNA *brna)
       .update("rna_Brush_update");
 
   srna.add_bool("use_color_as_displacement")
-      .sdna("flag2", BRUSH_USE_COLOR_AS_DISPLACEMENT)
+      .sdna("flag2", BRUSH_UNUSED_9)
       .label("Vector Displacement")
       .description(
           "Handle each pixel color as individual vector for displacement (area plane mapping "

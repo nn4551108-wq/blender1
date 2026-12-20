@@ -413,7 +413,7 @@ enum eBrushFlags2 : int {
   BRUSH_AREA_RADIUS_PRESSURE = (1 << 7),
   BRUSH_GRAB_SILHOUETTE = (1 << 8),
   /* Deprecated: Vector displacement is always enabled for the Draw brush's color texture. */
-  BRUSH_USE_COLOR_AS_DISPLACEMENT = (1 << 9),
+  BRUSH_UNUSED_9 = (1 << 9),
   BRUSH_JITTER_COLOR = (1 << 10),
   BRUSH_PROJECT_USE_BIDIRECTIONAL = (1 << 11),
 };

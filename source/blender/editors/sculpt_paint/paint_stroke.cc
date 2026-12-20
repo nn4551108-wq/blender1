@@ -896,8 +896,6 @@ PaintStroke::PaintStroke(bContext *C,
   paint_runtime->do_linear_conversion = false;
   paint_runtime->colorspace = nullptr;
 
-  // TODO: Investigate if this will cause trouble for sculpt mode after switching mask texture to
-  // the mask texture slot.
   if (this->brush->mtex.tex && this->brush->mtex.tex->type == TEX_IMAGE &&
       this->brush->mtex.tex->ima)
   {

@@ -416,6 +416,8 @@ void calc_brush_strength_factors(const StrokeCache &cache,
 
 /**
  * Modify brush influence factors to include sampled texture values.
+ * 
+ * TODO: Rename to calc_brush_mask_texture_factors.
  */
 void calc_brush_texture_factors(PaintMode paint_mode,
                                 const SculptSession &ss,

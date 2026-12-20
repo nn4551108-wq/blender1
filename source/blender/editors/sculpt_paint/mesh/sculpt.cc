@@ -2742,7 +2742,6 @@ static void update_brush_texture_local_mat(const Sculpt &sd, Object &ob)
                                       PAINT_FALLOFF_SHAPE_SPHERE ?
                                   cache->sculpt_normal_symm :
                                   cache->view_normal_symm;
-    /* TODO: Rotation needs to be corrected after #164649 lands. */
     const float3 motion_normal = calc_motion_normal_from_angle(
         *cache->vc, cache->location_symm, bke::brush::tip_rotation_get(sd.paint, *brush));
     float4x4 unused;
