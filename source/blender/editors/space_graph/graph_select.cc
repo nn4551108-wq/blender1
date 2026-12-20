@@ -1334,12 +1334,14 @@ void GRAPH_OT_select_column(wmOperatorType *ot)
 /** \name Select Linked Operator
  * \{ */
 
-/** The visible F-Curve channels, like the `ANIMFILTER_CURVE_VISIBLE` filter of the legacy code. */
-static Vector<ed::animfilter::DataChannel *> get_visible_fcurve_channels(const bContext &C)
+static Vector<ed::animfilter::DataChannel *> get_visible_unlocked_fcurve_channels(
+    const bContext &C)
 {
   Vector<ed::animfilter::DataChannel *> channels;
   for (ed::animfilter::DataChannel *channel : ed::graph::get_summary_tree(C).data_channels) {
-    if (channel->source().data_as<FCurve>()->flag & FCURVE_VISIBLE) {
+    if (channel->is_setting_on(ed::animfilter::ChannelSettingKey::VISIBLE_ANIM_EDITOR) &&
+        !channel->is_setting_on(ed::animfilter::ChannelSettingKey::LOCKED))
+    {
       channels.append(channel);
     }
   }
@@ -1349,7 +1351,7 @@ static Vector<ed::animfilter::DataChannel *> get_visible_fcurve_channels(const b
 static wmOperatorStatus graphkeys_select_linked_exec(bContext *C, wmOperator * /*op*/)
 {
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
-    ed::animfilter::select_linked(get_visible_fcurve_channels(*C));
+    ed::animfilter::select_linked(get_visible_unlocked_fcurve_channels(*C));
     WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
     return OPERATOR_FINISHED;
   }
@@ -1466,7 +1468,7 @@ static wmOperatorStatus graphkeys_select_more_exec(bContext *C, wmOperator * /*o
 
   /* perform select changes */
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
-    ed::animfilter::select_more(get_visible_fcurve_channels(*C));
+    ed::animfilter::select_more(get_visible_unlocked_fcurve_channels(*C));
   }
   else {
     select_moreless_graph_keys(&ac, SELMAP_MORE);
@@ -1506,7 +1508,7 @@ static wmOperatorStatus graphkeys_select_less_exec(bContext *C, wmOperator * /*o
 
   /* perform select changes */
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
-    ed::animfilter::select_less(get_visible_fcurve_channels(*C));
+    ed::animfilter::select_less(get_visible_unlocked_fcurve_channels(*C));
   }
   else {
     select_moreless_graph_keys(&ac, SELMAP_LESS);
