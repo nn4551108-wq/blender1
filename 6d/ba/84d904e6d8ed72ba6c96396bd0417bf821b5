@@ -27,3 +27,4 @@ Referenced by issue #168432, Crash doing anything
 Referenced by issue #168433, Inconsistent object selection behaviour when hiding and unhiding it
 Referenced by issue #168437, Texture Paint: Can't draw on faces which have a edge perpendicular to view
 Referenced by issue #112945, Incorrect outcome (or crash) when rendering after copying many objects with many vertices (background rendering)
+Referenced by issue #168088, Blender Crashing: No Apparent Reason
