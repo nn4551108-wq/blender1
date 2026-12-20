@@ -135,6 +135,11 @@ enum class BrushTextureSlot {
   Mask,
 };
 
+struct TextureSampleResult {
+  float intensity;
+  float4 rgba;
+};
+
 /**
  * Generic texture sampler for 3D painting systems.
  * point has to be either in region space mouse coordinates,
@@ -142,17 +147,16 @@ enum class BrushTextureSlot {
  *
  * RGBA outputs straight alpha.
  */
-float BKE_brush_sample_tex_3d(const Paint *paint,
-                              const Brush *br,
-                              const MTex *mtex,
-                              BrushTextureSlot slot,
-                              const float3 &point,
-                              int thread,
-                              ImagePool *pool,
-                              float4 &r_rgba);
-float BKE_brush_sample_masktex(const Paint *paint,
-                               const Brush *br,
-                               const MTex *mtex,
+TextureSampleResult BKE_brush_sample_tex_3d(const Paint &paint,
+                                            const Brush &br,
+                                            const MTex &mtex,
+                                            BrushTextureSlot slot,
+                                            const float3 &point,
+                                            int thread,
+                                            ImagePool *pool);
+float BKE_brush_sample_masktex(const Paint &paint,
+                               const Brush &br,
+                               const MTex &mtex,
                                const float2 &point,
                                float pressure,
                                int thread,
@@ -161,12 +165,12 @@ float BKE_brush_sample_masktex(const Paint *paint,
 /**
  * Get the mask texture used by this brush.
  */
-const MTex *BKE_brush_mask_texture_get(const Brush *brush, PaintMode paint_mode);
+const MTex &BKE_brush_mask_texture_get(const Brush &brush, PaintMode paint_mode);
 
 /**
  * Get the color texture used by this brush.
  */
-const MTex *BKE_brush_color_texture_get(const Brush *brush, PaintMode paint_mode);
+const MTex &BKE_brush_color_texture_get(const Brush &brush, PaintMode paint_mode);
 
 /**
  * Radial control.
@@ -281,6 +285,7 @@ bool supports_sculpt_plane(const Brush &brush);
 bool supports_color(const Brush &brush);
 bool supports_secondary_cursor_color(const Brush &brush);
 bool supports_smooth_stroke(const Brush &brush);
+bool supports_restore_step(const Brush &brush);
 bool supports_space_attenuation(const Brush &brush);
 bool supports_strength_pressure(const Brush &brush);
 bool supports_size_pressure(const Brush &brush);

@@ -3140,10 +3140,10 @@ void Layout::decorator(PointerRNA *ptr, const std::optional<StringRefNull> propn
   this->decorator(ptr, prop, index);
 }
 
-void Layout::popover(const bContext *C,
-                     PanelType *pt,
-                     const std::optional<StringRef> name_opt,
-                     int icon)
+Button *Layout::popover(const bContext *C,
+                        PanelType *pt,
+                        const std::optional<StringRef> name_opt,
+                        int icon)
 {
   Layout *layout = this;
   const StringRef name = name_opt.value_or(CTX_IFACE_(pt->translation_context, pt->label));
@@ -3190,23 +3190,24 @@ void Layout::popover(const bContext *C,
   if (!ok) {
     but->flag |= BUT_DISABLED;
   }
+  return but;
 }
 
-void Layout::popover(const bContext *C,
-                     const StringRef panel_type,
-                     std::optional<StringRef> name_opt,
-                     int icon,
-                     PopupAttachDirection direction)
+Button *Layout::popover(const bContext *C,
+                        const StringRef panel_type,
+                        std::optional<StringRef> name_opt,
+                        int icon,
+                        PopupAttachDirection direction)
 {
   PanelType *pt = WM_paneltype_find(panel_type, true);
   if (pt == nullptr) {
     RNA_warning_bare("UILayout.popover(): Panel type not found '%s'",
                      std::string(panel_type).c_str());
-    return;
+    return nullptr;
   }
-  this->popover(C, pt, name_opt, icon);
-  ButtonMenu *popover_button = static_cast<ButtonMenu *>(this->block()->buttons_ptrs.last().get());
+  ButtonMenu *popover_button = static_cast<ButtonMenu *>(this->popover(C, pt, name_opt, icon));
   popover_button->popup_attach_direction = direction;
+  return popover_button;
 }
 
 void Layout::popover_group(
@@ -5124,6 +5125,57 @@ PanelLayout Layout::panel_prop(const bContext *C,
                                PointerRNA *open_prop_owner,
                                const StringRefNull open_prop_name)
 {
+  PanelLayout panel_layout = this->panel_prop_custom_header(C, open_prop_owner, open_prop_name);
+  if (!panel_layout.header) {
+    return panel_layout;
+  }
+  panel_layout.header->panel_header_arrow(panel_layout.body != nullptr);
+  if (panel_layout.body) {
+    block_layout_set_current(this->block(), panel_layout.body);
+  }
+  return panel_layout;
+}
+
+void Layout::panel_header_arrow(const bool is_open)
+{
+  Block *block = this->block();
+  block_layout_set_current(block, this);
+
+  const bool is_popup = block_is_popup_any(block);
+  bool inside_layout_panel = false;
+
+  if (is_popup) {
+    Layout *parent = this;
+    while (parent) {
+      inside_layout_panel = parent->type_ == ItemType::LayoutPanelBody;
+      parent = parent->parent_;
+      if (inside_layout_panel) {
+        break;
+      }
+    }
+  }
+  if (!is_popup || inside_layout_panel) {
+    uiDefBut(block,
+             ButtonType::Sepr,
+             "",
+             0,
+             0,
+             std::round(0.85 * UI_UNIT_X - float(root_->style->panelspace)),
+             0,
+             nullptr,
+             0.0,
+             0.0,
+             "");
+  }
+  const int icon = is_open ? ICON_DOWNARROW_HLT : ICON_RIGHTARROW;
+  const int icon_width = (UI_UNIT_X * 0.9) + 1.1f * UI_SCALE_FAC;
+  uiDefIconTextBut(block, ButtonType::Label, icon, "", 0, 0, icon_width, UI_UNIT_Y, nullptr, "");
+}
+
+PanelLayout Layout::panel_prop_custom_header(const bContext *C,
+                                             PointerRNA *open_prop_owner,
+                                             const StringRefNull open_prop_name)
+{
   PropertyRNA *prop = RNA_struct_find_property(open_prop_owner, open_prop_name.c_str());
 
   if (!prop) {
@@ -5155,41 +5207,7 @@ PanelLayout Layout::panel_prop(const bContext *C,
     header_litem->open_prop_owner = *open_prop_owner;
     header_litem->open_prop_name = open_prop_name;
 
-    Layout *row = &header_litem->row(true);
-
-    Block *block = row->block();
-
-    const bool is_popup = block_is_popup_any(block);
-    bool inside_layout_panel = false;
-
-    if (is_popup) {
-      Layout *parent = this;
-      while (parent) {
-        inside_layout_panel = parent->type_ == ItemType::LayoutPanelBody;
-        parent = parent->parent_;
-        if (inside_layout_panel) {
-          break;
-        }
-      }
-    }
-    if (!is_popup || inside_layout_panel) {
-      uiDefBut(this->block(),
-               ButtonType::Sepr,
-               "",
-               0,
-               0,
-               std::round(0.85 * UI_UNIT_X - float(root_->style->panelspace)),
-               0,
-               nullptr,
-               0.0,
-               0.0,
-               "");
-    }
-    const int icon = is_open ? ICON_DOWNARROW_HLT : ICON_RIGHTARROW;
-    const int icon_width = (UI_UNIT_X * 0.9) + 1.1f * UI_SCALE_FAC;
-    uiDefIconTextBut(block, ButtonType::Label, icon, "", 0, 0, icon_width, UI_UNIT_Y, nullptr, "");
-
-    panel_layout.header = row;
+    panel_layout.header = &header_litem->row(true);
   }
 
   if (!is_open) {

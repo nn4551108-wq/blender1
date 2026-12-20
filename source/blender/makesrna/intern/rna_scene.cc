@@ -24,6 +24,7 @@
 
 #include "BLT_translation.hh"
 
+#include "BKE_image_render.hh"
 #include "BKE_paint.hh"
 
 #include "ED_object.hh"
@@ -792,6 +793,7 @@ static const EnumPropertyItem eevee_resolution_scale_items[] = {
 #  include "BKE_node_legacy_types.hh"
 #  include "BKE_node_runtime.hh"
 #  include "BKE_pointcache.h"
+#  include "BKE_render_slots.hh"
 #  include "BKE_scene.hh"
 #  include "BKE_screen.hh"
 #  include "BKE_unit.hh"
@@ -1024,6 +1026,13 @@ static void rna_Scene_camera_update(Main *bmain, Scene * /*scene_unused*/, Point
   DEG_relations_tag_update(bmain);
 }
 
+static void rna_Scene_render_keep_previous_update(Main * /*bmain*/,
+                                                  Scene * /*active_scene*/,
+                                                  PointerRNA *ptr)
+{
+  BKE_render_slots_keep_previous_update(static_cast<Scene *>(ptr->data));
+}
+
 static void rna_Scene_fps_update(Main *bmain, Scene * /*active_scene*/, PointerRNA *ptr)
 {
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
@@ -1202,10 +1211,18 @@ static void rna_Scene_frame_update(Main * /*bmain*/, Scene * /*current_scene*/, 
   WM_main_add_notifier(NC_SCENE | ND_FRAME, scene);
 }
 
+static void rna_Scene_render_output_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
+{
+  if (ptr->owner_id && GS(ptr->owner_id->name) == ID_SCE) {
+    BKE_render_slots_animation_output_tag_update(id_cast<Scene *>(ptr->owner_id));
+  }
+}
+
 static void rna_Scene_frame_range_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
   seq::relations_invalidate_scene_strips(bmain, scene);
+  BKE_render_slots_animation_output_tag_update(scene);
   WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, scene);
 }
 
@@ -1285,6 +1302,18 @@ static bool rna_Scene_compositing_node_group_poll(PointerRNA * /*ptr*/, PointerR
 {
   bNodeTree *ntree = static_cast<bNodeTree *>(value.data);
   return ntree->type == NTREE_COMPOSIT;
+}
+
+static PointerRNA rna_Scene_render_image_get(PointerRNA *ptr)
+{
+  Image *ima = BKE_image_scene_render_get(id_cast<Scene *>(ptr->owner_id));
+  return RNA_id_pointer_create(reinterpret_cast<ID *>(ima));
+}
+
+static PointerRNA rna_Scene_viewer_image_get(PointerRNA *ptr)
+{
+  Image *ima = BKE_image_scene_viewer_get(id_cast<Scene *>(ptr->owner_id));
+  return RNA_id_pointer_create(reinterpret_cast<ID *>(ima));
 }
 
 static PointerRNA rna_Scene_compositing_node_group_get(PointerRNA *scene_ptr)
@@ -1866,6 +1895,7 @@ static SceneRenderView *rna_RenderView_new(ID *id, RenderData * /*rd*/, const ch
 {
   Scene *scene = id_cast<Scene *>(id);
   SceneRenderView *srv = BKE_scene_add_render_view(scene, name);
+  BKE_render_slots_animation_output_tag_update(scene);
 
   WM_main_add_notifier(NC_SCENE | ND_RENDER_OPTIONS, nullptr);
 
@@ -1888,6 +1918,7 @@ static void rna_RenderView_remove(
   }
 
   srv_ptr->invalidate();
+  BKE_render_slots_animation_output_tag_update(scene);
 
   WM_main_add_notifier(NC_SCENE | ND_RENDER_OPTIONS, nullptr);
 }
@@ -2030,6 +2061,12 @@ void rna_Scene_compositor_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
   DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
   WM_main_add_notifier(NC_SCENE | ND_COMPO_RESULT, scene);
+}
+
+static void rna_SceneRenderView_use_update(Main *bmain, Scene *scene, PointerRNA *ptr)
+{
+  rna_Scene_compositor_update(bmain, scene, ptr);
+  rna_Scene_render_output_update(bmain, scene, ptr);
 }
 
 void rna_Scene_use_view_map_cache_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA * /*ptr*/)
@@ -6568,21 +6605,22 @@ static void rna_def_scene_render_view(BlenderRNA *brna)
       .sdna("suffix")
       .label("File Suffix")
       .description("Suffix added to the render images for this view")
-      .update(NC_SCENE | ND_RENDER_OPTIONS);
+      .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_output_update");
 
   srna.add_string("camera_suffix")
       .sdna("suffix")
       .label("Camera Suffix")
       .description(
           "Suffix to identify the cameras to use, and added to the render images for this view")
-      .update(NC_SCENE | ND_RENDER_OPTIONS);
+      .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_output_update");
 
   srna.add_bool("use")
       .sdna_negative("viewflag", SCE_VIEW_DISABLE)
       .animatable(false)
       .label("Enabled")
       .description("Disable or enable the render view")
-      .update(NC_SCENE | ND_RENDER_OPTIONS | NC_NODE | ND_DISPLAY, "rna_Scene_compositor_update");
+      .update(NC_SCENE | ND_RENDER_OPTIONS | NC_NODE | ND_DISPLAY,
+              "rna_SceneRenderView_use_update");
 }
 
 static void rna_def_render_views(BlenderRNA *brna, rna::CollectionPropertyBuilder cprop)
@@ -6744,7 +6782,7 @@ static void rna_def_scene_image_format_data(BlenderRNA *brna)
              "rna_ImageFormatSettings_media_type_itemf")
       .label("Media Type")
       .description("The type of media to save")
-      .update(NC_SCENE | ND_RENDER_OPTIONS);
+      .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_output_update");
 
   srna.add_enum("file_format")
       .sdna("imtype")
@@ -6754,7 +6792,7 @@ static void rna_def_scene_image_format_data(BlenderRNA *brna)
              "rna_ImageFormatSettings_file_format_itemf")
       .label("File Format")
       .description("File format to save the rendered images as")
-      .update(NC_SCENE | ND_RENDER_OPTIONS);
+      .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_output_update");
 
   srna.add_enum("color_mode")
       .sdna("color_mode")
@@ -6844,7 +6882,7 @@ static void rna_def_scene_image_format_data(BlenderRNA *brna)
       .items(jp2_codec_items)
       .label("Codec")
       .description("Codec settings for JPEG 2000")
-      .update(NC_SCENE | ND_RENDER_OPTIONS);
+      .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_output_update");
 #  endif
 
   /* TIFF */
@@ -6891,7 +6929,7 @@ static void rna_def_scene_image_format_data(BlenderRNA *brna)
       .funcs(nullptr, nullptr, "rna_ImageFormatSettings_views_format_itemf")
       .label("Views Format")
       .description("Format of multiview media")
-      .update(NC_SCENE | ND_RENDER_OPTIONS);
+      .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_output_update");
 
   srna.add_pointer("stereo_3d_format")
       .sdna("stereo3d_format")
@@ -7079,7 +7117,8 @@ static void rna_def_scene_ffmpeg_settings(BlenderRNA *brna)
       .items(ffmpeg_format_items)
       .default_value(FFMPEG_MKV)
       .label("Container")
-      .description("Output file container");
+      .description("Output file container")
+      .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_output_update");
 
   srna.add_enum("codec")
       .sdna_bitflag("codec")
@@ -7738,7 +7777,7 @@ static void rna_def_scene_render_data(BlenderRNA *brna)
       .label("Save Output")
       .description("Write frames to disk for animation renders")
       .animatable(false)
-      .update(NC_SCENE | ND_RENDER_OPTIONS);
+      .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_output_update");
 
   srna.add_bool("use_compositing")
       .sdna("scemode", R_DOCOMP)
@@ -7756,7 +7795,7 @@ static void rna_def_scene_render_data(BlenderRNA *brna)
       .description(
           "Process the render (and composited) result through the video sequence "
           "editor pipeline, if sequencer strips exist")
-      .update(NC_SCENE | ND_RENDER_OPTIONS);
+      .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_output_update");
 
   prop = srna.add_bool("use_file_extension")
              .sdna("scemode", R_EXTENSION)
@@ -7764,7 +7803,7 @@ static void rna_def_scene_render_data(BlenderRNA *brna)
              .label("File Extensions")
              .description(
                  "Add the file format extensions to the rendered file name (eg: filename + .jpg)")
-             .update(NC_SCENE | ND_RENDER_OPTIONS);
+             .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_output_update");
 
 #  if 0 /* moved */
   prop = srna.add_enum("file_format")
@@ -7807,7 +7846,7 @@ static void rna_def_scene_render_data(BlenderRNA *brna)
       .description(
           "Directory/name to save animations, # characters define the position "
           "and padding of frame numbers")
-      .update(NC_SCENE | ND_RENDER_OPTIONS);
+      .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_output_update");
 
   /* Render result EXR cache. */
   srna.add_bool("use_render_cache")
@@ -7994,14 +8033,14 @@ static void rna_def_scene_render_data(BlenderRNA *brna)
       .sdna("scemode", R_MULTIVIEW)
       .label("Multiple Views")
       .description("Use multiple views in the scene")
-      .update(NC_WINDOW);
+      .update(NC_WINDOW, "rna_Scene_render_output_update");
 
   srna.add_enum("views_format")
       .items(views_format_items)
       .animatable(false)
       .label("Setup Stereo Mode")
       .funcs(nullptr, "rna_RenderSettings_views_format_set")
-      .update(NC_WINDOW);
+      .update(NC_WINDOW, "rna_Scene_render_output_update");
 
   /* engine */
   srna.add_enum("engine")
@@ -8484,6 +8523,14 @@ static void rna_def_scene_display(BlenderRNA *brna)
       .label("Samples")
       .description("Number of samples")
       .range(1, 500);
+
+  srna.add_float("wireframe_threshold", PROP_FACTOR)
+      .label("Wireframe Threshold")
+      .description("Adjust the angle threshold for displaying edges (1.0 for all)")
+      .range(0.0f, 1.0f)
+      .animatable(false)
+      .deg_sync_only()
+      .update(NC_SCENE | ND_RENDER_OPTIONS);
 
   srna.add_enum("render_aa")
       .items(rna_enum_scene_display_aa_methods)
@@ -9516,7 +9563,7 @@ void RNA_def_scene(BlenderRNA *brna)
       .soft_range(1, 100)
       .label("Frame Step")
       .description("Number of frames to skip forward while rendering/playing back each frame")
-      .update(NC_SCENE | ND_FRAME);
+      .update(NC_SCENE | ND_FRAME, "rna_Scene_render_output_update");
 
   srna.add_enum("time_jump_unit")
       .sdna_bitflag("r.time_jump_unit")
@@ -9658,7 +9705,7 @@ void RNA_def_scene(BlenderRNA *brna)
   srna.add_enum("sync_mode")
       .funcs("rna_Scene_sync_mode_get", "rna_Scene_sync_mode_set")
       .items(sync_mode_items)
-      .default_value(AUDIO_SYNC)
+      .default_value(0)
       .label("Sync Mode")
       .description("How to sync playback")
       .update(NC_SCENE);
@@ -9943,6 +9990,30 @@ void RNA_def_scene(BlenderRNA *brna)
       .description(
           "Scene root collection that owns all the objects and other collections "
           "instantiated in the scene");
+
+  srna.add_pointer("render_image")
+      .struct_type("Image")
+      .funcs("rna_Scene_render_image_get")
+      .editable(false)
+      .label("Render Image")
+      .description("Image with the render result and render slots of the scene");
+
+  srna.add_int("render_keep_previous")
+      .sdna("render_keep_previous")
+      .range(0, 100)
+      .animatable(false)
+      .label("Keep Previous Renders")
+      .description(
+          "Number of previous renders to automatically keep in render slots, for comparison with "
+          "the last render. Cached on disk for the duration of the session")
+      .update(NC_IMAGE | ND_DISPLAY, "rna_Scene_render_keep_previous_update");
+
+  srna.add_pointer("viewer_image")
+      .struct_type("Image")
+      .funcs("rna_Scene_viewer_image_get")
+      .editable(false)
+      .label("Viewer Image")
+      .description("Image with the output of the active compositor viewer node");
 
   /* Scene Display */
   srna.add_pointer("display")

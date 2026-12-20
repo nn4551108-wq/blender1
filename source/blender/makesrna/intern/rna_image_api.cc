@@ -17,6 +17,7 @@
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
+#include "BKE_image_render.hh"
 #include "BKE_packedFile.hh"
 
 #include "rna_internal.hh" /* own include */
@@ -31,6 +32,7 @@
 #  include "BKE_image.hh"
 #  include "BKE_image_format.hh"
 #  include "BKE_image_gpu.hh"
+#  include "BKE_image_pack.hh"
 #  include "BKE_image_save.hh"
 #  include "BKE_library.hh"
 #  include "BKE_main.hh"
@@ -69,8 +71,22 @@ static void rna_Image_save_render(Image *image,
 {
   Main *bmain = CTX_data_main(C);
 
+  /* Default to the scene owning a render result or viewer image. */
+  if (scene == nullptr) {
+    scene = BKE_image_owner_scene(image);
+  }
   if (scene == nullptr) {
     scene = CTX_data_scene(C);
+  }
+
+  /* Save the render result of the given scene, not of the scene owning the image.
+   * This argument only exists for backwards compatibility. */
+  if (image->type == IMA_TYPE_R_RESULT) {
+    image = BKE_image_scene_render_get(scene);
+    if (image == nullptr) {
+      BKE_reportf(reports, RPT_ERROR, "Scene '%s' has no render result", scene->id.name + 2);
+      return;
+    }
   }
 
   ImageSaveOptions opts;
@@ -163,6 +179,7 @@ static void rna_Image_unpack(Image *image, Main *bmain, ReportList *reports, int
 static void rna_Image_reload(Image *image, Main *bmain)
 {
   BKE_image_signal(bmain, image, nullptr, IMA_SIGNAL_RELOAD);
+  DEG_id_tag_update(&image->id, ID_RECALC_EDITORS | ID_RECALC_SOURCE);
   WM_main_add_notifier(NC_IMAGE | NA_EDITED, image);
 }
 
@@ -188,7 +205,7 @@ static void rna_Image_scale(
     Image *image, ReportList *reports, int width, int height, int frame, int tile_index)
 {
   ImageUser iuser{};
-  BKE_imageuser_default(&iuser);
+  BKE_image_user_default(&iuser);
   iuser.framenr = frame;
   if (image->source == IMA_SRC_TILED) {
     const ImageTile *tile = static_cast<ImageTile *>(BLI_findlink(&image->tiles, tile_index));
@@ -208,13 +225,11 @@ static int rna_Image_gl_load(
     Image *image, ReportList *reports, int frame, int layer_index, int pass_index)
 {
   ImageUser iuser;
-  BKE_imageuser_default(&iuser);
+  BKE_image_user_default(&iuser);
   iuser.framenr = frame;
+  /* Legacy indices, with a pass index for each view. Zero selects the default pass. */
   iuser.layer = layer_index;
   iuser.pass = pass_index;
-  if (image->rr != nullptr) {
-    BKE_image_multilayer_index(image->rr, &iuser);
-  }
 
   gpu::Texture *tex = BKE_image_acquire_gpu_texture(image, &iuser);
 

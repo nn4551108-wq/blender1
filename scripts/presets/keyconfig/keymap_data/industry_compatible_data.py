@@ -2798,6 +2798,7 @@ def km_image_paint(params):
         ("paint.brush_colors_flip", {"type": 'X', "value": 'PRESS'}, None),
         # Clone
         ("paint.grab_clone", {"type": 'MIDDLEMOUSE', "value": 'PRESS'}, None),
+        ("paint.clone_source_set", {"type": 'I', "value": 'PRESS', "shift": True}, None),
         # Brush properties
         ("brush.scale_size", {"type": 'LEFT_BRACKET', "value": 'PRESS', "repeat": True},
          {"properties": [("scalar", 0.9)]}),
@@ -3780,16 +3781,6 @@ def km_3d_view_tool_interactive_add(params):
 # Fallback for gizmos that don't have custom a custom key-map.
 
 
-def km_generic_gizmo_drag(_params):
-    keymap = (
-        "Generic Gizmo Drag",
-        {"space_type": 'EMPTY', "region_type": 'WINDOW'},
-        {"items": _template_items_gizmo_tweak_value_drag()},
-    )
-
-    return keymap
-
-
 def km_generic_gizmo_maybe_drag(params):
     keymap = (
         "Generic Gizmo Maybe Drag",
@@ -3888,7 +3879,6 @@ def generate_keymaps_impl(params=None):
         km_transform_modal_map(params),
 
         # Gizmos.
-        km_generic_gizmo_drag(params),
         km_generic_gizmo_maybe_drag(params),
 
         # Tool System.

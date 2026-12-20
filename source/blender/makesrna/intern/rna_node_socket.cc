@@ -57,6 +57,16 @@ static const EnumPropertyItem rna_enum_node_socket_type_items_data[] = {
 const Span<EnumPropertyItem> rna_enum_node_socket_type_items =
     rna_enum_node_socket_type_items_data;
 
+static const EnumPropertyItem rna_enum_socket_closure_type_items_data[] = {
+    {int(ClosureSocketValueType::None), "NONE", 0, "None", ""},
+    {int(ClosureSocketValueType::FloatCurve), "FLOAT_CURVE", 0, "Float Curve", ""},
+    {int(ClosureSocketValueType::VectorCurves), "VECTOR_CURVES", 0, "Vector Curves", ""},
+    {int(ClosureSocketValueType::RGBCurves), "RGB_CURVES", 0, "RGB Curves", ""},
+    {int(ClosureSocketValueType::ColorRamp), "COLOR_RAMP", 0, "Color Ramp", ""},
+};
+const Span<EnumPropertyItem> rna_enum_socket_closure_type_items =
+    rna_enum_socket_closure_type_items_data;
+
 }  // namespace blender
 
 #ifdef RNA_RUNTIME
@@ -158,11 +168,18 @@ static void rna_NodeSocket_draw_color_simple(const bke::bNodeSocketType *socket_
   RNA_parameter_list_free(&list);
 }
 
+static bool rna_NodeSocket_is_builtin(bke::bNodeSocketType *st)
+{
+  BLI_assert(st);
+  /* `st->ext_socket.data` is the python object. If it's nullptr then it's a builtin socket. */
+  return st->ext_socket.data == nullptr;
+}
+
 static bool rna_NodeSocket_unregister(Main *bmain, StructRNA *type)
 {
   bke::bNodeSocketType *st = static_cast<bke::bNodeSocketType *>(
       RNA_struct_blender_type_get(type));
-  if (!st) {
+  if (!st || rna_NodeSocket_is_builtin(st)) {
     return false;
   }
   ui::refresh_for_srna_unregister(bmain, type);
@@ -218,6 +235,16 @@ static StructRNA *rna_NodeSocket_register(Main *bmain,
     /* create a new node socket type */
     st = MEM_new<bke::bNodeSocketType>(__func__, dummy_st);
     bke::node_register_socket_type(*st);
+  }
+  else {
+    if (rna_NodeSocket_is_builtin(st)) {
+      BKE_reportf(reports,
+                  RPT_ERROR,
+                  "Registering socket class: '%s', bl_idname '%s' is a builtin socket",
+                  identifier,
+                  dummy_st.idname.c_str());
+      return nullptr;
+    }
   }
 
   st->free_self = [](bke::bNodeSocketType *stype) { MEM_delete(stype); };
@@ -1920,6 +1947,23 @@ static void rna_def_node_socket_closure(BlenderRNA *brna, const char *identifier
       .description("Closure socket of a node")
       .icon(ICON_NODE_SOCKET_CLOSURE)
       .sdna("bNodeSocket");
+
+  srna.sdna_from("bNodeSocketValueClosure", "default_value");
+
+  srna.add_enum("closure_type")
+      .sdna("type")
+      .animatable(false)
+      .items(rna_enum_socket_closure_type_items)
+      .label("Type")
+      .update(NC_NODE | NA_EDITED, "rna_NodeSocket_update");
+
+  srna.add_pointer("curve_mapping")
+      .label("Curve Mapping")
+      .update(NC_NODE | NA_EDITED, "rna_NodeSocket_update");
+
+  srna.add_pointer("color_ramp")
+      .label("Color Ramp")
+      .update(NC_NODE | NA_EDITED, "rna_NodeSocket_update");
 }
 
 static void rna_def_node_socket_interface_closure(BlenderRNA *brna, const char *identifier)
@@ -1930,6 +1974,23 @@ static void rna_def_node_socket_interface_closure(BlenderRNA *brna, const char *
       .sdna("bNodeTreeInterfaceSocket");
 
   rna_def_node_tree_interface_socket_builtin(srna);
+
+  srna.sdna_from("bNodeSocketValueClosure", "socket_data");
+
+  srna.add_enum("closure_type")
+      .sdna("type")
+      .animatable(false)
+      .items(rna_enum_socket_closure_type_items)
+      .label("Type")
+      .update(NC_NODE | NA_EDITED, "rna_NodeTreeInterfaceItem_update");
+
+  srna.add_pointer("curve_mapping")
+      .label("Curve Mapping")
+      .update(NC_NODE | NA_EDITED, "rna_NodeTreeInterfaceItem_update");
+
+  srna.add_pointer("color_ramp")
+      .label("Color Ramp")
+      .update(NC_NODE | NA_EDITED, "rna_NodeTreeInterfaceItem_update");
 }
 
 static void rna_def_node_socket_collection(BlenderRNA *brna, const char *identifier)

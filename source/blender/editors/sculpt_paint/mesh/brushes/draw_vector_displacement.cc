@@ -81,23 +81,15 @@ static void calc_brush_texture_colors(const PaintMode paint_mode,
   PRF_scope(ProfileCategory::Editor);
   BLI_assert(verts.size() == r_colors.size());
 
-  const MTex *mtex = BKE_brush_color_texture_get(&brush, paint_mode);
+  const MTex &mtex = BKE_brush_color_texture_get(brush, paint_mode);
   const int thread_id = BLI_task_parallel_thread_id(nullptr);
 
   for (const int i : verts.index_range()) {
-    float texture_value;
-    float4 texture_rgba;
     /* NOTE: This is not a thread-safe call. */
-    apply_brush_texture(ss,
-                        brush,
-                        *mtex,
-                        BrushTextureSlot::Color,
-                        vert_positions[verts[i]],
-                        thread_id,
-                        &texture_value,
-                        texture_rgba);
+    const TextureSampleResult result = apply_brush_texture(
+        ss, brush, mtex, BrushTextureSlot::Color, vert_positions[verts[i]], thread_id);
 
-    r_colors[i] = float3(texture_rgba);
+    r_colors[i] = float3(result.rgba);
   }
 }
 
@@ -110,22 +102,14 @@ static void calc_brush_texture_colors(const PaintMode paint_mode,
   PRF_scope(ProfileCategory::Editor);
   BLI_assert(positions.size() == r_colors.size());
 
-  const MTex *mtex = BKE_brush_color_texture_get(&brush, paint_mode);
+  const MTex &mtex = BKE_brush_color_texture_get(brush, paint_mode);
   const int thread_id = BLI_task_parallel_thread_id(nullptr);
 
   for (const int i : positions.index_range()) {
-    float texture_value;
-    float4 texture_rgba;
     /* NOTE: This is not a thread-safe call. */
-    apply_brush_texture(ss,
-                        brush,
-                        *mtex,
-                        BrushTextureSlot::Color,
-                        positions[i],
-                        thread_id,
-                        &texture_value,
-                        texture_rgba);
-    r_colors[i] = float3(texture_rgba);
+    const TextureSampleResult result = apply_brush_texture(
+        ss, brush, mtex, BrushTextureSlot::Color, positions[i], thread_id);
+    r_colors[i] = float3(result.rgba);
   }
 }
 
