@@ -3398,7 +3398,7 @@ static void node_geo_exec(GeoNodeExecParams params)
       world.add_path_override(*split_solver_path, std::move(solver_data_ptr));
     }
     else {
-      params.error_message_add(NodeWarningType::Warning, TIP_("Invalid bundle path"));
+      params.error_message_add(NodeWarningType::Warning, TIP_("Invalid solver path"));
     }
   }
   for (const std::pair<NodeWarningType, std::string> &warning : step.warnings()) {
