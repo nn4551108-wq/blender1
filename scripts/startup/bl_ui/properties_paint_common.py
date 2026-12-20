@@ -1778,16 +1778,15 @@ def brush_texture_settings(layout, brush, sculpt):
     layout.use_property_decorate = False
 
     if not is_vdm_slot:
-        # map_mode
         layout.prop(tex_slot, "map_mode", text="Mapping")
 
         layout.separator()
 
-        if tex_slot.map_mode == 'STENCIL':
-            if brush.texture and brush.texture.type == 'IMAGE':
-                layout.operator("brush.stencil_fit_image_aspect").mask = False
-            layout.operator("brush.stencil_reset_transform").mask = False
-            layout.prop(tex_slot, "stencil_angle", text="Rotation")
+    if tex_slot.map_mode == 'STENCIL':
+        if brush.texture and brush.texture.type == 'IMAGE':
+            layout.operator("brush.stencil_fit_image_aspect").mask = False
+        layout.operator("brush.stencil_reset_transform").mask = False
+        layout.prop(tex_slot, "stencil_angle", text="Rotation")
 
     # scale and offset
     layout.prop(tex_slot, "offset")
@@ -1817,7 +1816,6 @@ def brush_mask_texture_settings(layout, brush, sculpt=False):
     col.prop(mask_tex_slot, "scale")
 
     if sculpt:
-        # texture_sample_bias
         layout.prop(brush, "texture_sample_bias", slider=True, text="Sample Bias")
 
 
