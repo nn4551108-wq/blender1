@@ -11,6 +11,8 @@
 #include "BLI_math_matrix_types.hh"
 #include "BLI_string.hh"
 
+#include "BKE_global.hh"
+
 #include "CLG_log.h"
 
 #include "GPU_capabilities.hh"
@@ -288,8 +290,8 @@ gpu::Shader *GPU_shader_create_from_info_python(const GPUShaderCreateInfo *_info
   auto preprocess_source = [&](const std::string &input_src) {
     std::string processed_str;
     processed_str += "\n";
-    processed_str += "#ifdef CREATE_INFO_RES_PASS_pyGPU_Shader\n";
-    processed_str += "CREATE_INFO_RES_PASS_pyGPU_Shader\n";
+    processed_str += "#ifdef CREATE_INFO_RES_pyGPU_Shader\n";
+    processed_str += "CREATE_INFO_RES_pyGPU_Shader\n";
     processed_str += "#endif\n";
     processed_str += GPU_shader_preprocess_source(input_src, info);
     return processed_str;
@@ -343,7 +345,16 @@ void GPU_shader_async_compilation_cancel(AsyncCompilationHandle &handle)
 
 bool GPU_shader_compiler_has_pending_work()
 {
-  return GPUBackend::get()->get_compiler()->is_compiling();
+  if (GPUBackend::get()->get_compiler()->is_compiling()) {
+    return true;
+  }
+  /* Pipeline tracking is reset on window redraw, which doesn't happen in background mode. */
+  return !G.background && GPUBackend::get()->pipelines_compiled_since_last_reset();
+}
+
+void GPU_shader_compiler_reset_frame_pipeline_tracking()
+{
+  GPUBackend::get()->reset_pipeline_compilation_tracking();
 }
 
 void GPU_shader_compiler_wait_for_all()
@@ -447,6 +458,11 @@ gpu::Shader *GPU_shader_get_bound()
 const char *GPU_shader_get_name(gpu::Shader *shader)
 {
   return shader->name_get().c_str();
+}
+
+bool GPU_shader_is_point_shader(const gpu::Shader *shader)
+{
+  return shader->interface == nullptr || shader->interface->is_point_shader();
 }
 
 /** \} */
@@ -568,6 +584,13 @@ int GPU_shader_get_tlas_binding(gpu::Shader *shader, const char *name)
   const ShaderInterface *interface = shader->interface;
   const ShaderInput *tlas = interface->tlas_get(name);
   return tlas ? tlas->location : -1;
+}
+
+int GPU_shader_get_buffer_binding_array_binding(gpu::Shader *shader, const char *name)
+{
+  const ShaderInterface *interface = shader->interface;
+  const ShaderInput *array = interface->buffer_binding_array_get(name);
+  return array ? array->binding : -1;
 }
 
 uint GPU_shader_get_attribute_len(const gpu::Shader *shader)
@@ -818,7 +841,7 @@ Shader *ShaderCompiler::compile(const shader::ShaderCreateInfo &orig_info, bool 
 
   ShaderCreateInfo specialized_info = orig_info;
 
-  if (!specialized_info.compilation_constants_.is_empty()) {
+  {
     auto predicate = [&](const ShaderCreateInfo::Resource &res) {
       return !res.conditions.evaluate(specialized_info.compilation_constants_);
     };

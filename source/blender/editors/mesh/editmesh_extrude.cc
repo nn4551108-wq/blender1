@@ -22,6 +22,7 @@
 #include "BKE_report.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -45,7 +46,7 @@ static void edbm_extrude_edge_exclude_mirror(Object *obedit,
                                              BMOperator *op,
                                              BMOpSlot *slot_edges_exclude)
 {
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
   /* If a mirror modifier with clipping is on, we need to adjust some
    * of the cases above to handle edges on the line of symmetry.
@@ -135,19 +136,18 @@ static bool edbm_extrude_discrete_faces(BMesh *bm, wmOperator *op, const char hf
   return true;
 }
 
-bool EDBM_extrude_edges_indiv(BMesh *bm,
-                              wmOperator *op,
-                              const char hflag,
-                              const bool use_normal_flip)
+bool EDBM_extrude_edges_indiv(
+    BMesh *bm, wmOperator *op, const char hflag, const bool use_normal_flip, const short mat_nr)
 {
   BMOperator bmop;
 
   EDBM_op_init(bm,
                &bmop,
                op,
-               "extrude_edge_only edges=%he use_normal_flip=%b use_select_history=%b",
+               "extrude_edge_only edges=%he use_normal_flip=%b mat_nr=%i use_select_history=%b",
                hflag,
                use_normal_flip,
+               mat_nr,
                true);
 
   /* deselect original verts */
@@ -218,7 +218,8 @@ static bool edbm_extrude_ex(Object *obedit,
                             const bool use_mirror,
                             const bool use_select_history)
 {
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  const EditMesh *em = BKE_editmesh_from_object(obedit);
   BMOIter siter;
   BMOperator extop;
   BMElem *ele;
@@ -231,6 +232,7 @@ static bool edbm_extrude_ex(Object *obedit,
   BMO_op_init(bm, &extop, BMO_FLAG_DEFAULTS, "extrude_face_region");
   BMO_slot_bool_set(extop.slots_in, "use_normal_flip", use_normal_flip);
   BMO_slot_bool_set(extop.slots_in, "use_dissolve_ortho_edges", use_dissolve_ortho_edges);
+  BMO_slot_int_set(extop.slots_in, "mat_nr", em->mat_nr);
   BMO_slot_bool_set(extop.slots_in, "use_select_history", use_select_history);
   BMO_slot_buffer_from_enabled_hflag(bm, &extop, extop.slots_in, "geom", htype, hflag);
 
@@ -296,7 +298,7 @@ static wmOperatorStatus edbm_extrude_repeat_exec(bContext *C, wmOperator *op)
   for (Object *obedit : objects) {
     float offset_local[3], tmat[3][3];
 
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     copy_m3_m4(tmat, obedit->object_to_world().ptr());
     invert_m3(tmat);
@@ -333,19 +335,21 @@ void MESH_OT_extrude_repeat(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_int(ot->srna, "steps", 10, 0, 1000000, "Steps", "", 0, 180);
-  PropertyRNA *prop = RNA_def_float_vector_xyz(ot->srna,
-                                               "offset",
-                                               3,
-                                               nullptr,
-                                               -100000,
-                                               100000,
-                                               "Offset",
-                                               "Offset vector",
-                                               -1000.0f,
-                                               1000.0f);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  RNA_def_float(ot->srna, "scale_offset", 1.0f, 0.0f, 1e12f, "Scale Offset", "", 0.0f, 100.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("steps").label("Steps").default_value(10).range(0, 1000000).soft_range(0, 180);
+  srna.add_float_array("offset", 3, PROP_XYZ_LENGTH)
+      .label("Offset")
+      .description("Offset vector")
+      .range(-100000, 100000)
+      .soft_range(-1000.0f, 1000.0f)
+      .step(1)
+      .skip_save();
+  srna.add_float("scale_offset")
+      .label("Scale Offset")
+      .default_value(1.0f)
+      .range(0.0f, 1e12f)
+      .soft_range(0.0f, 100.0f)
+      .step(1);
 }
 
 /** \} */
@@ -357,7 +361,7 @@ void MESH_OT_extrude_repeat(wmOperatorType *ot)
 /** Implement generic externally called extrude function. */
 static bool edbm_extrude_mesh(Object *obedit, EditMesh *em, wmOperator *op)
 {
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
   const bool use_normal_flip = RNA_boolean_get(op->ptr, "use_normal_flip");
   const bool use_dissolve_ortho_edges = RNA_boolean_get(op->ptr, "use_dissolve_ortho_edges");
@@ -410,7 +414,7 @@ static bool edbm_extrude_mesh(Object *obedit, EditMesh *em, wmOperator *op)
       changed = edbm_extrude_verts_indiv(bm, op, BM_ELEM_SELECT);
       break;
     case EDGE_ONLY:
-      changed = EDBM_extrude_edges_indiv(bm, op, BM_ELEM_SELECT, use_normal_flip);
+      changed = EDBM_extrude_edges_indiv(bm, op, BM_ELEM_SELECT, use_normal_flip, em->mat_nr);
       break;
   }
 
@@ -433,7 +437,7 @@ static wmOperatorStatus edbm_extrude_region_exec(bContext *C, wmOperator *op)
 
   for (Object *obedit : objects) {
     EditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     if (bm->totvertsel == 0) {
       continue;
     }
@@ -467,8 +471,9 @@ void MESH_OT_extrude_region(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna, "use_normal_flip", false, "Flip Normals", "");
-  RNA_def_boolean(ot->srna, "use_dissolve_ortho_edges", false, "Dissolve Orthogonal Edges", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_normal_flip").label("Flip Normals");
+  srna.add_bool("use_dissolve_ortho_edges").label("Dissolve Orthogonal Edges");
   ed::transform::properties_register(ot, P_NO_DEFAULTS | P_MIRROR_DUMMY);
 }
 
@@ -491,7 +496,7 @@ static wmOperatorStatus edbm_extrude_context_exec(bContext *C, wmOperator *op)
 
   for (Object *obedit : objects) {
     EditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     if (bm->totvertsel == 0) {
       continue;
     }
@@ -523,8 +528,9 @@ void MESH_OT_extrude_context(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna, "use_normal_flip", false, "Flip Normals", "");
-  RNA_def_boolean(ot->srna, "use_dissolve_ortho_edges", false, "Dissolve Orthogonal Edges", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_normal_flip").label("Flip Normals");
+  srna.add_bool("use_dissolve_ortho_edges").label("Dissolve Orthogonal Edges");
   ed::transform::properties_register(ot, P_NO_DEFAULTS | P_MIRROR_DUMMY);
 }
 
@@ -543,7 +549,7 @@ static wmOperatorStatus edbm_extrude_verts_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     if (bm->totvertsel == 0) {
       continue;
     }
@@ -594,12 +600,13 @@ static wmOperatorStatus edbm_extrude_edges_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     if (bm->totedgesel == 0) {
       continue;
     }
+    const EditMesh *em = BKE_editmesh_from_object(obedit);
 
-    EDBM_extrude_edges_indiv(bm, op, BM_ELEM_SELECT, use_normal_flip);
+    EDBM_extrude_edges_indiv(bm, op, BM_ELEM_SELECT, use_normal_flip, em->mat_nr);
 
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
@@ -626,7 +633,8 @@ void MESH_OT_extrude_edges_indiv(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* to give to transform */
-  RNA_def_boolean(ot->srna, "use_normal_flip", false, "Flip Normals", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_normal_flip").label("Flip Normals");
   ed::transform::properties_register(ot, P_NO_DEFAULTS | P_MIRROR_DUMMY);
 }
 
@@ -645,7 +653,7 @@ static wmOperatorStatus edbm_extrude_faces_exec(bContext *C, wmOperator *op)
       *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     if (bm->totfacesel == 0) {
       continue;
     }
@@ -713,7 +721,7 @@ static wmOperatorStatus edbm_dupli_extrude_cursor_invoke(bContext *C,
       *vc.bmain, vc.scene, vc.view_layer, vc.v3d);
   for (Object *obedit : objects) {
     ED_view3d_viewcontext_init_object(&vc, obedit);
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     const int local_verts_len = bm->totvertsel;
 
     if (bm->totvertsel == 0) {
@@ -744,7 +752,7 @@ static wmOperatorStatus edbm_dupli_extrude_cursor_invoke(bContext *C,
   /* Then we process the meshes. */
   for (Object *obedit : objects) {
     ED_view3d_viewcontext_init_object(&vc, obedit);
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     if (verts_len != 0) {
       if (bm->totvertsel == 0) {
@@ -922,11 +930,11 @@ void MESH_OT_dupli_extrude_cursor(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
 
-  RNA_def_boolean(ot->srna,
-                  "rotate_source",
-                  true,
-                  "Rotate Source",
-                  "Rotate initial selection giving better shape");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("rotate_source")
+      .label("Rotate Source")
+      .description("Rotate initial selection giving better shape")
+      .default_value(true);
 }
 
 /** \} */

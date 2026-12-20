@@ -27,11 +27,12 @@
 
 namespace blender::seq {
 
-static void curves_init_data(StripModifierData *smd)
+static StripModifierData *curves_new_data()
 {
-  CurvesModifierData *cmd = reinterpret_cast<CurvesModifierData *>(smd);
+  CurvesModifierData *cmd = MEM_new<CurvesModifierData>(__func__);
 
   BKE_curvemapping_set_defaults(&cmd->curve_mapping, 4, 0.0f, 0.0f, 1.0f, 1.0f, HD_AUTO);
+  return &cmd->modifier;
 }
 
 static void curves_free_data(StripModifierData *smd)
@@ -41,12 +42,13 @@ static void curves_free_data(StripModifierData *smd)
   BKE_curvemapping_free_data(&cmd->curve_mapping);
 }
 
-static void curves_copy_data(StripModifierData *target, StripModifierData *smd)
+static StripModifierData *curves_copy_data(const StripModifierData *smd)
 {
-  CurvesModifierData *cmd = reinterpret_cast<CurvesModifierData *>(smd);
-  CurvesModifierData *cmd_target = reinterpret_cast<CurvesModifierData *>(target);
+  const CurvesModifierData *cmd = reinterpret_cast<const CurvesModifierData *>(smd);
+  CurvesModifierData *cmd_target = MEM_dupalloc(cmd);
 
   BKE_curvemapping_copy_data(&cmd_target->curve_mapping, &cmd->curve_mapping);
+  return &cmd_target->modifier;
 }
 
 struct CurvesApplyOp {
@@ -104,7 +106,15 @@ static void curves_panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
   PointerRNA *ptr = ui::panel_custom_data_get(panel);
 
-  template_curve_mapping(&layout, ptr, "curve_mapping", 'c', false, false, false, true, false);
+  template_curve_mapping(&layout,
+                         ptr,
+                         "curve_mapping",
+                         ui::CurveMappingLabels::CRGB,
+                         false,
+                         false,
+                         false,
+                         true,
+                         false);
 
   if (ui::Layout *mask_input_layout = layout.panel_prop(
           C, ptr, "open_mask_input_panel", IFACE_("Mask Input")))
@@ -135,7 +145,7 @@ StripModifierTypeInfo seqModifierType_Curves = {
     /*name*/ CTX_N_(BLT_I18NCONTEXT_ID_SEQUENCE, "Curves"),
     /*struct_name*/ "CurvesModifierData",
     /*struct_size*/ sizeof(CurvesModifierData),
-    /*init_data*/ curves_init_data,
+    /*new_data*/ curves_new_data,
     /*free_data*/ curves_free_data,
     /*copy_data*/ curves_copy_data,
     /*apply*/ curves_apply,

@@ -139,7 +139,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       .max(1.0f)
       .subtype(PROP_FACTOR)
       .description("Vary roughness values for each strand");
-  b.add_input<decl::Float>("Random"_ustr).hide_value();
+  b.add_input<decl::Float>("Random"_ustr).default_input_type(NODE_DEFAULT_INPUT_AUTO);
   b.add_input<decl::Float>("Weight"_ustr).available(is_gpu_internal);
   b.add_input<decl::Float>("Reflection"_ustr, "R lobe"_ustr)
       .default_value(1.0f)
@@ -272,8 +272,10 @@ void register_node_type_sh_bsdf_hair_principled()
   ntype.initfunc = file_ns::node_shader_init_hair_principled;
   ntype.updatefunc = file_ns::node_shader_update_hair_principled;
   ntype.gpu_fn = file_ns::node_shader_gpu_hair_principled;
-  bke::node_type_storage(
-      ntype, "NodeShaderHairPrincipled", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeShaderHairPrincipled",
+                         node_free_standard_storage<NodeShaderHairPrincipled>,
+                         node_copy_standard_storage<NodeShaderHairPrincipled>);
 
   bke::node_register_type(ntype);
 }

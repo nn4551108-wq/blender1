@@ -24,7 +24,7 @@ namespace nodes::node_shader_tex_image_cc {
 static void sh_node_tex_image_declare(NodeDeclarationBuilder &b)
 {
   b.is_function_node();
-  b.add_input<decl::Vector>("Vector"_ustr).default_input_type(NODE_DEFAULT_INPUT_POSITION_FIELD);
+  b.add_input<decl::Vector>("Vector"_ustr).default_input_type(NODE_DEFAULT_INPUT_UV);
   b.add_output<decl::Color>("Color"_ustr).no_muted_links();
   b.add_output<decl::Float>("Alpha"_ustr).no_muted_links();
 }
@@ -34,7 +34,7 @@ static void node_shader_init_tex_image(bNodeTree * /*ntree*/, bNode *node)
   NodeTexImage *tex = MEM_new<NodeTexImage>(__func__);
   BKE_texture_mapping_default(&tex->base.tex_mapping, TEXMAP_TYPE_POINT);
   BKE_texture_colormapping_default(&tex->base.color_mapping);
-  BKE_imageuser_default(&tex->iuser);
+  BKE_image_user_default(&tex->iuser);
 
   node->storage = tex;
 }
@@ -310,8 +310,10 @@ void register_node_type_sh_tex_image()
   ntype.nclass = NODE_CLASS_TEXTURE;
   ntype.declare = file_ns::sh_node_tex_image_declare;
   ntype.initfunc = file_ns::node_shader_init_tex_image;
-  bke::node_type_storage(
-      ntype, "NodeTexImage", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeTexImage",
+                         node_free_standard_storage<NodeTexImage>,
+                         node_copy_standard_storage<NodeTexImage>);
   ntype.gpu_fn = file_ns::node_shader_gpu_tex_image;
   ntype.labelfunc = node_image_label;
   ntype.default_width = bke::NodeWidth::_240;

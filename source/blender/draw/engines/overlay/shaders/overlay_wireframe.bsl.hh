@@ -15,14 +15,6 @@
 
 namespace overlay::wireframe {
 
-float3 hsv_to_rgb(float3 hsv)
-{
-  float3 nrgb = abs(hsv.x * 6.0f - float3(3.0f, 2.0f, 4.0f)) * float3(1, -1, -1) +
-                float3(-1, 2, 2);
-  nrgb = saturate(nrgb);
-  return ((nrgb - 1.0f) * hsv.y + 1.0f) * hsv.z;
-}
-
 struct VertOutPoint {
   [[flat]] float4 final_color;
   [[flat]] float4 final_color_inner;
@@ -31,7 +23,6 @@ struct VertOutPoint {
 struct VertIn {
   [[attribute(0)]] float3 pos;
   [[attribute(1)]] float3 nor;
-  [[attribute(2)]] float wd; /* wire-data. */
 };
 
 struct VertInPointWithRadius {
@@ -42,10 +33,6 @@ enum GeomType : int {
   MESH,
   CURVES,
   POINTS,
-};
-
-struct WireColor {
-  float3 rim, wire;
 };
 
 struct Resources {
@@ -63,75 +50,15 @@ struct Resources {
   [[push_constant]] bool is_transform;
   [[push_constant]] int color_type;
 
-  [[push_constant, condition(pass_type == GeomType::MESH)]] float wire_step_param;
   /* Scene Depth texture copy for manual depth test. */
   [[sampler(0)]] sampler2DDepth depth_tx;
 
-  bool is_edge_sharpness_visible(float wire_data) const
+  WireColor color_get(ObjectInfos info) const
   {
-    if (pass_type == MESH) [[static_branch]] {
-      return wire_data <= wire_step_param;
+    if (color_type == V3D_SHADING_OBJECT_COLOR || color_type == V3D_SHADING_RANDOM_COLOR) {
+      return uni.wire_object_color_get(info, eV3DShadingColorType(color_type), use_coloring);
     }
-    return true;
-  }
-
-  WireColor wire_color_get(eObjectInfoFlag ob_flag) const
-  {
-    bool is_selected = flag_test(ob_flag, OBJECT_SELECTED);
-    bool is_from_set = flag_test(ob_flag, OBJECT_FROM_SET);
-    bool is_active = flag_test(ob_flag, OBJECT_ACTIVE);
-    const UniformData &theme = uni.uniform_buf;
-
-    WireColor col;
-    if (is_from_set) {
-      col.rim = theme.colors.wire.rgb;
-      col.wire = theme.colors.wire.rgb;
-    }
-    else if (is_selected && use_coloring) {
-      if (is_transform) {
-        col.rim = theme.colors.transform.rgb;
-      }
-      else if (is_active) {
-        col.rim = theme.colors.active_object.rgb;
-      }
-      else {
-        col.rim = theme.colors.object_select.rgb;
-      }
-      col.wire = theme.colors.wire.rgb;
-    }
-    else {
-      col.rim = theme.colors.wire.rgb;
-      col.wire = theme.colors.background.rgb;
-    }
-    return col;
-  }
-
-  WireColor wire_object_color_get(ObjectInfos info) const
-  {
-    const bool is_selected = flag_test(info.flag, OBJECT_SELECTED);
-
-    WireColor col;
-    if (color_type == V3D_SHADING_OBJECT_COLOR) {
-      col.rim = col.wire = info.ob_color.rgb * 0.5f;
-    }
-    else {
-      float hue = info.random;
-      float3 hsv = float3(hue, 0.75f, 0.8f);
-      col.rim = col.wire = hsv_to_rgb(hsv);
-    }
-
-    if (is_selected && use_coloring) {
-      /* "Normalize" color. */
-      col.wire += 1e-4f; /* Avoid division by 0. */
-      float brightness = max(col.wire.x, max(col.wire.y, col.wire.z));
-      col.wire *= 0.5f / brightness;
-      col.rim += 0.75f;
-    }
-    else {
-      col.wire += 0.5f;
-      col.rim *= 0.5f;
-    }
-    return col;
+    return uni.wire_color_get(info.flag, use_coloring, is_transform);
   }
 };
 
@@ -184,31 +111,31 @@ struct Resources {
     ls_pos = v_in.pos;
   }
 
-  float3 ws_pos = model.point_object_to_world(ls_pos);
+  float3 P = model.point_object_to_world(ls_pos);
 
   if (srt.use_point_radius) [[static_branch]] {
-    ws_pos += view.world_incident_vector(ws_pos) * v_point_rad.pos_rad.w;
+    P += view.world_incident_vector(P) * v_point_rad.pos_rad.w;
   }
 
   if (srt.pass_type == POINTS) [[static_branch]] {
     pt_size = theme.sizes.vert * 2.0f;
   }
 
-  float3 ws_nor = float3(0.0f);
+  float3 N = float3(0.0f);
   float facing = no_nor_facing;
   if (!srt.use_point_radius && srt.pass_type == MESH) [[static_branch]] {
-    const float3 V = view.world_incident_vector(ws_pos);
-    ws_nor = safe_normalize(model.normal_object_to_world(v_in.nor));
+    const float3 V = view.world_incident_vector(P);
+    N = safe_normalize(model.normal_object_to_world(v_in.nor));
     if (!all(equal(v_in.nor, float3(0)))) {
-      facing = dot(ws_nor, V);
+      facing = dot(N, V);
     }
   }
 
-  out_pos = view.point_world_to_homogenous(ws_pos);
+  out_pos = view.point_world_to_homogenous(P);
 
   if (srt.use_gsplat) [[static_branch]] {
     const draw::gsplat::PointShape gs = shape.get_point(uint(vert_id), model, view);
-    ws_pos = gs.wP;
+    P = gs.wP;
     out_pos = gs.hP;
   }
 
@@ -216,15 +143,14 @@ struct Resources {
     if (!srt.use_custom_depth_bias) {
       float facing_ratio = clamp(1.0f - facing * facing, 0.0f, 1.0f);
       float flip = sign(facing); /* Flip when not facing the normal (i.e.: back-facing). */
-      float curvature = (1.0f - v_in.wd * 0.75f); /* Avoid making things worse for curvy areas. */
-      float3 ws_ofs = ws_nor * (facing_ratio * curvature * flip);
+      float3 ws_ofs = N * (facing_ratio * 0.25f * flip);
       float3 vs_ofs = view.normal_world_to_view(ws_ofs);
 
       /* Push vertex half a pixel (maximum) in normal direction. */
       out_pos.xy += vs_ofs.xy * uni.uniform_buf.size_viewport_inv * out_pos.w;
 
       /* Push the vertex towards the camera. Helps a bit. */
-      out_pos.z -= facing_ratio * curvature * 1.0e-6f * out_pos.w;
+      out_pos.z -= facing_ratio * 0.25f * 1.0e-6f * out_pos.w;
     }
   }
 
@@ -233,13 +159,7 @@ struct Resources {
     out_pos.z -= srt.ndc_offset_factor * 0.5f;
   }
 
-  WireColor col;
-  if (srt.color_type == V3D_SHADING_OBJECT_COLOR || srt.color_type == V3D_SHADING_RANDOM_COLOR) {
-    col = srt.wire_object_color_get(info);
-  }
-  else {
-    col = srt.wire_color_get(info.flag);
-  }
+  WireColor col = srt.color_get(info);
 
   if (srt.pass_type == POINTS) [[static_branch]] {
     v_out_point.final_color = float4(col.wire * srt.wire_opacity, srt.wire_opacity);
@@ -261,14 +181,6 @@ struct Resources {
     v_out.final_color.a = srt.wire_opacity;
     v_out.final_color.rgb *= srt.wire_opacity;
 
-    if (srt.pass_type == MESH) [[static_branch]] {
-      /* Cull flat edges below threshold. */
-      const bool no_attr = all(equal(v_in.nor, float3(0)));
-      if (!no_attr && !srt.is_edge_sharpness_visible(v_in.wd)) {
-        v_out.edge_start = float2(-1.0f);
-      }
-    }
-
     if (sel.consts.selectable) [[static_branch]] {
       /* HACK: to avoid losing sub-pixel object in selections, we add a bit of randomness to the
        * wire to at least create one fragment that will pass the occlusion query. */
@@ -278,7 +190,7 @@ struct Resources {
   }
 
   if (clip.constants.use_clipping) [[static_branch]] {
-    clip.set_clipping_distances(ws_pos,
+    clip.set_clipping_distances(P,
                                 clip_distances[0],
                                 clip_distances[1],
                                 clip_distances[2],
@@ -297,13 +209,6 @@ struct Resources {
                             [[in, condition(selectable)]] const draw::SelectOut &sel_out,
                             [[out]] FragOut &frag_out)
 {
-  /* Needed only because of wireframe slider.
-   * If we could get rid of it would be nice because of performance drain of discard. */
-  if (v_out.edge_start.r == -1.0f) {
-    gpu_discard_fragment();
-    return;
-  }
-
   frag_out.line_output = pack_line_data(frag_co.xy, v_out.edge_start, v_out.edge_pos);
   frag_out.color = v_out.final_color;
 

@@ -297,7 +297,7 @@ class TOPBAR_MT_file_recover(Menu):
     def draw(self, _context):
         layout = self.layout
 
-        layout.operator("wm.recover_last_session", text="Last Session")
+        layout.operator("wm.recover_last_session", text="Last Session", icon='RECOVER_LAST')
         layout.operator("wm.recover_auto_save", text="Auto Save...")
 
 
@@ -553,7 +553,7 @@ class TOPBAR_MT_file_previews(Menu):
     def draw(self, _context):
         layout = self.layout
 
-        layout.operator("wm.previews_ensure")
+        layout.operator("wm.previews_ensure", icon='FILE_REFRESH')
         layout.operator("wm.previews_batch_generate", text="Batch-Generate Previews...")
 
         layout.separator()
@@ -773,8 +773,6 @@ class TOPBAR_MT_workspace_menu(Menu):
         if len(bpy.data.workspaces) <= 1:
             return
 
-        layout.operator("workspace.delete", text="Delete", icon='REMOVE')
-
         layout.separator()
 
         layout.operator("workspace.reorder_to_front", text="Reorder to Front", icon='TRIA_LEFT_BAR')
@@ -796,6 +794,7 @@ class TOPBAR_MT_workspace_menu(Menu):
         layout.separator()
 
         layout.operator("workspace.delete_all_others")
+        layout.operator("workspace.delete", text="Delete", icon='X')
 
 
 # Grease Pencil Object - Primitive curve
@@ -817,6 +816,7 @@ class TOPBAR_PT_name(Panel):
     bl_space_type = 'TOPBAR'  # dummy
     bl_region_type = 'HEADER'
     bl_label = "Rename Active Item"
+    bl_description = "Rename the active item"
     bl_ui_units_x = 14
 
     def draw(self, context):
@@ -887,6 +887,7 @@ class TOPBAR_PT_name_marker(Panel):
     bl_space_type = 'TOPBAR'  # dummy
     bl_region_type = 'HEADER'
     bl_label = "Rename Marker"
+    bl_description = "Rename the selected marker"
     bl_ui_units_x = 14
 
     @staticmethod

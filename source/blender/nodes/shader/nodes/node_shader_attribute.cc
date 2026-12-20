@@ -21,6 +21,8 @@ namespace blender {
 
 namespace nodes::node_shader_attribute_cc {
 
+NODE_STORAGE_FUNCS(NodeShaderAttribute)
+
 static void node_declare(NodeDeclarationBuilder &b)
 {
   const bNodeTree *ntree = b.tree_or_null();
@@ -149,6 +151,22 @@ static int node_shader_gpu_attribute(GPUMaterial *mat,
   return 1;
 }
 
+static bool node_deduplicate_equal(const bNode &node_a, const bNode &node_b)
+{
+  if (!bke::node_equal_no_storage(node_a, node_b)) {
+    return false;
+  }
+  const NodeShaderAttribute &storage_a = node_storage(node_a);
+  const NodeShaderAttribute &storage_b = node_storage(node_b);
+  return storage_a.type == storage_b.type && STREQ(storage_a.name, storage_b.name);
+}
+
+static uint64_t node_deduplicate_hash(const bNode &node)
+{
+  const NodeShaderAttribute &storage = node_storage(node);
+  return get_default_hash(bke::node_hash_no_storage(node), storage.type, StringRef(storage.name));
+}
+
 NODE_SHADER_MATERIALX_BEGIN
 #ifdef WITH_MATERIALX
 {
@@ -176,11 +194,15 @@ void register_node_type_sh_attribute()
   ntype.declare = file_ns::node_declare;
   ntype.draw_buttons = file_ns::node_shader_buts_attribute;
   ntype.initfunc = file_ns::node_shader_init_attribute;
-  bke::node_type_storage(
-      ntype, "NodeShaderAttribute", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeShaderAttribute",
+                         node_free_standard_storage<NodeShaderAttribute>,
+                         node_copy_standard_storage<NodeShaderAttribute>);
   ntype.gather_link_search_ops = search_link_ops_for_shader_material_lighting_node;
   ntype.gpu_fn = file_ns::node_shader_gpu_attribute;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.deduplicate_equal = file_ns::node_deduplicate_equal;
+  ntype.deduplicate_hash = file_ns::node_deduplicate_hash;
 
   bke::node_register_type(ntype);
 }

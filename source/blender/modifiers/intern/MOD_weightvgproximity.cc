@@ -261,30 +261,30 @@ static void do_map(Object *ob,
 /** \name Modifiers functions.
  * \{ */
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(wmd, modifier);
+  WeightVGProximityModifierData *wmd = MEM_new<WeightVGProximityModifierData>(__func__);
 
   wmd->cmap_curve = BKE_curvemapping_add(1, 0.0, 0.0, 1.0, 1.0);
   BKE_curvemapping_init(wmd->cmap_curve);
+  return &wmd->modifier;
 }
 
 static void free_data(ModifierData *md)
 {
   WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
   BKE_curvemapping_free(wmd->cmap_curve);
+  MEM_delete(wmd);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static ModifierData *copy_data(const ModifierData *md, const int /*flag*/)
 {
   const WeightVGProximityModifierData *wmd =
       reinterpret_cast<const WeightVGProximityModifierData *>(md);
-  WeightVGProximityModifierData *twmd = reinterpret_cast<WeightVGProximityModifierData *>(target);
-
-  BKE_modifier_copydata_generic(md, target, flag);
+  WeightVGProximityModifierData *twmd = MEM_new<WeightVGProximityModifierData>(__func__, *wmd);
 
   twmd->cmap_curve = BKE_curvemapping_copy(wmd->cmap_curve);
+  return &twmd->modifier;
 }
 
 static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
@@ -631,7 +631,15 @@ static void falloff_panel_draw(const bContext * /*C*/, Panel *panel)
   sub.use_property_split_set(false);
   row.prop(ptr, "invert_falloff", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
   if (RNA_enum_get(ptr, "falloff_type") == MOD_WVG_MAPPING_CURVE) {
-    template_curve_mapping(&layout, ptr, "map_curve", 0, false, false, false, false, false);
+    template_curve_mapping(&layout,
+                           ptr,
+                           "map_curve",
+                           ui::CurveMappingLabels::None,
+                           false,
+                           false,
+                           false,
+                           false,
+                           false);
   }
   modifier_error_message_draw(layout, ptr);
 }
@@ -691,7 +699,9 @@ ModifierTypeInfo modifierType_WeightVGProximity = {
         eModifierTypeFlag_SupportsEditmode,
     /*icon*/ ICON_MOD_VERTEX_WEIGHT,
 
+    /*new_data*/ new_data,
     /*copy_data*/ copy_data,
+    /*free_data*/ free_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
@@ -700,9 +710,7 @@ ModifierTypeInfo modifierType_WeightVGProximity = {
     /*modify_mesh*/ modify_mesh,
     /*modify_geometry_set*/ nullptr,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ required_data_mask,
-    /*free_data*/ free_data,
     /*is_disabled*/ is_disabled,
     /*update_depsgraph*/ update_depsgraph,
     /*depends_on_time*/ depends_on_time,

@@ -105,6 +105,9 @@ struct SymbolFunction : SymbolScope {
   bool is_pure_virtual = false;
   /* True for methods with const qualifier. */
   bool is_const = false;
+  /* Set during parsing when a use of the function is emitted before its definition, making a
+   * prototype necessary. See 'check_function_prototypes'. */
+  bool needs_prototype = false;
 
   /* Identifier of the temporary return variable.
    * The real identifier is then specialized per instantiation. */
@@ -125,7 +128,7 @@ struct SymbolFunction : SymbolScope {
         is_inline(decl.attributes().contains_attr("force_inline")),
         /* Note: We leave to the C++ linting to catch invalid keyword usage. */
         is_virtual(decl.virtual_qualifier().is_valid() || decl.virtual_specifier().is_valid()),
-        is_pure_virtual(is_virtual && decl.pure_specifier().is_valid()),
+        is_pure_virtual(decl.pure_specifier().is_valid()),
         is_const(decl.is_const()),
         fn_type(decl.is_method() ? (decl.is_static() ? STATIC : MEMBER) : GLOBAL),
         entry_point_type(EntryPointType::NONE)

@@ -49,10 +49,9 @@ namespace blender {
 
 using bke::greasepencil::Drawing;
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  auto *tmd = reinterpret_cast<GreasePencilTintModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(tmd, modifier);
+  GreasePencilTintModifierData *tmd = MEM_new<GreasePencilTintModifierData>(__func__);
   modifier::greasepencil::init_influence_data(&tmd->influence, true);
 
   /* Add default color ramp. */
@@ -68,22 +67,17 @@ static void init_data(ModifierData *md)
 
     tmd->color_ramp->tot = 2;
   }
+  return &tmd->modifier;
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static ModifierData *copy_data(const ModifierData *md, const int flag)
 {
   const auto *tmd = reinterpret_cast<const GreasePencilTintModifierData *>(md);
-  auto *ttmd = reinterpret_cast<GreasePencilTintModifierData *>(target);
-
-  modifier::greasepencil::free_influence_data(&ttmd->influence);
-  MEM_SAFE_DELETE(ttmd->color_ramp);
-
-  BKE_modifier_copydata_generic(md, target, flag);
+  GreasePencilTintModifierData *ttmd = MEM_new<GreasePencilTintModifierData>(__func__, *tmd);
   modifier::greasepencil::copy_influence_data(&tmd->influence, &ttmd->influence, flag);
 
-  if (tmd->color_ramp) {
-    ttmd->color_ramp = MEM_dupalloc(tmd->color_ramp);
-  }
+  ttmd->color_ramp = BKE_colorband_copy_or_null(tmd->color_ramp);
+  return &ttmd->modifier;
 }
 
 static void free_data(ModifierData *md)
@@ -92,6 +86,7 @@ static void free_data(ModifierData *md)
   modifier::greasepencil::free_influence_data(&tmd->influence);
 
   MEM_SAFE_DELETE(tmd->color_ramp);
+  MEM_delete(tmd);
 }
 
 static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
@@ -433,8 +428,8 @@ static void panel_draw(const bContext *C, Panel *panel)
 
   layout.use_property_split_set(true);
 
-  const GreasePencilTintModifierMode tint_mode = GreasePencilTintModifierMode(
-      RNA_enum_get(ptr, "tint_mode"));
+  const GreasePencilTintModifierMode tint_mode = RNA_enum_get<GreasePencilTintModifierMode>(
+      ptr, "tint_mode");
   const bool use_weight_as_factor = RNA_boolean_get(ptr, "use_weight_as_factor");
 
   layout.prop(ptr, "color_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
@@ -506,7 +501,9 @@ ModifierTypeInfo modifierType_GreasePencilTint = {
         eModifierTypeFlag_EnableInEditmode | eModifierTypeFlag_SupportsMapping,
     /*icon*/ ICON_MOD_TINT,
 
+    /*new_data*/ new_data,
     /*copy_data*/ copy_data,
+    /*free_data*/ free_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
@@ -515,9 +512,7 @@ ModifierTypeInfo modifierType_GreasePencilTint = {
     /*modify_mesh*/ nullptr,
     /*modify_geometry_set*/ modify_geometry_set,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ nullptr,
-    /*free_data*/ free_data,
     /*is_disabled*/ is_disabled,
     /*update_depsgraph*/ update_depsgraph,
     /*depends_on_time*/ nullptr,

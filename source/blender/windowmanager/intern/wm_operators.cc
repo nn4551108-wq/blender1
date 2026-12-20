@@ -94,6 +94,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_path.hh"
@@ -646,6 +647,59 @@ static const char *wm_context_member_from_ptr(const bContext *C,
 
         break;
       }
+      case ID_BR: {
+        const enum eContextObjectMode mode = CTX_data_mode_enum(C);
+        const SpaceLink *space_data = CTX_wm_space_data(C);
+
+        if (space_data != nullptr && space_data->spacetype == SPACE_IMAGE) {
+          member_id = "tool_settings.image_paint.brush";
+          is_id = true;
+          break;
+        }
+
+        switch (mode) {
+          case CTX_MODE_PAINT_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_SCULPT_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_sculpt_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_WEIGHT_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_weight_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_VERTEX_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_vertex_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_SCULPT:
+            member_id = "tool_settings.sculpt.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_PAINT_WEIGHT:
+            member_id = "tool_settings.weight_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_PAINT_VERTEX:
+            member_id = "tool_settings.vertex_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_PAINT_TEXTURE:
+            member_id = "tool_settings.image_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_SCULPT_CURVES:
+            member_id = "tool_settings.curves_sculpt.brush";
+            is_id = true;
+            break;
+          default:
+            break;
+        }
+
+        break;
+      }
       default:
         break;
     }
@@ -791,12 +845,7 @@ void WM_operator_properties_sanitize(PointerRNA *ptr, const bool no_context)
   RNA_STRUCT_BEGIN (ptr, prop) {
     switch (RNA_property_type(prop)) {
       case PROP_ENUM:
-        if (no_context) {
-          RNA_def_property_flag(prop, PROP_ENUM_NO_CONTEXT);
-        }
-        else {
-          RNA_def_property_clear_flag(prop, PROP_ENUM_NO_CONTEXT);
-        }
+        rna::EnumPropertyBuilder(prop).enum_no_context(no_context);
         break;
       case PROP_POINTER: {
         StructRNA *ptype = RNA_property_pointer_type(ptr, prop);
@@ -1549,11 +1598,9 @@ static ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, void *use
 
   block_flag_enable(block, ui::BLOCK_KEEP_OPEN | ui::BLOCK_NUMSELECT | ui::BLOCK_POPUP);
 
-  ui::fontstyle_set(&style->widget);
+  const BLFStyle font_style = ui::fontstyle_blf(&style->widget);
   /* Width based on the text lengths. */
-  int text_width = std::max(
-      120 * UI_SCALE_FAC,
-      BLF_width(style->widget.uifont_id, data->title.c_str(), BLF_DRAW_STR_DUMMY_MAX));
+  int text_width = std::max(120 * UI_SCALE_FAC, BLF_width(font_style, data->title));
 
   /* Widen the dialog to fit message lines, wrapping lines that are longer than the maximum. */
   const std::string message = StringRef(data->message).trim();
@@ -1561,17 +1608,15 @@ static ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, void *use
   std::istringstream message_stream(message);
   std::string line;
   while (std::getline(message_stream, line)) {
-    const int line_width = BLF_width(
-        style->widget.uifont_id, line.c_str(), BLF_DRAW_STR_DUMMY_MAX);
+    const int line_width = BLF_width(font_style, line);
     text_width = std::max(text_width, std::min(line_width, message_width_max));
   }
 
   int dialog_width = std::max(text_width + int(style->columnspace * 2.5), data->width);
 
   /* Adjust width if the button text is long. */
-  const int longest_button_text = std::max(
-      BLF_width(style->widget.uifont_id, data->confirm_text.c_str(), BLF_DRAW_STR_DUMMY_MAX),
-      BLF_width(style->widget.uifont_id, IFACE_("Cancel"), BLF_DRAW_STR_DUMMY_MAX));
+  const int longest_button_text = std::max(BLF_width(font_style, data->confirm_text),
+                                           BLF_width(font_style, IFACE_("Cancel")));
   dialog_width = std::max(dialog_width, 3 * longest_button_text);
 
   ui::Layout &layout = [&]() -> ui::Layout & {
@@ -1959,12 +2004,13 @@ std::optional<wmOperatorStatus> WM_operator_IME_insert_maybe(bContext *C,
     /* Keep the composition preview current, including #WM_IME_COMPOSITE_END which must
      * erase it (canceling inserts no text so nothing else redraws). */
     ED_region_tag_redraw(CTX_wm_region(C));
-  }
-  if (event->type == WM_IME_COMPOSITE_EVENT) {
-    const wmIMEData *ime_data = win->runtime->ime_data;
-    if (ime_data && !ime_data->result.empty()) {
-      RNA_string_set(op->ptr, prop_id, ime_data->result.c_str());
-      return op->type->exec(C, op);
+
+    if (event->type == WM_IME_COMPOSITE_EVENT) {
+      const wmIMEData *ime_data = win->runtime->ime_data;
+      if (ime_data && !ime_data->result.empty()) {
+        RNA_string_set(op->ptr, prop_id, ime_data->result.c_str());
+        return op->type->exec(C, op);
+      }
     }
   }
   if (win->runtime->ime_data_is_composing) {
@@ -2018,8 +2064,11 @@ static void WM_OT_debug_menu(wmOperatorType *ot)
   ot->exec = wm_debug_menu_exec;
   ot->poll = WM_operator_winactive;
 
-  ot->prop = RNA_def_int(
-      ot->srna, "debug_value", 0, SHRT_MIN, SHRT_MAX, "Debug Value", "", -10000, 10000);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_int("debug_value")
+                 .label("Debug Value")
+                 .range(SHRT_MIN, SHRT_MAX)
+                 .soft_range(-10000, 10000);
 }
 
 /** \} */
@@ -2217,13 +2266,11 @@ static void WM_OT_search_single_menu(wmOperatorType *ot)
   ot->exec = wm_search_menu_exec;
   ot->poll = WM_operator_winactive;
 
-  RNA_def_string(ot->srna, "menu_idname", nullptr, 0, "Menu Name", "Menu to search in");
-  RNA_def_string(ot->srna,
-                 "initial_query",
-                 nullptr,
-                 0,
-                 "Initial Query",
-                 "Query to insert into the search box");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("menu_idname").label("Menu Name").description("Menu to search in");
+  srna.add_string("initial_query")
+      .label("Initial Query")
+      .description("Query to insert into the search box");
 }
 
 static wmOperatorStatus wm_call_menu_exec(bContext *C, wmOperator *op)
@@ -2272,11 +2319,12 @@ static void WM_OT_call_menu(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL;
 
-  PropertyRNA *prop;
-
-  prop = RNA_def_string(ot->srna, "name", nullptr, BKE_ST_MAXNAME, "Name", "Name of the menu");
-  RNA_def_property_string_search_func_runtime(
-      prop,
+  rna::StructBuilder srna = ot->srna;
+  rna::StringPropertyBuilder prop = srna.add_string("name")
+                                        .label("Name")
+                                        .description("Name of the menu")
+                                        .maxlength(BKE_ST_MAXNAME);
+  prop.search_func(
       WM_menutype_idname_visit_for_search,
       /* Only a suggestion as menu items may be referenced from add-ons that have been disabled. */
       (PROP_STRING_SEARCH_SORT | PROP_STRING_SEARCH_SUGGESTION));
@@ -2311,11 +2359,12 @@ static void WM_OT_call_menu_pie(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL;
 
-  PropertyRNA *prop;
-
-  prop = RNA_def_string(ot->srna, "name", nullptr, BKE_ST_MAXNAME, "Name", "Name of the pie menu");
-  RNA_def_property_string_search_func_runtime(
-      prop,
+  rna::StructBuilder srna = ot->srna;
+  rna::StringPropertyBuilder prop = srna.add_string("name")
+                                        .label("Name")
+                                        .description("Name of the pie menu")
+                                        .maxlength(BKE_ST_MAXNAME);
+  prop.search_func(
       WM_menutype_idname_visit_for_search,
       /* Only a suggestion as menu items may be referenced from add-ons that have been disabled. */
       (PROP_STRING_SEARCH_SORT | PROP_STRING_SEARCH_SUGGESTION));
@@ -2340,6 +2389,23 @@ static std::string wm_call_panel_get_name(wmOperatorType *ot, PointerRNA *ptr)
                 CTX_IFACE_(ot->translation_context, ot->name);
 }
 
+static std::string wm_call_panel_get_description(bContext * /*C*/,
+                                                 wmOperatorType * /*ot*/,
+                                                 PointerRNA *ptr)
+{
+  char idname[BKE_ST_MAXNAME];
+  RNA_string_get(ptr, "name", idname);
+  PanelType *pt = WM_paneltype_find(idname, true);
+  if (!pt) {
+    return "";
+  }
+  if (!pt->description) {
+    CLOG_DEBUG(WM_LOG_OPERATORS, "Panel '%s' has no description, define 'bl_description'", idname);
+    return "";
+  }
+  return CTX_TIP_(pt->translation_context, pt->description);
+}
+
 static void WM_OT_call_panel(wmOperatorType *ot)
 {
   ot->name = "Call Panel";
@@ -2349,26 +2415,25 @@ static void WM_OT_call_panel(wmOperatorType *ot)
   ot->exec = wm_call_panel_exec;
   ot->poll = WM_operator_winactive;
   ot->get_name = wm_call_panel_get_name;
+  ot->get_description = wm_call_panel_get_description;
 
   ot->flag = OPTYPE_INTERNAL;
 
-  PropertyRNA *prop;
-
-  prop = RNA_def_string(ot->srna, "name", nullptr, BKE_ST_MAXNAME, "Name", "Name of the menu");
-  RNA_def_property_string_search_func_runtime(
-      prop,
+  rna::StructBuilder srna = ot->srna;
+  rna::StringPropertyBuilder prop = srna.add_string("name")
+                                        .label("Name")
+                                        .description("Name of the menu")
+                                        .maxlength(BKE_ST_MAXNAME);
+  prop.search_func(
       WM_paneltype_idname_visit_for_search,
       /* Only a suggestion as menu items may be referenced from add-ons that have been disabled. */
       (PROP_STRING_SEARCH_SORT | PROP_STRING_SEARCH_SUGGESTION));
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna, "keep_open", true, "Keep Open", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna,
-                         "auto_keymap",
-                         false,
-                         "Auto Keymap",
-                         "Assign accelerator keys to buttons, shown as underlined characters");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  prop.skip_save();
+  srna.add_bool("keep_open").label("Keep Open").default_value(true).skip_save();
+  srna.add_bool("auto_keymap")
+      .label("Auto Keymap")
+      .description("Assign accelerator keys to buttons, shown as underlined characters")
+      .skip_save();
 }
 
 static wmOperatorStatus asset_shelf_popover_invoke(bContext *C,
@@ -2397,12 +2462,10 @@ static void WM_OT_call_asset_shelf_popover(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL;
 
-  RNA_def_string(ot->srna,
-                 "name",
-                 nullptr,
-                 0,
-                 "Asset Shelf Name",
-                 "Identifier of the asset shelf to display");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("name")
+      .label("Asset Shelf Name")
+      .description("Identifier of the asset shelf to display");
 }
 
 /** \} */
@@ -2560,17 +2623,17 @@ static void WM_OT_console_toggle(wmOperatorType *ot)
  *
  * \{ */
 
-wmPaintCursor *WM_paint_cursor_activate(short space_type,
-                                        short region_type,
-                                        wmPaintCursorPoll poll,
-                                        wmPaintCursorDraw draw,
-                                        void *customdata)
+wmCursorOverlay *WM_cursor_overlay_activate(short space_type,
+                                            short region_type,
+                                            wmCursorOverlayPoll poll,
+                                            wmCursorOverlayDraw draw,
+                                            void *customdata)
 {
   wmWindowManager *wm = G_MAIN->wm.first();
 
-  wmPaintCursor *pc = MEM_new_zeroed<wmPaintCursor>("paint cursor");
+  wmCursorOverlay *pc = MEM_new_zeroed<wmCursorOverlay>(__func__);
 
-  BLI_addtail(&wm->runtime->paintcursors, pc);
+  BLI_addtail(&wm->runtime->cursor_overlays, pc);
 
   pc->customdata = customdata;
   pc->poll = poll;
@@ -2582,12 +2645,12 @@ wmPaintCursor *WM_paint_cursor_activate(short space_type,
   return pc;
 }
 
-bool WM_paint_cursor_end(wmPaintCursor *handle)
+bool WM_cursor_overlay_end(wmCursorOverlay *handle)
 {
   wmWindowManager *wm = G_MAIN->wm.first();
-  for (wmPaintCursor &pc : wm->runtime->paintcursors) {
+  for (wmCursorOverlay &pc : wm->runtime->cursor_overlays) {
     if (&pc == handle) {
-      BLI_remlink(&wm->runtime->paintcursors, &pc);
+      BLI_remlink(&wm->runtime->cursor_overlays, &pc);
       MEM_delete(&pc);
       return true;
     }
@@ -2595,16 +2658,16 @@ bool WM_paint_cursor_end(wmPaintCursor *handle)
   return false;
 }
 
-void WM_paint_cursor_remove_by_type(wmWindowManager *wm,
-                                    wmPaintCursorDraw draw_fn,
-                                    void (*free)(void *))
+void WM_cursor_overlay_remove_by_type(wmWindowManager *wm,
+                                      wmCursorOverlayDraw draw_fn,
+                                      void (*free)(void *))
 {
-  for (wmPaintCursor &pc : wm->runtime->paintcursors.items_mutable()) {
+  for (wmCursorOverlay &pc : wm->runtime->cursor_overlays.items_mutable()) {
     if (pc.draw == draw_fn) {
       if (free) {
         free(pc.customdata);
       }
-      BLI_remlink(&wm->runtime->paintcursors, &pc);
+      BLI_remlink(&wm->runtime->cursor_overlays, &pc);
       MEM_delete(&pc);
     }
   }
@@ -2648,7 +2711,7 @@ struct RadialControl {
   bool snap = false;
   Dial *dial = nullptr;
   gpu::Texture *texture = nullptr;
-  ListBaseT<wmPaintCursor> orig_paintcursors = {};
+  ListBaseT<wmCursorOverlay> orig_cursor_overlays = {};
   bool use_secondary_tex = false;
   void *cursor = nullptr;
   NumInput num_input = {};
@@ -2875,7 +2938,6 @@ static void radial_control_paint_cursor(bContext *C,
   RadialControl *rc = static_cast<RadialControl *>(customdata);
   const uiStyle *style = ui::style_get();
   const uiFontStyle *fstyle = &style->widget;
-  const int fontid = fstyle->uifont_id;
   short fstyle_points = fstyle->points;
   char str[WM_RADIAL_MAX_STR];
   short strdrawlen = 0;
@@ -3051,14 +3113,16 @@ static void radial_control_paint_cursor(bContext *C,
 
   immUnbindProgram();
 
-  BLF_size(fontid, 1.75f * fstyle_points * UI_SCALE_FAC);
+  BLFStyle font_style = ui::fontstyle_blf(fstyle);
+  font_style.size = 1.75f * fstyle_points * UI_SCALE_FAC;
   ui::theme::get_color_4fv(TH_TEXT_HI, text_color);
-  BLF_color4fv(fontid, text_color);
+  BLFDrawParams params;
+  params.color = float4(text_color);
 
   /* Draw value. */
-  BLF_width_and_height(fontid, str, strdrawlen, &strwidth, &strheight);
-  BLF_position(fontid, -0.5f * strwidth, -0.5f * strheight, 0.0f);
-  BLF_draw(fontid, str, strdrawlen);
+  BLF_width_and_height(font_style, StringRef(str, strdrawlen), &strwidth, &strheight);
+  params.position = float3(-0.5f * strwidth, -0.5f * strheight, 0.0f);
+  BLF_draw(font_style, params, StringRef(str, strdrawlen));
 
   GPU_blend(GPU_BLEND_NONE);
   GPU_line_smooth(false);
@@ -3343,11 +3407,11 @@ static wmOperatorStatus radial_control_invoke(bContext *C, wmOperator *op, const
 
   /* Temporarily disable other paint cursors. */
   wmWindowManager *wm = CTX_wm_manager(C);
-  rc->orig_paintcursors = wm->runtime->paintcursors;
-  wm->runtime->paintcursors.clear_no_delete();
+  rc->orig_cursor_overlays = wm->runtime->cursor_overlays;
+  wm->runtime->cursor_overlays.clear_no_delete();
 
   /* Add radial control paint cursor. */
-  rc->cursor = WM_paint_cursor_activate(
+  rc->cursor = WM_cursor_overlay_activate(
       SPACE_TYPE_ANY, RGN_TYPE_ANY, op->type->poll, radial_control_paint_cursor, rc);
 
   WM_event_add_modal_handler(C, op);
@@ -3384,10 +3448,10 @@ static void radial_control_cancel(bContext *C, wmOperator *op)
   ED_area_status_text(area, nullptr);
   ED_workspace_status_text(C, nullptr);
 
-  WM_paint_cursor_end(static_cast<wmPaintCursor *>(rc->cursor));
+  WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(rc->cursor));
 
   /* Restore original paint cursors. */
-  wm->runtime->paintcursors = rc->orig_paintcursors;
+  wm->runtime->cursor_overlays = rc->orig_cursor_overlays;
 
   /* Not sure if this is a good notifier to use;
    * intended purpose is to update the UI so that the
@@ -3674,85 +3738,59 @@ static void WM_OT_radial_control(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_BLOCKING;
 
   /* All paths relative to the context. */
-  PropertyRNA *prop;
-  prop = RNA_def_string(ot->srna,
-                        "data_path_primary",
-                        nullptr,
-                        0,
-                        "Primary Data Path",
-                        "Primary path of property to be set by the radial control");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("data_path_primary")
+      .label("Primary Data Path")
+      .description("Primary path of property to be set by the radial control")
+      .skip_save();
 
-  prop = RNA_def_string(ot->srna,
-                        "data_path_secondary",
-                        nullptr,
-                        0,
-                        "Secondary Data Path",
-                        "Secondary path of property to be set by the radial control");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_string("data_path_secondary")
+      .label("Secondary Data Path")
+      .description("Secondary path of property to be set by the radial control")
+      .skip_save();
 
-  prop = RNA_def_string(ot->srna,
-                        "use_secondary",
-                        nullptr,
-                        0,
-                        "Use Secondary",
-                        "Path of property to select between the primary and secondary data paths");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_string("use_secondary")
+      .label("Use Secondary")
+      .description("Path of property to select between the primary and secondary data paths")
+      .skip_save();
 
-  prop = RNA_def_string(ot->srna,
-                        "rotation_path",
-                        nullptr,
-                        0,
-                        "Rotation Path",
-                        "Path of property used to rotate the texture display");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_string("rotation_path")
+      .label("Rotation Path")
+      .description("Path of property used to rotate the texture display")
+      .skip_save();
 
-  prop = RNA_def_string(ot->srna,
-                        "color_path",
-                        nullptr,
-                        0,
-                        "Color Path",
-                        "Path of property used to set the color of the control");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_string("color_path")
+      .label("Color Path")
+      .description("Path of property used to set the color of the control")
+      .skip_save();
 
-  prop = RNA_def_string(ot->srna,
-                        "fill_color_path",
-                        nullptr,
-                        0,
-                        "Fill Color Path",
-                        "Path of property used to set the fill color of the control");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_string("fill_color_path")
+      .label("Fill Color Path")
+      .description("Path of property used to set the fill color of the control")
+      .skip_save();
 
-  prop = RNA_def_string(
-      ot->srna, "fill_color_override_path", nullptr, 0, "Fill Color Override Path", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_string(
-      ot->srna, "fill_color_override_test_path", nullptr, 0, "Fill Color Override Test", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_string("fill_color_override_path").label("Fill Color Override Path").skip_save();
+  srna.add_string("fill_color_override_test_path").label("Fill Color Override Test").skip_save();
 
-  prop = RNA_def_string(ot->srna,
-                        "zoom_path",
-                        nullptr,
-                        0,
-                        "Zoom Path",
-                        "Path of property used to set the zoom level for the control");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_string("zoom_path")
+      .label("Zoom Path")
+      .description("Path of property used to set the zoom level for the control")
+      .skip_save();
 
-  prop = RNA_def_string(ot->srna,
-                        "image_id",
-                        nullptr,
-                        0,
-                        "Image ID",
-                        "Path of ID that is used to generate an image for the control");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_string("image_id")
+      .label("Image ID")
+      .description("Path of ID that is used to generate an image for the control")
+      .skip_save();
 
-  prop = RNA_def_boolean(
-      ot->srna, "secondary_tex", false, "Secondary Texture", "Tweak brush secondary/mask texture");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("secondary_tex")
+      .label("Secondary Texture")
+      .description("Tweak brush secondary/mask texture")
+      .skip_save();
 
-  prop = RNA_def_boolean(
-      ot->srna, "release_confirm", false, "Confirm On Release", "Finish operation on key release");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("release_confirm")
+      .label("Confirm On Release")
+      .description("Finish operation on key release")
+      .skip_save();
 }
 
 /** \} */
@@ -3798,7 +3836,6 @@ static const EnumPropertyItem redraw_timer_type_items[] = {
     {eRTAnimationStep, "ANIM_STEP", 0, "Animation Step", "Animation steps"},
     {eRTAnimationPlay, "ANIM_PLAY", 0, "Animation Play", "Animation playback"},
     {eRTUndo, "UNDO", 0, "Undo/Redo", "Undo and redo"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void redraw_timer_step(bContext *C,
@@ -3966,18 +4003,23 @@ static void WM_OT_redraw_timer(wmOperatorType *ot)
   ot->exec = redraw_timer_exec;
   ot->poll = redraw_timer_poll;
 
-  ot->prop = RNA_def_enum(ot->srna, "type", redraw_timer_type_items, eRTDrawRegion, "Type", "");
-  RNA_def_int(
-      ot->srna, "iterations", 10, 1, INT_MAX, "Iterations", "Number of times to redraw", 1, 1000);
-  RNA_def_float(ot->srna,
-                "time_limit",
-                0.0,
-                0.0,
-                FLT_MAX,
-                "Time Limit",
-                "Seconds to run the test for (override iterations)",
-                0.0,
-                60.0);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(redraw_timer_type_items)
+                 .default_value(eRTDrawRegion);
+  srna.add_int("iterations")
+      .label("Iterations")
+      .description("Number of times to redraw")
+      .default_value(10)
+      .range(1, INT_MAX)
+      .soft_range(1, 1000);
+  srna.add_float("time_limit")
+      .label("Time Limit")
+      .description("Seconds to run the test for (override iterations)")
+      .range(0.0, FLT_MAX)
+      .soft_range(0.0, 60.0)
+      .step(1);
 }
 
 /** \} */
@@ -4143,7 +4185,6 @@ static const EnumPropertyItem preview_id_type_items[] = {
 #if 0 /* XXX: TODO. */
     {PREVIEW_FILTER_BRUSH, "BRUSH", 0, "Brushes", ""},
 #endif
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static uint preview_filter_to_idfilter(enum PreviewFilterID filter)
@@ -4192,7 +4233,7 @@ static wmOperatorStatus previews_clear_exec(bContext *C, wmOperator *op)
   };
 
   const int id_filters = preview_filter_to_idfilter(
-      PreviewFilterID(RNA_enum_get(op->ptr, "id_type")));
+      RNA_enum_get<PreviewFilterID>(op->ptr, "id_type"));
 
   for (int i = 0; lb[i]; i++) {
     ID *id = lb[i]->first();
@@ -4233,12 +4274,12 @@ static void WM_OT_previews_clear(wmOperatorType *ot)
   ot->exec = previews_clear_exec;
   ot->invoke = WM_menu_invoke;
 
-  ot->prop = RNA_def_enum_flag(ot->srna,
-                               "id_type",
-                               preview_id_type_items,
-                               PREVIEW_FILTER_ALL,
-                               "Data-Block Type",
-                               "Which data-block previews to clear");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum_flag("id_type")
+                 .label("Data-Block Type")
+                 .description("Which data-block previews to clear")
+                 .items(preview_id_type_items)
+                 .default_value(PREVIEW_FILTER_ALL);
 }
 
 /** \} */
@@ -4289,8 +4330,6 @@ static void WM_OT_doc_view_manual_ui_context(wmOperatorType *ot)
 
 static void WM_OT_stereo3d_set(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Set Stereo 3D";
   ot->idname = "WM_OT_set_stereo_3d";
   ot->description = "Toggle 3D stereo support for current window (or change the display mode)";
@@ -4302,39 +4341,30 @@ static void WM_OT_stereo3d_set(wmOperatorType *ot)
   ot->check = wm_stereo3d_set_check;
   ot->cancel = wm_stereo3d_set_cancel;
 
-  prop = RNA_def_enum(ot->srna,
-                      "display_mode",
-                      rna_enum_stereo3d_display_items,
-                      S3D_DISPLAY_ANAGLYPH,
-                      "Display Mode",
-                      "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_enum(ot->srna,
-                      "anaglyph_type",
-                      rna_enum_stereo3d_anaglyph_type_items,
-                      S3D_ANAGLYPH_REDCYAN,
-                      "Anaglyph Type",
-                      "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_enum(ot->srna,
-                      "interlace_type",
-                      rna_enum_stereo3d_interlace_type_items,
-                      S3D_INTERLACE_ROW,
-                      "Interlace Type",
-                      "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna,
-                         "use_interlace_swap",
-                         false,
-                         "Swap Left/Right",
-                         "Swap left and right stereo channels");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna,
-                         "use_sidebyside_crosseyed",
-                         false,
-                         "Cross-Eyed",
-                         "Right eye should see left image and vice versa");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("display_mode")
+      .label("Display Mode")
+      .items(rna_enum_stereo3d_display_items)
+      .default_value(S3D_DISPLAY_ANAGLYPH)
+      .skip_save();
+  srna.add_enum("anaglyph_type")
+      .label("Anaglyph Type")
+      .items(rna_enum_stereo3d_anaglyph_type_items)
+      .default_value(S3D_ANAGLYPH_REDCYAN)
+      .skip_save();
+  srna.add_enum("interlace_type")
+      .label("Interlace Type")
+      .items(rna_enum_stereo3d_interlace_type_items)
+      .default_value(S3D_INTERLACE_ROW)
+      .skip_save();
+  srna.add_bool("use_interlace_swap")
+      .label("Swap Left/Right")
+      .description("Swap left and right stereo channels")
+      .skip_save();
+  srna.add_bool("use_sidebyside_crosseyed")
+      .label("Cross-Eyed")
+      .description("Right eye should see left image and vice versa")
+      .skip_save();
 }
 
 /** \} */
@@ -4416,8 +4446,6 @@ static void gesture_circle_modal_keymap(wmKeyConfig *keyconf)
       {GESTURE_MODAL_SELECT, "SELECT", 0, "Select", ""},
       {GESTURE_MODAL_DESELECT, "DESELECT", 0, "Deselect", ""},
       {GESTURE_MODAL_NOP, "NOP", 0, "No Operation", ""},
-
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* WARNING: Name is incorrect, use for non-3d views. */
@@ -4451,7 +4479,6 @@ static void gesture_straightline_modal_keymap(wmKeyConfig *keyconf)
       {GESTURE_MODAL_MOVE, "MOVE", 0, "Move", ""},
       {GESTURE_MODAL_SNAP, "SNAP", 0, "Snap", ""},
       {GESTURE_MODAL_FLIP, "FLIP", 0, "Flip", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_find(keyconf, "Gesture Straight Line");
@@ -4483,7 +4510,6 @@ static void gesture_box_modal_keymap(wmKeyConfig *keyconf)
       {GESTURE_MODAL_DESELECT, "DESELECT", 0, "Deselect", ""},
       {GESTURE_MODAL_BEGIN, "BEGIN", 0, "Begin", ""},
       {GESTURE_MODAL_MOVE, "MOVE", 0, "Move", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_find(keyconf, "Gesture Box");
@@ -4538,7 +4564,6 @@ static void gesture_lasso_modal_keymap(wmKeyConfig *keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {GESTURE_MODAL_MOVE, "MOVE", 0, "Move", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_find(keyconf, "Gesture Lasso");
@@ -4574,7 +4599,6 @@ static void gesture_polyline_modal_keymap(wmKeyConfig *keyconf)
       {GESTURE_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
       {GESTURE_MODAL_SELECT, "SELECT", 0, "Select", ""},
       {GESTURE_MODAL_MOVE, "MOVE", 0, "Move", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_find(keyconf, "Gesture Polyline");
@@ -4601,7 +4625,6 @@ static void gesture_zoom_border_modal_keymap(wmKeyConfig *keyconf)
       {GESTURE_MODAL_IN, "IN", 0, "In", ""},
       {GESTURE_MODAL_OUT, "OUT", 0, "Out", ""},
       {GESTURE_MODAL_BEGIN, "BEGIN", 0, "Begin", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_find(keyconf, "Gesture Zoom Border");
@@ -4661,14 +4684,13 @@ static bool rna_id_enum_filter_single_and_assets(const ID *id, void *user_data)
 }
 
 /* Generic itemf's for operators that take library args. */
-static const EnumPropertyItem *rna_id_itemf(bool *r_free,
-                                            ID *id,
-                                            bool local,
-                                            bool (*filter_ids)(const ID *id, void *user_data),
-                                            void *user_data)
+static Span<EnumPropertyItem> rna_id_itemf(Vector<EnumPropertyItem> &r_items,
+                                           ID *id,
+                                           bool local,
+                                           bool (*filter_ids)(const ID *id, void *user_data),
+                                           void *user_data)
 {
-  EnumPropertyItem item_tmp = {0}, *item = nullptr;
-  int totitem = 0;
+  EnumPropertyItem item_tmp = {0};
   int i = 0;
 
   if (id != nullptr) {
@@ -4693,134 +4715,133 @@ static const EnumPropertyItem *rna_id_itemf(bool *r_free,
           item_tmp.icon = ui::icon_color_from_collection(reinterpret_cast<Collection *>(id));
         }
 
-        RNA_enum_item_add(&item, &totitem, &item_tmp);
+        r_items.append(item_tmp);
       }
     }
   }
 
-  RNA_enum_item_end(&item, &totitem);
-  *r_free = true;
-
-  return item;
+  return r_items;
 }
 
 /* Can add more ID types as needed. */
 
-const EnumPropertyItem *RNA_action_itemf(bContext *C,
-                                         PointerRNA * /*ptr*/,
-                                         PropertyRNA * /*prop*/,
-                                         bool *r_free)
+Span<EnumPropertyItem> RNA_action_itemf(bContext *C,
+                                        PointerRNA * /*ptr*/,
+                                        PropertyRNA * /*prop*/,
+                                        Vector<EnumPropertyItem> &r_items)
 {
-
   return rna_id_itemf(
-      r_free, C ? CTX_data_main(C)->actions.first_as<ID>() : nullptr, false, nullptr, nullptr);
+      r_items, C ? CTX_data_main(C)->actions.first_as<ID>() : nullptr, false, nullptr, nullptr);
 }
 #if 0 /* UNUSED. */
-const EnumPropertyItem *RNA_action_local_itemf(bContext *C,
+Span<EnumPropertyItem> RNA_action_local_itemf(bContext *C,
                                                PointerRNA * /*ptr*/,
                                                PropertyRNA * /*prop*/,
-                                               bool *r_free)
+                                               Vector<EnumPropertyItem> &r_items)
 {
-  return rna_id_itemf(r_free, C ? (ID *)CTX_data_main(C)->action.first : nullptr, true);
+  return rna_id_itemf(r_items, C ? (ID *)CTX_data_main(C)->action.first : nullptr, true);
 }
 #endif
 
-const EnumPropertyItem *RNA_collection_itemf(bContext *C,
+Span<EnumPropertyItem> RNA_collection_itemf(bContext *C,
+                                            PointerRNA * /*ptr*/,
+                                            PropertyRNA * /*prop*/,
+                                            Vector<EnumPropertyItem> &r_items)
+{
+  return rna_id_itemf(r_items,
+                      C ? CTX_data_main(C)->collections.first_as<ID>() : nullptr,
+                      false,
+                      nullptr,
+                      nullptr);
+}
+Span<EnumPropertyItem> RNA_collection_local_itemf(bContext *C,
+                                                  PointerRNA * /*ptr*/,
+                                                  PropertyRNA * /*prop*/,
+                                                  Vector<EnumPropertyItem> &r_items)
+{
+  return rna_id_itemf(
+      r_items, C ? CTX_data_main(C)->collections.first_as<ID>() : nullptr, true, nullptr, nullptr);
+}
+
+Span<EnumPropertyItem> RNA_image_itemf(bContext *C,
+                                       PointerRNA * /*ptr*/,
+                                       PropertyRNA * /*prop*/,
+                                       Vector<EnumPropertyItem> &r_items)
+{
+  return rna_id_itemf(
+      r_items, C ? CTX_data_main(C)->images.first_as<ID>() : nullptr, false, nullptr, nullptr);
+}
+Span<EnumPropertyItem> RNA_image_local_itemf(bContext *C,
                                              PointerRNA * /*ptr*/,
                                              PropertyRNA * /*prop*/,
-                                             bool *r_free)
+                                             Vector<EnumPropertyItem> &r_items)
 {
   return rna_id_itemf(
-      r_free, C ? CTX_data_main(C)->collections.first_as<ID>() : nullptr, false, nullptr, nullptr);
-}
-const EnumPropertyItem *RNA_collection_local_itemf(bContext *C,
-                                                   PointerRNA * /*ptr*/,
-                                                   PropertyRNA * /*prop*/,
-                                                   bool *r_free)
-{
-  return rna_id_itemf(
-      r_free, C ? CTX_data_main(C)->collections.first_as<ID>() : nullptr, true, nullptr, nullptr);
+      r_items, C ? CTX_data_main(C)->images.first_as<ID>() : nullptr, true, nullptr, nullptr);
 }
 
-const EnumPropertyItem *RNA_image_itemf(bContext *C,
-                                        PointerRNA * /*ptr*/,
-                                        PropertyRNA * /*prop*/,
-                                        bool *r_free)
+Span<EnumPropertyItem> RNA_scene_itemf(bContext *C,
+                                       PointerRNA * /*ptr*/,
+                                       PropertyRNA * /*prop*/,
+                                       Vector<EnumPropertyItem> &r_items)
 {
   return rna_id_itemf(
-      r_free, C ? CTX_data_main(C)->images.first_as<ID>() : nullptr, false, nullptr, nullptr);
+      r_items, C ? CTX_data_main(C)->scenes.first_as<ID>() : nullptr, false, nullptr, nullptr);
 }
-const EnumPropertyItem *RNA_image_local_itemf(bContext *C,
-                                              PointerRNA * /*ptr*/,
-                                              PropertyRNA * /*prop*/,
-                                              bool *r_free)
+Span<EnumPropertyItem> RNA_scene_local_itemf(bContext *C,
+                                             PointerRNA * /*ptr*/,
+                                             PropertyRNA * /*prop*/,
+                                             Vector<EnumPropertyItem> &r_items)
 {
   return rna_id_itemf(
-      r_free, C ? CTX_data_main(C)->images.first_as<ID>() : nullptr, true, nullptr, nullptr);
+      r_items, C ? CTX_data_main(C)->scenes.first_as<ID>() : nullptr, true, nullptr, nullptr);
 }
-
-const EnumPropertyItem *RNA_scene_itemf(bContext *C,
-                                        PointerRNA * /*ptr*/,
-                                        PropertyRNA * /*prop*/,
-                                        bool *r_free)
-{
-  return rna_id_itemf(
-      r_free, C ? CTX_data_main(C)->scenes.first_as<ID>() : nullptr, false, nullptr, nullptr);
-}
-const EnumPropertyItem *RNA_scene_local_itemf(bContext *C,
-                                              PointerRNA * /*ptr*/,
-                                              PropertyRNA * /*prop*/,
-                                              bool *r_free)
-{
-  return rna_id_itemf(
-      r_free, C ? CTX_data_main(C)->scenes.first_as<ID>() : nullptr, true, nullptr, nullptr);
-}
-const EnumPropertyItem *RNA_scene_without_sequencer_scene_itemf(bContext *C,
-                                                                PointerRNA * /*ptr*/,
-                                                                PropertyRNA * /*prop*/,
-                                                                bool *r_free)
+Span<EnumPropertyItem> RNA_scene_without_sequencer_scene_itemf(bContext *C,
+                                                               PointerRNA * /*ptr*/,
+                                                               PropertyRNA * /*prop*/,
+                                                               Vector<EnumPropertyItem> &r_items)
 {
   Scene *sequencer_scene = C ? CTX_data_sequencer_scene(C) : nullptr;
-  return rna_id_itemf(r_free,
+  return rna_id_itemf(r_items,
                       C ? CTX_data_main(C)->scenes.first_as<ID>() : nullptr,
                       false,
                       rna_id_enum_filter_single_and_assets,
                       sequencer_scene);
 }
-const EnumPropertyItem *RNA_movieclip_itemf(bContext *C,
-                                            PointerRNA * /*ptr*/,
-                                            PropertyRNA * /*prop*/,
-                                            bool *r_free)
+Span<EnumPropertyItem> RNA_movieclip_itemf(bContext *C,
+                                           PointerRNA * /*ptr*/,
+                                           PropertyRNA * /*prop*/,
+                                           Vector<EnumPropertyItem> &r_items)
 {
   return rna_id_itemf(
-      r_free, C ? CTX_data_main(C)->movieclips.first_as<ID>() : nullptr, false, nullptr, nullptr);
+      r_items, C ? CTX_data_main(C)->movieclips.first_as<ID>() : nullptr, false, nullptr, nullptr);
 }
-const EnumPropertyItem *RNA_movieclip_local_itemf(bContext *C,
-                                                  PointerRNA * /*ptr*/,
-                                                  PropertyRNA * /*prop*/,
-                                                  bool *r_free)
+Span<EnumPropertyItem> RNA_movieclip_local_itemf(bContext *C,
+                                                 PointerRNA * /*ptr*/,
+                                                 PropertyRNA * /*prop*/,
+                                                 Vector<EnumPropertyItem> &r_items)
 {
   return rna_id_itemf(
-      r_free, C ? CTX_data_main(C)->movieclips.first_as<ID>() : nullptr, true, nullptr, nullptr);
+      r_items, C ? CTX_data_main(C)->movieclips.first_as<ID>() : nullptr, true, nullptr, nullptr);
 }
 
-const EnumPropertyItem *RNA_mask_itemf(bContext *C,
-                                       PointerRNA * /*ptr*/,
-                                       PropertyRNA * /*prop*/,
-                                       bool *r_free)
+Span<EnumPropertyItem> RNA_mask_itemf(bContext *C,
+                                      PointerRNA * /*ptr*/,
+                                      PropertyRNA * /*prop*/,
+                                      Vector<EnumPropertyItem> &r_items)
 {
-  return rna_id_itemf(r_free,
+  return rna_id_itemf(r_items,
                       C ? static_cast<ID *>(CTX_data_main(C)->masks.first_) : nullptr,
                       false,
                       nullptr,
                       nullptr);
 }
-const EnumPropertyItem *RNA_mask_local_itemf(bContext *C,
-                                             PointerRNA * /*ptr*/,
-                                             PropertyRNA * /*prop*/,
-                                             bool *r_free)
+Span<EnumPropertyItem> RNA_mask_local_itemf(bContext *C,
+                                            PointerRNA * /*ptr*/,
+                                            PropertyRNA * /*prop*/,
+                                            Vector<EnumPropertyItem> &r_items)
 {
-  return rna_id_itemf(r_free,
+  return rna_id_itemf(r_items,
                       C ? static_cast<ID *>(CTX_data_main(C)->masks.first_) : nullptr,
                       true,
                       nullptr,

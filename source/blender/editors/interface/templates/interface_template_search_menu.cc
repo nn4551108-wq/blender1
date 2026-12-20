@@ -122,6 +122,8 @@ struct MenuSearch_Data {
   Vector<std::reference_wrapper<MenuSearch_Item>> items;
   /** Use for all small allocations. */
   ResourceScope scope;
+  /** Keep the menu order instead of sorting, see #MenuTypeFlag::KeepOrder. */
+  bool keep_order = false;
 
   /** Use for context menu, to fake a button to create a context menu. */
   struct {
@@ -497,9 +499,8 @@ static MenuSearch_Data *menu_items_from_ui_create(bContext *C,
   /* Collect contexts, one for each 'ui_type'. */
   MenuSearch_Context *wm_contexts = nullptr;
 
-  const EnumPropertyItem *space_type_ui_items = nullptr;
-  int space_type_ui_items_len = 0;
-  bool space_type_ui_items_free = false;
+  Vector<EnumPropertyItem> space_type_ui_items_buffer;
+  Span<EnumPropertyItem> space_type_ui_items;
 
   /* Text used as prefix for top-bar menu items. */
   const char *global_menu_prefix = nullptr;
@@ -517,15 +518,11 @@ static MenuSearch_Data *menu_items_from_ui_create(bContext *C,
       area_dummy.spacetype = SPACE_TOPBAR;
       PointerRNA ptr = RNA_pointer_create_discrete(&screen->id, RNA_Area, &area_dummy);
       prop_ui_type = RNA_struct_find_property(&ptr, "ui_type");
-      RNA_property_enum_items(C,
-                              &ptr,
-                              prop_ui_type,
-                              &space_type_ui_items,
-                              &space_type_ui_items_len,
-                              &space_type_ui_items_free);
+      space_type_ui_items = RNA_property_enum_items(
+          C, &ptr, prop_ui_type, space_type_ui_items_buffer);
 
-      wm_contexts = scope.construct<Array<MenuSearch_Context>>(space_type_ui_items_len).data();
-      for (int i = 0; i < space_type_ui_items_len; i++) {
+      wm_contexts = scope.construct<Array<MenuSearch_Context>>(space_type_ui_items.size()).data();
+      for (const int i : space_type_ui_items.index_range()) {
         wm_contexts[i].space_type_ui_index = -1;
       }
     }
@@ -559,7 +556,7 @@ static MenuSearch_Data *menu_items_from_ui_create(bContext *C,
     global_menu_prefix = CTX_IFACE_(RNA_property_translation_context(prop_ui_type), "Top Bar");
   }
 
-  for (int space_type_ui_index = -1; space_type_ui_index < space_type_ui_items_len;
+  for (int space_type_ui_index = -1; space_type_ui_index < space_type_ui_items.size();
        space_type_ui_index += 1)
   {
 
@@ -906,15 +903,18 @@ static MenuSearch_Data *menu_items_from_ui_create(bContext *C,
   /* Finally sort menu items.
    *
    * NOTE: we might want to keep the in-menu order, for now sort all. */
-  std::ranges::sort(data->items, menu_item_sort_by_drawstr_full);
+  if (single_menu_idname) {
+    if (MenuType *mt = WM_menutype_find(single_menu_idname, false)) {
+      data->keep_order = flag_is_set(mt->flag, MenuTypeFlag::KeepOrder);
+    }
+  }
+  if (!data->keep_order) {
+    std::ranges::sort(data->items, menu_item_sort_by_drawstr_full);
+  }
 
   if (include_all_areas) {
     CTX_wm_area_set(C, area_init);
     CTX_wm_region_set(C, region_init);
-
-    if (space_type_ui_items_free) {
-      MEM_delete(space_type_ui_items);
-    }
   }
 
   /* Include all operators for developers,
@@ -1007,7 +1007,11 @@ static void menu_search_update_fn(const bContext * /*C*/,
 {
   MenuSearch_Data *data = static_cast<MenuSearch_Data *>(arg);
 
-  string_search::StringSearch<MenuSearch_Item> search;
+  /* Don't let recent searches reorder menus that keep their order. */
+  const blender::string_search::RecentCache *recent_cache =
+      data->keep_order ? nullptr : string_search::get_recent_cache_or_null();
+  blender::string_search::StringSearch<MenuSearch_Item> search(
+      recent_cache, blender::string_search::MainWordsHeuristic::LastGroup);
 
   for (MenuSearch_Item &item : data->items) {
     search.add(item.drawwstr_full, &item, item.weight);

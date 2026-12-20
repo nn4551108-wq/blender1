@@ -156,7 +156,7 @@ void ShaderNode::attributes(Shader *shader, AttributeRequestSet *attributes)
         if (shader->has_surface_link()) {
           attributes->add(ATTR_STD_GENERATED);
         }
-        if (shader->has_volume) {
+        if (shader->has_volume_connected) {
           attributes->add(ATTR_STD_GENERATED_TRANSFORM);
         }
       }
@@ -221,6 +221,7 @@ ShaderGraph::ShaderGraph()
 {
   finalized = false;
   simplified = false;
+  interior_medium_connected = false;
   num_node_ids = 0;
   create_node<OutputNode>();
 }
@@ -314,14 +315,19 @@ void ShaderGraph::disconnect(ShaderInput *to)
   to->disconnect();
 }
 
-void ShaderGraph::relink(ShaderInput *from, ShaderInput *to)
+void ShaderGraph::relink(ShaderInput *from, ShaderInput *to, const bool copy)
 {
   ShaderOutput *out = from->link;
   if (out) {
     disconnect(from);
     connect(out, to);
   }
-  to->parent->copy_value(to->socket_type, *(from->parent), from->socket_type);
+  if (copy) {
+    to->parent->copy_value(to->socket_type, *(from->parent), from->socket_type);
+  }
+  else {
+    to->parent->set_value(to->socket_type, *(from->parent), from->socket_type);
+  }
 }
 
 void ShaderGraph::relink(ShaderOutput *from, ShaderOutput *to)
@@ -1188,9 +1194,28 @@ void ShaderGraph::transform_multi_closure(ShaderNode *node, ShaderOutput *weight
   }
 }
 
+bool ShaderGraph::has_volume_connected()
+{
+  const bool has_volume = output()->input("Volume")->link;
+
+  if (!finalized && !has_volume) {
+    /* Check if nodes might expand and create a connected volume. */
+    for (ShaderNode *node : nodes) {
+      if (node->has_implicit_volume()) {
+        return true;
+      }
+    }
+  }
+
+  return has_volume;
+}
+
 int ShaderGraph::get_num_closures()
 {
+  assert(finalized);
+
   int num_closures = 0;
+  int num_volume_closures = 0;
   for (ShaderNode *node : nodes) {
     const ClosureType closure_type = node->get_closure_type();
     if (closure_type == CLOSURE_NONE_ID) {
@@ -1202,13 +1227,24 @@ int ShaderGraph::get_num_closures()
     else if (CLOSURE_IS_BSDF_MULTISCATTER(closure_type)) {
       num_closures += 2;
     }
-    else if (CLOSURE_IS_PRINCIPLED(closure_type)) {
+    else if (closure_type == CLOSURE_BSDF_PRINCIPLED_ID) {
+      num_closures += 12;
+    }
+    else if (closure_type == CLOSURE_BSDF_OPEN_PBR_ID) {
+      /* Transparent: 1 (for Opacity)
+       * Fuzz: 1
+       * Coat: 1
+       * Metal: 2
+       * Transmission: 2
+       * Specular: 2
+       * Subsurface: 2
+       * Diffuse: 1. */
       num_closures += 12;
     }
     else if (CLOSURE_IS_VOLUME(closure_type)) {
-      /* TODO(sergey): Verify this is still needed, since we have special minimized volume
-       * storage for the volume steps. */
-      num_closures += MAX_VOLUME_STACK_SIZE;
+      /* Volume closures are allocated separate to surface closures, and the max size is affected
+       * by the max volume stack size within the current object. */
+      num_volume_closures += MAX_VOLUME_STACK_SIZE;
     }
     else if (closure_type == CLOSURE_BSDF_PHYSICAL_CONDUCTOR ||
              closure_type == CLOSURE_BSDF_F82_CONDUCTOR ||
@@ -1223,6 +1259,11 @@ int ShaderGraph::get_num_closures()
       ++num_closures;
     }
   }
+
+  if (has_volume_connected()) {
+    num_closures = max(num_closures, min(num_volume_closures, MAX_CLOSURE));
+  }
+
   return num_closures;
 }
 

@@ -122,11 +122,11 @@ ResultType get_node_socket_result_type(const bNodeSocket *socket)
 ResultType get_node_interface_socket_result_type(const bNodeTreeInterfaceSocket &socket)
 {
   /* Gracefully handle undefined interface sockets, falling back to a float. */
-  if (socket.socket_typeinfo() == &bke::NodeSocketTypeUndefined) {
+  if (&socket.socket_typeinfo() == &bke::NodeSocketTypeUndefined) {
     return ResultType::Float;
   }
 
-  const eNodeSocketDatatype socket_type = socket.socket_typeinfo()->type;
+  const eNodeSocketDatatype socket_type = socket.socket_typeinfo().type;
   if (socket_type == SOCK_VECTOR) {
     return socket_data_type_to_result_type(
         socket_type, static_cast<bNodeSocketValueVector *>(socket.socket_data)->dimensions);
@@ -162,6 +162,10 @@ static std::optional<ImplicitInputType> get_implicit_input(
     case NodeDefaultInputType::NODE_DEFAULT_INPUT_HANDLE_LEFT_FIELD:
     case NodeDefaultInputType::NODE_DEFAULT_INPUT_HANDLE_RIGHT_FIELD:
     case NodeDefaultInputType::NODE_DEFAULT_INPUT_SELF_OBJECT:
+    case NodeDefaultInputType::NODE_DEFAULT_INPUT_AUTO:
+    case NodeDefaultInputType::NODE_DEFAULT_INPUT_GENERATED:
+    case NodeDefaultInputType::NODE_DEFAULT_INPUT_UV:
+    case NodeDefaultInputType::NODE_DEFAULT_INPUT_TANGENT:
       break;
   }
 
@@ -201,7 +205,8 @@ InputDescriptor input_descriptor_from_input_socket(const bNodeSocket *socket)
                                           nodes::StructureType::Single;
   input_descriptor.realization_mode = static_cast<InputRealizationMode>(
       socket_declaration->compositor_realization_mode());
-  input_descriptor.implicit_input = get_implicit_input(socket_declaration->default_input_type);
+  input_descriptor.implicit_input = get_implicit_input(
+      nodes::socket_default_input_type(NTREE_COMPOSIT, *socket));
 
   return input_descriptor;
 }

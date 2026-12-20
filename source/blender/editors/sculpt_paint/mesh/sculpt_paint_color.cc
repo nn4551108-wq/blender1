@@ -273,6 +273,7 @@ static void do_color_smooth_task(const Depsgraph &depsgraph,
                                  const GroupedSpan<int> vert_to_face_map,
                                  const MeshAttributeData &attribute_data,
                                  const Brush &brush,
+                                 const float4x4 &mat,
                                  const bke::pbvh::MeshNode &node,
                                  ColorPaintLocalData &tls,
                                  bke::GSpanAttributeWriter &color_attribute)
@@ -285,15 +286,31 @@ static void do_color_smooth_task(const Depsgraph &depsgraph,
   tls.opacity_factors.resize(verts.size());
   const MutableSpan<float> factors = tls.opacity_factors;
   tls.distances.resize(verts.size());
-  calc_factors_common_mesh_indexed(depsgraph,
-                                   brush,
-                                   object,
-                                   attribute_data,
-                                   vert_positions,
-                                   vert_normals,
-                                   node,
-                                   factors,
-                                   tls.distances);
+  if (BKE_brush_has_cube_tip(&brush, PaintMode::Sculpt)) {
+    tls.positions.resize(verts.size());
+    calc_cube_tip_factors_common_mesh_indexed(depsgraph,
+                                              brush,
+                                              object,
+                                              mat,
+                                              attribute_data,
+                                              vert_positions,
+                                              vert_normals,
+                                              tls.positions,
+                                              node,
+                                              factors,
+                                              tls.distances);
+  }
+  else {
+    calc_factors_common_mesh_indexed(depsgraph,
+                                     brush,
+                                     object,
+                                     attribute_data,
+                                     vert_positions,
+                                     vert_normals,
+                                     node,
+                                     factors,
+                                     tls.distances);
+  }
   scale_factors(factors, cache.bstrength);
 
   tls.colors.resize(verts.size());
@@ -326,7 +343,7 @@ static void do_color_smooth_task(const Depsgraph &depsgraph,
                                  new_colors);
 
   for (const int i : colors.index_range()) {
-    blend_color_interpolate_float(new_colors[i], colors[i], new_colors[i], factors[i]);
+    new_colors[i] = math::interpolate(colors[i], new_colors[i], factors[i]);
   }
 
   for (const int i : verts.index_range()) {
@@ -488,9 +505,8 @@ static void do_paint_brush_task(const Depsgraph &depsgraph,
       continue;
     }
 
-    float4 daub_color;
-    blend_color_interpolate_float(
-        daub_color, brush_color, wet_mix_sampled_color, ss.cache->paint_brush.wet_mix);
+    float4 daub_color = math::interpolate(
+        brush_color, wet_mix_sampled_color, ss.cache->paint_brush.wet_mix);
 
     /* Color buffer holds the total accumulated color for the vertex, incremented by the rate. */
     daub_color = daub_color * flow_factors[i] * ss.cache->paint_brush.flow;
@@ -655,8 +671,7 @@ void do_paint_brush(const Depsgraph &depsgraph,
       if (ss.cache->first_time) {
         ss.cache->paint_brush.wet_mix_prev_color = wet_color;
       }
-      blend_color_interpolate_float(wet_color,
-                                    wet_color,
+      wet_color = math::interpolate(wet_color,
                                     ss.cache->paint_brush.wet_mix_prev_color,
                                     ss.cache->paint_brush.wet_persistence);
       ss.cache->paint_brush.wet_mix_prev_color = math::clamp(wet_color, 0.0f, 1.0f);
@@ -702,6 +717,7 @@ static void do_smear_brush_task(const Depsgraph &depsgraph,
                                 const GroupedSpan<int> vert_to_face_map,
                                 const MeshAttributeData &attribute_data,
                                 const Brush &brush,
+                                const float4x4 &mat,
                                 bke::pbvh::MeshNode &node,
                                 ColorPaintLocalData &tls,
                                 bke::GSpanAttributeWriter &color_attribute)
@@ -714,15 +730,31 @@ static void do_smear_brush_task(const Depsgraph &depsgraph,
   tls.opacity_factors.resize(verts.size());
   const MutableSpan<float> factors = tls.opacity_factors;
   tls.distances.resize(verts.size());
-  calc_factors_common_mesh_indexed(depsgraph,
-                                   brush,
-                                   object,
-                                   attribute_data,
-                                   vert_positions,
-                                   vert_normals,
-                                   node,
-                                   factors,
-                                   tls.distances);
+  if (BKE_brush_has_cube_tip(&brush, PaintMode::Sculpt)) {
+    tls.positions.resize(verts.size());
+    calc_cube_tip_factors_common_mesh_indexed(depsgraph,
+                                              brush,
+                                              object,
+                                              mat,
+                                              attribute_data,
+                                              vert_positions,
+                                              vert_normals,
+                                              tls.positions,
+                                              node,
+                                              factors,
+                                              tls.distances);
+  }
+  else {
+    calc_factors_common_mesh_indexed(depsgraph,
+                                     brush,
+                                     object,
+                                     attribute_data,
+                                     vert_positions,
+                                     vert_normals,
+                                     node,
+                                     factors,
+                                     tls.distances);
+  }
   scale_factors(factors, strength);
 
   float3 brush_delta;
@@ -833,9 +865,8 @@ static void do_smear_brush_task(const Depsgraph &depsgraph,
       accum /= totw;
     }
 
-    float4 col = color_vert_get(
-        faces, corner_verts, vert_to_face_map, color_attribute.span, color_attribute.domain, vert);
-    blend_color_interpolate_float(col, ss.cache->paint_brush.prev_colors[vert], accum, factors[i]);
+    const float4 col = math::interpolate(
+        ss.cache->paint_brush.prev_colors[vert], accum, factors[i]);
     color_vert_set(faces,
                    corner_verts,
                    vert_to_face_map,
@@ -901,6 +932,8 @@ void do_smear_brush(const Depsgraph &depsgraph,
         }
       },
       exec_mode::grain_size(1));
+  const float4x4 mat = calc_brush_local_matrix(*ss.cache, brush);
+
   threading::EnumerableThreadSpecific<ColorPaintLocalData> all_tls;
   node_mask.foreach_index(
       [&](const int i) {
@@ -914,6 +947,7 @@ void do_smear_brush(const Depsgraph &depsgraph,
                             vert_to_face_map,
                             attribute_data,
                             brush,
+                            mat,
                             nodes[i],
                             tls,
                             color_attribute);
@@ -951,6 +985,8 @@ void do_blur_brush(const Depsgraph &depsgraph,
     return;
   }
 
+  const float4x4 mat = calc_brush_local_matrix(*ss.cache, brush);
+
   threading::EnumerableThreadSpecific<ColorPaintLocalData> all_tls;
   node_mask.foreach_index(
       [&](const int i) {
@@ -964,6 +1000,7 @@ void do_blur_brush(const Depsgraph &depsgraph,
                              vert_to_face_map,
                              attribute_data,
                              brush,
+                             mat,
                              nodes[i],
                              tls,
                              color_attribute);

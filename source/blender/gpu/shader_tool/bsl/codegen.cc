@@ -75,9 +75,29 @@ static const char *to_token_string(TokenType tok)
   }
 }
 
+static string this_identifier_override(const SymbolClass *caller_class,
+                                       const SymbolClass *callee_class,
+                                       const string &base)
+{
+  if (callee_class->size == 0) {
+    /* Call constructor for empty classes. */
+    return callee_class->identifier + "_ctor_()";
+  }
+  if (caller_class != callee_class) {
+    /* We need to figure out what inheritance path this function is visible in. */
+    return base + caller_class->get_path_to_base_class(*callee_class);
+  }
+  return base;
+}
+
 struct CodegenContext : NodeErrorHandler {
   SymbolTable &table;
   metadata::Source &metadata;
+
+  struct {
+    /* Error on double literals. */
+    bool double_literal = true;
+  } diagnostics;
 
   struct CodegenResult {
     string str;
@@ -202,6 +222,11 @@ struct CodegenContext : NodeErrorHandler {
 
     CodegenResult number_literal(const ast::Node &t)
     {
+      const SymbolClass &cls = ctx.table.get_literal_type(t.str());
+      if (cls.is_builtin() && (cls.builtin_class == builtin::float_t) && !t.str().ends_with('f')) {
+        /* TODO(fclem): Add a pragma for toggling it off instead of disabling globally. */
+        // ctx.error(t, Diag::UnsupportedDoubleLiteral);
+      }
       return {t, ctx.table.get_literal_type(t.str())};
     }
 
@@ -279,7 +304,8 @@ struct CodegenContext : NodeErrorHandler {
             left.is_ptr = false;
             return left;
           }
-          left.str += string(front) + param.str + string(back);
+          /* Access the array of the BDA reference block. */
+          left.str += "._ptr" + string(front) + param.str + string(back);
           left.is_ptr = false;
           return left;
         }
@@ -334,8 +360,9 @@ struct CodegenContext : NodeErrorHandler {
           rhs.array_dim--;
           return rhs;
         }
-        /* Convert to `[0]` syntax for BDA. */
-        rhs.str += "[0]";
+        /* Convert to `._ptr[0]` syntax for BDA. */
+        /* NOTE: May need to use a macro instead, for Metal support (e.g. `#define _PTR ._ptr`). */
+        rhs.str += "._ptr[0]";
         rhs.is_ptr = false;
         return rhs;
       }
@@ -535,7 +562,8 @@ struct CodegenContext : NodeErrorHandler {
       bool preceded_by_dot = id.front().prev() == '.' ||
                              id.parent().prev().type() == NodeType::OpDeref;
       if (!var.is_static && !preceded_by_dot && var.parent->as_class() != nullptr) {
-        return {"this_." + var.identifier + whitespace,
+        ctx.implicit_this_uses++;
+        return {ctx.this_identifier + "." + var.identifier + whitespace,
                 var.type,
                 var.array_dimensions,
                 var.is_bitfield};
@@ -550,6 +578,11 @@ struct CodegenContext : NodeErrorHandler {
       assert(call.is_valid());
 
       IdQualified id = call.identifier();
+
+      if (id.str() == "decltype") {
+        ctx.error(call, Diag::UnsupportedDecltypeInExpr);
+        return {"", *ctx.table.err_cls};
+      }
 
       /* If accessing a function in a different class, we need to set the location at the point of
        * instantiation. Otherwise we cannot use CRTP patterns. */
@@ -580,22 +613,17 @@ struct CodegenContext : NodeErrorHandler {
       FuncParamList list = call.parameters();
       std::string params_str;
       if (sym.fn_type == SymbolFunction::MEMBER && !preceded_by_dot) {
-        params_str += "this_";
-
+        ctx.implicit_this_uses++;
         const SymbolFunction *method = sym.as_function();
         const SymbolFunction *scope_fn = scope.parent_function();
         if (scope_fn && scope_fn->fn_type == SymbolFunction::MEMBER) {
-          const SymbolClass *caller_class = scope_fn->parent_class();
-          const SymbolClass *callee_class = method->parent_class();
-          if (callee_class->size == 0) {
-            /* Call constructor for empty classes. */
-            params_str = callee_class->identifier + "_ctor_()";
-          }
-          else if (caller_class != callee_class) {
-            /* We need to figure out what inheritance path this function is visible in. */
-            params_str += caller_class->get_path_to_base_class(*callee_class);
-          }
+          params_str += this_identifier_override(
+              scope_fn->parent_class(), method->parent_class(), ctx.this_identifier);
         }
+        else {
+          params_str += ctx.this_identifier;
+        }
+
         if (!sym.arg_types.empty()) {
           params_str += ", ";
         }
@@ -802,7 +830,15 @@ struct CodegenContext : NodeErrorHandler {
     }
 
     int local_scope_id = 0;
+    /* Statements following a return are unreachable. Skip them to avoid emitting dead code. This
+     * is especially important for inlined functions without wrapper loop, where no `break` is
+     * emitted after the return (see 'inline_function'). */
+    bool after_return = false;
     for (Node node : node.children_range()) {
+      if (after_return && !inlining_stack.empty() && node.type() != NodeType::Preprocessor) {
+        skip_node(node);
+        continue;
+      }
       switch (node.type()) {
         case NodeType::Preprocessor:
           jump_to(node.front());
@@ -849,6 +885,7 @@ struct CodegenContext : NodeErrorHandler {
           break;
         case NodeType::ReturnStmt:
           return_statement(node, symbol);
+          after_return = true;
           break;
         case NodeType::StructuredBinding:
           structured_binding(node, symbol);
@@ -952,13 +989,13 @@ struct CodegenContext : NodeErrorHandler {
 
     if (is_graphic) {
       Expr vert_fn = params.child_first();
-      if (!vert_fn.is_valid() || vert_fn.child_count() != 1) {
+      IdQualified vert_id = LocalVar(vert_fn.child_first()).identifier();
+      if (!vert_fn.is_valid() || vert_fn.child_count() != 1 || !vert_id.is_valid()) {
         error(params, Diag::ExpectedVertexShaderEntryPoint);
         return;
       }
       /* Resolve vertex function. */
-      auto &fn =
-          scope.lookup_function(table, LocalVar(vert_fn.child_first()).identifier()).unwrap(this);
+      auto &fn = scope.lookup_function(table, vert_id).unwrap(this);
       if (fn.entry_point_type != SymbolFunction::EntryPointType::VERT) {
         error(vert_fn, Diag::ExpectedVertexShaderEntryPoint);
         return;
@@ -968,13 +1005,13 @@ struct CodegenContext : NodeErrorHandler {
       match_if(',');
 
       Expr frag_fn = vert_fn.next();
-      if (!frag_fn.is_valid() || frag_fn.child_count() != 1) {
+      IdQualified frag_id = LocalVar(frag_fn.child_first()).identifier();
+      if (!frag_fn.is_valid() || frag_fn.child_count() != 1 || !frag_id.is_valid()) {
         error(frag_fn, Diag::ExpectedFragmentShaderEntryPoint);
         return;
       }
       /* Resolve fragment function. */
-      auto &fn2 =
-          scope.lookup_function(table, LocalVar(frag_fn.child_first()).identifier()).unwrap(this);
+      auto &fn2 = scope.lookup_function(table, frag_id).unwrap(this);
       if (fn2.entry_point_type != SymbolFunction::EntryPointType::FRAG) {
         error(frag_fn, Diag::ExpectedFragmentShaderEntryPoint);
         return;
@@ -987,13 +1024,13 @@ struct CodegenContext : NodeErrorHandler {
     }
     else {
       Expr comp_fn = params.child_first();
-      if (!comp_fn.is_valid() || comp_fn.child_count() != 1) {
+      IdQualified comp_id = LocalVar(comp_fn.child_first()).identifier();
+      if (!comp_fn.is_valid() || comp_fn.child_count() != 1 || !comp_id.is_valid()) {
         error(comp_fn, Diag::ExpectedComputeShaderEntryPoint);
         return;
       }
       /* Resolve compute function. */
-      auto &fn =
-          scope.lookup_function(table, LocalVar(comp_fn.child_first()).identifier()).unwrap(this);
+      auto &fn = scope.lookup_function(table, comp_id).unwrap(this);
       if (fn.entry_point_type != SymbolFunction::EntryPointType::COMP) {
         error(comp_fn, Diag::ExpectedComputeShaderEntryPoint);
         return;
@@ -1057,7 +1094,8 @@ struct CodegenContext : NodeErrorHandler {
       builder.curr = stmt.expression().back().next();
 
       if (fn->is_inline) {
-        builder.ss << "; break";
+        /* Exit the wrapper loop, see 'inline_function'. */
+        builder.ss << (inlined_wrapper_loop ? "; break" : ";");
       }
       match_if(';');
     }
@@ -1374,44 +1412,9 @@ struct CodegenContext : NodeErrorHandler {
     local_scope(ns.body(), *sym);
   }
 
-  void enum_decl(ClassDecl decl, SymbolScope &scope)
+  void enum_decl(ClassDecl /*decl*/, SymbolScope & /*scope*/)
   {
-    /* Default to parent scope for anonymous enums. */
-    SymbolScope *body_scope = &scope;
-    const IdQualified id = decl.identifier();
-    if (id.is_valid()) {
-      auto it = scope.scopes.find(string(id.str()));
-      if (it == scope.scopes.end()) {
-        error(decl, Diag::CompilerErrorChildScopeNotFound);
-        return;
-      }
-      body_scope = it->second;
-    }
-    SymbolClass *enum_cls = id.is_valid() ? body_scope->as_class() : nullptr;
-    LocalScope body = decl.body();
-
-    IdQualified type = decl.parent_class();
-
-    if (enum_cls && id.is_valid()) {
-      /* TODO(fclem): Remove. Compatibility with previous BSL version. */
-      builder.ss << "\n#define " << enum_cls->identifier << " " << type.str() << "\n";
-    }
-
-    jump_to(decl.front());
-
-    /* Treat enum values as static variables. */
-    for (EnumValue val : body.children_of_type<EnumValue>()) {
-      line(val.front());
-      string type_str = string("static constexpr ") + string(type.str());
-      builder << type_str;
-      /* Pretty align. */
-      builder.ss << string(
-          max(int64_t(1), int64_t(val.front().char_number()) - int64_t(type_str.size())), ' ');
-
-      const SymbolVariable &var = id_var_decl_resolved(val.identifier(), *body_scope);
-      builder << " = " + var.value_str();
-      builder << string(";");
-    }
+    /* Nothing to do. All values are constexpr and will be expanded as such. */
   }
 
   SymbolClass &lookup_class(IdQualified id, const SymbolScope &scope, int nested_id)
@@ -1513,7 +1516,6 @@ struct CodegenContext : NodeErrorHandler {
         builder.ss << union_getter(cls, *var) + "\n";
         builder.ss << union_setter(cls, *var) + "\n";
       }
-      return;
     }
 
     if (cls.is_crtp) {
@@ -1528,7 +1530,30 @@ struct CodegenContext : NodeErrorHandler {
     }
 
     /* Member functions. */
+    class_and_crtp_functions_prototypes(body, cls);
+    class_and_crtp_functions_decl(body, cls);
+  }
 
+  /* Call `fn` with the body and symbol of each class nested in `cls`, including anonymous ones. */
+  template<typename FnT>
+  void foreach_nested_class(LocalScope body, SymbolClass &cls, const FnT &fn)
+  {
+    int class_id = 0;
+    for (ClassDecl decl : body.children_of_type<ClassDecl>()) {
+      /* Enums count, the identifiers of anonymous classes are based on the declaration index. */
+      const int nested_id = class_id++;
+      if (decl.is_enum()) {
+        continue;
+      }
+      SymbolClass &nested = lookup_class(decl.identifier(), cls, nested_id);
+      if (!nested.is_error) {
+        fn(decl.body(), nested);
+      }
+    }
+  }
+
+  void class_and_crtp_functions_prototypes(LocalScope body, SymbolClass &cls)
+  {
     for (auto [id, base] : cls.base_classes) {
       if (base->is_crtp) {
         ClassDecl decl = base->template_data->decl.decl();
@@ -1537,7 +1562,10 @@ struct CodegenContext : NodeErrorHandler {
       }
     }
     class_functions_prototypes(body, cls);
+  }
 
+  void class_and_crtp_functions_decl(LocalScope body, SymbolClass &cls)
+  {
     for (auto [id, base] : cls.base_classes) {
       if (base->is_crtp) {
         ClassDecl decl = base->template_data->decl.decl();
@@ -1550,44 +1578,57 @@ struct CodegenContext : NodeErrorHandler {
 
   void class_functions_prototypes(LocalScope body, SymbolClass &cls)
   {
-    /* Nested classes. */
-    for (auto decl : body.children_of_type<ClassDecl>()) {
-      /* Don't process anonymous classes. */
-      if (decl.identifier().is_valid()) {
-        SymbolClass &nested = cls.lookup_class(table, decl.identifier()).unwrap(this);
-        class_functions_prototypes(decl.body(), nested);
+    foreach_nested_class(body, cls, [&](LocalScope nested_body, SymbolClass &nested) {
+      class_and_crtp_functions_prototypes(nested_body, nested);
+    });
+
+    if (cls.is_anonymous) {
+      return;
+    }
+
+    vector<SymbolFunction *> prototypes;
+    for (SymbolFunction *fn : cls.functions_in_declaration_order()) {
+      /* Filter inherited functions. */
+      if (fn->parent_class() != &cls || fn->template_data != nullptr) {
+        continue;
+      }
+      /* Filter functions that aren't used before their definition. See
+       * 'check_function_prototypes'. Template specializations are kept unconditionally with their
+       * first declaration. */
+      if (fn->needs_prototype) {
+        prototypes.push_back(fn);
+      }
+      for (SymbolFunction *overload = fn->overload_next; overload != nullptr;
+           overload = overload->overload_next)
+      {
+        if (overload->needs_prototype || overload->template_data != nullptr) {
+          prototypes.push_back(overload);
+        }
       }
     }
 
-    if (!body.child_first(NodeType::FuncDecl).is_valid() &&
-        !body.child_first(NodeType::FuncForwardDecl).is_valid())
-    {
+    if (prototypes.empty()) {
+      /* Do not emit preprocessor directives for classes without any prototype. */
       return;
     }
+
     /* Emit function prototypes. */
     /* Prototypes are not needed with MSL wrapper class. */
     builder.ss << "\n#ifndef GPU_METAL\n";
-    for (SymbolFunction *fn : cls.functions_in_declaration_order()) {
-      /* Filter inherited functions. */
-      if (fn->parent_class() == &cls && fn->template_data == nullptr) {
-        func_forward_decl(*fn, false, false);
-        while ((fn = fn->overload_next)) {
-          func_forward_decl(*fn, false, false);
-        }
-      }
+    for (SymbolFunction *fn : prototypes) {
+      func_forward_decl(*fn, false, false);
     }
     builder.ss << "#endif\n";
   }
 
   void class_functions_decl(LocalScope body, SymbolClass &cls)
   {
-    /* Nested classes. */
-    for (auto decl : body.children_of_type<ClassDecl>()) {
-      /* Don't process anonymous classes. */
-      if (decl.identifier().is_valid()) {
-        SymbolClass &nested = cls.lookup_class(table, decl.identifier()).unwrap(this);
-        class_functions_decl(decl.body(), nested);
-      }
+    foreach_nested_class(body, cls, [&](LocalScope nested_body, SymbolClass &nested) {
+      class_and_crtp_functions_decl(nested_body, nested);
+    });
+
+    if (cls.is_anonymous) {
+      return;
     }
 
     /* Emit function members. */
@@ -1613,7 +1654,7 @@ struct CodegenContext : NodeErrorHandler {
         case NodeType::VarDecl: {
           VarDecl decl = node;
           if (!decl.type().is_static()) {
-            member_count += var_decl(decl, cls);
+            member_count += var_decl(decl, cls, true, true);
           }
           break;
         }
@@ -1729,12 +1770,24 @@ struct CodegenContext : NodeErrorHandler {
     for (int i = 0; i < cls.size; i += 16) {
       int member_size = min(16, cls.size - i);
       SymbolClass *type = table.root.lookup_class(size_to_float_vec_type_str(member_size));
-      members += "r._" + to_string(i / 16) + "=" + default_value(*type) + ";";
+      members += "r._" + to_string(i / 16) + "=" + zero_value(*type) + ";";
     }
     return members;
   }
 
-  string default_value(const SymbolClass &type)
+  /* Default initialize. */
+  string default_value(const SymbolVariable &var, const SymbolClass &parent)
+  {
+    if (var.default_value.is_valid()) {
+      /* Default initialize. */
+      return expr(var.default_value, parent).cast(false, var.type, var.default_value, *this).str;
+    }
+    /* Zero initialize. */
+    return zero_value(var.type);
+  }
+
+  /* Zero initialize. */
+  string zero_value(const SymbolClass &type)
   {
     if (type.identifier == "float") {
       return "0.0f";
@@ -1752,7 +1805,7 @@ struct CodegenContext : NodeErrorHandler {
       return type.identifier + "(0)";
     }
     return type.identifier + "_ctor_()";
-  };
+  }
 
   /* Return temp variable name for a given index. */
   static string get_temp_name(size_t index)
@@ -1772,6 +1825,9 @@ struct CodegenContext : NodeErrorHandler {
   {
     const string &cls_id = cls.identifier;
 
+    const string original_this_identifier = this_identifier;
+    this_identifier = "r";
+
     string members;
     if (cls.is_union) {
       members = union_ctor(cls);
@@ -1788,7 +1844,6 @@ struct CodegenContext : NodeErrorHandler {
           case NodeType::VarDecl: {
             VarDecl decl = node;
             if (!decl.type().is_static()) {
-              const SymbolClass &type = id_type_lookup_resolved(decl.type().identifier(), cls);
               for (Declarator d : decl.children_of_type<Declarator>()) {
                 const SymbolVariable &var = cls.lookup_variable(table, d.identifier());
                 if (var.is_static || var.bit_offset != 0) {
@@ -1808,7 +1863,7 @@ struct CodegenContext : NodeErrorHandler {
                   access += "[" + var + "]";
                   sub = sub.next();
                 }
-                members += "r." + var.original + access + "=" + default_value(type) + ";";
+                members += "r." + var.original + access + "=" + default_value(var, cls) + ";";
                 members += close;
               }
             }
@@ -1823,7 +1878,7 @@ struct CodegenContext : NodeErrorHandler {
               SymbolClass *type = cls.lookup_class(type_id);
               string member_id = type_id + "_";
 
-              members += "r." + member_id + "=" + default_value(*type) + ";";
+              members += "r." + member_id + "=" + zero_value(*type) + ";";
             }
             ++class_id;
             break;
@@ -1838,6 +1893,8 @@ struct CodegenContext : NodeErrorHandler {
         members += "r._pad=0;";
       }
     }
+
+    this_identifier = original_this_identifier;
 
     return cls_id + " " + cls_id + "_ctor_() {" + cls_id + " r;" + members + "return r;}";
   }
@@ -1951,12 +2008,18 @@ struct CodegenContext : NodeErrorHandler {
       if (member.array_dimensions > 0) {
         error(member.loc.tok, Diag::UnionArrayUnsupported);
       }
+      if (member_type.is_matrix()) {
+        error(member.loc.tok, Diag::UnionMatrixUnsupported);
+      }
       string to_var = "this_." +
                       union_data_access(member.offset, member_type.size, union_type.size);
       fn_body += "  " + to_var + " = " + member_to_float(member.type, "v") + ";\n";
     }
     else {
       for (const auto &var : member_type.get_all_members_flat().unwrap(this)) {
+        if (var.type->is_matrix()) {
+          error(member.loc.tok, Diag::UnionMatrixUnsupported);
+        }
         string to_var = "this_." +
                         union_data_access(var.absolute_offset, var.type->size, union_type.size);
         string access = "v." + var.path;
@@ -2179,13 +2242,53 @@ struct CodegenContext : NodeErrorHandler {
       return {nullptr, {}};
     }
 
-    if (fn.is_virtual && (fn.is_overridden() || fn.is_pure_virtual)) {
+    /* A qualified call like `A::f()` is not virtual, and inlining emits the body of `A::f`. */
+    const bool is_qualified = call.identifier().has_namespace();
+    if (fn.is_virtual && ((fn.is_overridden() && !is_qualified) || fn.is_pure_virtual)) {
       error(call, Diag::InvalidVirtualFunctionCall, fn.original);
+    }
+    else if (!fn.decl.is_valid()) {
+      error(call, Diag::InliningNoDefinition, fn.original);
+    }
+
+    /* There is no body to inline. Errors are only reported after code generation finished. */
+    if (!fn.decl.is_valid()) {
+      return {nullptr, {}};
     }
     return {&fn, call};
   }
 
   vector<SymbolFunction *> inlining_stack;
+  /* Expression for the object of the member function being emitted. Differs from `this_` when
+   * inlining the method of a base class. */
+  string this_identifier = "this_";
+  /* Number of member accesses and method calls on the implicit object.
+   * Never reset to 0. Save and compare with previous state to check for implicit usage. */
+  int implicit_this_uses = 0;
+  /* True while emitting the body of an inlined function wrapped in a `do {} while(false)` loop.
+   * Return statements emit a `break` to exit the loop when set (see 'inline_function'). */
+  bool inlined_wrapper_loop = false;
+
+  /* A return is conditional if nested in control flow within the function body. Only those need
+   * the wrapper loop as a `break` target. */
+  static bool return_is_conditional(ReturnStmt stmt, LocalScope body)
+  {
+    for (Node node = stmt.parent(); node.is_valid() && node.id != body.id; node = node.parent()) {
+      switch (node.type()) {
+        case NodeType::IfStmt:
+        case NodeType::ElseIfStmt:
+        case NodeType::ElseStmt:
+        case NodeType::SwitchStmt:
+        case NodeType::ForLoop:
+        case NodeType::WhileLoop:
+        case NodeType::DoWhileLoop:
+          return true;
+        default:
+          break;
+      }
+    }
+    return false;
+  }
 
   string inline_function(SymbolFunction *fn, FuncCall call, const SymbolScope &scope)
   {
@@ -2211,8 +2314,27 @@ struct CodegenContext : NodeErrorHandler {
       builder.ss << fn->return_type->identifier << " " << ret_val << ";\n";
     }
 
+    /* IMPORTANT: The `do {} while(false)` wrapper loop is only needed as a `break` target for
+     * conditional return statements. A top level unconditional return is always the last
+     * executed statement, so it only needs to assign the return variable. Emitting the loop for
+     * any return statement can increase compile time drastically (see #166511). */
+    bool has_conditional_return_stmt = false;
+    for (ReturnStmt stmt : fn->decl.descendants_of_type<ReturnStmt>()) {
+      if (return_is_conditional(stmt, fn->decl.body())) {
+        has_conditional_return_stmt = true;
+        break;
+      }
+    }
+    /* The return statements check this flag to know whether they need to emit a `break`. */
+    const bool previous_wrapper_loop = inlined_wrapper_loop;
+    inlined_wrapper_loop = has_conditional_return_stmt;
+
     /* Create local scope. */
-    builder.ss << "do {\n";
+
+    if (has_conditional_return_stmt) {
+      builder.ss << "do ";
+    }
+    builder.ss << "{\n";
     jump_to(fn->decl.front());
 
     /* Declare argument copies. */
@@ -2249,10 +2371,36 @@ struct CodegenContext : NodeErrorHandler {
     }
     builder.ss << "\n";
 
+    /* Access members of a base class method through the base class member. */
+    const string original_this_identifier = this_identifier;
+    const SymbolFunction *caller_fn = scope.parent_function();
+    const bool preceded_by_dot = call.prev().back() == '.' ||
+                                 call.prev().type() == NodeType::OpDeref;
+    if (fn->fn_type == SymbolFunction::MEMBER && !preceded_by_dot && caller_fn &&
+        caller_fn->fn_type == SymbolFunction::MEMBER)
+    {
+      this_identifier = this_identifier_override(
+          caller_fn->parent_class(), fn->parent_class(), this_identifier);
+
+      if (auto it = fn->variables.find("this_"); it != fn->variables.end()) {
+        SymbolVariable *var = it->second.second;
+        original_identifiers.emplace_back(var, var->identifier);
+        var->identifier = this_identifier;
+      }
+    }
+
     local_scope(fn->decl.body(), *fn);
 
-    /* Create argument assignments. */
-    builder.ss << "} while (false);\n";
+    this_identifier = original_this_identifier;
+    inlined_wrapper_loop = previous_wrapper_loop;
+
+    /* Close the local scope. */
+    if (has_conditional_return_stmt) {
+      builder.ss << "} while (false);\n";
+    }
+    else {
+      builder.ss << "}\n";
+    }
 
     inlining_stack.pop_back();
 
@@ -2286,6 +2434,9 @@ struct CodegenContext : NodeErrorHandler {
       else if (id == "metal_max_total_threads_per_threadgroup") {
         create_info_decl += "MTL_MAX_TOTAL_THREADS_PER_THREADGROUP" +
                             string(attr.parameters().str()) + "\n";
+      }
+      else if (id == "no_fast_math") {
+        create_info_decl += "NO_FAST_MATH()\n";
       }
     }
 
@@ -2911,7 +3062,7 @@ struct CodegenContext : NodeErrorHandler {
   }
 
   /* Return true if declaration was issued. */
-  bool var_decl(VarDecl decl, SymbolScope &scope, bool jump = true)
+  bool var_decl(VarDecl decl, SymbolScope &scope, bool jump = true, bool skip_value = false)
   {
     auto attr = resource_type_from_attributes(decl.attributes()).unwrap(this);
 
@@ -2937,6 +3088,12 @@ struct CodegenContext : NodeErrorHandler {
       }
     }
 
+    if (decl.type().is_constexpr()) {
+      /* Skip constexpr declaration since they are already lowered. */
+      skip_node(decl);
+      return false;
+    }
+
     if (jump) {
       jump_to(decl.front());
     }
@@ -2950,23 +3107,48 @@ struct CodegenContext : NodeErrorHandler {
       builder << cls->identifier + trivia(decl.type().identifier());
     }
     else {
-      cls = &id_type(decl.type(), scope);
+      /* Initialization from an inlined function emits an assignment after the declaration, which
+       * cannot write to a 'const' variable. Mutate the variable to a mutable one by dropping the
+       * keyword. Single declarators only, to match the check in 'assignment'. */
+      bool const_to_mutable = false;
+      if (!skip_value && decl.has_single_declarator() && decl.type().is_const()) {
+        Declarator d = decl.child_first(NodeType::Declarator);
+        AssignStmt init = d.initial_value();
+        const_to_mutable = init.is_valid() &&
+                           get_inlined_function(init.expr(), scope).first != nullptr;
+      }
+      cls = &id_type(decl.type(), scope, const_to_mutable);
     }
 
     for (Declarator d : decl.children_of_type<Declarator>()) {
-      declarator(*cls, d, scope);
+      declarator(*cls, d, scope, skip_value);
       match_if(',');
     }
     match_if(';');
     return true;
   }
 
-  const SymbolClass &id_type(IdType type, const SymbolScope &scope)
+  const SymbolClass &id_type(IdType type, const SymbolScope &scope, bool const_to_mutable = false)
   {
     match_if(Static);
     match_if(TokenType::Constexpr);
-    match_if(TokenType::Const);
+    if (const_to_mutable) {
+      skip_if(TokenType::Const);
+    }
+    else {
+      match_if(TokenType::Const);
+    }
     skip_if(Struct, Class, Enum);
+    if (type.is_decltype()) {
+      ast::Expr expr = type.decltype_expr();
+      const auto &cls = *table.expr_type_analysis(scope, expr.child_first()).unwrap(this).type;
+      if (cls.is_error) {
+        error(type, Diag::UnknownTypeNameWithArg, type.str());
+      }
+      builder.curr = type.back();
+      builder << cls.identifier + trivia(type);
+      return cls;
+    }
     return id_type_resolved(type.identifier(), scope);
   }
 
@@ -3096,6 +3278,45 @@ struct CodegenContext : NodeErrorHandler {
     else if (var->is_ptr) {
       error(decl, Diag::PointerNeedsInitialization);
     }
+    else if (var->type.is_default_initialized) {
+      builder.ss << "=" + default_constructor_call(var->type, array, scope);
+    }
+  }
+
+  /* Default constructor call for a declaration of a default initialized type. Arrays are filled
+   * using aggregate initializers. Return an empty string on error. */
+  string default_constructor_call(const SymbolClass &type,
+                                  ArrayDecl array,
+                                  const SymbolScope &scope)
+  {
+    string value = type.identifier + "_ctor_()";
+    if (!array.is_valid()) {
+      return value;
+    }
+
+    vector<int> sizes;
+    for (Subscript sub : array.children_of_type<Subscript>()) {
+      if (sub.is_empty()) {
+        error(sub, Diag::ArraySizeNotConstantForDefaultInitialization, type.identifier);
+        return "";
+      }
+      auto [result, err] = table.expr_type_analysis(scope, sub.expr().child_first());
+      if (err || !result.is_constexpr()) {
+        error(sub, Diag::ArraySizeNotConstantForDefaultInitialization, type.identifier);
+        return "";
+      }
+      sizes.push_back(result.value.comp_as<int>(0));
+    }
+
+    /* Innermost dimension first, e.g. `{{T_ctor_(),T_ctor_()},{T_ctor_(),T_ctor_()}}`. */
+    for (auto it = sizes.rbegin(); it != sizes.rend(); ++it) {
+      string list;
+      for (int i = 0; i < *it; i++) {
+        list += (i > 0 ? "," : "") + value;
+      }
+      value = "{" + list + "}";
+    }
+    return value;
   }
 
   void assignment(AssignStmt stmt, const SymbolScope &scope, const SymbolVariable *var)
@@ -3106,7 +3327,8 @@ struct CodegenContext : NodeErrorHandler {
         /* Could be supported, but keep it simple for now. Continuing will trigger an error. */
       }
       else {
-        /* Need to stop the declaration here. */
+        /* Need to stop the declaration here. Note that 'var_decl' dropped the 'const' keyword of
+         * the declaration so that the assignment below is valid. */
         builder.ss << ";";
         string val = inline_function(fn, call, scope);
         /* Resume. */
@@ -3141,6 +3363,35 @@ struct CodegenContext : NodeErrorHandler {
     }
     assert(0);
     return {"", cls};
+  }
+
+  /* Initializer lists are mapped onto the members in declaration order. This doesn't match the
+   * lowered layout of unions, derived classes and bitfields, and array members aren't supported.
+   * Reports an error and returns false for these. */
+  bool initializer_list_layout_supported(InitializerList list, const SymbolClass &cls)
+  {
+    if (cls.is_union) {
+      error(list, Diag::InitializerListUnion, cls.original);
+      return false;
+    }
+    for (const auto &[_, base] : cls.base_classes) {
+      /* Empty base classes are not stored. */
+      if (base->size > 0) {
+        error(list, Diag::InitializerListBaseClass, cls.original, base->original);
+        return false;
+      }
+    }
+    for (SymbolVariable *var : cls.non_static_variables_in_declaration_order()) {
+      if (var->array_dimensions > 0) {
+        error(list, Diag::InitializerListArray, cls.original, var->original);
+        return false;
+      }
+      if (var->is_bitfield) {
+        error(list, Diag::InitializerListBitfield, cls.original, var->original);
+        return false;
+      }
+    }
+    return true;
   }
 
   CodegenResult initializer_list(InitializerList list,
@@ -3188,10 +3439,12 @@ struct CodegenContext : NodeErrorHandler {
     close += trivia(list.back());
 
     string content;
-    DesignatedInitializer designated(list.child_first());
-    if (designated.is_valid()) {
+    if (DesignatedInitializer designated(list.child_first()); designated.is_valid()) {
       if (array_dim > 0) {
         error(designated, Diag::ExpectedArrayMemberInitializer);
+      }
+      if (!initializer_list_layout_supported(list, cls)) {
+        return {"", cls};
       }
       /* Iterate over the list of members, zero initializing the omitted members, until we find
        * the given initializer. If member is out of order or not existing, raise an error. */
@@ -3205,11 +3458,16 @@ struct CodegenContext : NodeErrorHandler {
           designated = designated.next();
         }
         else {
-          content += default_value(var->type) + ",";
+          /* Omitted members. */
+          const int this_uses = implicit_this_uses;
+          string val = default_value(*var, cls);
+          if (this_uses != implicit_this_uses) {
+            NOTE(list, Diag::NoteInDesignatedInitializerList, "");
+            error(var->default_value, Diag::InitializerListNoSelfReference);
+          }
+          content += val + ",";
         }
       }
-
-      content = content.substr(0, content.rfind(","));
 
       if (designated.is_valid()) {
         if (auto *var = cls.lookup_variable(string(designated.identifier().str()));
@@ -3225,6 +3483,45 @@ struct CodegenContext : NodeErrorHandler {
         }
       }
     }
+    else if (array_dim == 0 && !is_empty && !cls.is_builtin()) {
+      /* Positional initializer lists additionally don't match the lowered layout of anonymous
+       * structs. */
+      if (!initializer_list_layout_supported(list, cls)) {
+        return {"", cls};
+      }
+
+      Node child(list.child_first());
+      /* Iterate over the list of members, default initializing the omitted members. */
+      for (SymbolVariable *var : cls.non_static_variables_in_declaration_order()) {
+        if (var->type.is_anonymous) {
+          error(list, Diag::InitializerListAnonymous, cls.original);
+          return {"", cls};
+        }
+
+        if (child.is_valid()) {
+          content +=
+              init_expression_or_initializer_list(child.child_last(), scope, false, var->type).str;
+          string_view comma = opt_str(child.back().next(), Comma);
+          content += comma.empty() ? "," : comma;
+        }
+        else {
+          /* Omitted members. */
+          const int this_uses = implicit_this_uses;
+          string val = default_value(*var, cls);
+          content += val + ",";
+          if (this_uses != implicit_this_uses) {
+            NOTE(list, Diag::NoteInInitializerList, "");
+            error(var->default_value, Diag::InitializerListNoSelfReference);
+          }
+        }
+
+        child = child.next();
+      }
+
+      if (child.is_valid()) {
+        error(child, Diag::StructInitializerExcessElement);
+      }
+    }
     else {
       for (Node child : list.children_range()) {
         content += init_expression_or_initializer_list(child.child_last(),
@@ -3234,9 +3531,13 @@ struct CodegenContext : NodeErrorHandler {
                                                                        *table.err_cls /* TODO */,
                                                        array_dim - 1)
                        .str;
-        content += opt_str(child.back().next(), Comma);
+        string_view comma = opt_str(child.back().next(), Comma);
+        content += comma.empty() ? "," : comma;
       }
     }
+
+    content = content.substr(0, content.rfind(","));
+
     return {open + content + close, cls};
   }
 
@@ -3508,7 +3809,6 @@ struct CodegenContext : NodeErrorHandler {
             .var_array = array_size_to_string(array, cls),
             .res_type = string(attr.attr.identifier().str()),
             .res_condition = parse_condition(cls, attr.condition),
-            .contains_pointer = var.is_ptr,
         };
       case ResourceType::SPECIALIZATION_CONST:
         return {
@@ -3552,7 +3852,6 @@ struct CodegenContext : NodeErrorHandler {
             .res_slot = string(attr.param1.str()),
             .res_condition = parse_condition(cls, attr.condition),
             .res_frequency = parse_frequency(attr.frequency),
-            .contains_pointer = var.is_ptr,
         };
       case ResourceType::STORAGE_BUF:
         return {

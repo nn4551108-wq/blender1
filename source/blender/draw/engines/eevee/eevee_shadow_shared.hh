@@ -51,6 +51,14 @@ static inline int2 shadow_cascade_grid_offset(int2 base_offset, int level_relati
   return (base_offset * level_relative) / (1 << 16);
 }
 
+/* Return coverage of the whole tile-map in world unit for a directional light of the given level.
+ * Uses `exp2()` rather than `1 << level` so the same code runs on CPU and GPU and stays valid for
+ * negative levels (currently clamped away, see `eevee_shadow.cc`). */
+static inline float shadow_directional_coverage_get(int level)
+{
+  return exp2(float(level));
+}
+
 /**
  * Small descriptor used for the tile update phase. Updated by CPU & uploaded to GPU each redraw.
  */
@@ -66,13 +74,13 @@ struct ShadowTileMapData {
   /** Shift between previous and current grid_offset. Allows update tagging. */
   int2 grid_shift;
   /** True for punctual lights. */
-  enum eShadowProjectionType projection_type;
+  eShadowProjectionType projection_type;
   /** Multiple of SHADOW_TILEDATA_PER_TILEMAP. Offset inside the tile buffer. */
   int tiles_index;
   /** Index of persistent data in the persistent data buffer. */
   int clip_data_index;
   /** Light type this tilemap is from. */
-  enum eLightType light_type;
+  eLightType light_type;
   /** Entire tilemap (all tiles) needs to be tagged as dirty. */
   bool32_t is_dirty;
   /** Effective minimum resolution after update throttle. */
@@ -131,7 +139,7 @@ struct ShadowTileMapClip {
   int clip_near;
   int clip_far;
   /* Transform the shadow is rendered with. Used to detect updates on GPU. */
-  struct Transform object_to_world;
+  Transform object_to_world;
   /* Integer offset of the center of the 16x16 tiles from the origin of the tile space. */
   int2 grid_offset;
   int _pad0;

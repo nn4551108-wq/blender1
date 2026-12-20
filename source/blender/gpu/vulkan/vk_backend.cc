@@ -14,14 +14,18 @@
 #include "BLI_string.hh"
 #include "BLI_threads.hh"
 
+#include "BKE_global.hh"
+
 #include "CLG_log.h"
 
 #include "GPU_capabilities.hh"
 #include "GPU_framebuffer.hh"
 #include "gpu_capabilities_private.hh"
 #include "gpu_platform_private.hh"
+#include "gpu_validation.hh"
 
 #include "vk_batch.hh"
+#include "vk_binding_array.hh"
 #include "vk_context.hh"
 #include "vk_fence.hh"
 #include "vk_framebuffer.hh"
@@ -181,6 +185,9 @@ static Vector<StringRefNull> missing_capabilities_get(VkPhysicalDevice vk_physic
 
   /* Check device features. */
   VkPhysicalDeviceFeatures2 features = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+  VkPhysicalDeviceScalarBlockLayoutFeatures features_scalar_block_layout = {
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SCALAR_BLOCK_LAYOUT_FEATURES};
+  features.pNext = &features_scalar_block_layout;
   vkGetPhysicalDeviceFeatures2(vk_physical_device, &features);
 
 #ifndef __APPLE__
@@ -200,6 +207,9 @@ static Vector<StringRefNull> missing_capabilities_get(VkPhysicalDevice vk_physic
   }
   if (features.features.drawIndirectFirstInstance == VK_FALSE) {
     missing_capabilities.append("draw indirect first instance");
+  }
+  if (features_scalar_block_layout.scalarBlockLayout == VK_FALSE) {
+    missing_capabilities.append("scalar block layout");
   }
 
   return missing_capabilities;
@@ -597,13 +607,24 @@ void VKBackend::detect_workarounds(VKDevice &device)
                                     VK_TRUE;
 
   /* During testing graphics pipeline library feature it was detected that it would crash on
-   * official AMD drivers.
+   * official AMD drivers. The driver fault is reliably reproduced when compiling a shader that
+   * uses ray queries.
    */
-  if (GPU_type_matches(GPU_DEVICE_ATI, GPU_OS_ANY, GPU_DRIVER_OFFICIAL) &&
-      bool(G.debug & G_DEBUG_GPU))
-  {
+  if (GPU_type_matches(GPU_DEVICE_ATI, GPU_OS_ANY, GPU_DRIVER_OFFICIAL)) {
     extensions.graphics_pipeline_library = false;
-    extensions.vertex_input_dynamic_state = false;
+    /* Keep vertex input dynamic state outside GPU debugging, it is needed for EEVEE pipeline
+     * precompilation. */
+    if (G.debug & G_DEBUG_GPU) {
+      extensions.vertex_input_dynamic_state = false;
+    }
+  }
+
+  /* AMD official driver always reads layer 0 for all layers in subpassLoad. The Vulkan spec
+   * (VUID-StandaloneSpirv-OpTypeImage-06214) requires the layer to be implicit from the fragment
+   * position.
+   */
+  if (GPU_type_matches(GPU_DEVICE_ATI, GPU_OS_ANY, GPU_DRIVER_OFFICIAL)) {
+    extensions.dynamic_rendering_local_read = false;
   }
 
   /* Disable vertex input dynamic state for Qualcomm devices (#153414).
@@ -614,22 +635,6 @@ void VKBackend::detect_workarounds(VKDevice &device)
    */
   if (GPU_type_matches(GPU_DEVICE_QUALCOMM, GPU_OS_WIN, GPU_DRIVER_ANY)) {
     extensions.vertex_input_dynamic_state = false;
-  }
-
-  /* Only enable by default dynamic rendering local read on Qualcomm devices. NVIDIA, AMD and Intel
-   * performance is better when disabled (20%). On Qualcomm devices the improvement can be
-   * substantial (16% on shader_balls.blend).
-   *
-   * `--debug-gpu-vulkan-local-read` can be used to use dynamic rendering local read on any
-   * supported platform.
-   *
-   * TODO: Check if bottleneck is during command building. If so we could fine-tune this after the
-   * device command building landed (T132682).
-   */
-  if ((G.debug & G_DEBUG_GPU_FORCE_VULKAN_LOCAL_READ) == 0 &&
-      !GPU_type_matches(GPU_DEVICE_QUALCOMM, GPU_OS_ANY, GPU_DRIVER_ANY))
-  {
-    extensions.dynamic_rendering_local_read = false;
   }
 
   /* When using host image copy on certain NVIDIA platforms the allocation of textures that only
@@ -648,15 +653,17 @@ void VKBackend::detect_workarounds(VKDevice &device)
     GPUIntelGpuArch gpu_arch = GPU_platform_get_intel_arch(
         device.physical_device_properties_get().deviceID);
 
-    if (gpu_arch == GPUIntelGpuArch::Gen9AndOlder) {
-      /* Intel Gen9 iGPUs (Intel 7th to 10th Gen Processor Graphics driver) show a black screen at
-       * application startup when using VK_EXT_vertex_input_dynamic_state.
+    if (gpu_arch <= GPUIntelGpuArch::Gen11) {
+      /* Intel Gen11 and older iGPUs (Intel 7th to 10th Gen Processor Graphics driver) show a black
+       * screen at application startup when using VK_EXT_vertex_input_dynamic_state.
+       *
+       * Driver reports support, but returns a null pointer for the needed functions.
        *
        * See #147721
        */
       extensions.vertex_input_dynamic_state = false;
 
-      /* Using the texture pool causes visual corruptions on Gen9 and older iGPUs (Intel 7th to
+      /* Using the texture pool causes visual corruptions on Gen11 and older iGPUs (Intel 7th to
        * 10th Gen Processor Graphics driver; #147721). */
       GCaps.texture_pool_workaround = true;
     }
@@ -702,9 +709,29 @@ void VKBackend::delete_resources()
   MEM_delete(compiler_);
 }
 
+bool VKBackend::pipelines_compiled_since_last_reset()
+{
+  return device.pipelines.compiled_since_last_reset();
+}
+
+void VKBackend::reset_pipeline_compilation_tracking()
+{
+  device.pipelines.reset_compilation_tracking();
+}
+
 void VKBackend::compute_dispatch(int groups_x_len, int groups_y_len, int groups_z_len)
 {
   VKContext &context = *VKContext::get();
+  if (G.debug & G_DEBUG_GPU) {
+    VKStateManager &state_manager = context.state_manager_get();
+    gpu_validate_resources(context.shader,
+                           state_manager.bound_ssbo_mask_get(),
+                           state_manager.bound_texture_mask_get(),
+                           state_manager.bound_image_mask_get(),
+                           state_manager.bound_ubo_mask_get(),
+                           state_manager.bound_tlas_mask_get(),
+                           "Compute");
+  }
   render_graph::VKResourceAccessInfo &resources = context.reset_and_get_access_info();
   render_graph::VKDispatchNode::CreateInfo dispatch_info(resources);
   context.update_pipeline_data(dispatch_info.dispatch_node.pipeline_data);
@@ -718,6 +745,16 @@ void VKBackend::compute_dispatch_indirect(StorageBuf *indirect_buf)
 {
   BLI_assert(indirect_buf);
   VKContext &context = *VKContext::get();
+  if (G.debug & G_DEBUG_GPU) {
+    VKStateManager &state_manager = context.state_manager_get();
+    gpu_validate_resources(context.shader,
+                           state_manager.bound_ssbo_mask_get(),
+                           state_manager.bound_texture_mask_get(),
+                           state_manager.bound_image_mask_get(),
+                           state_manager.bound_ubo_mask_get(),
+                           state_manager.bound_tlas_mask_get(),
+                           "Compute");
+  }
   VKStorageBuffer &indirect_buffer = *unwrap(indirect_buf);
   render_graph::VKResourceAccessInfo &resources = context.reset_and_get_access_info();
   render_graph::VKDispatchIndirectNode::CreateInfo dispatch_indirect_info(resources);
@@ -812,6 +849,11 @@ StorageBuf *VKBackend::storagebuf_alloc(size_t size, GPUUsageType usage, const c
   return new VKStorageBuffer(size, usage, name);
 }
 
+BufferBindingArray *VKBackend::buffer_binding_array_alloc(size_t size, const char *name)
+{
+  return new VKBufferBindingArray(size, name);
+}
+
 VertBuf *VKBackend::vertbuf_alloc()
 {
   return new VKVertexBuffer();
@@ -831,7 +873,6 @@ BottomLevelAS *VKBackend::blas_alloc(const char *name)
  *
  * GPU_rendering_begin can be called multiple times forming a hierarchy. rendering_depth is
  * increased for every GPU_rendering_begin and decreased when GPU_rendering_end is called.
- * Discarded resources are released when rendering_depth is set to 0.
  */
 static thread_local int32_t rendering_depth = 0;
 
@@ -851,30 +892,11 @@ void VKBackend::render_end()
       if (context != nullptr) {
         context->flush();
       }
-      std::scoped_lock lock(device.orphaned_data.mutex_get());
-      device.orphaned_data.move_data(device.orphaned_data_render,
-                                     device.orphaned_data.timeline_ + 1);
     }
   }
-
-  /* When performing animation render we want to release any discarded resources during rendering
-   * after each frame.
-   */
-  if (G.is_rendering && rendering_depth == 0 && !BLI_thread_is_main()) {
-    std::scoped_lock lock(device.orphaned_data.mutex_get());
-    device.orphaned_data.move_data(device.orphaned_data_render,
-                                   device.orphaned_data.timeline_ + 1);
-  }
 }
 
-void VKBackend::render_step(bool force_resource_release)
-{
-  if (force_resource_release) {
-    std::scoped_lock lock(device.orphaned_data.mutex_get());
-    device.orphaned_data.move_data(device.orphaned_data_render,
-                                   device.orphaned_data.timeline_ + 1);
-  }
-}
+void VKBackend::render_step(bool /*force_resource_release*/) {}
 
 void VKBackend::capabilities_init(VKDevice &device)
 {
@@ -935,6 +957,9 @@ void VKBackend::capabilities_init(VKDevice &device)
   GCaps.extension_get = vk_extension_get;
 
   detect_workarounds(device);
+
+  device.resources.use_dynamic_rendering_local_read =
+      device.extensions_get().dynamic_rendering_local_read;
 }
 
 }  // namespace gpu

@@ -20,6 +20,7 @@
 #include "DNA_brush_types.h"
 #include "DNA_collection_types.h"
 #include "DNA_curveprofile_types.h"
+#include "DNA_dynamic_override_types.h"
 #include "DNA_gpencil_legacy_types.h"
 #include "DNA_lightprobe_types.h"
 #include "DNA_linestyle_types.h"
@@ -71,6 +72,7 @@
 #include "BKE_idtype.hh"
 #include "BKE_image.hh"
 #include "BKE_image_format.hh"
+#include "BKE_image_render.hh"
 #include "BKE_layer.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_query.hh"
@@ -83,6 +85,7 @@
 #include "BKE_paint_types.hh"
 #include "BKE_pointcache.h"
 #include "BKE_preview_image.hh"
+#include "BKE_render_slots.hh"
 #include "BKE_rigidbody.h"
 #include "BKE_scene.hh"
 #include "BKE_scene_runtime.hh"
@@ -101,6 +104,7 @@
 #include "NOD_eval_log.hh"
 
 #include "RE_engine.h"
+#include "RE_pipeline.h"
 
 #include "RNA_access.hh"
 
@@ -111,6 +115,7 @@
 
 #include "IMB_colormanagement.hh"
 #include "IMB_imbuf.hh"
+#include "IMB_imbuf_types.hh"
 
 #include "DRW_engine.hh"
 
@@ -137,6 +142,16 @@ CompositorRuntime::~CompositorRuntime()
 SequencerRuntime::~SequencerRuntime()
 {
   DEG_graph_free(depsgraph);
+}
+
+SceneRuntime::~SceneRuntime()
+{
+  if (render_image) {
+    BKE_image_free_runtime(render_image);
+  }
+  if (viewer_image) {
+    BKE_image_free_runtime(viewer_image);
+  }
 }
 
 CurveMapping *BKE_sculpt_default_cavity_curve()
@@ -280,6 +295,8 @@ static void scene_init_data(ID *id)
   BKE_view_layer_add(nullptr, scene, DATA_("ViewLayer"), nullptr, VIEWLAYER_ADD_NEW);
 
   scene->runtime = MEM_new<SceneRuntime>(__func__);
+  BKE_image_scene_images_create(scene);
+  BKE_render_slots_ensure(scene);
 }
 
 static void scene_copy_data(Main *bmain,
@@ -297,7 +314,6 @@ static void scene_copy_data(Main *bmain,
 
   scene_dst->ed = nullptr;
   scene_dst->depsgraph_hash = nullptr;
-  scene_dst->fps_info = nullptr;
 
   /* Master Collection */
   if (scene_src->master_collection) {
@@ -308,6 +324,9 @@ static void scene_copy_data(Main *bmain,
                        reinterpret_cast<ID **>(&scene_dst->master_collection),
                        flag_embedded_id_data);
   }
+
+  /* Render slots are not copied, show the last render. */
+  scene_dst->flag &= ~SCE_RENDER_SLOT_SHOW_ANIMATION;
 
   /* View Layers */
   if (bmain) {
@@ -385,6 +404,12 @@ static void scene_copy_data(Main *bmain,
   bke::compositor::copy_effects(*scene_dst, *scene_src, flag_subdata);
 
   scene_dst->runtime = MEM_new<SceneRuntime>(__func__);
+
+  /* Scene images are shown and used through the original scene only. */
+  if ((flag & LIB_ID_COPY_SET_COPIED_ON_WRITE) == 0) {
+    BKE_image_scene_images_create(scene_dst);
+    BKE_render_slots_ensure(scene_dst);
+  }
 }
 
 static void scene_free_data(ID *id)
@@ -416,8 +441,6 @@ static void scene_free_data(ID *id)
   scene->toolsettings = nullptr;
 
   BKE_scene_free_depsgraph_hash(scene);
-
-  MEM_SAFE_DELETE_VOID(scene->fps_info);
 
   BKE_sound_destroy_scene(scene);
 
@@ -866,6 +889,26 @@ static bool strip_foreach_member_id_cb(Strip *strip, void *user_data)
   return true;
 }
 
+static void scene_foreach_embedded_id(ID *id, IDTypeForeachEmbeddedIDFunctionCallback fn)
+{
+  Scene *scene = id_cast<Scene *>(id);
+
+  /* Only used in files. When there is a compositing node group, the node tree was written for
+   * forward compatibility only and is ignored, see #scene_blend_read_data. Pass a null slot
+   * pointer then, to keep the same slots for all scenes.
+   *
+   * Within readfile context, the only case when this pointer should be processed is for versioning
+   * of older blendfiles, i.e. when there is a legacy embedded `nodetree`, but no modern
+   * `compositing_node_group`. */
+  const bool do_embedded_nodetree = (scene->compositing_node_group == nullptr &&
+                                     scene->nodetree != nullptr);
+  fn(do_embedded_nodetree ? reinterpret_cast<ID **>(&scene->nodetree) : nullptr,
+     ID_NT,
+     "node_tree");
+
+  fn(reinterpret_cast<ID **>(&scene->master_collection), ID_GR, "collection");
+}
+
 static void scene_foreach_id(ID *id, LibraryForeachIDData *data)
 {
   Scene *scene = reinterpret_cast<Scene *>(id);
@@ -973,6 +1016,8 @@ static void scene_foreach_id(ID *id, LibraryForeachIDData *data)
         BKE_rigidbody_world_id_loop(
             scene->rigidbody_world, scene_foreach_rigidbodyworldSceneLooper, data));
   }
+
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, scene->dynamic_override, IDWALK_CB_USER);
 
   if (flag & IDWALK_DO_DEPRECATED_POINTERS) {
     for (Base &base_legacy : scene->base.items_mutable()) {
@@ -1365,8 +1410,14 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
 {
   Scene *sce = id_cast<Scene *>(id);
 
+  if (sce->compositing_node_group) {
+    /* The blend file was created by a version that wrote the compositing node group as its own
+     * ID data-block. Since `scene->nodetree` was written for forward compatibility only, it was
+     * not read and can be ignored. */
+    sce->nodetree = nullptr;
+  }
+
   sce->depsgraph_hash = nullptr;
-  sce->fps_info = nullptr;
 
   sce->customdata_mask = CustomData_MeshMasks{};
   sce->customdata_mask_modal = CustomData_MeshMasks{};
@@ -1375,15 +1426,27 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
   id_us_ensure_real(&sce->id);
 
   sce->runtime = MEM_new<SceneRuntime>(__func__);
+  BKE_image_scene_images_create(sce);
+
+  /* Render slots are runtime data. On undo, they are kept from before the undo, see
+   * #scene_undo_preserve. */
+  BKE_render_slots_ensure(sce);
+  if (sce->flag & SCE_RENDER_SLOT_SHOW_ANIMATION) {
+    BKE_render_slot_set_active_animation(sce);
+  }
 
   BLO_read_struct_list(reader, Base, &(sce->base));
 
   BLO_read_struct_list(reader, KeyingSet, &sce->keyingsets);
   BKE_keyingsets_blend_read_data(reader, &sce->keyingsets);
 
-  BLO_read_struct(reader, Base, &sce->basact);
+  BLO_read_struct_multi_users(reader, Base, &sce->basact);
 
   BLO_read_struct(reader, ToolSettings, &sce->toolsettings);
+  /* Tool settings are required, except in old files where versioning adds them. */
+  if (sce->toolsettings == nullptr && BLO_read_fileversion_get(reader) > 238) [[unlikely]] {
+    BLO_read_data_invalidate(reader, "Corrupt .blend file, missing scene tool settings");
+  }
   if (sce->toolsettings) {
     UnifiedPaintSettings *ups = &sce->toolsettings->unified_paint_settings;
 
@@ -1493,7 +1556,7 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
     BLO_read_struct_list(reader, MetaStack, &(ed->metastack));
 
     for (MetaStack &ms : ed->metastack) {
-      BLO_read_struct(reader, Strip, &ms.parent_strip);
+      BLO_read_struct_multi_users(reader, Strip, &ms.parent_strip);
 
       BLO_read_struct_no_us(reader, Strip, &ms.old_strip);
     }
@@ -1563,7 +1626,7 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
   BKE_curvemapping_blend_read(reader, &sce->r.mblur_shutter_curve);
 
   /* insert into global old-new map for reading without UI (link_global accesses it again) */
-  BLO_read_glob_list(reader, &sce->view_layers);
+  BLO_read_glob_list(reader, ViewLayer, &sce->view_layers);
   for (ViewLayer &view_layer : sce->view_layers) {
     BKE_view_layer_blend_read_data(reader, &view_layer);
   }
@@ -1612,6 +1675,21 @@ static void scene_blend_read_after_liblink(BlendLibReader *reader, ID *id)
   }
 }
 
+void BKE_scene_render_images_swap(Scene &scene_a, Scene &scene_b)
+{
+  scene_a.runtime->render_slots.swap(scene_b.runtime->render_slots);
+  const bool show_animation_a = scene_a.flag & SCE_RENDER_SLOT_SHOW_ANIMATION;
+  const bool show_animation_b = scene_b.flag & SCE_RENDER_SLOT_SHOW_ANIMATION;
+  SET_FLAG_FROM_TEST(scene_a.flag, show_animation_b, SCE_RENDER_SLOT_SHOW_ANIMATION);
+  SET_FLAG_FROM_TEST(scene_b.flag, show_animation_a, SCE_RENDER_SLOT_SHOW_ANIMATION);
+  std::swap(scene_a.runtime->render_image, scene_b.runtime->render_image);
+  std::swap(scene_a.runtime->viewer_image, scene_b.runtime->viewer_image);
+  for (Scene *scene : {&scene_a, &scene_b}) {
+    scene->runtime->render_image->runtime->owner_scene = scene;
+    scene->runtime->viewer_image->runtime->owner_scene = scene;
+  }
+}
+
 static void scene_undo_preserve(BlendLibReader *reader, ID *id_new, ID *id_old)
 {
   Scene *scene_new = id_cast<Scene *>(id_new);
@@ -1626,6 +1704,11 @@ static void scene_undo_preserve(BlendLibReader *reader, ID *id_new, ID *id_old)
         nullptr, scene_new->toolsettings, true, reader, scene_old->toolsettings);
     dna::shallow_swap(*scene_old->toolsettings, *scene_new->toolsettings);
   }
+
+  /* Render results and the images showing them are runtime data that undo does not restore. Keep
+   * the render slots along with them, so the slot whose result the scene's render holds stays
+   * the same. */
+  BKE_scene_render_images_swap(*scene_old, *scene_new);
 }
 
 static void scene_lib_override_apply_post(ID *id_dst, ID * /*id_src*/)
@@ -1659,6 +1742,7 @@ IDTypeInfo IDType_ID_SCE = {
     .init_data = scene_init_data,
     .copy_data = scene_copy_data,
     .free_data = scene_free_data,
+    .sanitize_data = nullptr,
     /* For now default `BKE_lib_id_make_local_generic()` should work, may need more work though to
      * support all possible corner cases. */
     .make_local = nullptr,
@@ -1668,6 +1752,7 @@ IDTypeInfo IDType_ID_SCE = {
     .foreach_working_space_color = scene_foreach_working_space_color,
     .foreach_asset_weak_reference = scene_foreach_asset_weak_reference,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = scene_foreach_embedded_id,
 
     .blend_write = scene_blend_write,
     .blend_read_data = scene_blend_read_data,
@@ -2729,7 +2814,7 @@ static void prepare_mesh_for_viewport_render(Main *bmain,
     {
       if (check_rendered_viewport_visible(bmain)) {
         Mesh *mesh = id_cast<Mesh *>(obedit->data);
-        BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh);
+        BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
         BMeshToMeshParams params{};
         params.calc_object_remap = true;
         params.update_shapekey_indices = true;
@@ -2744,15 +2829,20 @@ void BKE_scene_update_sound(Depsgraph *depsgraph, Main *bmain)
 {
   Scene *scene = DEG_get_evaluated_scene(depsgraph);
   const int recalc = scene->id.recalc;
+  const bool volume_update_needed = (recalc & ID_RECALC_AUDIO_VOLUME) != 0 ||
+                                    scene->runtime->audio.volume_update_needed;
   BKE_sound_ensure_scene(scene);
+  BKE_sound_discard_outdated_audio_animation(bmain, depsgraph);
   if (recalc & ID_RECALC_FRAME_CHANGE) {
     BKE_sound_seek_scene(bmain, scene);
   }
   if (recalc & ID_RECALC_AUDIO_FPS) {
     BKE_sound_update_fps(bmain, scene);
   }
-  if (recalc & ID_RECALC_AUDIO_VOLUME) {
-    BKE_sound_set_scene_volume(scene, scene->audio.volume);
+  if (volume_update_needed) {
+    BKE_sound_set_scene_volume_at_frame(
+        scene, BKE_sound_scene_audio_frame(depsgraph, scene), scene->audio.volume);
+    scene->runtime->audio.volume_update_needed = false;
   }
   if (recalc & ID_RECALC_AUDIO_MUTE) {
     const bool is_mute = (DEG_get_mode(depsgraph) == DAG_EVAL_VIEWPORT) &&
@@ -2768,9 +2858,7 @@ void BKE_scene_update_sound(Depsgraph *depsgraph, Main *bmain)
 void BKE_scene_update_tag_audio_volume(Depsgraph * /*depsgraph*/, Scene *scene)
 {
   BLI_assert(DEG_is_evaluated(scene));
-  /* The volume is actually updated in BKE_scene_update_sound(), from either
-   * scene_graph_update_tagged() or from BKE_scene_graph_update_for_newframe(). */
-  scene->id.recalc |= ID_RECALC_AUDIO_VOLUME;
+  scene->runtime->audio.volume_update_needed = true;
 }
 
 /* TODO(sergey): This actually should become view_layer_graph or so.
@@ -2797,7 +2885,7 @@ static void scene_graph_update_tagged(Depsgraph *depsgraph, Main *bmain, bool on
   /* Cannot limit this to the currently evaluated scene/view layer, as the depsgraph may have
    * dependencies on others, see e.g. #158225, which pulls in another scene. */
   /* TODO: If this becomes a performance issue, we'll likely have to find a way in the depsgraph
-   * itself to gather all 'known' scenes, and ensure that their viewlayers / collections
+   * itself to gather all 'known' scenes, and ensure that their view layers / collections
    * hierarchies are in sync. */
   BKE_main_view_layers_synced_ensure(bmain);
 
@@ -2879,7 +2967,7 @@ void BKE_scene_graph_update_for_newframe_ex(Depsgraph *depsgraph, const bool cle
   /* Cannot limit this to the currently evaluated scene/view layer, as the depsgraph may have
    * dependencies on others, see e.g. #158225, which pulls in another scene. */
   /* TODO: If this becomes a performance issue, we'll likely have to find a way in the depsgraph
-   * itself to gather all 'known' scenes, and ensure that their viewlayers / collections
+   * itself to gather all 'known' scenes, and ensure that their view layers / collections
    * hierarchies are in sync. */
   BKE_main_view_layers_synced_ensure(bmain);
 
@@ -3501,6 +3589,13 @@ void BKE_scene_ppm_get(const RenderData *rd, double r_ppm[2])
 
   r_ppm[0] = (ppm_factor / ppm_base) * xasp;
   r_ppm[1] = (ppm_factor / ppm_base) * yasp;
+}
+
+void BKE_scene_image_metadata_get(const RenderData *rd, ImBufMetadata *meta)
+{
+  BKE_scene_ppm_get(rd, meta->ppm);
+  meta->frs_sec = rd->frs_sec;
+  meta->frs_sec_base = rd->frs_sec_base;
 }
 
 /* Manipulation of depsgraph storage. */

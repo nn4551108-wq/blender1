@@ -37,6 +37,7 @@
 #include "ED_undo.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -60,7 +61,7 @@ static wmOperatorStatus buttons_start_filter_exec(bContext *C, wmOperator * /*op
   ScrArea *area = CTX_wm_area(C);
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_HEADER);
 
-  ED_region_activate_rna_prop(C, region, space, "search_filter");
+  ED_region_activate_rna_prop(C, area, region, space, "search_filter");
 
   return OPERATOR_FINISHED;
 }
@@ -500,10 +501,12 @@ void BUTTONS_OT_file_browse(wmOperatorType *ot)
                                  FILE_DEFAULTDISPLAY,
                                  FILE_SORT_DEFAULT);
 
-  PropertyRNA *prop;
-
-  prop = RNA_def_string(ot->srna, "filter_glob", nullptr, 0, "Glob Filter", "Custom filter");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("filter_glob")
+      .label("Glob Filter")
+      .description("Custom filter")
+      .hidden()
+      .skip_save();
 }
 
 void BUTTONS_OT_directory_browse(wmOperatorType *ot)

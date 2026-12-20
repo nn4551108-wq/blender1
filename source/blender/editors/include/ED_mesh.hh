@@ -8,12 +8,14 @@
 
 #pragma once
 
+#include <cfloat>
 #include <optional>
 #include <string>
 
 #include "BKE_attribute.hh"
 
 #include "BLI_compiler_attrs.hh"
+#include "BLI_index_mask_fwd.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_span.hh"
 #include "BLI_virtual_array.hh"
@@ -53,37 +55,6 @@ struct wmOperator;
 struct UvElement;
 struct UvElementMap;
 
-/* `editmesh_utils.cc` */
-class EditMeshSymmetryHelper {
- public:
-  static std::optional<EditMeshSymmetryHelper> create_if_needed(Object *ob, uchar htype);
-
-  bool any_mirror_vert_selected(BMVert *v, char hflag) const;
-  bool any_mirror_edge_selected(BMEdge *e, char hflag) const;
-  bool any_mirror_face_selected(BMFace *f, char hflag) const;
-
-  void set_hflag_on_mirror_verts(BMVert *v, char hflag, bool value) const;
-  void set_hflag_on_mirror_edges(BMEdge *e, char hflag, bool value) const;
-  void set_hflag_on_mirror_faces(BMFace *f, char hflag, bool value) const;
-
-  void apply_on_mirror_verts(BMVert *v, FunctionRef<void(BMVert *)> op) const;
-  void apply_on_mirror_edges(BMEdge *e, FunctionRef<void(BMEdge *)> op) const;
-  void apply_on_mirror_faces(BMFace *f, FunctionRef<void(BMFace *)> op) const;
-
- private:
-  EditMeshSymmetryHelper(Object *ob, uchar htype);
-
-  EditMesh *em_;
-  Mesh *mesh_;
-  BMesh *bm_;
-  uchar htype_;
-  bool use_topology_mirror_;
-
-  Map<BMVert *, Vector<BMVert *>> vert_to_mirror_map_;
-  Map<BMEdge *, Vector<BMEdge *>> edge_to_mirror_map_;
-  Map<BMFace *, Vector<BMFace *>> face_to_mirror_map_;
-};
-
 /**
  * \param em: Edit-mesh used for generating mirror data.
  * \param use_self: Allow a vertex to point to itself (middle verts).
@@ -121,6 +92,12 @@ void EDBM_mesh_normals_update_ex(BMesh *bm, const BMeshNormalsUpdate_Params *par
 void EDBM_mesh_normals_update(BMesh *bm);
 
 void EDBM_selectmode_to_scene(bContext *C);
+/**
+ * Put the object's mesh into edit mode.
+ *
+ * \param add_key_index: Whether the #BMesh will need #CD_SHAPE_KEYINDEX to track vertex identity,
+ * for hooks and vertex parents on a mesh with no shape keys.
+ */
 void EDBM_mesh_make(Object *ob, int select_mode, bool add_key_index);
 /** Replaces the edit-mesh in the object with a new one based on the given mesh. */
 void EDBM_mesh_make_from_mesh(Object *ob, Mesh *src_mesh, int select_mode, bool add_key_index);
@@ -132,6 +109,9 @@ void EDBM_mesh_free_data(EditMesh *em);
  * \warning This can invalidate the #Mesh runtime cache of other objects (for linked duplicates).
  * Most callers should run #DEG_id_tag_update on `ob->data`, see: #46738, #46913.
  * This ensures #BKE_object_free_derived_caches runs on all objects that use this mesh.
+ *
+ * Updates hook and vertex-parent indices for the topology changes made since edit mode was
+ * entered or the last load.
  */
 void EDBM_mesh_load_ex(Main *bmain, Object *ob, bool free_data);
 void EDBM_mesh_load(Main *bmain, Object *ob);
@@ -249,16 +229,6 @@ void ED_mesh_undosys_type(UndoType *ut);
 
 void EDBM_select_mirrored(
     EditMesh *em, Mesh *mesh, int axis, bool extend, int *r_totmirr, int *r_totfail);
-
-#if 0 /* Unused but seems useful to keep. */
-/**
- * Select mirrored elements on all enabled axis.
- * Does nothing if selection symmetry isn't enabled.
- *
- * \return true if the selection changed.
- */
-bool EDBM_select_mirrored_extend_all(Object *obedit, EditMesh *em);
-#endif
 
 /**
  * Nearest vertex under the cursor.
@@ -379,7 +349,7 @@ bool EDBM_deselect_by_material(BMesh *bm, short index, bool select);
 
 void EDBM_select_toggle_all(BMesh *bm);
 
-void EDBM_select_swap(EditMesh *em, BMesh *bm); /* exported for UV */
+void EDBM_select_swap(BMesh *bm, short selectmode); /* exported for UV */
 bool EDBM_select_interior_faces(BMesh *bm);
 ViewContext em_setup_viewcontext(bContext *C); /* rename? */
 
@@ -433,7 +403,8 @@ eEditMesh_PreSelPreviewAction EDBM_preselect_action_get(EditMesh_PreSelElem *pse
 /**
  * Extrudes individual edges.
  */
-bool EDBM_extrude_edges_indiv(BMesh *bm, wmOperator *op, char hflag, bool use_normal_flip);
+bool EDBM_extrude_edges_indiv(
+    BMesh *bm, wmOperator *op, char hflag, bool use_normal_flip, short mat_nr);
 bool EDBM_smooth_vert(BMesh *bm, wmOperator *op);
 
 /* `mesh_ops.cc` */
@@ -594,7 +565,58 @@ namespace ed::mesh {
 
 wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op);
 
-}
+/**
+ * Return the elements of an evaluated mesh that map to a visible element of the original.
+ * \param orig_indices: A potentially empty map from evaluated to original (#CD_ORIGINDEX).
+ * \param hide: The matching `.hide_*` attribute of the original mesh, may be empty.
+ * \param eval_num: The number of evaluated elements in that domain.
+ */
+IndexMask visible_mapped_elements(Span<int> orig_indices,
+                                  Span<bool> hide,
+                                  int eval_num,
+                                  IndexMaskMemory &memory);
+
+struct NearestMeshParams {
+  float2 mval;
+  float dist_max;
+  /** Bias against elements that are already selected, so that repeated clicks move off them. */
+  bool use_select_bias = false;
+  /** Whether to look for the next element to cycle to as well as for the nearest one. */
+  bool use_cycle = false;
+  /** The element picked last time. Cycling moves on to the next element after it. */
+  int cycle_index_prev = 0;
+};
+
+struct NearestMeshHit {
+  float dist = FLT_MAX;
+  /** Distance in pixels with the select bias, which is how elements of one domain compare. */
+  float dist_bias = FLT_MAX;
+  /** The element in the original mesh, or -1 when nothing was found. */
+  int index = -1;
+  /** The evaluated mesh element it was found on. */
+  int eval_elem = -1;
+};
+
+/** The nearest element and the element to cycle to when the cursor has not moved. */
+struct NearestMeshResult {
+  NearestMeshHit hit;
+  NearestMeshHit cycle;
+};
+
+/**
+ * The visible vertex nearest to the cursor within #NearestMeshParams::dist_max.
+ *
+ * \param mesh: The original mesh, whose hide and selection attributes are used.
+ * \param eval_positions: The vertex positions of the evaluated mesh.
+ * \param vert_orig: Maps evaluated vertices to original ones, or empty when they are the same.
+ */
+NearestMeshResult mesh_find_nearest_vert(const ViewContext &vc,
+                                         const Mesh &mesh,
+                                         Span<float3> eval_positions,
+                                         Span<int> vert_orig,
+                                         const NearestMeshParams &params);
+
+}  // namespace ed::mesh
 
 /* `meshtools.cc` */
 

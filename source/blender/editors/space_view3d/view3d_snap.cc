@@ -41,6 +41,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "ED_anim_api.hh"
@@ -94,7 +95,7 @@ static wmOperatorStatus snap_sel_to_grid_exec(bContext *C, wmOperator *op)
         *bmain, scene, view_layer, CTX_wm_view3d(C));
     for (Object *obedit : objects) {
       if (obedit->type == OB_MESH) {
-        const BMesh *bm = BKE_editmesh_bmesh_get(obedit);
+        const BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
         if (bm->totvertsel == 0) {
           continue;
         }
@@ -361,7 +362,7 @@ static bool snap_selected_to_location_rotation(bContext *C,
       obedit = objects[ob_index];
 
       if (obedit->type == OB_MESH) {
-        const BMesh *bm = BKE_editmesh_bmesh_get(obedit);
+        const BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
         if (bm->totvertsel == 0) {
           continue;
         }
@@ -754,16 +755,14 @@ void VIEW3D_OT_snap_selected_to_cursor(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* rna */
-  RNA_def_boolean(ot->srna,
-                  "use_offset",
-                  true,
-                  "Offset",
-                  "If the selection should be snapped as a whole or by each object center");
-  RNA_def_boolean(ot->srna,
-                  "use_rotation",
-                  false,
-                  "Rotation",
-                  "If the selection should be rotated to match the cursor");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_offset")
+      .label("Offset")
+      .description("If the selection should be snapped as a whole or by each object center")
+      .default_value(true);
+  srna.add_bool("use_rotation")
+      .label("Rotation")
+      .description("If the selection should be rotated to match the cursor");
 }
 
 /** \} */
@@ -929,7 +928,7 @@ static bool snap_curs_to_sel_ex(bContext *C, const int pivot_point, float r_curs
 
       /* We can do that quick check for meshes only... */
       if (obedit->type == OB_MESH) {
-        const BMesh *bm = BKE_editmesh_bmesh_get(obedit);
+        const BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
         if (bm->totvertsel == 0) {
           continue;
         }

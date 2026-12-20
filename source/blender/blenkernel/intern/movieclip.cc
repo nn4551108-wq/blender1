@@ -44,7 +44,7 @@
 #include "BKE_bpath.hh"
 #include "BKE_colortools.hh"
 #include "BKE_idtype.hh"
-#include "BKE_image.hh" /* openanim */
+#include "BKE_image.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_query.hh"
 #include "BKE_main.hh"
@@ -246,7 +246,7 @@ static void direct_link_moviePlaneTracks(BlendDataReader *reader,
     BLO_read_pointer_array_and_validate_size(
         reader, &plane_track.point_tracks, &plane_track.point_tracksnr);
     for (int i = 0; i < plane_track.point_tracksnr; i++) {
-      BLO_read_struct(reader, MovieTrackingTrack, &plane_track.point_tracks[i]);
+      BLO_read_struct_multi_users(reader, MovieTrackingTrack, &plane_track.point_tracks[i]);
     }
 
     BLO_read_array_and_validate_size(reader, &plane_track.markers, &plane_track.markersnr);
@@ -262,15 +262,17 @@ static void movieclip_blend_read_data(BlendDataReader *reader, ID *id)
   direct_link_moviePlaneTracks(reader, &tracking->plane_tracks_legacy);
   direct_link_movieReconstruction(reader, &tracking->reconstruction_legacy);
 
-  BLO_read_struct(reader, MovieTrackingTrack, &clip->tracking.act_track_legacy);
-  BLO_read_struct(reader, MovieTrackingPlaneTrack, &clip->tracking.act_plane_track_legacy);
+  BLO_read_struct_multi_users(reader, MovieTrackingTrack, &clip->tracking.act_track_legacy);
+  BLO_read_struct_multi_users(
+      reader, MovieTrackingPlaneTrack, &clip->tracking.act_plane_track_legacy);
 
   clip->anim = nullptr;
   clip->tracking_context = nullptr;
   clip->tracking.stats = nullptr;
 
   /* Needed for proper versioning, will be nullptr for all newer files anyway. */
-  BLO_read_struct(reader, MovieTrackingTrack, &clip->tracking.stabilization.rot_track_legacy);
+  BLO_read_struct_multi_users(
+      reader, MovieTrackingTrack, &clip->tracking.stabilization.rot_track_legacy);
 
   clip->tracking.dopesheet.ok = 0;
   clip->tracking.dopesheet.channels.clear_no_delete();
@@ -283,8 +285,8 @@ static void movieclip_blend_read_data(BlendDataReader *reader, ID *id)
     direct_link_moviePlaneTracks(reader, &object.plane_tracks);
     direct_link_movieReconstruction(reader, &object.reconstruction);
 
-    BLO_read_struct(reader, MovieTrackingTrack, &object.active_track);
-    BLO_read_struct(reader, MovieTrackingPlaneTrack, &object.active_plane_track);
+    BLO_read_struct_multi_users(reader, MovieTrackingTrack, &object.active_track);
+    BLO_read_struct_multi_users(reader, MovieTrackingPlaneTrack, &object.active_plane_track);
   }
 
   movie_clip_runtime_reset(clip);
@@ -305,6 +307,7 @@ IDTypeInfo IDType_ID_MC = {
     .init_data = movie_clip_init_data,
     .copy_data = movie_clip_copy_data,
     .free_data = movie_clip_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = movie_clip_foreach_id,
     .foreach_cache = movie_clip_foreach_cache,
@@ -312,6 +315,7 @@ IDTypeInfo IDType_ID_MC = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = movieclip_blend_write,
     .blend_read_data = movieclip_blend_read_data,
@@ -503,7 +507,8 @@ static void movieclip_open_anim_file(MovieClip *clip)
     BLI_path_abs(filepath_abs, ID_BLEND_PATH_FROM_GLOBAL(&clip->id));
 
     /* FIXME: make several stream accessible in image editor, too */
-    clip->anim = openanim(filepath_abs, ImBufFlags::Zero, 0, false, &clip->colorspace_settings);
+    clip->anim = MOV_open_valid_file(
+        filepath_abs, ImBufFlags::Zero, 0, false, &clip->colorspace_settings);
 
     if (clip->anim) {
       if (clip->flag & MCLIP_USE_PROXY_CUSTOM_DIR) {
@@ -1972,8 +1977,7 @@ void BKE_movieclip_free_gputexture(MovieClip *clip)
   const int MOVIECLIP_NUM_GPUTEXTURES = 1;
 
   while (clip->runtime.gputextures.count() > MOVIECLIP_NUM_GPUTEXTURES) {
-    MovieClip_RuntimeGPUTexture *tex = static_cast<MovieClip_RuntimeGPUTexture *>(
-        BLI_pophead(&clip->runtime.gputextures));
+    MovieClip_RuntimeGPUTexture *tex = BLI_pophead(&clip->runtime.gputextures);
     /* Free GLSL image binding. */
     if (tex->gputexture) {
       GPU_texture_free(tex->gputexture);

@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <optional>
 
 /* Allow using deprecated functionality for .blend file I/O. */
@@ -37,13 +38,14 @@
 #include "DNA_world_types.h"
 
 #include "BLI_color_types.hh"
-#include "BLI_ghash.hh"
+#include "BLI_hash.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
 #include "BLI_math_rotation.hh"
 #include "BLI_math_rotation_types.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_math_vector_c.hh"
+#include "BLI_multi_value_map.hh"
 #include "BLI_rand.hh"
 #include "BLI_set.hh"
 #include "BLI_stack.hh"
@@ -84,6 +86,7 @@
 #include "NOD_geometry_nodes_closure.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -554,15 +557,13 @@ static void node_foreach_working_space_color(ID *id, const IDTypeForeachColorFun
   }
 
   for (bNodeTreeInterfaceSocket *socket : ntree->interface_inputs()) {
-    const bke::bNodeSocketType *typeinfo = socket->socket_typeinfo();
-    if (typeinfo && typeinfo->type == SOCK_RGBA && socket->socket_data) {
+    if (socket->socket_typeinfo().type == SOCK_RGBA && socket->socket_data) {
       bNodeSocketValueRGBA *rgba = static_cast<bNodeSocketValueRGBA *>(socket->socket_data);
       fn.single(rgba->value);
     }
   }
   for (bNodeTreeInterfaceSocket *socket : ntree->interface_outputs()) {
-    const bke::bNodeSocketType *typeinfo = socket->socket_typeinfo();
-    if (typeinfo && typeinfo->type == SOCK_RGBA && socket->socket_data) {
+    if (socket->socket_typeinfo().type == SOCK_RGBA && socket->socket_data) {
       bNodeSocketValueRGBA *rgba = static_cast<bNodeSocketValueRGBA *>(socket->socket_data);
       fn.single(rgba->value);
     }
@@ -1051,7 +1052,7 @@ static void write_legacy_properties(bNodeTree &ntree, Map<ID **, ID *> &r_ids_to
 
 /* The NodeImageLayer storage for the output sockets were removed, so they need to be allocated
  * again and their pass name set to the identifier. Those need to be freed again after writing by
- * calling free_legacy_socket_storage. */
+ * calling #node_free_legacy_socket_storage. */
 static void initialize_legacy_socket_storage(bNode &node)
 {
   if (ELEM(node.type_legacy, CMP_NODE_R_LAYERS, CMP_NODE_IMAGE)) {
@@ -1064,19 +1065,6 @@ static void initialize_legacy_socket_storage(bNode &node)
       }
       else {
         STRNCPY_UTF8(storage->pass_name, output.identifier);
-      }
-    }
-  }
-}
-
-/* See initialize_legacy_socket_storage. */
-static void free_legacy_socket_storage(bNode &node)
-{
-  if (ELEM(node.type_legacy, CMP_NODE_R_LAYERS, CMP_NODE_IMAGE)) {
-    for (bNodeSocket &output : node.outputs) {
-      if (output.storage) {
-        MEM_delete(static_cast<NodeImageLayer *>(output.storage));
-        output.storage = nullptr;
       }
     }
   }
@@ -1158,6 +1146,18 @@ static void pixel_subtype_forward_compat(BlendWriter *writer, const bNodeSocket 
 
 }  // namespace forward_compat
 
+void node_free_legacy_socket_storage(bNode &node)
+{
+  if (ELEM(node.type_legacy, CMP_NODE_R_LAYERS, CMP_NODE_IMAGE)) {
+    for (bNodeSocket &output : node.outputs) {
+      if (output.storage) {
+        MEM_delete(static_cast<NodeImageLayer *>(output.storage));
+        output.storage = nullptr;
+      }
+    }
+  }
+}
+
 static void write_node_socket_default_value(BlendWriter *writer, const bNodeSocket *sock)
 {
   if (sock->default_value == nullptr) {
@@ -1222,6 +1222,18 @@ static void write_node_socket_default_value(BlendWriter *writer, const bNodeSock
     case SOCK_INT_VECTOR:
       writer->write_struct_cast<bNodeSocketValueIntVector>(sock->default_value);
       break;
+    case SOCK_CLOSURE: {
+      writer->write_struct_cast<bNodeSocketValueClosure>(sock->default_value);
+      const bNodeSocketValueClosure *closure_value = static_cast<const bNodeSocketValueClosure *>(
+          sock->default_value);
+      if (closure_value->curve_mapping) {
+        BKE_curvemapping_blend_write(writer, closure_value->curve_mapping);
+      }
+      if (closure_value->color_ramp) {
+        writer->write_struct(closure_value->color_ramp);
+      }
+      break;
+    }
     case SOCK_MATRIX:
       /* Matrix sockets currently have no default value. */
       break;
@@ -1231,7 +1243,6 @@ static void write_node_socket_default_value(BlendWriter *writer, const bNodeSock
     case SOCK_SHADER:
     case SOCK_GEOMETRY:
     case SOCK_BUNDLE:
-    case SOCK_CLOSURE:
     case SOCK_DYNAMIC:
       BLI_assert_unreachable();
       break;
@@ -1442,7 +1453,7 @@ void node_tree_blend_write(BlendWriter *writer, bNodeTree *ntree)
    * same ID. */
   if (!writer->is_undo()) {
     for (bNode *node : ntree->all_nodes()) {
-      forward_compat::free_legacy_socket_storage(*node);
+      node_free_legacy_socket_storage(*node);
     }
     for (const auto &item : ids_to_restore.items()) {
       *item.key = item.value;
@@ -1644,6 +1655,12 @@ static void direct_link_node_socket_default_value(BlendDataReader *reader, bNode
     return;
   }
 
+  if (!is_node_socket_supported(sock)) {
+    /* Avoid keeping this dangling pointer for unknown socket types. */
+    sock->default_value = nullptr;
+    return;
+  }
+
   if (BLO_read_fileversion_get(reader) >=
       versioning_internal::MIN_BLENDFILE_VERSION_FOR_MODERN_NODE_SOCKET_DEFAULT_VALUE_READING)
   {
@@ -1703,6 +1720,16 @@ static void direct_link_node_socket_default_value(BlendDataReader *reader, bNode
       case SOCK_MENU:
         BLO_read_struct(reader, bNodeSocketValueMenu, &sock->default_value);
         break;
+      case SOCK_CLOSURE: {
+        BLO_read_struct(reader, bNodeSocketValueClosure, &sock->default_value);
+        auto &default_value_closure = *sock->default_value_typed<bNodeSocketValueClosure>();
+        BLO_read_struct(reader, CurveMapping, &default_value_closure.curve_mapping);
+        if (default_value_closure.curve_mapping) {
+          BKE_curvemapping_blend_read(reader, default_value_closure.curve_mapping);
+        }
+        BLO_read_struct(reader, ColorBand, &default_value_closure.color_ramp);
+        break;
+      }
       case SOCK_INT_VECTOR:
         BLO_read_struct(reader, bNodeSocketValueIntVector, &sock->default_value);
         break;
@@ -1713,9 +1740,10 @@ static void direct_link_node_socket_default_value(BlendDataReader *reader, bNode
       case SOCK_SHADER:
       case SOCK_GEOMETRY:
       case SOCK_BUNDLE:
-      case SOCK_CLOSURE:
       case SOCK_DYNAMIC:
-        BLI_assert_unreachable();
+        /* These types may have values in the future which the current Blender version does not
+         * know about. */
+        sock->default_value = nullptr;
         break;
     }
   }
@@ -1890,6 +1918,9 @@ static void direct_link_node_socket_default_value(BlendDataReader *reader, bNode
       case SOCK_INT_VECTOR:
       case SOCK_DYNAMIC:
         BLI_assert_unreachable();
+        /* This should never happen in non-tampered-with .blend files but still handle it
+         * gracefully. */
+        sock->default_value = nullptr;
         break;
     }
   }
@@ -1950,7 +1981,7 @@ static void direct_link_node_socket(BlendDataReader *reader, const bNode *node, 
   BLO_read_struct(reader, IDProperty, &sock->prop);
   IDP_BlendDataRead(reader, &sock->prop);
 
-  BLO_read_struct(reader, bNodeLink, &sock->link);
+  BLO_read_struct_multi_users(reader, bNodeLink, &sock->link);
   sock->typeinfo = nullptr;
 
   direct_link_node_socket_storage(reader, node, sock);
@@ -2033,33 +2064,12 @@ static void node_blend_read_data_storage(BlendDataReader *reader, bNodeTree *ntr
       BLO_read_string(reader, &nss->bytecode);
       break;
     }
-    case SH_NODE_TEX_IMAGE: {
-      NodeTexImage *tex = static_cast<NodeTexImage *>(node->storage);
-      tex->iuser.scene = nullptr;
-      break;
-    }
-    case SH_NODE_TEX_ENVIRONMENT: {
-      NodeTexEnvironment *tex = static_cast<NodeTexEnvironment *>(node->storage);
-      tex->iuser.scene = nullptr;
-      break;
-    }
-    case CMP_NODE_IMAGE:
-    case CMP_NODE_VIEWER: {
-      ImageUser *iuser = static_cast<ImageUser *>(node->storage);
-      iuser->scene = nullptr;
-      break;
-    }
     case CMP_NODE_CRYPTOMATTE_LEGACY:
     case CMP_NODE_CRYPTOMATTE: {
       NodeCryptomatte *nc = static_cast<NodeCryptomatte *>(node->storage);
       BLO_read_string(reader, &nc->matte_id);
       BLO_read_struct_list(reader, CryptomatteEntry, &nc->entries);
       nc->runtime.layers.clear_no_delete();
-      break;
-    }
-    case TEX_NODE_IMAGE: {
-      ImageUser *iuser = static_cast<ImageUser *>(node->storage);
-      iuser->scene = nullptr;
       break;
     }
     default:
@@ -2088,37 +2098,10 @@ static void node_update_idname_from_experimental(bNode &node)
   }
 }
 
-void node_tree_blend_read_data(BlendDataReader *reader, ID *owner_id, bNodeTree *ntree)
+void node_tree_blend_read_data(BlendDataReader *reader, bNodeTree *ntree)
 {
-  /* Special case for this pointer, do not rely on regular `lib_link` process here. Avoids needs
-   * for do_versioning, and ensures coherence of data in any case.
-   *
-   * NOTE: Old versions are very often 'broken' here, just fix it silently in these cases.
-   */
-  if (BLO_read_fileversion_get(reader) > 300) {
-    BLI_assert((ntree->id.flag & ID_FLAG_EMBEDDED_DATA) != 0 || owner_id == nullptr);
-  }
-  BLI_assert(owner_id == nullptr || owner_id->lib == ntree->id.lib);
-  if (owner_id != nullptr && (ntree->id.flag & ID_FLAG_EMBEDDED_DATA) == 0) {
-    /* This is unfortunate, but currently a lot of existing files (including startup ones) have
-     * missing `ID_FLAG_EMBEDDED_DATA` flag.
-     *
-     * NOTE: Using do_version is not a solution here, since this code will be called before any
-     * do_version takes place. Keeping it here also ensures future (or unknown existing) similar
-     * bugs won't go easily unnoticed. */
-    if (BLO_read_fileversion_get(reader) > 300) {
-      CLOG_WARN(&LOG,
-                "Fixing root node tree '%s' owned by '%s' missing EMBEDDED tag, please consider "
-                "re-saving your (startup) file",
-                ntree->id.name,
-                owner_id->name);
-    }
-    ntree->id.flag |= ID_FLAG_EMBEDDED_DATA;
-  }
-  ntree->owner_id = owner_id;
-  if (owner_id != nullptr) {
-    BKE_libblock_owner_bmain_set(ntree->id, owner_id->owner_bmain_for_write(), false);
-  }
+  /* Set for embedded node trees after reading, by the owner ID. */
+  ntree->owner_id = nullptr;
 
   /* NOTE: writing and reading goes in sync, for speed. */
   ntree->typeinfo = nullptr;
@@ -2161,7 +2144,7 @@ void node_tree_blend_read_data(BlendDataReader *reader, ID *owner_id, bNodeTree 
 
   /* and we connect the rest */
   for (bNode &node : ntree->nodes) {
-    BLO_read_struct(reader, bNode, &node.parent);
+    BLO_read_struct_multi_users(reader, bNode, &node.parent);
 
     for (bNodeSocket &sock : node.inputs.items_mutable()) {
       direct_link_node_socket(reader, &node, &sock);
@@ -2181,13 +2164,13 @@ void node_tree_blend_read_data(BlendDataReader *reader, ID *owner_id, bNodeTree 
     direct_link_node_socket(reader, nullptr, &sock);
   }
 
-  ntree->tree_interface.read_data(reader);
+  ntree->tree_interface.read_data(reader, ntree->type);
 
   for (bNodeLink &link : ntree->links) {
-    BLO_read_struct(reader, bNode, &link.fromnode);
-    BLO_read_struct(reader, bNode, &link.tonode);
-    BLO_read_struct(reader, bNodeSocket, &link.fromsock);
-    BLO_read_struct(reader, bNodeSocket, &link.tosock);
+    BLO_read_struct_multi_users(reader, bNode, &link.fromnode);
+    BLO_read_struct_multi_users(reader, bNode, &link.tonode);
+    BLO_read_struct_multi_users(reader, bNodeSocket, &link.fromsock);
+    BLO_read_struct_multi_users(reader, bNodeSocket, &link.tosock);
   }
 
   for (bNode &node : ntree->nodes) {
@@ -2214,7 +2197,7 @@ void node_tree_blend_read_data(BlendDataReader *reader, ID *owner_id, bNodeTree 
 static void ntree_blend_read_data(BlendDataReader *reader, ID *id)
 {
   bNodeTree *ntree = reinterpret_cast<bNodeTree *>(id);
-  node_tree_blend_read_data(reader, nullptr, ntree);
+  node_tree_blend_read_data(reader, ntree);
 }
 
 static void ntree_blend_read_after_liblink(BlendLibReader *reader, ID *id)
@@ -2548,6 +2531,7 @@ IDTypeInfo IDType_ID_NT = {
     .init_data = bke::ntree_init_data,
     .copy_data = bke::ntree_copy_data,
     .free_data = bke::ntree_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = bke::node_foreach_id,
     .foreach_cache = nullptr,
@@ -2555,6 +2539,7 @@ IDTypeInfo IDType_ID_NT = {
     .foreach_working_space_color = bke::node_foreach_working_space_color,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = bke::node_owner_pointer_get,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = bke::ntree_blend_write,
     .blend_read_data = bke::ntree_blend_read_data,
@@ -2691,14 +2676,20 @@ static void node_set_typeinfo(const bContext *C,
   BKE_ntree_update_tag_node_type(ntree, node);
 }
 
-/* WARNING: default_value must either be null or match the typeinfo at this point.
- * This function is called both for initializing new sockets and after loading files.
+/* This function is called both for initializing new sockets and after loading files.
+ * When set, default_value is expected to match the existing #bNodeSocket::type.
  */
 static void node_socket_set_typeinfo(bNodeTree *ntree,
                                      bNodeSocket *sock,
                                      bNodeSocketType *typeinfo)
 {
   if (typeinfo) {
+    if (sock->default_value && sock->type != typeinfo->type) {
+      /* Clear the default value if the socket type doesn't match the typeinfo from the idname.
+       * ID users aren't changed because they aren't counted yet when reading files. */
+      socket_value_free(sock->type, sock->default_value, false);
+      sock->default_value = nullptr;
+    }
     sock->typeinfo = typeinfo;
 
     /* deprecated integer type */
@@ -2931,7 +2922,9 @@ void node_register_type(bNodeType &nt)
   BLI_assert(!nt.idname.is_empty());
   BLI_assert(nt.poll != nullptr);
 
-  RNA_def_struct_ui_text(nt.rna_ext.srna, nt.ui_name.c_str(), nt.ui_description.c_str());
+  rna::StructBuilder(nt.rna_ext.srna)
+      .label(nt.ui_name.c_str())
+      .description(nt.ui_description.c_str());
 
   if (!nt.enum_name_legacy) {
     /* For new nodes, use the idname as a unique identifier. */
@@ -2971,9 +2964,9 @@ Span<bNodeSocketType *> node_socket_types_get()
   return get_socket_type_map().as_span();
 }
 
-bNodeSocketType *node_socket_type_find(const StringRef idname)
+bNodeSocketType *node_socket_type_find(const UString idname)
 {
-  bNodeSocketType *const *value = get_socket_type_map().lookup_key_ptr_as(UString(idname));
+  bNodeSocketType *const *value = get_socket_type_map().lookup_key_ptr_as(idname);
   if (!value) {
     return nullptr;
   }
@@ -2982,7 +2975,7 @@ bNodeSocketType *node_socket_type_find(const StringRef idname)
 
 bNodeSocketType *node_socket_type_find_static(const int type, const int subtype)
 {
-  const std::optional<StringRefNull> idname = node_static_socket_type(type, subtype);
+  const std::optional<UString> idname = node_static_socket_type(type, subtype);
   if (!idname) {
     return nullptr;
   }
@@ -3087,7 +3080,7 @@ static bNodeSocket *make_socket(bNodeTree *ntree,
                                 bNode * /*node*/,
                                 const eNodeSocketInOut in_out,
                                 ListBaseT<bNodeSocket> *lb,
-                                const StringRefNull idname,
+                                const UString idname,
                                 const StringRefNull identifier,
                                 const StringRefNull name)
 {
@@ -3128,7 +3121,7 @@ static bNodeSocket *make_socket(bNodeTree *ntree,
   sock->flag |= SOCK_COLLAPSED;
   sock->type = SOCK_CUSTOM; /* int type undefined by default */
 
-  idname.copy_utf8_truncated(sock->idname);
+  idname.ref().copy_utf8_truncated(sock->idname);
   node_socket_set_typeinfo(ntree, sock, node_socket_type_find(idname));
 
   return sock;
@@ -3268,6 +3261,28 @@ template<> void socket_value_init_impl(bNodeSocketValueMenu &data, const int /*s
   data.enum_items = nullptr;
   data.runtime_flag = 0;
 }
+template<> void socket_value_init_impl(bNodeSocketValueClosure &data, const int /*subtype*/)
+{
+  data.type = ClosureSocketValueType::None;
+  data.curve_mapping = nullptr;
+  data.color_ramp = nullptr;
+}
+
+static void socket_value_closure_copy_data(bNodeSocketValueClosure &dst,
+                                           const bNodeSocketValueClosure &src)
+{
+  dst.curve_mapping = BKE_curvemapping_copy(src.curve_mapping);
+  dst.color_ramp = BKE_colorband_copy_or_null(src.color_ramp);
+}
+
+static void socket_value_closure_free_data(bNodeSocketValueClosure &value)
+{
+  if (value.curve_mapping) {
+    BKE_curvemapping_free(value.curve_mapping);
+    value.curve_mapping = nullptr;
+  }
+  MEM_SAFE_DELETE(value.color_ramp);
+}
 
 void socket_value_init(const eNodeSocketDatatype type, void *data, const int subtype)
 {
@@ -3306,6 +3321,11 @@ void *socket_value_copy(const eNodeSocketDatatype type, const void *src, const b
       }
       result = dst;
     }
+    else if constexpr (std::is_same_v<T, bNodeSocketValueClosure>) {
+      T *dst = MEM_new<T>(func, src_value);
+      socket_value_closure_copy_data(*dst, src_value);
+      result = dst;
+    }
     else {
       result = MEM_new<T>(func, src_value);
     }
@@ -3342,6 +3362,13 @@ void socket_value_copy_content(const eNodeSocketDatatype type,
       }
       dst_value = src_value;
     }
+    else if constexpr (std::is_same_v<T, bNodeSocketValueClosure>) {
+      if (&dst_value != &src_value) {
+        socket_value_closure_free_data(dst_value);
+        dst_value = src_value;
+        socket_value_closure_copy_data(dst_value, src_value);
+      }
+    }
     else {
       dst_value = src_value;
     }
@@ -3349,6 +3376,210 @@ void socket_value_copy_content(const eNodeSocketDatatype type,
   if (do_id_user) {
     socket_value_id_user_increment(type, dst);
   }
+}
+
+template<typename T> static uint64_t hash_socket_components(const Span<T> values)
+{
+  uint64_t hash = get_default_hash(values.size());
+  for (const T &value : values) {
+    hash = get_default_hash(hash, value);
+  }
+  return hash;
+}
+
+uint64_t socket_default_value_hash(const bNodeSocket &socket)
+{
+  if (!socket.default_value) {
+    return get_default_hash(socket.type, false);
+  }
+  uint64_t value_hash = 0;
+  switch (socket.type) {
+    case SOCK_FLOAT:
+      value_hash = get_default_hash(socket.default_value_typed<bNodeSocketValueFloat>()->value);
+      break;
+    case SOCK_INT:
+      value_hash = get_default_hash(socket.default_value_typed<bNodeSocketValueInt>()->value);
+      break;
+    case SOCK_BOOLEAN:
+      value_hash = get_default_hash(socket.default_value_typed<bNodeSocketValueBoolean>()->value);
+      break;
+    case SOCK_RGBA:
+      value_hash = hash_socket_components(
+          Span(socket.default_value_typed<bNodeSocketValueRGBA>()->value, 4));
+      break;
+    case SOCK_ROTATION:
+      value_hash = hash_socket_components(
+          Span(socket.default_value_typed<bNodeSocketValueRotation>()->value_euler, 3));
+      break;
+    case SOCK_VECTOR: {
+      const auto &value = *socket.default_value_typed<bNodeSocketValueVector>();
+      value_hash = hash_socket_components(Span(value.value, value.dimensions));
+      break;
+    }
+    case SOCK_INT_VECTOR: {
+      const auto &value = *socket.default_value_typed<bNodeSocketValueIntVector>();
+      value_hash = hash_socket_components(Span(value.value, value.dimensions));
+      break;
+    }
+    case SOCK_STRING:
+      value_hash = get_default_hash(
+          StringRef(socket.default_value_typed<bNodeSocketValueString>()->value));
+      break;
+    case SOCK_MENU:
+      value_hash = get_default_hash(socket.default_value_typed<bNodeSocketValueMenu>()->value);
+      break;
+    case SOCK_OBJECT:
+    case SOCK_IMAGE:
+    case SOCK_COLLECTION:
+    case SOCK_TEXTURE:
+    case SOCK_MATERIAL:
+    case SOCK_FONT:
+    case SOCK_SCENE:
+    case SOCK_TEXT_ID:
+    case SOCK_MASK:
+    case SOCK_SOUND:
+      value_hash = get_default_hash(socket_value_get_id_ptr(socket.type, socket.default_value));
+      break;
+    case SOCK_MATRIX:
+    case SOCK_CUSTOM:
+    case SOCK_SHADER:
+    case SOCK_GEOMETRY:
+    case SOCK_BUNDLE:
+    case SOCK_CLOSURE:
+    case SOCK_DYNAMIC:
+      /* Unknown types never compare equal. */
+      break;
+      /* Not using default to get a compiler warning when new unhandled types are added. */
+  }
+  return get_default_hash(socket.type, true, value_hash);
+}
+
+bool socket_default_value_equal(const bNodeSocket &sock_a, const bNodeSocket &sock_b)
+{
+  if (sock_a.type != sock_b.type) {
+    return false;
+  }
+  const eNodeSocketDatatype type = sock_a.type;
+  const void *sockval_a = sock_a.default_value;
+  const void *sockval_b = sock_b.default_value;
+
+  if (sockval_a == nullptr || sockval_b == nullptr) {
+    return sockval_a == sockval_b;
+  }
+
+  switch (type) {
+    /* TODO(@chrismile): Only value types are currently implemented. Compare the field(s) relevant
+     * for evaluation. UI-only data (subtype, min, max) and runtime data are ignored. */
+    case SOCK_FLOAT:
+      return static_cast<const bNodeSocketValueFloat *>(sockval_a)->value ==
+             static_cast<const bNodeSocketValueFloat *>(sockval_b)->value;
+    case SOCK_INT:
+      return static_cast<const bNodeSocketValueInt *>(sockval_a)->value ==
+             static_cast<const bNodeSocketValueInt *>(sockval_b)->value;
+    case SOCK_BOOLEAN:
+      return static_cast<const bNodeSocketValueBoolean *>(sockval_a)->value ==
+             static_cast<const bNodeSocketValueBoolean *>(sockval_b)->value;
+    case SOCK_RGBA: {
+      const auto &a = *static_cast<const bNodeSocketValueRGBA *>(sockval_a);
+      const auto &b = *static_cast<const bNodeSocketValueRGBA *>(sockval_b);
+      return equals_v4v4(a.value, b.value);
+    }
+    case SOCK_ROTATION: {
+      const auto &a = *static_cast<const bNodeSocketValueRotation *>(sockval_a);
+      const auto &b = *static_cast<const bNodeSocketValueRotation *>(sockval_b);
+      return equals_v3v3(a.value_euler, b.value_euler);
+    }
+    case SOCK_VECTOR: {
+      const auto &a = *static_cast<const bNodeSocketValueVector *>(sockval_a);
+      const auto &b = *static_cast<const bNodeSocketValueVector *>(sockval_b);
+      if (a.dimensions != b.dimensions) {
+        return false;
+      }
+      return Span(a.value, a.dimensions) == Span(b.value, b.dimensions);
+    }
+    case SOCK_INT_VECTOR: {
+      const auto &a = *static_cast<const bNodeSocketValueIntVector *>(sockval_a);
+      const auto &b = *static_cast<const bNodeSocketValueIntVector *>(sockval_b);
+      if (a.dimensions != b.dimensions) {
+        return false;
+      }
+      return Span(a.value, a.dimensions) == Span(b.value, b.dimensions);
+    }
+    case SOCK_STRING:
+      return STREQ(static_cast<const bNodeSocketValueString *>(sockval_a)->value,
+                   static_cast<const bNodeSocketValueString *>(sockval_b)->value);
+    case SOCK_MENU:
+      return static_cast<const bNodeSocketValueMenu *>(sockval_a)->value ==
+             static_cast<const bNodeSocketValueMenu *>(sockval_b)->value;
+    case SOCK_OBJECT:
+    case SOCK_IMAGE:
+    case SOCK_COLLECTION:
+    case SOCK_TEXTURE:
+    case SOCK_MATERIAL:
+    case SOCK_FONT:
+    case SOCK_SCENE:
+    case SOCK_TEXT_ID:
+    case SOCK_MASK:
+    case SOCK_SOUND:
+      return socket_value_get_id_ptr(type, const_cast<void *>(sockval_a)) ==
+             socket_value_get_id_ptr(type, const_cast<void *>(sockval_b));
+    case SOCK_MATRIX:
+    case SOCK_CUSTOM:
+    case SOCK_SHADER:
+    case SOCK_GEOMETRY:
+    case SOCK_BUNDLE:
+    case SOCK_CLOSURE:
+    case SOCK_DYNAMIC:
+      break;
+      /* Not using default to get a compiler warning when new unhandled types are added. */
+  }
+  /* Unknown types can't be compared. */
+  return false;
+}
+
+uint64_t node_storage_hash(const bNode &node)
+{
+  return get_default_hash(node.type_legacy, node.storage != nullptr);
+}
+
+bool node_storage_equal(const bNode &node_a, const bNode &node_b)
+{
+  if (node_a.type_legacy != node_b.type_legacy) {
+    return false;
+  }
+  /* Nodes with storage must provide their own #bNodeType::deduplicate_equal. */
+  return node_a.storage == nullptr && node_b.storage == nullptr;
+}
+
+uint64_t node_hash_no_storage(const bNode &node)
+{
+  return get_default_hash(
+      get_default_hash(node.typeinfo, node.custom1, node.custom2, node.custom3, node.custom4),
+      node.id);
+}
+
+bool node_equal_no_storage(const bNode &node_a, const bNode &node_b)
+{
+  if (node_a.typeinfo != node_b.typeinfo) {
+    return false;
+  }
+  if (node_a.custom1 != node_b.custom1 || node_a.custom2 != node_b.custom2 ||
+      node_a.custom3 != node_b.custom3 || node_a.custom4 != node_b.custom4)
+  {
+    return false;
+  }
+  /* Referenced data blocks must be identical. */
+  return node_a.id == node_b.id;
+}
+
+uint64_t node_hash_common(const bNode &node)
+{
+  return get_default_hash(node_hash_no_storage(node), node_storage_hash(node));
+}
+
+bool node_equal_common(const bNode &node_a, const bNode &node_b)
+{
+  return node_equal_no_storage(node_a, node_b) && node_storage_equal(node_a, node_b);
 }
 
 void socket_value_free(const eNodeSocketDatatype type, void *data, const bool do_id_user)
@@ -3366,6 +3597,11 @@ void socket_value_free(const eNodeSocketDatatype type, void *data, const bool do
         /* Release shared data pointer. */
         value.enum_items->remove_user_and_delete_if_last();
       }
+      MEM_delete(&value);
+    }
+    else if constexpr (std::is_same_v<T, bNodeSocketValueClosure>) {
+      auto &value = *static_cast<bNodeSocketValueClosure *>(data);
+      socket_value_closure_free_data(value);
       MEM_delete(&value);
     }
     else {
@@ -3387,7 +3623,7 @@ static void node_socket_free_default_value(bNodeSocket *sock, const bool do_id_u
 void node_modify_socket_type(bNodeTree &ntree,
                              bNode & /*node*/,
                              bNodeSocket &sock,
-                             const StringRefNull idname)
+                             const UString idname)
 {
   bNodeSocketType *socktype = node_socket_type_find(idname);
 
@@ -3449,15 +3685,14 @@ void node_modify_socket_type(bNodeTree &ntree,
     }
   }
 
-  idname.copy_utf8_truncated(sock.idname);
+  idname.ref().copy_utf8_truncated(sock.idname);
   node_socket_set_typeinfo(&ntree, &sock, socktype);
 }
 
 void node_modify_socket_type_static(
     bNodeTree *ntree, bNode *node, bNodeSocket *sock, const int type, const int subtype)
 {
-  const std::optional<StringRefNull> idname = node_static_socket_type(type, subtype);
-
+  const std::optional<UString> idname = node_static_socket_type(type, subtype);
   if (!idname.has_value()) {
     CLOG_ERROR(&LOG, "static node socket type %d undefined", type);
     return;
@@ -3469,7 +3704,7 @@ void node_modify_socket_type_static(
 bNodeSocket *node_add_socket(bNodeTree &ntree,
                              bNode &node,
                              const eNodeSocketInOut in_out,
-                             const StringRefNull idname,
+                             const UString idname,
                              const StringRefNull identifier,
                              const StringRefNull name)
 {
@@ -3497,9 +3732,9 @@ bool node_is_static_socket_type(const bNodeSocketType &stype)
   return RNA_struct_is_a(stype.ext_socket.srna, RNA_NodeSocketStandard);
 }
 
-std::optional<StringRefNull> node_static_socket_type(const int type,
-                                                     const int subtype,
-                                                     const std::optional<int> dimensions)
+std::optional<UString> node_static_socket_type(const int type,
+                                               const int subtype,
+                                               const std::optional<int> dimensions)
 {
   BLI_assert(!(dimensions.has_value() && !ELEM(type, SOCK_VECTOR, SOCK_INT_VECTOR)));
 
@@ -3507,209 +3742,211 @@ std::optional<StringRefNull> node_static_socket_type(const int type,
     case SOCK_FLOAT:
       switch (PropertySubType(subtype)) {
         case PROP_UNSIGNED:
-          return "NodeSocketFloatUnsigned";
+          return "NodeSocketFloatUnsigned"_ustr;
         case PROP_PERCENTAGE:
-          return "NodeSocketFloatPercentage";
+          return "NodeSocketFloatPercentage"_ustr;
         case PROP_FACTOR:
-          return "NodeSocketFloatFactor";
+          return "NodeSocketFloatFactor"_ustr;
         case PROP_MASS:
-          return "NodeSocketFloatMass";
+          return "NodeSocketFloatMass"_ustr;
         case PROP_ANGLE:
-          return "NodeSocketFloatAngle";
+          return "NodeSocketFloatAngle"_ustr;
         case PROP_TIME:
-          return "NodeSocketFloatTime";
+          return "NodeSocketFloatTime"_ustr;
         case PROP_TIME_ABSOLUTE:
-          return "NodeSocketFloatTimeAbsolute";
+          return "NodeSocketFloatTimeAbsolute"_ustr;
         case PROP_DISTANCE:
-          return "NodeSocketFloatDistance";
+          return "NodeSocketFloatDistance"_ustr;
         case PROP_WAVELENGTH:
-          return "NodeSocketFloatWavelength";
+          return "NodeSocketFloatWavelength"_ustr;
         case PROP_COLOR_TEMPERATURE:
-          return "NodeSocketFloatColorTemperature";
+          return "NodeSocketFloatColorTemperature"_ustr;
         case PROP_FREQUENCY:
-          return "NodeSocketFloatFrequency";
+          return "NodeSocketFloatFrequency"_ustr;
         case PROP_PIXEL:
-          return "NodeSocketFloatPixel";
+          return "NodeSocketFloatPixel"_ustr;
+        case PROP_WAVELENGTH_UM:
+          return "NodeSocketFloatWavelengthUm"_ustr;
         case PROP_NONE:
         default:
-          return "NodeSocketFloat";
+          return "NodeSocketFloat"_ustr;
       }
     case SOCK_INT:
       switch (PropertySubType(subtype)) {
         case PROP_UNSIGNED:
-          return "NodeSocketIntUnsigned";
+          return "NodeSocketIntUnsigned"_ustr;
         case PROP_PERCENTAGE:
-          return "NodeSocketIntPercentage";
+          return "NodeSocketIntPercentage"_ustr;
         case PROP_FACTOR:
-          return "NodeSocketIntFactor";
+          return "NodeSocketIntFactor"_ustr;
         case PROP_PIXEL:
-          return "NodeSocketIntPixel";
+          return "NodeSocketIntPixel"_ustr;
         case PROP_NONE:
         default:
-          return "NodeSocketInt";
+          return "NodeSocketInt"_ustr;
       }
     case SOCK_BOOLEAN:
-      return "NodeSocketBool";
+      return "NodeSocketBool"_ustr;
     case SOCK_ROTATION:
-      return "NodeSocketRotation";
+      return "NodeSocketRotation"_ustr;
     case SOCK_MATRIX:
-      return "NodeSocketMatrix";
+      return "NodeSocketMatrix"_ustr;
     case SOCK_VECTOR:
       if (!dimensions.has_value() || dimensions.value() == 3) {
         switch (PropertySubType(subtype)) {
           case PROP_FACTOR:
-            return "NodeSocketVectorFactor";
+            return "NodeSocketVectorFactor"_ustr;
           case PROP_PERCENTAGE:
-            return "NodeSocketVectorPercentage";
+            return "NodeSocketVectorPercentage"_ustr;
           case PROP_TRANSLATION:
-            return "NodeSocketVectorTranslation";
+            return "NodeSocketVectorTranslation"_ustr;
           case PROP_DIRECTION:
-            return "NodeSocketVectorDirection";
+            return "NodeSocketVectorDirection"_ustr;
           case PROP_VELOCITY:
-            return "NodeSocketVectorVelocity";
+            return "NodeSocketVectorVelocity"_ustr;
           case PROP_ACCELERATION:
-            return "NodeSocketVectorAcceleration";
+            return "NodeSocketVectorAcceleration"_ustr;
           case PROP_EULER:
-            return "NodeSocketVectorEuler";
+            return "NodeSocketVectorEuler"_ustr;
           case PROP_XYZ:
-            return "NodeSocketVectorXYZ";
+            return "NodeSocketVectorXYZ"_ustr;
           case PROP_PIXEL:
-            return "NodeSocketVectorPixel";
+            return "NodeSocketVectorPixel"_ustr;
           case PROP_NONE:
           default:
-            return "NodeSocketVector";
+            return "NodeSocketVector"_ustr;
         }
       }
       else if (dimensions.value() == 2) {
         switch (PropertySubType(subtype)) {
           case PROP_FACTOR:
-            return "NodeSocketVectorFactor2D";
+            return "NodeSocketVectorFactor2D"_ustr;
           case PROP_PERCENTAGE:
-            return "NodeSocketVectorPercentage2D";
+            return "NodeSocketVectorPercentage2D"_ustr;
           case PROP_TRANSLATION:
-            return "NodeSocketVectorTranslation2D";
+            return "NodeSocketVectorTranslation2D"_ustr;
           case PROP_DIRECTION:
-            return "NodeSocketVectorDirection2D";
+            return "NodeSocketVectorDirection2D"_ustr;
           case PROP_VELOCITY:
-            return "NodeSocketVectorVelocity2D";
+            return "NodeSocketVectorVelocity2D"_ustr;
           case PROP_ACCELERATION:
-            return "NodeSocketVectorAcceleration2D";
+            return "NodeSocketVectorAcceleration2D"_ustr;
           case PROP_EULER:
-            return "NodeSocketVectorEuler2D";
+            return "NodeSocketVectorEuler2D"_ustr;
           case PROP_XYZ:
-            return "NodeSocketVectorXYZ2D";
+            return "NodeSocketVectorXYZ2D"_ustr;
           case PROP_PIXEL:
-            return "NodeSocketVectorPixel2D";
+            return "NodeSocketVectorPixel2D"_ustr;
           case PROP_NONE:
           default:
-            return "NodeSocketVector2D";
+            return "NodeSocketVector2D"_ustr;
         }
       }
       else if (dimensions.value() == 4) {
         switch (PropertySubType(subtype)) {
           case PROP_FACTOR:
-            return "NodeSocketVectorFactor4D";
+            return "NodeSocketVectorFactor4D"_ustr;
           case PROP_PERCENTAGE:
-            return "NodeSocketVectorPercentage4D";
+            return "NodeSocketVectorPercentage4D"_ustr;
           case PROP_TRANSLATION:
-            return "NodeSocketVectorTranslation4D";
+            return "NodeSocketVectorTranslation4D"_ustr;
           case PROP_DIRECTION:
-            return "NodeSocketVectorDirection4D";
+            return "NodeSocketVectorDirection4D"_ustr;
           case PROP_VELOCITY:
-            return "NodeSocketVectorVelocity4D";
+            return "NodeSocketVectorVelocity4D"_ustr;
           case PROP_ACCELERATION:
-            return "NodeSocketVectorAcceleration4D";
+            return "NodeSocketVectorAcceleration4D"_ustr;
           case PROP_EULER:
-            return "NodeSocketVectorEuler4D";
+            return "NodeSocketVectorEuler4D"_ustr;
           case PROP_XYZ:
-            return "NodeSocketVectorXYZ4D";
+            return "NodeSocketVectorXYZ4D"_ustr;
           case PROP_PIXEL:
-            return "NodeSocketVectorPixel4D";
+            return "NodeSocketVectorPixel4D"_ustr;
           case PROP_NONE:
           default:
-            return "NodeSocketVector4D";
+            return "NodeSocketVector4D"_ustr;
         }
       }
       else {
         BLI_assert_unreachable();
-        return "NodeSocketVector";
+        return "NodeSocketVector"_ustr;
       }
     case SOCK_INT_VECTOR:
       if (!dimensions.has_value() || dimensions.value() == 3) {
         switch (PropertySubType(subtype)) {
           case PROP_UNSIGNED:
-            return "NodeSocketIntVectorUnsigned3D";
+            return "NodeSocketIntVectorUnsigned3D"_ustr;
           case PROP_FACTOR:
-            return "NodeSocketIntVectorFactor3D";
+            return "NodeSocketIntVectorFactor3D"_ustr;
           case PROP_PERCENTAGE:
-            return "NodeSocketIntVectorPercentage3D";
+            return "NodeSocketIntVectorPercentage3D"_ustr;
           case PROP_PIXEL:
-            return "NodeSocketIntVectorPixel3D";
+            return "NodeSocketIntVectorPixel3D"_ustr;
           case PROP_NONE:
           default:
-            return "NodeSocketIntVector3D";
+            return "NodeSocketIntVector3D"_ustr;
         }
       }
       else if (dimensions.value() == 2) {
         switch (PropertySubType(subtype)) {
           case PROP_UNSIGNED:
-            return "NodeSocketIntVectorUnsigned2D";
+            return "NodeSocketIntVectorUnsigned2D"_ustr;
           case PROP_FACTOR:
-            return "NodeSocketIntVectorFactor2D";
+            return "NodeSocketIntVectorFactor2D"_ustr;
           case PROP_PERCENTAGE:
-            return "NodeSocketIntVectorPercentage2D";
+            return "NodeSocketIntVectorPercentage2D"_ustr;
           case PROP_PIXEL:
-            return "NodeSocketIntVectorPixel2D";
+            return "NodeSocketIntVectorPixel2D"_ustr;
           case PROP_NONE:
           default:
-            return "NodeSocketIntVector2D";
+            return "NodeSocketIntVector2D"_ustr;
         }
       }
       else {
         BLI_assert_unreachable();
-        return "NodeSocketIntVector3D";
+        return "NodeSocketIntVector3D"_ustr;
       }
     case SOCK_RGBA:
-      return "NodeSocketColor";
+      return "NodeSocketColor"_ustr;
     case SOCK_STRING:
       switch (PropertySubType(subtype)) {
         case PROP_FILEPATH:
-          return "NodeSocketStringFilePath";
+          return "NodeSocketStringFilePath"_ustr;
         default:
-          return "NodeSocketString";
+          return "NodeSocketString"_ustr;
       }
     case SOCK_SHADER:
-      return "NodeSocketShader";
+      return "NodeSocketShader"_ustr;
     case SOCK_OBJECT:
-      return "NodeSocketObject";
+      return "NodeSocketObject"_ustr;
     case SOCK_IMAGE:
-      return "NodeSocketImage";
+      return "NodeSocketImage"_ustr;
     case SOCK_GEOMETRY:
-      return "NodeSocketGeometry";
+      return "NodeSocketGeometry"_ustr;
     case SOCK_COLLECTION:
-      return "NodeSocketCollection";
+      return "NodeSocketCollection"_ustr;
     case SOCK_TEXTURE:
-      return "NodeSocketTexture";
+      return "NodeSocketTexture"_ustr;
     case SOCK_MATERIAL:
-      return "NodeSocketMaterial";
+      return "NodeSocketMaterial"_ustr;
     case SOCK_FONT:
-      return "NodeSocketFont";
+      return "NodeSocketFont"_ustr;
     case SOCK_SCENE:
-      return "NodeSocketScene";
+      return "NodeSocketScene"_ustr;
     case SOCK_TEXT_ID:
-      return "NodeSocketText";
+      return "NodeSocketText"_ustr;
     case SOCK_MASK:
-      return "NodeSocketMask";
+      return "NodeSocketMask"_ustr;
     case SOCK_SOUND:
-      return "NodeSocketSound";
+      return "NodeSocketSound"_ustr;
     case SOCK_MENU:
-      return "NodeSocketMenu";
+      return "NodeSocketMenu"_ustr;
     case SOCK_BUNDLE:
-      return "NodeSocketBundle";
+      return "NodeSocketBundle"_ustr;
     case SOCK_CLOSURE:
-      return "NodeSocketClosure";
+      return "NodeSocketClosure"_ustr;
     case SOCK_DYNAMIC:
-      return "NodeSocketDynamic";
+      return "NodeSocketDynamic"_ustr;
     case SOCK_CUSTOM:
       break;
   }
@@ -3746,6 +3983,8 @@ std::optional<StringRefNull> node_static_socket_interface_type_new(
           return "NodeTreeInterfaceSocketFloatFrequency";
         case PROP_PIXEL:
           return "NodeTreeInterfaceSocketFloatPixel";
+        case PROP_WAVELENGTH_UM:
+          return "NodeTreeInterfaceSocketFloatWavelengthUm";
         case PROP_NONE:
         default:
           return "NodeTreeInterfaceSocketFloat";
@@ -3999,7 +4238,7 @@ bNodeSocket *node_add_static_socket(bNodeTree &ntree,
                                     const StringRefNull identifier,
                                     const StringRefNull name)
 {
-  const std::optional<StringRefNull> idname = node_static_socket_type(type, subtype);
+  const std::optional<UString> idname = node_static_socket_type(type, subtype);
 
   if (!idname.has_value()) {
     CLOG_ERROR(&LOG, "static node socket type %d undefined", type);
@@ -4484,6 +4723,10 @@ bNode *node_copy_with_mapping(bNodeTree *dst_tree,
     return true;
   }
   if (node.is_type("GeometryNodeInputFont"_ustr)) {
+    node.id = *static_cast<ID *const *>(value);
+    return true;
+  }
+  if (node.is_type("GeometryNodeInputSound"_ustr)) {
     node.id = *static_cast<ID *const *>(value);
     return true;
   }
@@ -5168,6 +5411,28 @@ void node_tree_free_local_node(bNodeTree &ntree, bNode &node)
   node_rebuild_id_vector(ntree);
 }
 
+static void node_remove_id_users(bNodeTree &ntree, bNode &node)
+{
+  /* Free callback for NodeCustomGroup. */
+  if (node.typeinfo->freefunc_api) {
+    PointerRNA ptr = RNA_pointer_create_discrete(&ntree.id, RNA_Node, &node);
+
+    node.typeinfo->freefunc_api(&ptr);
+  }
+
+  /* Do user counting. */
+  if (node.id) {
+    id_us_min(node.id);
+  }
+
+  for (bNodeSocket &sock : node.inputs) {
+    socket_value_id_user_decrement(eNodeSocketDatatype(sock.type), sock.default_value);
+  }
+  for (bNodeSocket &sock : node.outputs) {
+    socket_value_id_user_decrement(eNodeSocketDatatype(sock.type), sock.default_value);
+  }
+}
+
 void node_remove_node(
     Main *bmain, bNodeTree &ntree, bNode &node, const bool do_id_user, const bool remove_animation)
 {
@@ -5176,24 +5441,7 @@ void node_remove_node(
   BLI_assert((ntree.id.tag & ID_TAG_LOCALIZED) == 0);
 
   if (do_id_user) {
-    /* Free callback for NodeCustomGroup. */
-    if (node.typeinfo->freefunc_api) {
-      PointerRNA ptr = RNA_pointer_create_discrete(&ntree.id, RNA_Node, &node);
-
-      node.typeinfo->freefunc_api(&ptr);
-    }
-
-    /* Do user counting. */
-    if (node.id) {
-      id_us_min(node.id);
-    }
-
-    for (bNodeSocket &sock : node.inputs) {
-      socket_value_id_user_decrement(eNodeSocketDatatype(sock.type), sock.default_value);
-    }
-    for (bNodeSocket &sock : node.outputs) {
-      socket_value_id_user_decrement(eNodeSocketDatatype(sock.type), sock.default_value);
-    }
+    node_remove_id_users(ntree, node);
   }
 
   if (remove_animation) {
@@ -5216,6 +5464,63 @@ void node_remove_node(
   /* Free node itself. */
   node_free_node(&ntree, node);
   node_rebuild_id_vector(ntree);
+}
+
+void nodes_remove(bNodeTree &ntree, const Span<bNode *> nodes, const bool do_id_user)
+{
+  BLI_assert((ntree.id.tag & ID_TAG_LOCALIZED) == 0);
+  if (nodes.is_empty()) {
+    return;
+  }
+  const Set<bNode *> nodes_to_remove(nodes);
+  if (do_id_user) {
+    for (bNode *node : nodes_to_remove) {
+      node_remove_id_users(ntree, *node);
+    }
+  }
+
+  Set<bNodeSocket *> affected_multi_inputs;
+  for (bNodeLink &link : ntree.links.items_mutable()) {
+    if (nodes_to_remove.contains(link.tonode)) {
+      node_remove_link(&ntree, link);
+    }
+    else if (nodes_to_remove.contains(link.fromnode)) {
+      if (link.tosock->is_multi_input()) {
+        affected_multi_inputs.add(link.tosock);
+      }
+      node_remove_link(&ntree, link);
+    }
+  }
+  MultiValueMap<bNodeSocket *, bNodeLink *> multi_input_links;
+  for (bNodeLink &link : ntree.links) {
+    if (affected_multi_inputs.contains(link.tosock)) {
+      multi_input_links.add(link.tosock, &link);
+    }
+  }
+  for (Vector<bNodeLink *> &links : multi_input_links.values()) {
+    std::ranges::sort(links, std::ranges::less{}, &bNodeLink::multi_input_sort_id);
+    for (const int index : links.index_range()) {
+      links[index]->multi_input_sort_id = index;
+    }
+  }
+
+  for (bNode &node : ntree.nodes) {
+    if (nodes_to_remove.contains(node.parent)) {
+      node_detach_node(ntree, node);
+    }
+  }
+  if (ntree.type == NTREE_TEXTURE && ntree.runtime->execdata) {
+    ntreeTexEndExecTree(ntree.runtime->execdata);
+    ntree.runtime->execdata = nullptr;
+  }
+  for (bNode *node : nodes_to_remove) {
+    BLI_remlink(&ntree.nodes, node);
+  }
+  node_rebuild_id_vector(ntree);
+  BKE_ntree_update_tag_node_removed(&ntree);
+  for (bNode *node : nodes_to_remove) {
+    node_free_node(nullptr, *node);
+  }
 }
 
 static void free_localized_node_groups(bNodeTree *ntree)
@@ -5354,6 +5659,15 @@ bNodeTree *node_tree_from_id(ID *id)
 {
   bNodeTree **nodetree = node_tree_ptr_from_id(id);
   return (nodetree != nullptr) ? *nodetree : nullptr;
+}
+
+void node_tree_foreach_embedded_id(
+    ID *id,
+    FunctionRef<void(ID **embedded_id_p, ID_Type id_type, StringRefNull rna_identifier)> fn)
+{
+  bNodeTree **nodetree = node_tree_ptr_from_id(id);
+  BLI_assert(nodetree != nullptr);
+  fn(reinterpret_cast<ID **>(nodetree), ID_NT, "node_tree");
 }
 
 void node_tree_node_flag_set(bNodeTree &ntree, const eNode_Flag flag, const bool enable)

@@ -41,12 +41,13 @@ namespace blender::draw {
 static void ensure_dependency_data(MeshRenderData &mr,
                                    Span<IBOType> ibo_requests,
                                    Span<VBOType> vbo_requests,
+                                   const bool request_lines_threshold,
                                    MeshBufferCache &cache)
 {
   const bool request_face_normals = vbo_requests.contains(VBOType::CornerNormal) ||
                                     vbo_requests.contains(VBOType::FaceDotNormal) ||
-                                    vbo_requests.contains(VBOType::EdgeFactor) ||
-                                    vbo_requests.contains(VBOType::MeshAnalysis);
+                                    vbo_requests.contains(VBOType::MeshAnalysis) ||
+                                    request_lines_threshold;
   const bool request_corner_normals = vbo_requests.contains(VBOType::CornerNormal);
   const bool force_corner_normals = vbo_requests.contains(VBOType::Tangents);
 
@@ -60,15 +61,14 @@ static void ensure_dependency_data(MeshRenderData &mr,
     mesh_render_data_update_corner_normals(mr);
   }
 
-  const bool calc_loose_geom = ibo_requests.contains(IBOType::Lines) ||
-                               ibo_requests.contains(IBOType::LinesLoose) ||
-                               ibo_requests.contains(IBOType::Points) ||
-                               vbo_requests.contains(VBOType::Position) ||
-                               vbo_requests.contains(VBOType::EditData) ||
-                               vbo_requests.contains(VBOType::VertexNormal) ||
-                               vbo_requests.contains(VBOType::IndexVert) ||
-                               vbo_requests.contains(VBOType::IndexEdge) ||
-                               vbo_requests.contains(VBOType::EdgeFactor);
+  const bool calc_loose_geom =
+      ibo_requests.contains(IBOType::Lines) || ibo_requests.contains(IBOType::LinesLoose) ||
+      ibo_requests.contains(IBOType::LinesPaintMask) || ibo_requests.contains(IBOType::Points) ||
+      vbo_requests.contains(VBOType::Position) || vbo_requests.contains(VBOType::CornerNormal) ||
+      vbo_requests.contains(VBOType::PaintOverlayFlag) ||
+      vbo_requests.contains(VBOType::EditData) || vbo_requests.contains(VBOType::VertexNormal) ||
+      vbo_requests.contains(VBOType::IndexVert) || vbo_requests.contains(VBOType::IndexEdge) ||
+      vbo_requests.contains(VBOType::ViewerColor) || request_lines_threshold;
 
   if (calc_loose_geom) {
     mesh_render_data_update_loose_geom(mr, cache);
@@ -114,6 +114,7 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
                                         MeshBufferCache &mbc,
                                         const Span<IBOType> ibo_requests,
                                         const Span<VBOType> vbo_requests,
+                                        const Span<WireframeThreshold> lines_threshold_requests,
                                         Object &object,
                                         Mesh &mesh,
                                         const bool is_editmode,
@@ -122,7 +123,7 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
                                         const bool do_uvedit,
                                         const bool use_hide)
 {
-  if (ibo_requests.is_empty() && vbo_requests.is_empty()) {
+  if (ibo_requests.is_empty() && vbo_requests.is_empty() && lines_threshold_requests.is_empty()) {
     return;
   }
 
@@ -142,7 +143,16 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
     }
   }
 
-  if (ibos_to_create.is_empty() && vbos_to_create.is_empty()) {
+  Vector<WireframeThreshold, 4> lines_thresholds_to_create;
+  for (const WireframeThreshold threshold : lines_threshold_requests) {
+    if (!buffers.lines_with_threshold.contains(threshold)) {
+      lines_thresholds_to_create.append(threshold);
+    }
+  }
+
+  if (ibos_to_create.is_empty() && vbos_to_create.is_empty() &&
+      lines_thresholds_to_create.is_empty())
+  {
     return;
   }
 
@@ -156,7 +166,8 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
   mr.use_subsurf_fdots = mr.mesh && !mr.mesh->runtime->subsurf_face_dot_tags.is_empty();
   mr.use_simplify_normals = use_normals_simplify(scene, mr);
 
-  ensure_dependency_data(mr, ibo_requests, vbo_requests, mbc);
+  ensure_dependency_data(
+      mr, ibos_to_create, vbos_to_create, !lines_thresholds_to_create.is_empty(), mbc);
 
   Array<gpu::IndexBufPtr, 16> created_ibos(ibos_to_create.size());
 
@@ -173,7 +184,7 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
     }
   }
 
-  threading::parallel_for_each(ibos_to_create.index_range(), [&](const int i) {
+  auto extract_one_ibo = [&](const int i) {
     switch (ibos_to_create[i]) {
       case IBOType::Tris:
         created_ibos[i] = extract_tris(mr, mesh_render_data_faces_sorted_ensure(mr, mbc));
@@ -216,7 +227,23 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
         created_ibos[i] = extract_edituv_face_dots(mr);
         break;
     }
-  });
+  };
+
+  if (mr.bm) {
+    /* BMesh is not safe to iterate from multiple threads at once (see #166647). */
+    for (const int i : ibos_to_create.index_range()) {
+      extract_one_ibo(i);
+    }
+  }
+  else {
+    threading::parallel_for_each(ibos_to_create.index_range(), extract_one_ibo);
+  }
+
+  Array<gpu::IndexBufPtr> created_lines_with_threshold(lines_thresholds_to_create.size());
+  for (const int i : lines_thresholds_to_create.index_range()) {
+    created_lines_with_threshold[i] = extract_lines_with_threshold(
+        mr, lines_thresholds_to_create[i], cache.no_loose_wire);
+  }
 
   Array<gpu::VertBufPtr, 16> created_vbos(vbos_to_create.size());
 
@@ -249,6 +276,9 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
       const int8_t attr_index = int8_t(type) - int8_t(VBOType::Attr0);
       created_vbos[i] = extract_attribute(mr, mbc, cache.attr_used[attr_index]);
     }
+    else if (type == VBOType::ViewerColor) {
+      created_vbos[i] = extract_viewer_color(mr, mbc);
+    }
   }
 
   threading::parallel_for_each(vbos_to_create.index_range(), [&](const int i) {
@@ -274,10 +304,7 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
       case VBOType::Attr13:
       case VBOType::Attr14:
       case VBOType::Attr15:
-        break;
-      case VBOType::EdgeFactor:
-        created_vbos[i] = extract_edge_factor(mr);
-        break;
+      case VBOType::ViewerColor:
         break;
       case VBOType::UVs:
         created_vbos[i] = extract_uv_maps(mr, cache);
@@ -339,6 +366,10 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
   for (const int i : ibos_to_create.index_range()) {
     buffers.ibos.add_new(ibos_to_create[i], std::move(created_ibos[i]));
   }
+  for (const int i : lines_thresholds_to_create.index_range()) {
+    buffers.lines_with_threshold.add_new(lines_thresholds_to_create[i],
+                                         std::move(created_lines_with_threshold[i]));
+  }
   for (const int i : vbos_to_create.index_range()) {
     buffers.vbos.add_new(vbos_to_create[i], std::move(created_vbos[i]));
   }
@@ -350,20 +381,23 @@ void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
 /** \name Subdivision Extract Loop
  * \{ */
 
-void mesh_buffer_cache_create_requested_subdiv(MeshBatchCache &cache,
-                                               MeshBufferCache &mbc,
-                                               const Scene &scene,
-                                               const Span<IBOType> ibo_requests,
-                                               const Span<VBOType> vbo_requests,
-                                               DRWSubdivCache &subdiv_cache,
-                                               MeshRenderData &mr)
+void mesh_buffer_cache_create_requested_subdiv(
+    MeshBatchCache &cache,
+    MeshBufferCache &mbc,
+    const Object &object,
+    const Scene &scene,
+    const Span<IBOType> ibo_requests,
+    const Span<VBOType> vbo_requests,
+    const Span<WireframeThreshold> lines_threshold_requests,
+    DRWSubdivCache &subdiv_cache,
+    MeshRenderData &mr)
 {
-  if (ibo_requests.is_empty() && vbo_requests.is_empty()) {
+  if (ibo_requests.is_empty() && vbo_requests.is_empty() && lines_threshold_requests.is_empty()) {
     return;
   }
   MeshBufferList &buffers = mbc.buff;
 
-  /* Allow printf. */
+  /* Allow `printf`. */
   GPU_render_begin();
 
   mesh_render_data_update_corner_normals(mr);
@@ -384,7 +418,16 @@ void mesh_buffer_cache_create_requested_subdiv(MeshBatchCache &cache,
     }
   }
 
-  if (ibos_to_create.is_empty() && vbos_to_create.is_empty()) {
+  Vector<WireframeThreshold, 4> lines_thresholds_to_create;
+  for (const WireframeThreshold threshold : lines_threshold_requests) {
+    if (!buffers.lines_with_threshold.contains(threshold)) {
+      lines_thresholds_to_create.append(threshold);
+    }
+  }
+
+  if (ibos_to_create.is_empty() && vbos_to_create.is_empty() &&
+      lines_thresholds_to_create.is_empty())
+  {
     GPU_render_end();
     return;
   }
@@ -416,12 +459,10 @@ void mesh_buffer_cache_create_requested_subdiv(MeshBatchCache &cache,
             mr, subdiv_cache, *buffers.vbos.lookup(VBOType::Position), do_hq_normals));
   }
   if (vbos_to_create.contains(VBOType::VertexNormal)) {
-    buffers.vbos.add_new(VBOType::VertexNormal, extract_vert_normals_subdiv(mr, subdiv_cache));
-  }
-  if (vbos_to_create.contains(VBOType::EdgeFactor)) {
+    /* The vertex normals calculation uses positions stored in the `pos` VBO. */
     buffers.vbos.add_new(
-        VBOType::EdgeFactor,
-        extract_edge_factor_subdiv(subdiv_cache, mr, *buffers.vbos.lookup(VBOType::Position)));
+        VBOType::VertexNormal,
+        extract_vert_normals_subdiv(mr, subdiv_cache, *buffers.vbos.lookup(VBOType::Position)));
   }
   if (ibos_to_create.contains(IBOType::Lines) || ibos_to_create.contains(IBOType::LinesLoose)) {
     gpu::IndexBufPtr lines_ibo;
@@ -438,6 +479,19 @@ void mesh_buffer_cache_create_requested_subdiv(MeshBatchCache &cache,
       buffers.ibos.add_new(IBOType::LinesLoose, std::move(lines_loose_ibo));
     }
   }
+  if (!lines_thresholds_to_create.is_empty()) {
+    Array<gpu::IndexBufPtr, 4> created_ibos(lines_thresholds_to_create.size());
+    extract_lines_with_threshold_subdiv(subdiv_cache,
+                                        mr,
+                                        *buffers.vbos.lookup(VBOType::Position),
+                                        lines_thresholds_to_create,
+                                        created_ibos,
+                                        cache.no_loose_wire);
+    for (const int i : lines_thresholds_to_create.index_range()) {
+      buffers.lines_with_threshold.add_new(lines_thresholds_to_create[i],
+                                           std::move(created_ibos[i]));
+    }
+  }
   if (ibos_to_create.contains(IBOType::Tris)) {
     buffers.ibos.add_new(IBOType::Tris, extract_tris_subdiv(subdiv_cache, cache));
   }
@@ -449,6 +503,10 @@ void mesh_buffer_cache_create_requested_subdiv(MeshBatchCache &cache,
   }
   if (vbos_to_create.contains(VBOType::Tangents)) {
     buffers.vbos.add_new(VBOType::Tangents, extract_tangents_subdiv(mr, subdiv_cache, cache));
+  }
+  if (vbos_to_create.contains(VBOType::MeshAnalysis)) {
+    buffers.vbos.add_new(VBOType::MeshAnalysis,
+                         extract_mesh_analysis_subdiv(mr, subdiv_cache, object.object_to_world()));
   }
   if (vbos_to_create.contains(VBOType::IndexVert)) {
     buffers.vbos.add_new(VBOType::IndexVert, extract_vert_index_subdiv(subdiv_cache, mr));

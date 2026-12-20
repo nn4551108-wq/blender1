@@ -467,7 +467,7 @@ struct RegionView3D {
   float viewmat[4][4] = {};
   /** Inverse of viewmat. */
   float viewinv[4][4] = {};
-  /** Viewmat*winmat. */
+  /** `viewmat * winmat`. */
   float persmat[4][4] = {};
   /** Inverse of persmat. */
   float persinv[4][4] = {};
@@ -651,7 +651,8 @@ struct View3DOverlay {
   float fade_alpha = 0.40f;
 
   /** Other settings. */
-  float wireframe_threshold = 1.0f;
+  /** Moved to #SceneDisplay::wireframe_threshold. */
+  float wireframe_threshold_legacy = 1.0f;
   float wireframe_opacity = 1.0f;
   float retopology_offset = 0.01f;
 

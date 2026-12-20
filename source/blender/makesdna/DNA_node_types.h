@@ -19,8 +19,6 @@
 
 #include "BLI_enum_flags.hh"
 #include "BLI_ustring.hh"
-
-/** Workaround to forward-declare C++ type in C header. */
 #include "BLI_vector.hh"
 
 namespace blender {
@@ -61,6 +59,8 @@ struct ImBuf;
 struct Material;
 struct PreviewImage;
 struct Tex;
+struct ColorBand;
+struct CurveMapping;
 struct bGPdata;
 struct bNodeLink;
 struct bNode;
@@ -2101,6 +2101,10 @@ struct bNodeSocketValueFloat {
   int subtype = 0;
   float value = 0;
   float min = 0, max = 0;
+  /** Increment of the UI slider. */
+  float step = 0.1f;
+  /** Number of decimal places showing in the UI. */
+  int precision = 3;
 };
 
 struct bNodeSocketValueBoolean {
@@ -2192,6 +2196,21 @@ struct bNodeSocketValueMenu {
 #ifdef __cplusplus
   bool has_conflict() const;
 #endif
+};
+
+enum class ClosureSocketValueType : uint8_t {
+  None = 0,
+  FloatCurve = 1,
+  VectorCurves = 2,
+  RGBCurves = 3,
+  ColorRamp = 4,
+};
+
+struct bNodeSocketValueClosure {
+  ClosureSocketValueType type = ClosureSocketValueType::None;
+  char _pad[7] = {};
+  CurveMapping *curve_mapping = nullptr;
+  ColorBand *color_ramp = nullptr;
 };
 
 struct GeometryNodeAssetTraits {
@@ -3751,7 +3770,8 @@ struct NodeEvaluateClosure {
   NodeEvaluateClosureInputItems input_items;
   NodeEvaluateClosureOutputItems output_items;
   NodeEvaluateClosureFlag flag = {};
-  char _pad[7] = {};
+  ClosureSocketValueType closure_socket_type = ClosureSocketValueType::None;
+  char _pad[6] = {};
 };
 
 struct IndexSwitchItem {

@@ -43,6 +43,7 @@
 #include "BKE_scene.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "DEG_depsgraph.hh"
@@ -283,6 +284,38 @@ static void clear_requested_bakes_in_modifier_cache(BakeGeometryNodesJob &job)
   return true;
 }
 
+/**
+ * Remember where the last frame has been written to, so that it can be loaded again lazily. Frames
+ * before #up_to_frame_exclusive that are on disk are freed.
+ */
+static void free_frames_written_to_disk(bake::ModifierCache &modifier_cache,
+                                        bake::NodeBakeCache &bake_cache,
+                                        const bake::BakePath &path,
+                                        std::string meta_path,
+                                        const SubFrame up_to_frame_exclusive)
+{
+  /* Free the values outside of the lock because freeing volume grids is multi-threaded. */
+  Vector<bake::BakeValues> values_to_free;
+  {
+    std::lock_guard lock{modifier_cache.mutex};
+    bake::FrameCache &last_frame = *bake_cache.frames.last();
+    if (!last_frame.values.is_empty()) {
+      last_frame.meta_data_source = std::move(meta_path);
+    }
+    if (!bake_cache.blob_sharing) {
+      bake_cache.blobs_dir = path.blobs_dir;
+      bake_cache.blob_sharing = std::make_unique<bake::BlobReadSharing>();
+    }
+    for (std::unique_ptr<bake::FrameCache> &frame_cache : bake_cache.frames) {
+      if (frame_cache->frame < up_to_frame_exclusive && frame_cache->meta_data_source &&
+          !frame_cache->values.is_empty())
+      {
+        values_to_free.append(std::exchange(frame_cache->values, {}));
+      }
+    }
+  }
+}
+
 static void bake_geometry_nodes_startjob(void *customdata, wmJobWorkerStatus *worker_status)
 {
   BakeGeometryNodesJob &job = *static_cast<BakeGeometryNodesJob *>(customdata);
@@ -384,6 +417,8 @@ static void bake_geometry_nodes_startjob(void *customdata, wmJobWorkerStatus *wo
         }
         written_size += blob_writer.written_size();
         written_size += meta_data.size();
+        /* Keep the current frame in memory, it is the input of the next simulation step. */
+        free_frames_written_to_disk(modifier_cache, *bake_cache, *request.path, meta_path, frame);
       }
       else {
         PackedBake &packed_data = packed_data_by_bake.lookup_or_add_default(&request);
@@ -1211,7 +1246,7 @@ static wmOperatorStatus unpack_single_bake_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  const ePF_FileStatus method = ePF_FileStatus(RNA_enum_get(op->ptr, "method"));
+  const ePF_FileStatus method = RNA_enum_get<ePF_FileStatus>(op->ptr, "method");
 
   bake::UnpackGeometryNodesBakeResult result = bake::unpack_geometry_nodes_bake(
       *bmain, op->reports, *object, nmd, *bake, method);
@@ -1235,11 +1270,10 @@ void OBJECT_OT_simulation_nodes_cache_calculate_to_frame(wmOperatorType *ot)
   ot->modal = simulate_to_frame_modal;
   ot->poll = simulate_to_frame_poll;
 
-  RNA_def_boolean(ot->srna,
-                  "selected",
-                  false,
-                  "Selected",
-                  "Calculate all selected objects instead of just the active object");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("selected")
+      .label("Selected")
+      .description("Calculate all selected objects instead of just the active object");
 }
 
 void OBJECT_OT_simulation_nodes_cache_bake(wmOperatorType *ot)
@@ -1253,7 +1287,8 @@ void OBJECT_OT_simulation_nodes_cache_bake(wmOperatorType *ot)
   ot->modal = bake_simulation_modal;
   ot->poll = bake_simulation_poll;
 
-  RNA_def_boolean(ot->srna, "selected", false, "Selected", "Bake cache on all selected objects");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("selected").label("Selected").description("Bake cache on all selected objects");
 }
 
 void OBJECT_OT_simulation_nodes_cache_delete(wmOperatorType *ot)
@@ -1265,21 +1300,22 @@ void OBJECT_OT_simulation_nodes_cache_delete(wmOperatorType *ot)
   ot->exec = delete_baked_simulation_exec;
   ot->poll = ED_operator_object_active_editable;
 
-  RNA_def_boolean(ot->srna, "selected", false, "Selected", "Delete cache on all selected objects");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("selected").label("Selected").description("Delete cache on all selected objects");
 }
 
 static void single_bake_operator_props(wmOperatorType *ot)
 {
   WM_operator_properties_id_lookup(ot, false);
 
-  RNA_def_string(ot->srna,
-                 "modifier_name",
-                 nullptr,
-                 0,
-                 "Modifier Name",
-                 "Name of the modifier that contains the node");
-  RNA_def_int(
-      ot->srna, "bake_id", 0, 0, INT32_MAX, "Bake ID", "Nested node id of the node", 0, INT32_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("modifier_name")
+      .label("Modifier Name")
+      .description("Name of the modifier that contains the node");
+  srna.add_int("bake_id")
+      .label("Bake ID")
+      .description("Nested node id of the node")
+      .range(0, INT32_MAX);
 }
 
 void OBJECT_OT_geometry_node_bake_single(wmOperatorType *ot)
@@ -1353,10 +1389,14 @@ void OBJECT_OT_geometry_node_bake_unpack_single(wmOperatorType *ot)
        0,
        "Write bake to original location (overwrite existing file)",
        ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  RNA_def_enum(ot->srna, "method", method_items, PF_USE_LOCAL, "Method", "How to unpack");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("method")
+      .label("Method")
+      .description("How to unpack")
+      .items(method_items)
+      .default_value(PF_USE_LOCAL);
 }
 
 }  // namespace ed::object::bake_simulation

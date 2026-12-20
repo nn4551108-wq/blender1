@@ -323,7 +323,7 @@ static float update_overlay_strip_position_data(bContext *C, const int mval[2])
   Strip dummy_strip{};
   dummy_strip.channel_set(coords->channel);
   dummy_strip.start = coords->start_frame;
-  dummy_strip.content_length_set(coords->strip_length);
+  dummy_strip.source_duration_set(coords->strip_length);
   dummy_strip.speed_factor = 1.0f;
   dummy_strip.media_playback_rate = coords->playback_rate;
   dummy_strip.flag = SEQ_AUTO_PLAYBACK_RATE;
@@ -717,7 +717,8 @@ static void prefetch_data_fn(void *custom_data, wmJobWorkerStatus * /*worker_sta
   /* The movie reader is not used to access pixel data here, so avoid internal colorspace
    * conversions that ensures typical color pipeline in Blender as they might be expensive. */
   ColorManagedColorspaceSettings colorspace_settings;
-  MovieReader *anim = openanim(job_data->path, ImBufFlags::Zero, 0, true, &colorspace_settings);
+  MovieReader *anim = MOV_open_valid_file(
+      job_data->path, ImBufFlags::Zero, 0, true, &colorspace_settings);
 
   if (anim != nullptr) {
     g_drop_coords.strip_length = MOV_get_duration_frames(anim);

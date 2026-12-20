@@ -67,7 +67,7 @@ static void displist_elem_free(DispList *dl)
 
 void BKE_displist_free(ListBaseT<DispList> *lb)
 {
-  while (DispList *dl = static_cast<DispList *>(BLI_pophead(lb))) {
+  while (DispList *dl = BLI_pophead(lb)) {
     displist_elem_free(dl);
   }
 }
@@ -1444,6 +1444,11 @@ static void calc_bevfac_mapping(const Curve *cu,
 
   if (*r_start + *r_steps > bl->nr) {
     *r_steps = bl->nr - *r_start;
+    *r_lastblend = 1.0f;
+  }
+  else if (*r_lastblend == 0.0f && *r_steps > 2) {
+    /* Remove a step if exactly on a segment boundary (would create double vertices). */
+    *r_steps -= 1;
     *r_lastblend = 1.0f;
   }
 }

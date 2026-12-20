@@ -33,6 +33,7 @@
 #include "ED_view3d.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -105,14 +106,14 @@ static void edgering_select(RingSelOpData *lcd)
   if (!lcd->extend) {
     for (Base *base : lcd->bases) {
       Object *ob_iter = base->object;
-      BMesh *bm = BKE_editmesh_bmesh_get_for_write(ob_iter);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(ob_iter);
       EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
       DEG_id_tag_update(ob_iter->data, ID_RECALC_SELECT);
       WM_main_add_notifier(NC_GEOM | ND_SELECT, ob_iter->data);
     }
   }
 
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(lcd->ob);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(lcd->ob);
   BMEdge *eed_start = lcd->eed;
   BMWalker walker;
   BMEdge *eed;
@@ -145,7 +146,7 @@ static void ringsel_find_edge(RingSelOpData *lcd, const int previewlines)
           lcd->vc.depsgraph, scene_eval, ob_eval, gcache->allocated_vert_positions);
       gcache->is_init = true;
     }
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(lcd->ob);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(lcd->ob);
     EDBM_preselect_edgering_update_from_edge(
         lcd->presel_edgering, bm, lcd->eed, previewlines, gcache->vert_positions);
   }
@@ -168,7 +169,7 @@ static void ringsel_finish(bContext *C, wmOperator *op)
 
   if (lcd->eed) {
     EditMesh *em = lcd->em;
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(lcd->ob);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(lcd->ob);
     BMVert *v_eed_orig[2] = {lcd->eed->v1, lcd->eed->v2};
 
     edgering_select(lcd);
@@ -414,7 +415,7 @@ static wmOperatorStatus loopcut_init(bContext *C, wmOperator *op, const wmEvent 
     }
     else {
       Object *ob_iter = bases[exec_data.base_index]->object;
-      BMesh *bm = BKE_editmesh_bmesh_get_for_write(ob_iter);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(ob_iter);
       if (exec_data.e_index >= bm->totedge) {
         ok = false;
       }
@@ -445,7 +446,7 @@ static wmOperatorStatus loopcut_init(bContext *C, wmOperator *op, const wmEvent 
     Object *ob_iter = lcd->bases[exec_data.base_index]->object;
     ED_view3d_viewcontext_init_object(&lcd->vc, ob_iter);
 
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(ob_iter);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(ob_iter);
 
     BMEdge *e;
     BM_mesh_elem_table_ensure(bm, BM_EDGE);
@@ -535,7 +536,7 @@ static wmOperatorStatus loopcut_finish(RingSelOpData *lcd, bContext *C, wmOperat
 
   if (lcd->eed) {
     /* set for redo */
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(lcd->ob);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(lcd->ob);
     BM_mesh_elem_index_ensure(bm, BM_EDGE);
     RNA_int_set(op->ptr, "object_index", lcd->base_index);
     RNA_int_set(op->ptr, "edge_index", BM_elem_index_get(lcd->eed));
@@ -723,8 +724,6 @@ static wmOperatorStatus loopcut_modal(bContext *C, wmOperator *op, const wmEvent
 
 void MESH_OT_loopcut(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* description */
   ot->name = "Loop Cut";
   ot->idname = "MESH_OT_loopcut";
@@ -742,41 +741,50 @@ void MESH_OT_loopcut(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* properties */
-  prop = RNA_def_int(ot->srna, "number_cuts", 1, 1, 1000000, "Number of Cuts", "", 1, 100);
-  /* avoid re-using last var because it can cause
-   * _very_ high poly meshes and annoy users (or worse crash) */
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("number_cuts")
+      .label("Number of Cuts")
+      .default_value(1)
+      .range(1, 1000000)
+      .soft_range(1, 100)
+      /* avoid re-using last var because it can cause
+       * _very_ high poly meshes and annoy users (or worse crash) */
+      .skip_save();
 
-  prop = RNA_def_float(ot->srna,
-                       "smoothness",
-                       0.0f,
-                       -1e3f,
-                       1e3f,
-                       "Smoothness",
-                       "Smoothness factor",
-                       -SUBD_SMOOTH_MAX,
-                       SUBD_SMOOTH_MAX);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_float("smoothness")
+      .label("Smoothness")
+      .description("Smoothness factor")
+      .range(-1e3f, 1e3f)
+      .soft_range(-SUBD_SMOOTH_MAX, SUBD_SMOOTH_MAX)
+      .step(1)
+      .skip_save();
 
   WM_operatortype_props_advanced_begin(ot);
 
-  prop = RNA_def_property(ot->srna, "falloff", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_proportional_falloff_curve_only_items);
-  RNA_def_property_enum_default(prop, PROP_INVSQUARE);
-  RNA_def_property_ui_text(prop, "Falloff", "Falloff type of the feather");
-  RNA_def_property_translation_context(prop,
-                                       BLT_I18NCONTEXT_ID_CURVE_LEGACY); /* Abusing id_curve :/ */
+  srna.add_enum("falloff")
+      .items(rna_enum_proportional_falloff_curve_only_items)
+      .default_value(PROP_INVSQUARE)
+      .label("Falloff")
+      .description("Falloff type of the feather")
+      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY); /* Abusing id_curve :/ */
 
   /* For redo only. */
-  prop = RNA_def_int(ot->srna, "object_index", -1, -1, INT_MAX, "Object Index", "", 0, INT_MAX);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MESH);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_int(ot->srna, "edge_index", -1, -1, INT_MAX, "Edge Index", "", 0, INT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_int("object_index")
+      .label("Object Index")
+      .default_value(-1)
+      .range(-1, INT_MAX)
+      .soft_range(0, INT_MAX)
+      .translation_context(BLT_I18NCONTEXT_ID_MESH)
+      .hidden();
+  srna.add_int("edge_index")
+      .label("Edge Index")
+      .default_value(-1)
+      .range(-1, INT_MAX)
+      .soft_range(0, INT_MAX)
+      .hidden();
 
 #ifdef USE_LOOPSLIDE_HACK
-  prop = RNA_def_boolean_array(ot->srna, "mesh_select_mode_init", 3, nullptr, "", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_bool_array("mesh_select_mode_init", 3).label("").hidden();
 #endif
 }
 

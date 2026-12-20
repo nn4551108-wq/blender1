@@ -15,6 +15,7 @@
 #include <sys/types.h>
 
 #include "BLI_build_config.hh"
+#include "BLI_fileops.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_string.hh"
 #include "BLI_string_utf8.hh"
@@ -57,9 +58,7 @@ extern "C" {
 
 namespace blender {
 
-#ifdef WITH_FFMPEG
 static CLG_LogRef LOG = {"video.read"};
-#endif
 
 #ifdef WITH_FFMPEG
 static void free_anim_ffmpeg(MovieReader *anim);
@@ -176,6 +175,40 @@ MovieReader *MOV_open_file(const char *filepath,
       }
     }
   }
+  return anim;
+}
+
+MovieReader *MOV_open_valid_file(const char *filepath,
+                                 const ImBufFlags ibuf_flags,
+                                 const int streamindex,
+                                 const bool keep_original_colorspace,
+                                 ColorManagedColorspaceSettings *colorspace_settings)
+{
+  MovieReader *anim;
+  ImBuf *ibuf;
+
+  anim = MOV_open_file(
+      filepath, ibuf_flags, streamindex, keep_original_colorspace, colorspace_settings);
+  if (anim == nullptr) {
+    return nullptr;
+  }
+
+  ibuf = MOV_decode_frame(anim, 0, IMB_PROXY_NONE);
+  if (ibuf == nullptr) {
+    const char *reason;
+    if (!BLI_exists(filepath)) {
+      reason = "file doesn't exist";
+    }
+    else {
+      reason = "not an anim";
+    }
+    CLOG_INFO(&LOG, "unable to load anim, %s: %s", reason, filepath);
+
+    MOV_close(anim);
+    return nullptr;
+  }
+  IMB_freeImBuf(ibuf);
+
   return anim;
 }
 
@@ -1366,19 +1399,19 @@ static ImBuf *ffmpeg_fetchibuf(MovieReader *anim, int frame_index)
     color_mode = ImColorMode::RGB;
   }
 
-  ImBuf *cur_frame_final = IMB_allocImBuf(anim->x, anim->y, ImBufFlags::Zero);
+  ImBuf *cur_frame_final = IMB_allocImBuf(
+      anim->x, anim->y, anim->ib_flags & ImBufFlags::PoolPixels);
   cur_frame_final->color_mode = color_mode;
 
   /* Allocate the storage explicitly to ensure the memory is aligned. */
   const size_t align = ffmpeg_get_buffer_alignment();
   const size_t pixel_size = anim->is_float ? 16 : 4;
-  uint8_t *buffer_data = static_cast<uint8_t *>(
-      MEM_new_uninitialized_aligned(pixel_size * anim->x * anim->y, align, "ffmpeg ibuf"));
-  if (anim->is_float) {
-    cur_frame_final->assign_float_data((float *)buffer_data);
-  }
-  else {
-    cur_frame_final->assign_byte_data(buffer_data);
+  const bool allocated = anim->is_float ?
+                             IMB_alloc_float_pixels(cur_frame_final, 4, false, align) :
+                             IMB_alloc_byte_pixels(cur_frame_final, false, align);
+  if (!allocated) {
+    IMB_freeImBuf(cur_frame_final);
+    return nullptr;
   }
 
   AVFrame *final_frame = ffmpeg_frame_by_pts_get(anim, target_pts);
@@ -1410,6 +1443,9 @@ static ImBuf *ffmpeg_fetchibuf(MovieReader *anim, int frame_index)
     ffmpeg_postprocess(anim, final_frame, cur_frame_final);
   }
   else {
+    void *buffer_data = anim->is_float ?
+                            static_cast<void *>(cur_frame_final->float_data_for_write()) :
+                            cur_frame_final->byte_data_for_write();
     memset(buffer_data, 0, pixel_size * anim->x * anim->y);
   }
 
