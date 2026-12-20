@@ -1,1 +1,2 @@
 Referenced by issue #88529, Impossible to avoid Blender create a image file when baking the animation to a own scene format.
+Referenced by commit 62887f3599afba832f8137f4d0f6a59b6cb256cb, Fix: Render: RenderEngine.bl_use_image_save not working
