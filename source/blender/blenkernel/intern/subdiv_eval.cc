@@ -12,7 +12,10 @@
 #include "BLI_array_utils.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_math_vector_c.hh"
-#include "BLI_task_c.hh"
+#include "BLI_task.hh"
+
+#include <atomic>
+#include <limits>
 
 #include "BKE_customdata.hh"
 #include "BKE_mesh.hh"
@@ -110,35 +113,6 @@ static void set_coarse_positions(Subdiv *subdiv,
       reinterpret_cast<const float *>(used_vert_positions.data()), 0, used_vert_positions.size());
 }
 
-/* Context which is used to fill face varying data in parallel. */
-struct FaceVaryingDataFromUVContext {
-  opensubdiv::TopologyRefinerImpl *topology_refiner;
-  const Mesh *mesh;
-  OffsetIndices<int> faces;
-  Span<float2> uv_map;
-  float (*buffer)[2];
-  int layer_index;
-};
-
-static void set_face_varying_data_from_uv_task(void *__restrict userdata,
-                                               const int face_index,
-                                               const TaskParallelTLS *__restrict /*tls*/)
-{
-  FaceVaryingDataFromUVContext *ctx = static_cast<FaceVaryingDataFromUVContext *>(userdata);
-  opensubdiv::TopologyRefinerImpl *topology_refiner = ctx->topology_refiner;
-  const int layer_index = ctx->layer_index;
-  const Span<float2> face_uvs = ctx->uv_map.slice(ctx->faces[face_index]);
-
-  /* TODO(sergey): OpenSubdiv's C-API converter can change winding of
-   * loops of a face, need to watch for that, to prevent wrong UVs assigned.
-   */
-  const OpenSubdiv::Vtr::ConstIndexArray uv_indices =
-      topology_refiner->base_level().GetFaceFVarValues(face_index, layer_index);
-  for (int i = 0; i < uv_indices.size(); i++) {
-    copy_v2_v2(ctx->buffer[uv_indices[i]], face_uvs[i]);
-  }
-}
-
 static void set_face_varying_data_from_uv(Subdiv *subdiv,
                                           const Mesh *mesh,
                                           const Span<float2> uv_map,
@@ -147,29 +121,40 @@ static void set_face_varying_data_from_uv(Subdiv *subdiv,
   opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv->topology_refiner;
   OpenSubdiv_Evaluator *evaluator = subdiv->evaluator;
   const int num_faces = topology_refiner->base_level().GetNumFaces();
-
   const int num_fvar_values = topology_refiner->base_level().GetNumFVarValues(layer_index);
-  /* Use a temporary buffer so we do not upload UVs one at a time to the GPU. */
-  float (*buffer)[2] = MEM_new_array_uninitialized<float[2]>(size_t(num_fvar_values), __func__);
+  const OffsetIndices<int> faces = mesh->faces();
+  Array<int> first_corners(num_fvar_values, std::numeric_limits<int>::max());
 
-  FaceVaryingDataFromUVContext ctx;
-  ctx.topology_refiner = topology_refiner;
-  ctx.layer_index = layer_index;
-  ctx.uv_map = uv_map;
-  ctx.mesh = mesh;
-  ctx.faces = mesh->faces();
-  ctx.buffer = buffer;
+  /* A face-varying value can be shared by corners with slightly different UVs. */
+  threading::parallel_for(IndexRange(num_faces), 4096, [&](const IndexRange range) {
+    for (const int face_index : range) {
+      /* TODO(sergey): OpenSubdiv's C-API converter can change winding of
+       * loops of a face, need to watch for that, to prevent wrong UVs assigned.
+       */
+      const OpenSubdiv::Vtr::ConstIndexArray uv_indices =
+          topology_refiner->base_level().GetFaceFVarValues(face_index, layer_index);
+      const int corner_start = faces[face_index].start();
+      for (int i = 0; i < uv_indices.size(); i++) {
+        const int corner = corner_start + i;
+        std::atomic_ref<int> first(first_corners[uv_indices[i]]);
+        int previous = first.load(std::memory_order_relaxed);
+        while (corner < previous &&
+               !first.compare_exchange_weak(previous, corner, std::memory_order_relaxed))
+        {
+        }
+      }
+    }
+  });
 
-  TaskParallelSettings parallel_range_settings;
-  BLI_parallel_range_settings_defaults(&parallel_range_settings);
-  parallel_range_settings.min_iter_per_thread = 1;
-
-  BLI_task_parallel_range(
-      0, num_faces, &ctx, set_face_varying_data_from_uv_task, &parallel_range_settings);
-
-  evaluator->eval_output->setFaceVaryingData(layer_index, &buffer[0][0], 0, num_fvar_values);
-
-  MEM_delete(buffer);
+  Array<float2> buffer(num_fvar_values);
+  threading::parallel_for(buffer.index_range(), 4096, [&](const IndexRange range) {
+    for (const int i : range) {
+      BLI_assert(first_corners[i] != std::numeric_limits<int>::max());
+      buffer[i] = uv_map[first_corners[i]];
+    }
+  });
+  evaluator->eval_output->setFaceVaryingData(
+      layer_index, reinterpret_cast<const float *>(buffer.data()), 0, num_fvar_values);
 }
 
 static void set_vert_data_from_orco(Subdiv *subdiv, const Mesh *mesh)

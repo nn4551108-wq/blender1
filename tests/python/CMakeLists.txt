@@ -1379,6 +1379,12 @@ if(TEST_SRC_DIR_EXISTS)
 
   if(WITH_OPENSUBDIV)
     list(APPEND geo_node_tests mesh/subdivision)
+    add_blender_test(
+      subdivision_uv_determinism
+      --threads 4
+      ${TEST_SRC_DIR}/modeling/geometry_nodes/mesh/subdivision/color_attribute.blend
+      --python ${TEST_PYTHON_DIR}/bl_subdivision_uv_determinism.py
+    )
   endif()
 
   foreach(geo_node_test ${geo_node_tests})
