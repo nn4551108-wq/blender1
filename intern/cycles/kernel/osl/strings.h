@@ -22,9 +22,16 @@ CCL_NAMESPACE_BEGIN
  * value in the error message for adding new entries. */
 #ifdef __KERNEL_GPU__
 #  define OSL_DEVICE_STRING(name, str, hash) ccl_device_constant DeviceString name = hash;
+#elif defined(OSL_DEVICE_STRINGS_DEFINE)
+/* Strings are defined once in strings.cpp, outside of the CPU kernels. The kernels are
+ * compiled for instruction sets the CPU may not support, so their translation units must not
+ * have any code that runs unconditionally at startup, like constructors of static variables. */
+#  define OSL_DEVICE_STRING(name, str, hash) \
+    ustring name(str); \
+    static_assert(OIIO::Strutil::strhash(str) == hash);
 #else
 #  define OSL_DEVICE_STRING(name, str, hash) \
-    static ustring name(str); \
+    extern ustring name; \
     static_assert(OIIO::Strutil::strhash(str) == hash);
 #endif
 

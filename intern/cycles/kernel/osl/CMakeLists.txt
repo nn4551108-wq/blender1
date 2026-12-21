@@ -14,6 +14,7 @@ set(SRC
   closures.cpp
   globals.cpp
   services.cpp
+  strings.cpp
 )
 
 set(HEADER_SRC
