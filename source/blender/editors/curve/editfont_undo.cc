@@ -13,7 +13,6 @@
 
 #include "CLG_log.h"
 
-#include "BLI_array_utils_c.hh" /* For #BLI_array_is_zeroed. */
 #include "BLI_utildefines.hh"
 
 #include "DNA_curve_types.h"
@@ -172,12 +171,10 @@ static void uf_arraystore_expand(UndoFont *uf)
 {
 #  define STATE_EXPAND(uf, id, len) \
     if ((uf)->store.id) { \
-      const size_t stride = sizeof(*(uf)->id); \
       const BArrayState *state = (uf)->store.id; \
-      size_t state_len; \
-      *(void **)&(uf)->id = BLI_array_store_state_data_get_alloc(state, &state_len); \
-      BLI_assert((len) == (state_len / stride)); \
-      UNUSED_VARS_NDEBUG(stride); \
+      BLI_assert(size_t(len) * sizeof(*(uf)->id) == BLI_array_store_state_size_get(state)); \
+      (uf)->id = MEM_new_array<std::remove_pointer_t<decltype((uf)->id)>>(size_t(len), __func__); \
+      BLI_array_store_state_data_get(state, (uf)->id); \
     } \
     ((void)0)
 
@@ -253,7 +250,7 @@ static void undofont_to_editfont(UndoFont *uf, Curve *cu)
 
 static void *undofont_from_editfont(UndoFont *uf, Curve *cu)
 {
-  BLI_assert(BLI_array_is_zeroed(uf, 1));
+  BLI_assert(memory_is_zero(uf, sizeof(*uf)));
 
   const EditFont *ef = cu->editfont;
 
@@ -418,7 +415,7 @@ void ED_font_undosys_type(UndoType *ut)
 
   ut->flags = UNDOTYPE_FLAG_NEED_CONTEXT_FOR_ENCODE | UNDOTYPE_FLAG_ENCODE_PRE_MEMFILE_SUPPORTED;
 
-  ut->step_size = sizeof(FontUndoStep);
+  ut->set_step_type<FontUndoStep>();
 }
 
 /** \} */

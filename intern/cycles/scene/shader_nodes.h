@@ -137,6 +137,7 @@ class ImageTextureNode : public ImageSlotTextureNode {
   NODE_SOCKET_API(float3, missing)
   NODE_SOCKET_API(float, missing_alpha)
   NODE_SOCKET_API_ARRAY(array<int>, tiles)
+  NODE_SOCKET_API(ustring, subimage_name)
 
  protected:
   void cull_tiles(Scene *scene, ShaderGraph *graph);
@@ -177,6 +178,7 @@ class EnvironmentTextureNode : public ImageSlotTextureNode {
   NODE_SOCKET_API(float3, vector)
   NODE_SOCKET_API(float3, missing)
   NODE_SOCKET_API(float, missing_alpha)
+  NODE_SOCKET_API(ustring, subimage_name)
 };
 
 class SkyTextureNode : public TextureNode {
@@ -613,6 +615,7 @@ class OpenPBRBsdfNode : public BsdfBaseNode {
   void expand(ShaderGraph *graph) override;
   bool has_bump() override;
   bool has_bssrdf_bump() override;
+  bool has_implicit_volume() override;
 
  protected:
   /* Checks whether the given weight input is potentially non-zero. */
@@ -620,8 +623,6 @@ class OpenPBRBsdfNode : public BsdfBaseNode {
   /* Checks whether the mode is surely thin-walled. */
   bool is_thin_wall();
   bool subsurface_has_positive_weight();
-  /* If there is an implicit volume created by transmission depth. */
-  bool has_volume();
 };
 
 /* Disney principled BRDF */
@@ -1327,7 +1328,8 @@ class InvertNode : public ShaderNode {
 
   bool is_linear_operation() override
   {
-    return true;
+    /* Product of Fac and Color when both vary. */
+    return input("Fac")->link == nullptr || input("Color")->link == nullptr;
   }
 };
 
@@ -1400,7 +1402,7 @@ class CombineColorNode : public ShaderNode {
   void constant_fold(const ConstantFolder &folder) override;
   bool is_linear_operation() override
   {
-    return true;
+    return color_type == NODE_COMBSEP_COLOR_RGB;
   }
 
   NODE_SOCKET_API(NodeCombSepColorType, color_type)
@@ -1452,7 +1454,7 @@ class SeparateColorNode : public ShaderNode {
   void constant_fold(const ConstantFolder &folder) override;
   bool is_linear_operation() override
   {
-    return true;
+    return color_type == NODE_COMBSEP_COLOR_RGB;
   }
 
   NODE_SOCKET_API(NodeCombSepColorType, color_type)

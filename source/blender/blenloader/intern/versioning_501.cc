@@ -649,8 +649,8 @@ void do_versions_after_linking_501(FileData *fd, Main *bmain)
     /* Set the stroke mode for all brushes. */
     for (Brush &brush : bmain->brushes) {
       if (BrushGpencilSettings *settings = brush.gpencil_settings) {
-        if (Material *material = settings->material) {
-          BLI_assert(material->gp_style != nullptr);
+        Material *material = settings->material;
+        if (material && material->gp_style) {
           SET_FLAG_FROM_TEST(settings->flag2,
                              (material->gp_style->flag & GP_MATERIAL_STROKE_SHOW) != 0,
                              GP_BRUSH_USE_STROKE);
@@ -799,14 +799,7 @@ void blo_do_versions_501(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   FOREACH_NODETREE_BEGIN (bmain, node_tree, id) {
     if (node_tree->type == NTREE_COMPOSIT) {
       for (bNode &node : node_tree->nodes) {
-        if (ELEM(node.type_legacy, CMP_NODE_IMAGE, CMP_NODE_R_LAYERS)) {
-          for (bNodeSocket &socket : node.outputs) {
-            if (socket.storage) {
-              MEM_delete_void(socket.storage);
-              socket.storage = nullptr;
-            }
-          }
-        }
+        bke::node_free_legacy_socket_storage(node);
       }
     }
   }

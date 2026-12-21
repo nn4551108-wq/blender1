@@ -288,8 +288,6 @@ struct A {
 A A_ctor_() {A r;r._pad=0;return r;}
 
 #ifndef GPU_METAL
-        void _baz(A this_);
-void _buz(A this_);
 #endif
 #line 4
           void _baz(A this_) {
@@ -307,10 +305,7 @@ struct B {
 };
 #line 9
 B B_ctor_() {B r;r._pad=0;return r;}
-
-#ifndef GPU_METAL
-        void _test(B this_)      ;
-#endif
+#line 14
           void _test(B this_)       {
 #line 14
                              }
@@ -322,13 +317,6 @@ struct C {
 };
 #line 17
 C C_ctor_() {C r;r._pad=0;return r;}
-
-#ifndef GPU_METAL
-int _foo(C this_);
-void _bzz(C this_)      ;
-void _buz(C this_);
-#endif
-#line 18
   int _foo(C this_)
   {
     return 0;
@@ -575,6 +563,38 @@ void f()
     EXPECT_EQ(output, expect);
     EXPECT_EQ(error, "");
   }
+  {
+    string input = R"(
+void f(int a, int b = 2);
+void f(int a = 2, int b) {}
+void g()
+{
+  f();
+  f(1);
+  f(1, 1);
+}
+)";
+    string expect = R"(
+
+#ifndef GPU_METAL
+#line 3
+void f(int a    , int b);
+#endif
+#line 3
+void f(int a    , int b) {
+#line 3
+                          }
+void g()
+{
+  f(2, 2);
+  f(1, 2);
+  f(1, 1);
+}
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(output, expect);
+    EXPECT_EQ(error, "");
+  }
 }
 
 TEST(shader_tool, FunctionOverloads)
@@ -800,7 +820,6 @@ A A_ctor_() {A r;r._pad=0;return r;}
 
 #ifndef GPU_METAL
 void _f(A this_, int _0);
-void _f(A this_, float _0);
 #endif
 #line 4
   void _f(A this_, float _0) {

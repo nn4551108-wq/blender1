@@ -531,7 +531,7 @@ void ntreeExecGPUNodes(bNodeTreeExec *exec,
     }
 
     do_it = false;
-    /* for groups, only execute outputs for edited group */
+    /* Only execute the current output. */
     if (node->typeinfo->nclass == NODE_CLASS_OUTPUT) {
       if ((output_node != nullptr) && (node == output_node)) {
         do_it = true;
@@ -559,6 +559,19 @@ void ntreeExecGPUNodes(bNodeTreeExec *exec,
 void node_shader_gpu_bump_tex_coord(GPUMaterial *mat, bNode * /*node*/, GPUNodeLink **link)
 {
   GPU_link(mat, "differentiate_texco", *link, link);
+}
+
+NodeDefaultInputType node_shader_texture_default_input(const nodes::NodeDeclarationBuilder &b,
+                                                       const NodeDefaultInputType shader_type)
+{
+  const bNodeTree *tree = b.tree_or_null();
+  if (tree && tree->type == NTREE_COMPOSIT) {
+    return NODE_DEFAULT_INPUT_UNIFORM_IMAGE_COORDINATES;
+  }
+  if (tree && tree->type == NTREE_SHADER) {
+    return shader_type;
+  }
+  return NODE_DEFAULT_INPUT_POSITION_FIELD;
 }
 
 void node_shader_gpu_default_tex_coord(GPUMaterial *mat, bNode *node, GPUNodeLink **link)

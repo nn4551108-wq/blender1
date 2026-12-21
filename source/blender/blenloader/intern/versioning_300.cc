@@ -75,6 +75,7 @@
 #include "BKE_fcurve_driver.h"
 #include "BKE_idprop.hh"
 #include "BKE_image.hh"
+#include "BKE_image_tiles.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_override.hh"
 #include "BKE_main.hh"
@@ -1268,7 +1269,7 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
     /* Ensure tiled image sources contain a UDIM token. */
     for (Image &ima : bmain->images) {
       if (ima.source == IMA_SRC_TILED) {
-        BKE_image_ensure_tile_token(ima.filepath);
+        BKE_image_tile_token_ensure(ima.filepath);
       }
     }
   }
@@ -3361,7 +3362,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
     /* Initialize brush curves sculpt settings. */
     for (Brush &brush : bmain->brushes) {
-      if (brush.ob_mode != OB_MODE_SCULPT_CURVES) {
+      if (!(brush.ob_mode & OB_MODE_SCULPT_CURVES)) {
         continue;
       }
       if (brush.curves_sculpt_settings != nullptr) {
@@ -3590,7 +3591,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 303, 1)) {
     /* Initialize brush curves sculpt settings. */
     for (Brush &brush : bmain->brushes) {
-      if (brush.ob_mode != OB_MODE_SCULPT_CURVES) {
+      if (!(brush.ob_mode & OB_MODE_SCULPT_CURVES)) {
         continue;
       }
       if (brush.curves_sculpt_settings->points_per_curve == 0) {
@@ -3747,7 +3748,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 303, 6)) {
     /* Initialize brush curves sculpt settings. */
     for (Brush &brush : bmain->brushes) {
-      if (brush.ob_mode != OB_MODE_SCULPT_CURVES) {
+      if (!(brush.ob_mode & OB_MODE_SCULPT_CURVES)) {
         continue;
       }
       brush.curves_sculpt_settings->density_add_attempts = 100;
@@ -4072,7 +4073,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     for (Brush &brush : bmain->brushes) {
-      if (brush.ob_mode == OB_MODE_SCULPT_CURVES) {
+      if (brush.ob_mode & OB_MODE_SCULPT_CURVES) {
         if (brush.curves_sculpt_settings->curve_parameter_falloff == nullptr) {
           brush.curves_sculpt_settings->curve_parameter_falloff = BKE_curvemapping_add(
               1, 0.0f, 0.0f, 1.0f, 1.0f);

@@ -8,6 +8,8 @@
 
 #include "GPU_texture.hh"
 
+#include "gpu_validation.hh"
+
 #include "gl_context.hh"
 
 #include "gl_vertex_buffer.hh"
@@ -41,9 +43,15 @@ void GLVertBuf::release_data()
   MEM_SAFE_DELETE(data_);
 }
 
-void GLVertBuf::upload_data()
+bool GLVertBuf::upload_data()
 {
   this->bind();
+  if (vbo_id_ == 0) {
+    return false;
+  }
+  /* Use the size of the last upload instead of querying the buffer, which can synchronize with
+   * the driver. An out of memory error of #glBufferData is not detected here. */
+  return is_wrapper_ || vbo_size_ >= this->size_used_get();
 }
 
 void GLVertBuf::bind()
@@ -83,10 +91,11 @@ void GLVertBuf::bind_as_ssbo(uint binding)
   BLI_assert(vbo_id_ != 0);
   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, binding, vbo_id_);
 
-#ifndef NDEBUG
-  BLI_assert(binding < 16);
-  GLContext::get()->bound_ssbo_slots |= 1 << binding;
-#endif
+  /* Track the bound slots in all builds, the shared SSBO validation reads this mask. */
+  BLI_assert(binding < GPU_SSBO_TRACKING_MAX);
+  if (binding < GPU_SSBO_TRACKING_MAX) {
+    GLContext::get()->bound_ssbo_slots |= 1 << binding;
+  }
 }
 
 void GLVertBuf::bind_as_texture(uint binding)
@@ -99,12 +108,19 @@ void GLVertBuf::bind_as_texture(uint binding)
   GPU_texture_bind(buffer_texture_, binding);
 }
 
-void GLVertBuf::read(void *data) const
+bool GLVertBuf::read(void *data) const
 {
   BLI_assert(is_active());
+  BLI_assert(data != nullptr);
+  if (data == nullptr || !is_active()) {
+    return false;
+  }
   void *result = glMapBuffer(GL_ARRAY_BUFFER, GL_READ_ONLY);
+  if (result == nullptr) {
+    return false;
+  }
   memcpy(data, result, size_used_get());
-  glUnmapBuffer(GL_ARRAY_BUFFER);
+  return glUnmapBuffer(GL_ARRAY_BUFFER) == GL_TRUE;
 }
 
 void GLVertBuf::wrap_handle(uint64_t handle)
@@ -127,37 +143,89 @@ bool GLVertBuf::is_active() const
   return vbo_id_ == active_vbo_id;
 }
 
-void GLVertBuf::update_sub(uint start, uint len, const void *data)
+bool GLVertBuf::update_sub(Span<VertBufUpdateRange> ranges, const void *data)
 {
-  glBufferSubData(GL_ARRAY_BUFFER, start, len, data);
+  if (G.debug & G_DEBUG_GPU) {
+    gpu_vertbuf_validate_non_overlapping_update_ranges(ranges);
+  }
+  if (vbo_id_ == 0) {
+    return false;
+  }
+  /* This is called in loops, so check against the size of the last upload and bind the buffer
+   * instead of querying the driver. The size of wrapped buffers is unknown. */
+  for (const VertBufUpdateRange &range : ranges) {
+    BLI_assert(data != nullptr || range.size == 0);
+    BLI_assert_msg(is_wrapper_ || (range.dest_start <= vbo_size_ &&
+                                   range.size <= vbo_size_ - range.dest_start),
+                   "Out of bound write to vertex buffer");
+    if (data == nullptr && range.size != 0) {
+      return false;
+    }
+    if (!is_wrapper_ &&
+        (range.dest_start > vbo_size_ || range.size > vbo_size_ - range.dest_start))
+    {
+      return false;
+    }
+  }
+  glBindBuffer(GL_ARRAY_BUFFER, vbo_id_);
+  for (const VertBufUpdateRange &range : ranges) {
+    glBufferSubData(GL_ARRAY_BUFFER,
+                    range.dest_start,
+                    range.size,
+                    static_cast<const uint8_t *>(data) + range.source_start);
+  }
+  return true;
 }
 
-void GLVertBuf::copy_sub(VertBuf &source_buf,
-                         uint source_first_vertex,
-                         uint dest_first_vertex,
-                         uint vertex_len)
+void GLVertBuf::copy_sub(VertBuf &source_buf, Span<VertBufCopyRange> ranges)
 {
-  BLI_assert(format.stride == source_buf.format.stride);
-  BLI_assert_msg(size_t(source_first_vertex) + vertex_len <= source_buf.vertex_len,
-                 "Copy source range exceeds the source vertex buffer bounds");
-  BLI_assert_msg(size_t(dest_first_vertex) + vertex_len <= this->vertex_len,
-                 "Copy destination range exceeds the vertex buffer bounds");
   GLVertBuf &src = static_cast<GLVertBuf &>(source_buf);
+#ifndef NDEBUG
+  for (const VertBufCopyRange &range : ranges) {
+    BLI_assert(format.stride == source_buf.format.stride);
+    BLI_assert_msg(size_t(range.source_first_vertex) + range.vertex_len <= source_buf.vertex_len,
+                   "Copy source range exceeds the source vertex buffer bounds");
+    BLI_assert_msg(size_t(range.dest_first_vertex) + range.vertex_len <= this->vertex_len,
+                   "Copy destination range exceeds the vertex buffer bounds");
+  }
   BLI_assert_msg(vbo_id_, "GPU_vertbuf_use() not called on this buffer");
   BLI_assert_msg(src.vbo_id_, "GPU_vertbuf_use() not called on the source buffer");
+#endif
 
-  const size_t src_offset = size_t(source_first_vertex) * src.format.stride;
-  const size_t dst_offset = size_t(dest_first_vertex) * format.stride;
-  const size_t copy_size = size_t(vertex_len) * format.stride;
+  if (G.debug & G_DEBUG_GPU) {
+    gpu_vertbuf_validate_non_overlapping_copy_ranges(*this, source_buf, ranges);
+  }
 
   if (GLContext::direct_state_access_support) {
-    glCopyNamedBufferSubData(src.vbo_id_, vbo_id_, src_offset, dst_offset, copy_size);
+    for (const VertBufCopyRange &range : ranges) {
+      const size_t src_offset = size_t(range.source_first_vertex) * src.format.stride;
+      const size_t dst_offset = size_t(range.dest_first_vertex) * format.stride;
+      const size_t copy_size = size_t(range.vertex_len) * format.stride;
+      if (copy_size == 0) {
+        continue;
+      }
+      glCopyNamedBufferSubData(src.vbo_id_, vbo_id_, src_offset, dst_offset, copy_size);
+    }
+    return;
   }
-  else {
-    glBindBuffer(GL_COPY_READ_BUFFER, src.vbo_id_);
-    glBindBuffer(GL_COPY_WRITE_BUFFER, vbo_id_);
+
+  bool bound = false;
+  for (const VertBufCopyRange &range : ranges) {
+    const size_t src_offset = size_t(range.source_first_vertex) * src.format.stride;
+    const size_t dst_offset = size_t(range.dest_first_vertex) * format.stride;
+    const size_t copy_size = size_t(range.vertex_len) * format.stride;
+    if (copy_size == 0) {
+      continue;
+    }
+    if (!bound) {
+      glBindBuffer(GL_COPY_READ_BUFFER, src.vbo_id_);
+      glBindBuffer(GL_COPY_WRITE_BUFFER, vbo_id_);
+      bound = true;
+    }
     glCopyBufferSubData(
         GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, src_offset, dst_offset, copy_size);
+  }
+  if (bound) {
     glBindBuffer(GL_COPY_READ_BUFFER, 0);
     glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
   }

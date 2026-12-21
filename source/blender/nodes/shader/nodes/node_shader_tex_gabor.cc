@@ -30,10 +30,7 @@ static void sh_node_tex_gabor_declare(NodeDeclarationBuilder &b)
 {
   b.is_function_node();
 
-  const bool is_compositor = b.tree_or_null() && b.tree_or_null()->type == NTREE_COMPOSIT;
-  const NodeDefaultInputType default_input_type =
-      is_compositor ? NODE_DEFAULT_INPUT_UNIFORM_IMAGE_COORDINATES :
-                      NODE_DEFAULT_INPUT_POSITION_FIELD;
+  const NodeDefaultInputType default_input_type = node_shader_texture_default_input(b);
   b.add_input<decl::Vector>("Vector"_ustr)
       .default_input_type(default_input_type)
       .description(
@@ -230,7 +227,10 @@ void register_node_type_sh_tex_gabor()
   ntype.declare = file_ns::sh_node_tex_gabor_declare;
   ntype.draw_buttons = file_ns::node_shader_buts_tex_gabor;
   ntype.initfunc = file_ns::node_shader_init_tex_gabor;
-  node_type_storage(ntype, "NodeTexGabor", node_free_standard_storage, node_copy_standard_storage);
+  node_type_storage(ntype,
+                    "NodeTexGabor",
+                    node_free_standard_storage<NodeTexGabor>,
+                    node_copy_standard_storage<NodeTexGabor>);
   ntype.gpu_fn = file_ns::node_shader_gpu_tex_gabor;
   ntype.build_multi_function = file_ns::build_multi_function;
 

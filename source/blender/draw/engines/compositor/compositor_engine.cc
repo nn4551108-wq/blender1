@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include "BLI_bounds.hh"
+#include "BLI_implicit_sharing_ptr.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_string_ref.hh"
@@ -34,6 +35,7 @@
 #include "COM_result.hh"
 #include "COM_scene_compositor_effects_operation.hh"
 #include "COM_utilities.hh"
+#include "COM_utilities_gpu.hh"
 
 #include "NOD_eval_log.hh"
 
@@ -219,7 +221,7 @@ class Context : public compositor::Context {
     GPU_shader_unbind();
   }
 
-  void write_viewer(compositor::Result &result) override
+  void write_viewer(const compositor::Result &result) override
   {
     using namespace compositor;
 
@@ -235,14 +237,10 @@ class Context : public compositor::Context {
       return;
     }
 
-    Result realize_input = this->create_result(result.type(), result.precision());
-    realize_input.share_data(result);
-    realization_operation->map_input_to_result(&realize_input);
+    realization_operation->map_input_to_result(&result);
     realization_operation->evaluate();
 
-    Result &realized_result = realization_operation->get_result();
-    this->write_output(realized_result);
-    realized_result.release();
+    this->write_output(realization_operation->get_result());
     delete realization_operation;
   }
 
@@ -261,7 +259,9 @@ class Context : public compositor::Context {
     if (DRW_viewport_pass_texture_exists(pass_name)) {
       gpu::Texture *pass_texture = DRW_viewport_pass_texture_get(pass_name).gpu_texture();
       compositor::Result pass = compositor::Result(*this, GPU_texture_format(pass_texture));
-      pass.share_data(pass_texture);
+      const auto *texture_reference = new ImplicitSharedValue<compositor::GPUTextureReference>(
+          pass_texture);
+      pass.share_data(pass_texture, ImplicitSharingPtr<>(texture_reference));
       return pass;
     }
 
@@ -270,7 +270,9 @@ class Context : public compositor::Context {
     if (STREQ(pass_name, RE_PASSNAME_COMBINED)) {
       gpu::Texture *combined_texture = DRW_context_get()->viewport_texture_list_get()->color;
       compositor::Result pass = compositor::Result(*this, GPU_texture_format(combined_texture));
-      pass.share_data(combined_texture);
+      const auto *texture_reference = new ImplicitSharedValue<compositor::GPUTextureReference>(
+          combined_texture);
+      pass.share_data(combined_texture, ImplicitSharingPtr<>(texture_reference));
       return pass;
     }
 
@@ -365,7 +367,7 @@ class Context : public compositor::Context {
     compositor::SceneCompositorEffectsOperation operation =
         compositor::SceneCompositorEffectsOperation(*this);
 
-    /* Use original scene since it contains viewlayers that get_pass() relies on.*/
+    /* Use original scene since it contains view layers that get_pass() relies on.*/
     const Scene *original_scene = DEG_get_original(scene_);
     const int active_view_layer_index = BLI_findstringindex(&original_scene->view_layers,
                                                             DRW_context_get()->view_layer->name,
@@ -376,17 +378,13 @@ class Context : public compositor::Context {
     operation.evaluate();
 
     if (!operation.has_output()) {
-      operation.free_results();
       return;
     }
 
     /* If the no viewer output exist, write the output as a viewer. */
-    compositor::Result &output_result = operation.get_result();
     if (!this->viewer_compute_context()) {
-      this->write_viewer(output_result);
+      this->write_viewer(operation.get_result());
     }
-
-    output_result.release();
   }
 };
 

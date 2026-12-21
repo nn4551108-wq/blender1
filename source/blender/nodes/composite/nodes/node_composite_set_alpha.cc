@@ -27,7 +27,6 @@ static const EnumPropertyItem type_items[] = {
      0,
      N_("Replace Alpha"),
      N_("Replace the input image's alpha channel by the alpha input value")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -99,8 +98,10 @@ static void node_register()
   ntype.nclass = NODE_CLASS_CONVERTER;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeSetAlpha", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeSetAlpha",
+                         node_free_standard_storage<NodeSetAlpha>,
+                         node_copy_standard_storage<NodeSetAlpha>);
   ntype.gpu_fn = node_gpu_material;
   ntype.build_multi_function = node_build_multi_function;
 
