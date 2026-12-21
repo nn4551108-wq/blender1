@@ -13,12 +13,14 @@ CCL_NAMESPACE_BEGIN
  *
  * Provides a function-call-like API which gets routed to the most suitable implementation.
  *
- * For example, on a computer which only has AVX2 the kernel_avx2 will be used. */
+ * For example, on a computer which only has AVX2 the kernel_avx2 will be used,
+ * and on a computer with APX and AVX10.2 the kernel_apx.
+ */
 template<typename FunctionType> class CPUKernelFunction {
  public:
-  CPUKernelFunction(FunctionType kernel_default, FunctionType kernel_avx2)
+  CPUKernelFunction(FunctionType kernel_default, FunctionType kernel_avx2, FunctionType kernel_apx)
   {
-    kernel_info_ = get_best_kernel_info(kernel_default, kernel_avx2);
+    kernel_info_ = get_best_kernel_info(kernel_default, kernel_avx2, kernel_apx);
   }
 
   template<typename... Args> auto operator()(Args... args) const
@@ -51,10 +53,19 @@ template<typename FunctionType> class CPUKernelFunction {
     FunctionType kernel;
   };
 
-  KernelInfo get_best_kernel_info(FunctionType kernel_default, FunctionType kernel_avx2)
+  KernelInfo get_best_kernel_info(FunctionType kernel_default,
+                                  FunctionType kernel_avx2,
+                                  FunctionType kernel_apx)
   {
     /* Silence warnings about unused variables when compiling without some architectures. */
     (void)kernel_avx2;
+    (void)kernel_apx;
+
+#ifdef WITH_CYCLES_OPTIMIZED_KERNEL_APX
+    if (DebugFlags().cpu.has_apx() && system_cpu_support_apx()) {
+      return KernelInfo("APX", kernel_apx);
+    }
+#endif
 
 #ifdef WITH_CYCLES_OPTIMIZED_KERNEL_AVX2
     if (DebugFlags().cpu.has_avx2() && system_cpu_support_avx2()) {

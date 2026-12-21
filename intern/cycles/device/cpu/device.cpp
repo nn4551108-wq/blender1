@@ -48,6 +48,9 @@ void device_cpu_info(vector<DeviceInfo> &devices)
 
 string device_cpu_capabilities()
 {
+  if (system_cpu_support_apx()) {
+    return "AVX2 APX";
+  }
   return system_cpu_support_avx2() ? "AVX2" : "";
 }
 
