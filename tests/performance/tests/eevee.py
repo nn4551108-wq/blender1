@@ -23,6 +23,29 @@ MIN_RECORDING_TIME_SECONDS = 20
 MAX_RECORDING_TIME_SECONDS = 60  # still finishes last iteration
 LOG_KEY = "ANIMATION_PERFORMANCE: "
 
+# Render resolutions for EEVEE playback benchmarking.
+# The "default" resolution is used when multi-resolution tests are disabled.
+# All resolutions are used when multi-resolution tests are enabled.
+RESOLUTIONS = {
+    "default": (1024, 768),
+    "1080": (1920, 1080),
+}
+
+# Tests that measure resolution scalability: run at every resolution in RESOLUTIONS.
+MULTI_RESOLUTION_TESTS = {
+    'blender290-fox', 'blender291-autumn', 'blender400-gaku',
+    'rain_restaurant', 'sponza', 'barbershop_interior', 'billiard-fisheye',
+}
+
+
+def _parse_result(log_lines: list) -> dict:
+    for line in log_lines:
+        if line.startswith(LOG_KEY):
+            result_str = line[len(LOG_KEY):]
+            return eval(result_str)
+
+    raise Exception("No playback performance result found in log.")
+
 
 def _run(args):
     import bpy
@@ -134,8 +157,9 @@ else:
     import api
 
     class EeveeTest(api.Test):
-        def __init__(self, filepath):
+        def __init__(self, filepath, multi_resolution: bool):
             self.filepath = filepath
+            self.multi_resolution = multi_resolution
 
         def name(self):
             return self.filepath.stem
@@ -157,21 +181,31 @@ else:
         def use_background(self):
             return False
 
-        def run(self, env, device_id, gpu_backend):
+        def _run_once(self, env, blender_args, window_size) -> dict:
             args = {}
+            _, log = env.run_in_blender(_run, args, blender_args, foreground=True, window_size=window_size)
+            return _parse_result(log)
 
+        def run(self, env, device_id, gpu_backend):
             blender_args = api.test.Test.blender_gpu_arguments(device_id, gpu_backend)
             blender_args.append(self.filepath)
 
-            _, log = env.run_in_blender(_run, args, blender_args, foreground=True)
-            for line in log:
-                if line.startswith(LOG_KEY):
-                    result_str = line[len(LOG_KEY):]
-                    result = eval(result_str)
-                    return result
+            if not self.multi_resolution:
+                return self._run_once(env, blender_args, RESOLUTIONS["default"])
 
-            raise Exception("No playback performance result found in log.")
+            result = {}
+            for resolution_name, resolution in RESOLUTIONS.items():
+                resolution_result = self._run_once(env, blender_args, resolution)
+                # Output key is "fps" for the default resolution, "fps_<name>" for others.
+                key = 'fps' if resolution_name == "default" else f"fps_{resolution_name}"
+                for metric, value in resolution_result.items():
+                    if metric == 'fps':
+                        result[key] = value
+                    elif resolution_name == "default":
+                        # Keep non-fps metrics from the default resolution only.
+                        result[metric] = value
+            return result
 
     def generate(env):
         filepaths = env.find_blend_files('eevee/*')
-        return [EeveeTest(filepath) for filepath in filepaths]
+        return [EeveeTest(filepath, filepath.stem in MULTI_RESOLUTION_TESTS) for filepath in filepaths]

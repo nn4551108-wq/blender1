@@ -284,7 +284,7 @@ class TestEnvironment:
 
         return lines
 
-    def call_blender(self, args: list[str], foreground=False) -> list[str]:
+    def call_blender(self, args: list[str], foreground=False, window_size: tuple = (1024, 768)) -> list[str]:
         # Execute Blender command with arguments.
         common_args = ['--factory-startup', '-noaudio', '--enable-autoexec', '--python-exit-code', '1']
         if sys.platform == 'win32':
@@ -292,7 +292,8 @@ class TestEnvironment:
             # See: https://learn.microsoft.com/en-us/windows/win32/procthread/quality-of-service
             common_args += ['--qos', 'high']
         if foreground:
-            common_args += ['--no-window-focus', '--window-geometry', '0', '0', '1024', '768', '--gpu-vsync', 'off']
+            common_args += ['--no-window-focus', '--window-geometry', '0', '0',
+                           str(window_size[0]), str(window_size[1]), '--gpu-vsync', 'off']
         else:
             common_args += ['--background']
 
@@ -303,7 +304,8 @@ class TestEnvironment:
                        function: Callable[[dict], dict],
                        args: dict,
                        blender_args: list = [],
-                       foreground=False) -> dict:
+                       foreground=False,
+                       window_size: tuple = None) -> dict:
         # Run function in a Blender instance. Arguments and return values are
         # passed as a Python object that must be serializable with pickle.
 
@@ -325,7 +327,10 @@ class TestEnvironment:
                       f'print("\\n{output_prefix}" + result.decode() + "\\n")')
 
         expr_args = blender_args + ['--python-expr', expression]
-        lines = self.call_blender(expr_args, foreground=foreground)
+        if window_size is not None:
+            lines = self.call_blender(expr_args, foreground=foreground, window_size=window_size)
+        else:
+            lines = self.call_blender(expr_args, foreground=foreground)
 
         # Parse output.
         for line in lines:
