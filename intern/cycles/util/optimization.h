@@ -14,7 +14,7 @@
 
 /* x86-64
  *
- * Compile a regular (includes SSE4.2) and AVX2 kernel. */
+ * Compile a regular (includes SSE4.2), AVX2 and APX + AVX10.2 kernel. */
 
 #  elif defined(__x86_64__) || defined(_M_X64)
 
@@ -26,6 +26,9 @@
 /* no SSE4.2 kernel on x86-64, part of regular kernel */
 #    ifdef WITH_KERNEL_AVX2
 #      define WITH_CYCLES_OPTIMIZED_KERNEL_AVX2
+#    endif
+#    ifdef WITH_KERNEL_APX
+#      define WITH_CYCLES_OPTIMIZED_KERNEL_APX
 #    endif
 
 /* Arm Neon
