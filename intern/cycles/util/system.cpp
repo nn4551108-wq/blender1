@@ -50,23 +50,30 @@ int system_console_width()
   return (columns > 0) ? columns : 80;
 }
 
-/* Equivalent of Windows __cpuid for x86 processors on other platforms. */
+/* Equivalent of Windows __cpuidex and __cpuid for x86 processors on other platforms. */
 #if (!defined(_WIN32) || defined(FREE_WINDOWS)) && (defined(__x86_64__) || defined(__i386__))
-static void __cpuid(int data[4], int selector)
+static void __cpuidex(int data[4], int selector, int subselector)
 {
 #  if defined(__x86_64__)
-  asm("cpuid" : "=a"(data[0]), "=b"(data[1]), "=c"(data[2]), "=d"(data[3]) : "a"(selector));
+  asm("cpuid"
+      : "=a"(data[0]), "=b"(data[1]), "=c"(data[2]), "=d"(data[3])
+      : "a"(selector), "c"(subselector));
 #  elif defined(__i386__)
   asm("pushl %%ebx    \n\t"
       "cpuid          \n\t"
       "movl %%ebx, %1 \n\t"
       "popl %%ebx     \n\t"
       : "=a"(data[0]), "=r"(data[1]), "=c"(data[2]), "=d"(data[3])
-      : "a"(selector)
+      : "a"(selector), "c"(subselector)
       : "ebx");
 #  else
   data[0] = data[1] = data[2] = data[3] = 0;
 #  endif
+}
+
+static void __cpuid(int data[4], int selector)
+{
+  __cpuidex(data, selector, 0);
 }
 #endif
 
@@ -148,6 +155,7 @@ struct CPUCapabilities {
   bool sse42;
   bool avx2;
   bool f16c;
+  bool apx;
 };
 
 static CPUCapabilities system_cpu_capabilities_init()
@@ -194,13 +202,38 @@ static CPUCapabilities system_cpu_capabilities_init()
 
       caps.f16c = avx && f16c;
 
-      __cpuid(result, 0x00000007);
-      bool bmi1 = (result[1] & ((int)1 << 3)) != 0;
-      bool bmi2 = (result[1] & ((int)1 << 8)) != 0;
-      bool avx2 = (result[1] & ((int)1 << 5)) != 0;
+      if (num >= 7) {
+        __cpuid(result, 0x00000007);
+        const int max_subleaf_7 = result[0];
+        const bool bmi1 = (result[1] & ((int)1 << 3)) != 0;
+        const bool bmi2 = (result[1] & ((int)1 << 8)) != 0;
+        const bool avx2 = (result[1] & ((int)1 << 5)) != 0;
 
-      caps.avx2 = sse && sse2 && sse3 && ssse3 && sse41 && sse42 && avx && f16c && avx2 && fma3 &&
-                  bmi1 && bmi2;
+        caps.avx2 = sse && sse2 && sse3 && ssse3 && sse41 && sse42 && avx && f16c && avx2 &&
+                    fma3 && bmi1 && bmi2;
+
+        /* APX and AVX10.2. Both are enumerated in leaf 7 sub-leaf 1, the AVX10 version in
+         * leaf 0x24. The OS must save the AVX-512 state (opmask, ZMM_Hi256 and Hi16_ZMM, used by
+         * AVX10) and the APX extended general purpose registers. */
+        if (max_subleaf_7 >= 1 && num >= 0x24) {
+          __cpuidex(result, 0x00000007, 1);
+          const bool apx_f = (result[3] & ((int)1 << 21)) != 0;
+          const bool avx10 = (result[3] & ((int)1 << 19)) != 0;
+
+          int avx10_version = 0;
+          if (avx10) {
+            __cpuidex(result, 0x00000024, 0);
+            avx10_version = result[1] & 0xff;
+          }
+
+          const uint32_t xcr_apx_avx10_mask = (1u << 1) | (1u << 2) |             /* SSE, AVX. */
+                                              (1u << 5) | (1u << 6) | (1u << 7) | /* AVX-512. */
+                                              (1u << 19);                         /* APX. */
+          const bool os_apx_avx10 = (xcr_feature_mask & xcr_apx_avx10_mask) == xcr_apx_avx10_mask;
+
+          caps.apx = caps.avx2 && apx_f && avx10_version >= 2 && os_apx_avx10;
+        }
+      }
     }
   }
 
@@ -230,6 +263,12 @@ bool system_cpu_support_avx2()
   return caps.avx2 && caps.f16c;
 }
 
+bool system_cpu_support_apx()
+{
+  const CPUCapabilities &caps = system_cpu_capabilities();
+  return caps.apx && caps.f16c;
+}
+
 #else
 
 bool system_cpu_support_sse42()
@@ -238,6 +277,11 @@ bool system_cpu_support_sse42()
 }
 
 bool system_cpu_support_avx2()
+{
+  return false;
+}
+
+bool system_cpu_support_apx()
 {
   return false;
 }
