@@ -13197,13 +13197,16 @@ static int handler_region_menu(bContext *C, const wmEvent *event, void * /*userd
   int retval = WM_UI_HANDLER_CONTINUE;
 
   Button *but = region_find_active_but(region);
-
+  /* State of the active button before handling the event. */
+  HandleButtonState button_prev_event_handle_state = {};
   if (but) {
     bScreen *screen = CTX_wm_screen(C);
     Button *but_other;
 
     /* handle activated button events */
     HandleButtonData *data = but->active;
+
+    button_prev_event_handle_state = data->state;
 
     if ((data->state == BUTTON_STATE_MENU_OPEN) &&
         /* Make sure this popup isn't dragging a button.
@@ -13269,10 +13272,15 @@ static int handler_region_menu(bContext *C, const wmEvent *event, void * /*userd
   /* Reset to previous context region. */
   CTX_wm_region_popup_set(C, region_popup);
 
-  /* Don't handle double-click events,
+  /* Don't handle double-click events or left click relese events if the active button were int wait drag state,
    * these will be converted into regular clicks which we handle. */
   if (retval == WM_UI_HANDLER_CONTINUE) {
     if (event->val == KM_DBL_CLICK) {
+      return WM_UI_HANDLER_CONTINUE;
+    }
+    if (button_prev_event_handle_state == BUTTON_STATE_WAIT_DRAG && event->val == KM_RELEASE &&
+        event->type == LEFTMOUSE)
+    {
       return WM_UI_HANDLER_CONTINUE;
     }
   }
