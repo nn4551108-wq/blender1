@@ -2,3 +2,4 @@ Referenced by commit 074a84b64a5, Fix: file browser entries keep a stale glob if
 Referenced by commit 6fe5f2ea080, Fix #162355: Installing lights does not update filter when changing type
 Referenced by issue #163916, High GPU usage when opening the Lights tab in the Preferences
 Referenced by issue #162921, Fix #162355: Installing lights does not update filter when changing type
+Referenced by issue #104221, filter_glob update is not taken into account until user click on "Refresh File List"
