@@ -36,11 +36,6 @@ class FbxHierarchyIterator : public AbstractHierarchyIterator {
   bool has_exported_instances(const Object &object) const;
   bool should_visit_dupli_object(const DupliObject *dupli,
                                  const Object *duplicator) const override;
-  bool sort_children_by_name() const override
-  {
-    /* Write nodes in the same order on every export. */
-    return true;
-  }
   AbstractHierarchyWriter *create_transform_writer(const HierarchyContext *context) override;
   AbstractHierarchyWriter *create_data_writer(const HierarchyContext *) override;
   AbstractHierarchyWriter *create_hair_writer(const HierarchyContext *) override;
