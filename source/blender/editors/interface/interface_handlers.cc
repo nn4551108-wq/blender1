@@ -13272,8 +13272,8 @@ static int handler_region_menu(bContext *C, const wmEvent *event, void * /*userd
   /* Reset to previous context region. */
   CTX_wm_region_popup_set(C, region_popup);
 
-  /* Don't handle double-click events or left click relese events if the active button were int wait drag state,
-   * these will be converted into regular clicks which we handle. */
+  /* Don't handle double-click events or left click relese events if the active button were int
+   * wait drag state, these will be converted into regular clicks which we handle. */
   if (retval == WM_UI_HANDLER_CONTINUE) {
     if (event->val == KM_DBL_CLICK) {
       return WM_UI_HANDLER_CONTINUE;
