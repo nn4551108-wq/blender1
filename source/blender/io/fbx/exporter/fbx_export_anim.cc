@@ -453,8 +453,9 @@ static void collect_unassigned_bindings(Main &bmain,
       if (!adt) {
         continue;
       }
+      const bool tweaking = (adt->flag & ADT_NLA_EDIT_ON) != 0;
       const animrig::Slot *slot = animrig::generic_slot_for_autoassign(
-          *id, action, adt->last_slot_identifier);
+          *id, action, tweaking ? adt->tmp_last_slot_identifier : adt->last_slot_identifier);
       if (slot && slot_paths_resolve(action, slot->handle, *id)) {
         add_action_binding(&dna_action, slot->handle, *id, collection);
       }
