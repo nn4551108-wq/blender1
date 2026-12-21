@@ -27,6 +27,7 @@ void DebugFlags::CPU::reset()
   } while (0)
 
   CHECK_CPU_FLAGS(avx2, "CYCLES_CPU_NO_AVX2");
+  CHECK_CPU_FLAGS(apx, "CYCLES_CPU_NO_APX");
 
 #undef STRINGIFY
 #undef CHECK_CPU_FLAGS

@@ -24,12 +24,17 @@ class DebugFlags {
     void reset();
 
     /* Flags describing which instructions sets are allowed for use. */
+    bool apx = true;
     bool avx2 = true;
     bool sse42 = true;
 
     /* Check functions to see whether instructions up to the given one
      * are allowed for use.
      */
+    bool has_apx()
+    {
+      return has_avx2() && apx;
+    }
     bool has_avx2()
     {
       return has_sse42() && avx2;
