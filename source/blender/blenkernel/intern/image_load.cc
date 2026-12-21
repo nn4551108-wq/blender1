@@ -197,13 +197,13 @@ static ImBuf *image_load_movie_file(Image *ima, ImageUser *iuser, int frame)
   }
   else {
     const int totviews = ima->views.count();
-    Array<ImBuf *> ibuf_arr(totviews);
+    Array<ImBuf *> ibuf_arr(totviews, nullptr);
 
     for (int i = 0; i < tot_viewfiles; i++) {
       ibuf_arr[i] = load_movie_single(ima, iuser, frame, i);
     }
 
-    if (BKE_image_is_stereo(ima) && ima->views_format == R_IMF_VIEWS_STEREO_3D) {
+    if (BKE_image_is_stereo(ima) && ima->views_format == R_IMF_VIEWS_STEREO_3D && ibuf_arr[0]) {
       IMB_ImBufFromStereo3d(ima->stereo3d_format, ibuf_arr[0], ibuf_arr.data(), &ibuf_arr[1]);
     }
 
@@ -317,7 +317,7 @@ ImBuf *image_load_single(Image *ima,
           image_layers_create(ima, exr_handle, IMB_exr_get_passes(exr_handle));
         }
         else {
-          image_layers_load(ima, ibuf, exr_handle, key, iuser);
+          image_layers_load(ima, ibuf, exr_handle, key, iuser, view_id);
         }
         IMB_exr_close(exr_handle);
         ima->type = IMA_TYPE_MULTILAYER;
@@ -422,10 +422,13 @@ static ImBuf *image_load_image_file(
     }
 
     /* multi-views/multi-layers OpenEXR files directly populate ima, and return null ibuf... */
-    if (BKE_image_is_stereo(ima) && ima->views_format == R_IMF_VIEWS_STEREO_3D && ibuf_arr[0] &&
+    if (BKE_image_is_stereo(ima) && ima->views_format == R_IMF_VIEWS_STEREO_3D &&
         tot_viewfiles == 1 && totviews >= 2)
     {
-      IMB_ImBufFromStereo3d(ima->stereo3d_format, ibuf_arr[0], ibuf_arr.data(), &ibuf_arr[1]);
+      if (ibuf_arr[0]) {
+        IMB_ImBufFromStereo3d(ima->stereo3d_format, ibuf_arr[0], ibuf_arr.data(), &ibuf_arr[1]);
+      }
+      /* The right view shares the cache state of the left view, also for a failed load. */
       cache_ibuf_arr[1] = cache_ibuf_arr[0];
     }
 
@@ -630,6 +633,9 @@ static ImBuf *image_acquire_ibuf(Image *ima,
   }
 
   if (ibuf == nullptr) {
+    /* A render output file frame, memory limited in the image it was read from. */
+    bool is_output_frame = false;
+
     /* We are sure we have to load the ibuf, using source and type. */
     if (ima->source == IMA_SRC_MOVIE) {
       /* Source is from single file, use flip-book to store ibuf. */
@@ -697,7 +703,7 @@ static ImBuf *image_acquire_ibuf(Image *ima,
       if (ima->type == IMA_TYPE_R_RESULT) {
         /* always verify entirely, and potentially
          * returns pointer to release later */
-        ibuf = image_render_get_ibuf(ima, iuser, r_lock);
+        ibuf = image_render_get_ibuf(ima, iuser, r_lock, is_output_frame);
       }
       else if (ima->type == IMA_TYPE_COMPOSITE) {
         /* requires lock/unlock, otherwise don't return image */
@@ -721,7 +727,8 @@ static ImBuf *image_acquire_ibuf(Image *ima,
     }
 
     /* We only want movies and sequences to be memory limited. */
-    if (ibuf != nullptr && !ELEM(ima->source, IMA_SRC_MOVIE, IMA_SRC_SEQUENCE)) {
+    if (ibuf != nullptr && !ELEM(ima->source, IMA_SRC_MOVIE, IMA_SRC_SEQUENCE) && !is_output_frame)
+    {
       ibuf->userflags |= IB_PERSISTENT;
     }
   }
