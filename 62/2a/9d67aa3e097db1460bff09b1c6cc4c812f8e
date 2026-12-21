@@ -3,3 +3,4 @@ Referenced by issue #161524, Geometry Nodes: Volume Cube - Incorrect Size
 Referenced by issue #161523, Geometry Nodes: Volume Cube - Incorrect Bounding Box
 Referenced by issue #161474, Sequencer - Compositor effect incorrectly blends with strips in the background when returning a smaller image
 Referenced by issue #161457, Randomize option in Array modifier makes object disappear
+Referenced by issue #106406, is_overridable crash with ShapeKey bl_rna normals functions' "normals" parameters
