@@ -1,2 +1,3 @@
 Referenced by issue #159408, Initial vs Default value inconsistencies throughout Blender
 Referenced by commit b54939bc8ae63dea917a7799a62da43b2b349ae4, Fix: Paint: Procedural textures do not work
+Referenced by commit b7dc4728d879ccc741fb0b375f1586b836276dc0, Fix: Image Paint textured brush doesn't work
