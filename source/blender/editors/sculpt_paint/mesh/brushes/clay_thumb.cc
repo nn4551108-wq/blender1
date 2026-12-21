@@ -175,9 +175,14 @@ void do_clay_thumb_brush(const Depsgraph &depsgraph,
   const float4x4 mat = math::invert(calc_brush_local_matrix(
       normal, ss.cache->stroke_motion_normal_symm, ss.cache->location_symm, 1.0f));
 
+  /* If the number of mirror symmetry axes is odd, then the brush's local frame is flipped. Negate
+   * the angle to compensate. */
+  constexpr std::array<int, 8> flip{1, -1, -1, 1, -1, 1, 1, -1};
+  const float tilt_angle = DEG2RADF(-ss.cache->clay_thumb_brush.front_angle) *
+                           flip[ss.cache->mirror_symmetry_pass];
+
   float3 normal_tilt;
-  rotate_v3_v3v3fl(
-      normal_tilt, plane_normal, mat.x_axis(), DEG2RADF(-ss.cache->clay_thumb_brush.front_angle));
+  rotate_v3_v3v3fl(normal_tilt, plane_normal, mat.x_axis(), tilt_angle);
 
   /* Tilted plane (front part of the brush). */
   float4 plane_tilt;
