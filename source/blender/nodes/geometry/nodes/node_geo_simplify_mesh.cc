@@ -172,8 +172,8 @@ static CornerFans build_corner_fans(const Mesh &mesh, const Span<int> protected_
 }
 
 /**
- * The UV maps that are kept, the active one first. UV maps that are not copied to the
- * result (anonymous attributes that nothing reads later) must not change it.
+ * The UV maps that are kept, in storage order. UV maps that are not copied to the result
+ * (anonymous attributes that nothing reads later) must not change it.
  */
 static Vector<VArraySpan<float2>> uv_maps(const Mesh &mesh,
                                           const bke::AttributeFilter &attribute_filter)
@@ -823,8 +823,8 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
   }
 
   /* UV error counts like shape error: UVs are scaled to lengths on the surface. meshoptimizer
-   * measures attributes relative to the mesh size, so they are divided by it. UV maps after the
-   * active one count less. */
+   * measures attributes relative to the mesh size, so they are divided by it. All UV maps count
+   * the same. */
   Vector<float> uv_weights;
   Array<float> fan_uvs;
   if (uv_weight > 0.0f && !fan_tris.is_empty()) {
@@ -834,10 +834,8 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
         1e-12f);
     const Vector<VArraySpan<float2>> maps = uv_maps(src_mesh, attribute_filter);
     for (const int map : maps.index_range()) {
-      const float map_weight = map == 0 ? 1.0f : 0.25f;
       uv_weights.append_n_times(
-          map_weight * uv_weight *
-              uv_length_scale(positions, corner_verts, corner_tris, maps[map]) / extent,
+          uv_weight * uv_length_scale(positions, corner_verts, corner_tris, maps[map]) / extent,
           2);
     }
     fan_uvs.reinitialize(int64_t(fans_num) * uv_weights.size());
