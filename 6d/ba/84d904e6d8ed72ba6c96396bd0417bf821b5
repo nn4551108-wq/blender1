@@ -30,3 +30,4 @@ Referenced by issue #112945, Incorrect outcome (or crash) when rendering after c
 Referenced by issue #168088, Blender Crashing: No Apparent Reason
 Referenced by issue #168308, Blender Crash
 Referenced by issue #168003, Crashing
+Referenced by issue #168453, Baking changes active image in image editors, even if they're pinned
