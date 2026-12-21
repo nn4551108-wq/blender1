@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import enum
+import math
 import time
 
 
@@ -17,10 +18,14 @@ class RecordStage(enum.Enum):
 WARMUP_SECONDS = 3
 WARMUP_FRAMES = 10
 SHADER_FALLBACK_SECONDS = 60
-RECORD_PLAYBACK_ITER = 3
-MIN_NUM_FRAMES_TOTAL = 250
-MIN_RECORDING_TIME_SECONDS = 20
-MAX_RECORDING_TIME_SECONDS = 60  # still finishes last iteration
+# Recording ends once enough frames have been sampled for the measurement to be stable.
+MIN_SAMPLES = 400
+# Maximum recording time, used as a safety net for slow scenes that never converge.
+MAX_RECORDING_TIME_SECONDS = 10
+# Relative standard error of the mean below which the measurement is considered stable.
+# The standard error shrinks with the square root of the sample count, so this threshold
+# bounds the uncertainty of the reported frame rate.
+TARGET_RELATIVE_SEM = 0.003
 LOG_KEY = "ANIMATION_PERFORMANCE: "
 
 
@@ -40,12 +45,11 @@ def frame_change_handler(scene):
     global record_stage
     global frame_set_mode
     global start_time
-    global start_record_time
     global start_warmup_time
+    global start_record_time
     global warmup_frame
-    global stop_record_time
-    global playback_iteration
-    global num_frames
+    global frame_intervals
+    global last_frame_time
 
     if record_stage == RecordStage.INIT:
         screen = bpy.context.window_manager.windows[0].screen
@@ -86,45 +90,67 @@ def frame_change_handler(scene):
         if hasattr(bpy.app, 'is_job_running') and bpy.app.is_job_running("SHADER_COMPILATION"):
             record_stage = RecordStage.WAIT_SHADERS
         elif time.perf_counter() - start_warmup_time > WARMUP_SECONDS and warmup_frame > WARMUP_FRAMES:
-            playback_iteration = 0
-            num_frames = 0
-            scene = bpy.context.scene
             frame_set_mode = True
             scene.frame_set(scene.frame_start)
             frame_set_mode = False
-            start_record_time = time.perf_counter()
+            frame_intervals = []
+            last_frame_time = time.perf_counter()
+            start_record_time = last_frame_time
             record_stage = RecordStage.RECORD
 
     elif record_stage == RecordStage.RECORD:
         current_time = time.perf_counter()
         scene = bpy.context.scene
-        num_frames += 1
-        if scene.frame_current == scene.frame_end:
-            playback_iteration += 1
-            reached_new_playback_iteration = True
-        else:
-            reached_new_playback_iteration = False
+        frame_intervals.append(current_time - last_frame_time)
+        last_frame_time = current_time
 
-        elapsed_seconds = current_time - start_record_time
-        reached_min_recording_time = elapsed_seconds >= MIN_RECORDING_TIME_SECONDS
-
-        # Make sure that the playback iteration is finished even when the minimum recording time
-        # has been reached.
-        if (playback_iteration >= RECORD_PLAYBACK_ITER and num_frames >= MIN_NUM_FRAMES_TOTAL and
-            reached_new_playback_iteration and reached_min_recording_time) \
-                or (reached_new_playback_iteration and elapsed_seconds >= MAX_RECORDING_TIME_SECONDS):
-            stop_record_time = current_time
+        if scene.frame_current == scene.frame_end and \
+                _recording_can_stop(frame_intervals, current_time - start_record_time):
             record_stage = RecordStage.FINISHED
 
     elif record_stage == RecordStage.FINISHED:
         bpy.ops.screen.animation_cancel()
-        elapsed_seconds = stop_record_time - start_record_time
-        avg_frame_time = elapsed_seconds / num_frames
-        fps = 1.0 / avg_frame_time
+        fps = _measure_fps(frame_intervals)
         shader_compilation_time = start_warmup_time - start_time
         print(f"{LOG_KEY}{{'fps': {fps}, 'shader_compilation_time': {shader_compilation_time} }}")
         bpy.app.handlers.frame_change_post.remove(frame_change_handler)
         bpy.ops.wm.quit_blender()
+
+
+def _measure_fps(frame_intervals: list) -> float:
+    # Trimmed mean of per-frame intervals, dropping the largest 5%.
+    # This avoids occasional slow frames due to garbage collection or driver stalls.
+    num_samples = len(frame_intervals)
+    if num_samples == 0:
+        return 0.0
+    if num_samples > 20:
+        trim_count = num_samples // 20
+        sorted_intervals = sorted(frame_intervals)
+        kept_intervals = sorted_intervals[:-trim_count]
+    else:
+        kept_intervals = frame_intervals
+
+    total_time = math.fsum(kept_intervals)
+    if total_time <= 0.0:
+        return 0.0
+    return len(kept_intervals) / total_time
+
+
+def _recording_can_stop(frame_intervals: list, elapsed_seconds: float) -> bool:
+    if elapsed_seconds >= MAX_RECORDING_TIME_SECONDS:
+        return True
+
+    num_samples = len(frame_intervals)
+    if num_samples < MIN_SAMPLES:
+        return False
+
+    # Stop once the uncertainty of the mean frame time is small enough.
+    mean_interval = math.fsum(frame_intervals) / num_samples
+    if mean_interval <= 0.0:
+        return True
+    variance = math.fsum((interval - mean_interval) ** 2 for interval in frame_intervals) / (num_samples - 1)
+    standard_error = math.sqrt(variance / num_samples)
+    return standard_error / mean_interval < TARGET_RELATIVE_SEM
 
 
 if __name__ == '__main__':
