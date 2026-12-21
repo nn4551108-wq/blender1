@@ -31,6 +31,11 @@ endif()
 # NOTE: CXX_HAS_SSE42 is needed in case passing SSE flags fails altogether (`gcc-arm`).
 
 # Determine vectorization support and required build flags
+
+# The APX + AVX10.2 kernel is built with MSVC, GCC and Clang (including clang-cl)
+# when the compiler supports both instruction sets.
+set(CXX_HAS_APX FALSE)
+
 if(WITH_CYCLES_NATIVE_ONLY)
   set(CXX_HAS_SSE42 FALSE)
   set(CXX_HAS_AVX2 FALSE)
@@ -88,6 +93,16 @@ elseif(WIN32 AND MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   else()
     set(CYCLES_SSE42_FLAGS "/arch:SSE2")
   endif()
+  # /arch:AVX10.2 requires MSVC Build Tools 14.50 (Visual Studio 2026) and the APX feature
+  # requires MSVC Build Tools 14.52 or newer.
+  if(WITH_CYCLES_APX AND CMAKE_CL_64)
+    include(CheckCXXCompilerFlag)
+    check_cxx_compiler_flag("/arch:AVX10.2+APX" CXX_HAS_MSVC_AVX10_2_APX)
+    if(CXX_HAS_MSVC_AVX10_2_APX)
+      set(CXX_HAS_APX TRUE)
+      set(CYCLES_APX_FLAGS "/arch:AVX10.2+APX")
+    endif()
+  endif()
 elseif((CMAKE_C_COMPILER_ID STREQUAL "GNU") OR (CMAKE_CXX_COMPILER_ID MATCHES "Clang"))
   check_cxx_compiler_flag(-msse4.2 CXX_HAS_SSE42)
   check_cxx_compiler_flag(-mavx2 CXX_HAS_AVX2)
@@ -98,6 +113,18 @@ elseif((CMAKE_C_COMPILER_ID STREQUAL "GNU") OR (CMAKE_CXX_COMPILER_ID MATCHES "C
     if(CXX_HAS_AVX2 AND CXX_HAS_F16C)
       set(CYCLES_AVX2_FLAGS "${CYCLES_SSE42_FLAGS} -mavx -mavx2 -mfma -mlzcnt -mbmi -mbmi2 -mf16c")
       set(CYCLES_AVX2_F16C_FLAGS "${CYCLES_AVX2_FLAGS} -mf16c")
+
+      if(WITH_CYCLES_APX)
+        check_cxx_compiler_flag(-mapxf CXX_HAS_MAPXF)
+        check_cxx_compiler_flag(-mavx10.2 CXX_HAS_MAVX10_2)
+        if(CXX_HAS_MAPXF AND CXX_HAS_MAVX10_2)
+          set(CXX_HAS_APX TRUE)
+          set(CYCLES_APX_FLAGS "${CYCLES_AVX2_F16C_FLAGS} -mapxf -mavx10.2")
+          if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            string(APPEND CYCLES_APX_FLAGS " -mno-gather")
+          endif()
+        endif()
+      endif()
     endif()
   endif()
 
@@ -139,6 +166,10 @@ endif()
 
 if(CXX_HAS_AVX2)
   add_definitions(-DWITH_KERNEL_AVX2)
+endif()
+
+if(CXX_HAS_APX)
+  add_definitions(-DWITH_KERNEL_APX)
 endif()
 
 # Enable math optimizations

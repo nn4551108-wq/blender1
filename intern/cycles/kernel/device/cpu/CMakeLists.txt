@@ -14,6 +14,7 @@ set(SRC_KERNEL_DEVICE_CPU
   globals.cpp
   kernel.cpp
   kernel_avx2.cpp
+  kernel_apx.cpp
 )
 
 set(SRC_KERNEL_DEVICE_CPU_HEADERS
@@ -41,6 +42,10 @@ endif()
 
 if(CXX_HAS_AVX2 AND CXX_HAS_F16C)
   set_source_files_properties(kernel_avx2.cpp PROPERTIES COMPILE_FLAGS "${CYCLES_AVX2_F16C_FLAGS}")
+endif()
+
+if(CXX_HAS_APX)
+  set_source_files_properties(kernel_apx.cpp PROPERTIES COMPILE_FLAGS "${CYCLES_APX_FLAGS}")
 endif()
 
 # Warnings to avoid using doubles in the kernel.

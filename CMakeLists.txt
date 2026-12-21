@@ -633,7 +633,11 @@ option(WITH_CYCLES "Enable Cycles Render Engine" ON)
 option(WITH_CYCLES_OSL "Build Cycles with OpenShadingLanguage support" ON)
 option(WITH_CYCLES_PATH_GUIDING "Build Cycles with path guiding support" ON)
 option(WITH_CYCLES_DEBUG "Build Cycles with options useful for debugging (e.g., MIS)" OFF)
-
+option(WITH_CYCLES_APX "\
+Build an additional Cycles CPU kernel for APX and AVX10.2, \
+used at runtime on CPUs that support both"
+  ON
+)
 option(WITH_CYCLES_STANDALONE "Build Cycles standalone application" OFF)
 option(WITH_CYCLES_STANDALONE_GUI "Build Cycles standalone with GUI" OFF)
 option(WITH_CYCLES_PRECOMPUTE "Build Cycles data precomputation tool" OFF)
@@ -2697,6 +2701,7 @@ if(FIRST_RUN)
       info_cfg_option(WITH_CYCLES_DEVICE_HIP)
       info_cfg_option(WITH_CYCLES_HIP_BINARIES)
       info_cfg_option(WITH_CYCLES_DEVICE_HIPRT)
+      info_cfg_option(WITH_CYCLES_APX)
     endif()
   endif()
 
