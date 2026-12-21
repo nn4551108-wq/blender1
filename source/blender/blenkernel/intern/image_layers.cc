@@ -58,7 +58,7 @@ bool image_has_layers(const Image *ima)
              .load(std::memory_order_acquire) != nullptr;
 }
 
-static bool image_layers_equal(const ListBaseT<ImageLayer> &a, const ListBaseT<ImageLayer> &b)
+bool image_layers_equal(const ListBaseT<ImageLayer> &a, const ListBaseT<ImageLayer> &b)
 {
   const ImageLayer *layer_a = a.first();
   const ImageLayer *layer_b = b.first();
@@ -428,15 +428,24 @@ bool BKE_image_is_multilayer(const Image *ima)
   return false;
 }
 
+/** Views in individual files, which each contain a single view, unnamed or named. */
+static bool image_file_is_individual_view(const Image *ima, ExrReadHandle *handle)
+{
+  return image_views_in_individual_files(ima) && IMB_exr_get_views(handle).size() <= 1;
+}
+
 /**
  * Build #Image.layers and #Image.views from the header of the first EXR file loaded.
  * They are shared by all frames and UDIM tiles.
  */
 void image_layers_create(Image *ima, ExrReadHandle *handle, const Span<ExrPassInfo> passes)
 {
-  /* Views may have been freed while keeping the layers, for example
-   * when changing the multiview settings. So always restore them. */
-  image_views_init_multilayer(ima, image_views_exr_names(handle));
+  /* Views may have been freed while keeping the layers, for example when changing
+   * the multiview settings. So always restore them. Except for views in individual
+   * files. */
+  if (!image_file_is_individual_view(ima, handle)) {
+    image_views_init_multilayer(ima, image_views_exr_names(handle));
+  }
 
   if (image_has_layers(ima)) {
     return;
@@ -545,8 +554,12 @@ static ImBuf *image_multilayer_find_cached_ibuf(Image *ima, ImageCacheKey key)
  * along with it, as that costs little extra. For example single-part files are
  * read entirely, and multi-part files written by Blender one pass at a time.
  */
-void image_layers_load(
-    Image *ima, ImBuf *ibuf, ExrReadHandle *handle, ImageCacheKey key, ImageUser *iuser)
+void image_layers_load(Image *ima,
+                       ImBuf *ibuf,
+                       ExrReadHandle *handle,
+                       ImageCacheKey key,
+                       ImageUser *iuser,
+                       const int file_view_id)
 {
   Vector<ExrPassInfo> passes = IMB_exr_get_passes(handle);
   image_layers_create(ima, handle, passes);
@@ -560,9 +573,10 @@ void image_layers_load(
 
   /* Find the part of the file containing the selected pass and view. */
   const int selected_view = BKE_image_is_multiview(ima) ? image_view_effective(ima, iuser) : 0;
+  const bool individual_files = image_file_is_individual_view(ima, handle);
   auto entry_view = [&](const ExrPassInfo &entry) {
-    return entry.view.is_empty() ?
-               0 :
+    return (individual_files || entry.view.is_empty()) ?
+               file_view_id :
                BLI_findstringindex(&ima->views, entry.view.c_str(), offsetof(ImageView, name));
   };
   const ExrPassInfo *selected_entry = nullptr;

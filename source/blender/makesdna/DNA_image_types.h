@@ -11,6 +11,7 @@
 #include "DNA_ID.h"
 #include "DNA_color_types.h" /* for color management */
 #include "DNA_defs.h"
+#include "DNA_image_enums.h"
 #include "DNA_scene_enums.h"
 
 #include "BLI_enum_flags.hh"
@@ -123,14 +124,6 @@ enum eImagePassFlag : int {
 };
 ENUM_OPERATORS(eImagePassFlag)
 
-/** #Image.alpha_mode */
-enum eImageAlphaMode : char {
-  IMA_ALPHA_STRAIGHT = 0,
-  IMA_ALPHA_PREMUL = 1,
-  IMA_ALPHA_CHANNEL_PACKED = 2,
-  IMA_ALPHA_IGNORE = 3,
-};
-
 /**
  * ImageUser determines which specific image buffer to use for an Image,
  * selecting a specific layer, pass, view, frame and tile.
@@ -214,6 +207,8 @@ enum {
   RENDER_SLOT_SNAPSHOT = 1 << 1,
   /** The renderer holds the render result (as it was rendered last). */
   RENDER_SLOT_IN_RENDERER = 1 << 2,
+  /** Slot for showing files output by animation render. */
+  RENDER_SLOT_ANIMATION = 1 << 3,
 };
 
 /**

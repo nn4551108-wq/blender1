@@ -11,6 +11,7 @@
 #pragma once
 
 #include <optional>
+#include <string>
 
 #include "BLI_span.hh"
 #include "BLI_string_ref.hh"
@@ -35,6 +36,7 @@ struct Library;
 struct Main;
 struct ImBuf;
 struct RenderResult;
+struct Scene;
 
 enum class ImageUDIMTexture {
   /** Not a UDIM aggregate. */
@@ -134,13 +136,21 @@ void image_layers_free(ListBaseT<ImageLayer> *layers);
 void image_layers_free_old(Image *ima);
 /** Replace #Image.layers, keeping old layers for other threads still reading them. */
 void image_layers_replace(Image *ima, ListBaseT<ImageLayer> &&new_layers);
+bool image_layers_equal(const ListBaseT<ImageLayer> &a, const ListBaseT<ImageLayer> &b);
 /** Read the layers from the file header if not known yet, to select layers and passes. */
 void image_layers_ensure_from_header(Image *ima, const ImageUser *iuser);
 /** Build #Image.layers and #Image.views from the header of a multi-layer EXR file. */
 void image_layers_create(Image *ima, ExrReadHandle *handle, Span<ExrPassInfo> passes);
-/** Create layers if needed and put the passes of a loaded multi-layer EXR file in the cache. */
-void image_layers_load(
-    Image *ima, ImBuf *ibuf, ExrReadHandle *handle, ImageCacheKey key, ImageUser *iuser);
+/**
+ * Create layers if needed and put the passes of a loaded multi-layer EXR file in the cache.
+ * For views in individual files, \a file_view_id is the view index of the file.
+ */
+void image_layers_load(Image *ima,
+                       ImBuf *ibuf,
+                       ExrReadHandle *handle,
+                       ImageCacheKey key,
+                       ImageUser *iuser,
+                       int file_view_id);
 const ImageLayer *image_user_find_layer(const Image *ima, const ImageUser *iuser);
 const ImagePass *image_user_find_pass(const Image *ima,
                                       const ImageLayer *layer,
@@ -151,6 +161,8 @@ const ImagePass *image_user_find_pass(const Image *ima, const ImageUser *iuser);
 
 /** Number of files the views of the image are read from. */
 int image_views_num_files(Image *ima);
+/** Views are read from individual files, e.g. `render_L.exr` and `render_R.exr`. */
+bool image_views_in_individual_files(const Image *ima);
 /** Update #Image.views_format after adding views. */
 void image_views_update_format(Image *ima);
 /** View names of a multi-layer EXR file, with stereo views first. */
@@ -185,11 +197,39 @@ bool image_packedfiles_complete(const Image *ima, int tot_viewfiles);
 /* Render images, see `image_render.cc`. */
 
 /**
- * Image buffer of a render result image, from the render slot shown.
+ * Image buffer of a render result image, from the render slot or render output file shown.
  * \a r_lock is set when the renderer must be released with the buffer.
  */
-ImBuf *image_render_get_ibuf(Image *ima, ImageUser *iuser, void **r_lock);
+ImBuf *image_render_get_ibuf(Image *ima, ImageUser *iuser, void **r_lock, bool &r_is_output_frame);
 /** Sync #Image.layers with the layers of the render result of a render result image. */
 void image_render_sync_layers(Image *ima);
+/** Image and user to read a render output file back. */
+Image *image_render_output_image_user(Image *ima, const ImageUser *iuser, ImageUser &r_iuser);
+
+/* Render output files of the animation render slot, see `render_slots.cc`. */
+
+/** Render output file of a frame of an animation render. */
+struct RenderOutputFile {
+  /** Resolved file of the frame. */
+  std::string filepath;
+  int frame = 0;
+  /* Unresolved filepath and frame to use for the image datablock. */
+  std::string image_filepath;
+  int image_frame = 0;
+  bool is_movie = false;
+  /* Scene linear need a view transform, or display referred. */
+  bool is_scene_linear = false;
+  /* Multi-layer EXR with all render layers and passes. */
+  bool is_multilayer = false;
+};
+
+/** Animation output file info, at a given frame and view. */
+std::optional<RenderOutputFile> render_slots_output_file(Scene *scene, int frame, int view);
+/* Names of the views of animation output files. */
+Vector<StringRefNull> render_slots_output_view_names(Scene *scene);
+/* Runtime image datablock to read animation output files through. */
+Image *render_slots_output_image_get(const Scene *scene);
+/* Replace the runtime image datablock and free the old one. */
+void render_slots_output_image_set(Scene *scene, Image *image);
 
 }  // namespace blender

@@ -240,8 +240,8 @@ class AbstractHierarchyIterator {
  public:
   /* Mapping from export path to writer. */
   using WriterMap = Map<std::string, AbstractHierarchyWriter *>;
-  /* All the children of some object, as per the export hierarchy. */
-  using ExportChildren = Set<HierarchyContext *>;
+  /* Children in the export hierarchy (sorted by export name after pruning). */
+  using ExportChildren = Vector<HierarchyContext *>;
   /* Mapping from an object and its duplicator to the object's export-children. */
   using ExportGraph = Map<ObjectIdentifier, ExportChildren>;
   /* Mapping from ID to its export path. This is used for instancing; given an
@@ -306,7 +306,8 @@ class AbstractHierarchyIterator {
 
   void export_graph_construct();
   void connect_loose_objects();
-  void export_graph_prune();
+  /* Return true if the entire subtree is weak and can be removed by the parent. */
+  bool export_graph_prune_and_sort(const HierarchyContext *context);
   void export_graph_clear();
 
   void visit_object(Object *object, Object *export_parent, bool weak_export);
