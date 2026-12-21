@@ -23,6 +23,7 @@
 #include "BKE_key.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
+#include "BKE_modifier.hh"
 #include "BKE_scene.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_listbase.hh"
@@ -105,8 +106,8 @@ struct AnimTracks {
  * their neighbors. First and last samples are always keyed.
  *
  * `value` returns the value of component `c` at sample `i`.
- * `unit` is the magnitude below which the tolerance stops being relative, e.g. the length scale
- * for translations, so that key reduction does not depend on the exported units. */
+ * Scale the tolerance by the change since the anchor, with a minimum in exported units.
+ * Offsetting the entire animation should not change which keys are kept. */
 static void for_each_key(const Span<ufbxw_ktime> times,
                          const int components,
                          const FunctionRef<double(int64_t i, int c)> value,
@@ -157,7 +158,7 @@ static void for_each_key(const Span<ufbxw_ktime> times,
     for (int c = 0; c < components; c++) {
       const double v = value(i, c);
       const double v_anchor = value(anchor, c);
-      const double tolerance = 1e-5 * std::max(unit, std::abs(v));
+      const double tolerance = 1e-5 * std::max(unit, std::abs(v - v_anchor));
       slope_min[c] = std::max(slope_min[c], (v - tolerance - v_anchor) / dt_i);
       slope_max[c] = std::min(slope_max[c], (v + tolerance - v_anchor) / dt_i);
     }
@@ -258,9 +259,7 @@ static void write_property_track(ufbxw_scene *fbx,
   if (std::ranges::all_of(track.samples,
                           [&](const double3 &value) {
                             for (int c = 0; c < components; c++) {
-                              const double tolerance = 1e-6 * std::max(track.unit,
-                                                                       std::abs(track.initial[c]));
-                              if (std::abs(value[c] - track.initial[c]) > tolerance) {
+                              if (std::abs(value[c] - track.initial[c]) > 1e-6 * track.unit) {
                                 return false;
                               }
                             }
@@ -755,7 +754,7 @@ static AnimTracks collect_anim_tracks(FbxExportContext &ctx)
 }
 
 /* Sample all tracks from start to end and write the animated ones into one take. Without a
- * take, the whole evaluated scene goes into the default take. Returns true if the depsgraph was
+ * take, the whole evaluated scene goes into one take. Returns true if the depsgraph was
  * evaluated at other frames and needs to be restored. */
 static bool bake_animation(FbxExportContext &ctx,
                            FbxHierarchyIterator &iterator,
@@ -768,7 +767,6 @@ static bool bake_animation(FbxExportContext &ctx,
                            const ActionTake *take,
                            ActionIsolation *isolation)
 {
-  const bAction *action = take ? take->action : nullptr;
   const auto is_bound = [take](const ID &id) { return take && take->bindings.contains(&id); };
   bool any_bound = false;
   for (TransformTrack &track : tracks.transforms) {
@@ -796,6 +794,9 @@ static bool bake_animation(FbxExportContext &ctx,
     return true;
   }
 
+  const auto frame_to_time = [&](const double frame) -> ufbxw_ktime {
+    return std::llround((frame - time_origin) * ticks_per_frame);
+  };
   const double frame_step = ctx.params.animation_frame_step;
   /* The step is a float, so e.g. 4 / 0.1f is slightly less than 40. Use a tolerance so that the
    * last frame is not dropped. */
@@ -805,7 +806,7 @@ static bool bake_animation(FbxExportContext &ctx,
   Vector<float> shape_weights;
   for (int64_t sample = 0; sample < sample_count; sample++) {
     const double frame = std::min(start + double(sample) * frame_step, end);
-    times.append(std::llround((frame - time_origin) * ticks_per_frame));
+    times.append(frame_to_time(frame));
     BKE_scene_frame_set(&scene, float(frame));
     DEG_evaluate_on_framechange(ctx.depsgraph, float(frame));
     iterator.update_nodes();
@@ -828,16 +829,14 @@ static bool bake_animation(FbxExportContext &ctx,
     }
   }
 
-  const ufbxw_anim_stack stack = action ? ufbxw_create_anim_stack(ctx.fbx) :
-                                          ufbxw_get_default_anim_stack(ctx.fbx);
+  const ufbxw_anim_stack stack = ufbxw_create_anim_stack(ctx.fbx);
   ufbxw_set_name(ctx.fbx, stack.id, take ? take->name.c_str() : BKE_id_name(scene.id));
-  ufbxw_anim_stack_set_time_range(ctx.fbx, stack, times.first(), times.last());
-  ufbxw_anim_stack_set_reference_time_range(ctx.fbx, stack, times.first(), times.last());
-  const ufbxw_anim_layer layer = action ? ufbxw_create_anim_layer(ctx.fbx, stack) :
-                                          ufbxw_get_default_anim_layer(ctx.fbx);
-  if (action) {
-    ufbxw_set_name(ctx.fbx, layer.id, "BaseLayer");
-  }
+  /* The sampling step may skip the last frame of the take. */
+  const ufbxw_ktime end_time = frame_to_time(end);
+  ufbxw_anim_stack_set_time_range(ctx.fbx, stack, times.first(), end_time);
+  ufbxw_anim_stack_set_reference_time_range(ctx.fbx, stack, times.first(), end_time);
+  const ufbxw_anim_layer layer = ufbxw_create_anim_layer(ctx.fbx, stack);
+  ufbxw_set_name(ctx.fbx, layer.id, "BaseLayer");
   for (const TransformTrack &track : tracks.transforms) {
     for (const TransformChannel &channel : transform_channels) {
       write_transform_channel(
@@ -879,6 +878,30 @@ static ufbxw_time_mode time_mode_from_fps(const double fps)
     }
   }
   return UFBXW_TIME_MODE_CUSTOM;
+}
+
+/* Drivers, simulations and animated constraint targets can move exported objects even
+ * when none of them has an Action. */
+static bool scene_may_be_animated(Depsgraph *depsgraph)
+{
+  bool animated = false;
+  DEG_foreach_ID(depsgraph, [&](ID *id) {
+    if (animated) {
+      return;
+    }
+    animated = BKE_animdata_id_is_animated(id);
+    if (!animated && id->id_type() == ID_OB) {
+      Object *object = id_cast<Object *>(id);
+      animated = object->rigidbody_object != nullptr;
+      for (ModifierData &modifier : object->modifiers) {
+        if (BKE_modifier_depends_ontime(DEG_get_input_scene(depsgraph), &modifier)) {
+          animated = true;
+          break;
+        }
+      }
+    }
+  });
+  return animated;
 }
 
 bool export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
@@ -938,9 +961,9 @@ bool export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
     reset_matrices();
   });
 
-  if (ctx.params.animation_mode == eFBXAnimationMode::Scene) {
+  AnimTracks tracks = collect_anim_tracks(ctx);
+  const auto bake_scene = [&]() {
     if (scene.r.sfra <= scene.r.efra) {
-      AnimTracks tracks = collect_anim_tracks(ctx);
       evaluated = bake_animation(ctx,
                                  iterator,
                                  tracks,
@@ -953,6 +976,9 @@ bool export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
                                  nullptr);
     }
     return evaluated;
+  };
+  if (ctx.params.animation_mode == eFBXAnimationMode::Scene) {
+    return bake_scene();
   }
 
   VectorSet<const ID *> targets;
@@ -962,8 +988,6 @@ bool export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
       targets.add(&record.object->id);
     }
   }
-  /* Collect the static values before any take is evaluated. */
-  AnimTracks tracks = collect_anim_tracks(ctx);
   for (const PropertyTrack &track : tracks.properties) {
     targets.add_multiple(track.owners);
   }
@@ -999,6 +1023,11 @@ bool export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
         return collection.partial_strip_targets.contains({take.action, item.key});
       });
     }
+  }
+  if (std::ranges::none_of(takes,
+                           [](const ActionTake &take) { return !take.bindings.is_empty(); }))
+  {
+    return scene_may_be_animated(ctx.depsgraph) && bake_scene();
   }
   /* Strip takes get a number suffix when their name is already used. Takes without bindings are
    * not written. */

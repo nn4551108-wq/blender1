@@ -74,6 +74,12 @@ struct FbxAnimatableValue {
 /* Writes the current values as static properties of the element. */
 void write_static_values(ufbxw_scene *fbx, ufbxw_id element, Span<FbxAnimatableValue> values);
 
+struct FbxSkinArmature {
+  int64_t index; /* Armature in FbxExportContext::nodes. */
+  std::string mask_group;
+  bool invert_mask;
+};
+
 struct FbxExportNode {
   Object *object = nullptr; /* Original object, also for instances. */
   /* Evaluated mesh shown by a geometry instance instead of the object's own data. Only valid until
@@ -88,9 +94,19 @@ struct FbxExportNode {
   bool visible = true;
   float4x4 matrix_world = float4x4::identity();
   ufbxw_node fnode = {};
-  Vector<int64_t> skin_armatures; /* Indices into FbxExportContext::nodes. */
+  Vector<FbxSkinArmature> skin_armatures;
   /* Armature that is in #skin_armatures of some node. */
   bool is_skin_armature = false;
+
+  bool is_skinned_to(const int64_t index) const
+  {
+    for (const FbxSkinArmature &skin : skin_armatures) {
+      if (skin.index == index) {
+        return true;
+      }
+    }
+    return false;
+  }
 };
 
 struct FbxExportContext : NonCopyable, NonMovable {

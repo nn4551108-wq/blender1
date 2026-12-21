@@ -9,6 +9,8 @@
 #include "fbx_export_skin.hh"
 #include "fbx_export_transform.hh"
 
+#include "BKE_deform.hh"
+#include "BKE_modifier.hh"
 #include "BLI_array.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_matrix.hh"
@@ -54,9 +56,13 @@ void find_skin_armatures(FbxExportContext &ctx)
     if (!record.export_data || record.object->type != OB_MESH || record.instance_mesh) {
       continue;
     }
-    for (const ModifierData &modifier : record.object->modifiers) {
+    const int mode = ctx.params.evaluation_mode == DAG_EVAL_RENDER ? eModifierMode_Render :
+                                                                     eModifierMode_Realtime;
+    for (ModifierData &modifier : ctx.get_evaluated_object(item.value)->modifiers) {
       const auto *candidates = armatures.lookup_ptr(skin_modifier_target(modifier));
-      if (!candidates) {
+      if (!candidates ||
+          !BKE_modifier_is_enabled(DEG_get_evaluated_scene(ctx.depsgraph), &modifier, mode))
+      {
         continue;
       }
       const ObjectIdentifier *armature = nullptr;
@@ -73,7 +79,12 @@ void find_skin_armatures(FbxExportContext &ctx)
       }
       if (armature) {
         const int64_t armature_index = ctx.node_indices.lookup(*armature);
-        record.skin_armatures.append_non_duplicates(armature_index);
+        if (record.is_skinned_to(armature_index)) {
+          continue;
+        }
+        const auto &amd = reinterpret_cast<const ArmatureModifierData &>(modifier);
+        record.skin_armatures.append(
+            {armature_index, amd.defgrp_name, bool(amd.deformflag & ARM_DEF_INVERT_VGROUP)});
         ctx.nodes[armature_index].is_skin_armature = true;
       }
     }
@@ -85,8 +96,8 @@ bool is_skin_modifier(const FbxExportContext &ctx,
                       const ModifierData &modifier)
 {
   if (const Object *armature = skin_modifier_target(modifier)) {
-    for (const int64_t i : record.skin_armatures) {
-      if (ctx.nodes[i].object == armature) {
+    for (const FbxSkinArmature &skin : record.skin_armatures) {
+      if (ctx.nodes[skin.index].object == armature) {
         return true;
       }
     }
@@ -108,8 +119,8 @@ void evaluate_bind_meshes(const FbxExportContext &ctx)
   });
 
   for (const FbxExportNode &record : ctx.nodes) {
-    for (const int64_t i : record.skin_armatures) {
-      bArmature *armature = id_cast<bArmature *>(ctx.nodes[i].object->data);
+    for (const FbxSkinArmature &skin : record.skin_armatures) {
+      bArmature *armature = id_cast<bArmature *>(ctx.nodes[skin.index].object->data);
       if (!(armature->flag & ARM_RESTPOS)) {
         changed.add(armature);
         armature->flag |= ARM_RESTPOS;
@@ -137,9 +148,9 @@ void export_skin(const FbxExportContext &ctx,
 {
   const ufbxw_matrix mesh_bind = ufbxw_node_get_global_transform(ctx.fbx, record.fnode);
   const double4x4 mesh_matrix(mesh_bind.m);
-  for (const int64_t armature_index : record.skin_armatures) {
-    const FbxExportNode &armature = ctx.nodes[armature_index];
-    const auto &bones = ctx.armature_bones.lookup(armature_index);
+  for (const FbxSkinArmature &binding : record.skin_armatures) {
+    const FbxExportNode &armature = ctx.nodes[binding.index];
+    const auto &bones = ctx.armature_bones.lookup(binding.index);
     const ufbxw_skin_deformer skin = ufbxw_create_skin_deformer(ctx.fbx, fmesh);
     ufbxw_set_name(ctx.fbx, skin.id, armature.name.c_str());
     ufbxw_skin_deformer_set_bind_pose(ctx.fbx, skin, pose);
@@ -156,10 +167,18 @@ void export_skin(const FbxExportContext &ctx,
       group_bones.append(deforms ? index : -1);
     }
 
+    const int mask_group = BKE_defgroup_name_index(&mesh.vertex_group_names, binding.mask_group);
     Array<FbxSkinWeights> bone_weights(bones.bones.size());
     const Span<MDeformVert> deform_verts = mesh.deform_verts();
     for (const int vertex : deform_verts.index_range()) {
       const MDeformVert &deform = deform_verts[vertex];
+      /* Skinning normalizes bone weights, so only fully masked vertices can be safely excluded. */
+      if (mask_group >= 0) {
+        const float mask = BKE_defvert_find_weight(&deform, mask_group);
+        if (mask == (binding.invert_mask ? 1.0f : 0.0f)) {
+          continue;
+        }
+      }
       for (const MDeformWeight &weight : Span(deform.dw, deform.totweight)) {
         if (weight.weight != 0.0f && group_bones.index_range().contains(weight.def_nr) &&
             group_bones[weight.def_nr] >= 0)

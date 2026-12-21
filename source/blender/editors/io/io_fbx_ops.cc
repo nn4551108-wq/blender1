@@ -119,7 +119,8 @@ static const EnumPropertyItem fbx_animation_mode[] = {
      0,
      "Actions",
      "Export one take per Action: assigned directly, through NLA strips, or unused Actions with a "
-     "slot for an exported object. NLA strips that use part of an Action get their own take"},
+     "slot for an exported object. NLA strips that use part of an Action get their own take. "
+     "If there are no eligible Actions, bake scene animation such as drivers instead"},
 };
 
 static const EnumPropertyItem fbx_evaluation_mode[] = {

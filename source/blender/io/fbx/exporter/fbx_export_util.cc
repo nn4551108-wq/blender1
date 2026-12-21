@@ -86,9 +86,8 @@ FbxExportContext::FbxExportContext(Main *bmain,
   this->attribute_frame = math::from_scale<float4x4>(float3(1.0f / baked_scale));
   this->geometry_transform = {baked_scale * baked_rotation, baked_rotation};
   ufbxw_scene_opts options = {};
-  options.no_default_anim_stack = !params.export_animation ||
-                                  params.animation_mode == eFBXAnimationMode::Actions;
-  options.no_default_anim_layer = options.no_default_anim_stack;
+  options.no_default_anim_stack = true;
+  options.no_default_anim_layer = true;
   this->fbx = ufbxw_create_scene(&options);
 }
 

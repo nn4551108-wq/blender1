@@ -220,8 +220,30 @@ bool FbxHierarchyIterator::should_visit_dupli_object(const DupliObject *dupli,
 
 void FbxHierarchyIterator::collect()
 {
+  /* A hidden collection instancer produces no duplis. Collect its children even if the
+   * current frame is hidden, as they can become visible later. Leave base flags intact
+   * so the exported nodes still get their actual visibility. */
+  const eObject_VisibilityFlag hide = ctx.params.evaluation_mode == DAG_EVAL_RENDER ?
+                                          OB_HIDE_RENDER :
+                                          OB_HIDE_VIEWPORT;
+  Vector<Object *> hidden_instancers;
+  if (ctx.params.export_animation && !ctx.params.visible_objects_only) {
+    DEGObjectIterSettings settings{};
+    settings.depsgraph = ctx.depsgraph;
+    settings.flags = DEG_ITER_OBJECT_FLAG_LINKED_DIRECTLY | DEG_ITER_OBJECT_FLAG_LINKED_VIA_SET;
+    DEG_OBJECT_ITER_BEGIN (&settings, object) {
+      if ((object->transflag & OB_DUPLICOLLECTION) && (object->visibility_flag & hide)) {
+        object->visibility_flag &= ~hide;
+        hidden_instancers.append(object);
+      }
+    }
+    DEG_OBJECT_ITER_END;
+  }
   this->path_to_node.clear();
   this->iterate_and_write();
+  for (Object *object : hidden_instancers) {
+    object->visibility_flag |= hide;
+  }
 }
 
 static bool is_object_visible(const Object &object)
@@ -256,7 +278,12 @@ void FbxHierarchyIterator::update_nodes()
   /* Rebuilding the export hierarchy is much more expensive than reading the evaluated objects,
    * which have the same world matrices as their hierarchy contexts. */
   for (FbxExportNode &record : ctx.nodes) {
-    if (!record.is_instance) {
+    if (record.is_instance) {
+      /* Hidden instancers and instances removed by Geometry Nodes are absent from the
+       * dupli list. Only instances found below should remain visible. */
+      record.visible = false;
+    }
+    else {
       const Object &object = *DEG_get_evaluated(ctx.depsgraph, record.object);
       update_node(ctx, record, object, object.object_to_world());
     }

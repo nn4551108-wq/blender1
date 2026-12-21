@@ -363,6 +363,18 @@ class FBXExportTest(unittest.TestCase):
         bpy.context.scene.frame_set(5)
         self.assertAlmostEqual(bpy.data.objects['Animated'].location.x, 8, places=4)
 
+    def test_baked_animation_take_range(self):
+        scene = bpy.context.scene
+        scene.frame_start, scene.frame_end = 1, 6
+        key_location_x(self.empty('Animated'), ((1, 0), (5, 4), (6, 8)))
+        self.export(animation_frame_step=2)
+        self.import_exported(anim_offset=0)
+
+        # The last sample is at frame 5, but the take still ends at frame 6.
+        action = bpy.data.objects['Animated'].animation_data.action
+        self.assert_close(action.curve_frame_range, (1, 5))
+        self.assert_close(action.frame_range, (1, 6))
+
     def test_baked_action_takes(self):
         mesh = self.mesh_object('Mesh')
         mesh.shape_key_add(name='Basis')
@@ -809,6 +821,28 @@ class FBXExportTest(unittest.TestCase):
                 bpy.context.scene.frame_set(frame)
                 self.assertAlmostEqual(obj.location.x, 3)
 
+    def test_action_mode_driver_without_actions(self):
+        scene = bpy.context.scene
+        scene.frame_start, scene.frame_end = 3, 5
+        obj = self.empty('Driven')
+        obj.driver_add('location', 0).driver.expression = 'frame * 2'
+        scene.frame_set(4)
+        self.export(animation_mode='ACTIONS')
+        self.assertEqual(scene.frame_current, 4)
+        self.import_exported(anim_offset=0)
+        for frame in (3, 4, 5):
+            bpy.context.scene.frame_set(frame)
+            self.assertAlmostEqual(bpy.data.objects['Driven'].location.x, frame * 2)
+
+    def test_animation_far_from_origin(self):
+        bpy.context.scene.frame_end = 3
+        obj = self.empty('Distant')
+        key_location_x(obj, ((1, 10000), (2, 10000.0625), (3, 10000)))
+        self.export()
+        self.import_exported(anim_offset=0)
+        bpy.context.scene.frame_set(2)
+        self.assertAlmostEqual(bpy.data.objects['Distant'].location.x, 10000.0625)
+
     def test_animation_linear_key_reduction(self):
         scene = bpy.context.scene
         scene.frame_start, scene.frame_end = 1, 13
@@ -945,6 +979,43 @@ class FBXExportTest(unittest.TestCase):
             bone.matrix_basis = Matrix.Identity(4)
         self.assert_close(world_positions(obj), rest_positions)
         self.assert_close(attachment.matrix_world, rest_attachment)
+
+    def test_disabled_armature_modifier(self):
+        rig = self.armature_object('Rig', [('Bone', None, (0, 0, 0), (0, 1, 0))])
+        rig.pose.bones['Bone'].location.x = 2
+        for mode in ('VIEWPORT', 'RENDER'):
+            obj = self.mesh_object(mode)
+            skin_to(obj, rig, {'Bone': {0: 1.0}})
+            obj.modifiers[0].show_viewport = mode == 'VIEWPORT'
+            obj.modifiers[0].show_render = mode == 'RENDER'
+        for mode in ('VIEWPORT', 'RENDER'):
+            self.export(filepath=self.filepath.with_stem(mode), evaluation_mode=mode)
+        for mode in ('VIEWPORT', 'RENDER'):
+            self.import_exported(filepath=self.filepath.with_stem(mode))
+            for name in ('VIEWPORT', 'RENDER'):
+                obj = bpy.data.objects[name]
+                self.assertEqual(len(obj.modifiers), int(name == mode))
+                self.assertAlmostEqual(world_positions(obj)[0].x, 2 if name == mode else 0)
+
+    def test_armature_modifier_mask(self):
+        rig = self.armature_object('Rig', [('Bone', None, (0, 0, 0), (0, 1, 0))])
+        rig.pose.bones['Bone'].location.x = 2
+        for name, invert in (('Masked', False), ('Inverted', True)):
+            obj = self.mesh_object(name)
+            skin_to(obj, rig, {'Bone': {0: 1.0, 1: 0.5, 2: 1.0}, 'Mask': {1: 0.25, 2: 1.0}})
+            obj.modifiers[0].vertex_group = 'Mask'
+            obj.modifiers[0].invert_vertex_group = invert
+        self.export()
+        self.import_exported()
+
+        self.assertEqual(list(bpy.data.objects['Rig'].data.bones.keys()), ['Bone'])
+        # Fractional masks keep the original bone weights in either direction.
+        masked = bpy.data.objects['Masked']
+        inverted = bpy.data.objects['Inverted']
+        self.assertEqual(vertex_weights(masked), [{}, {'Bone': 0.5}, {'Bone': 1.0}])
+        self.assertEqual(vertex_weights(inverted), [{'Bone': 1.0}, {'Bone': 0.5}, {}])
+        self.assert_close([v.x for v in world_positions(masked)], [0, 3, 2])
+        self.assert_close([v.x for v in world_positions(inverted)], [2, 3, 0])
 
     def skeleton_with_pose(self):
         """Armature with a bent rest pose, an animated bone, and a posed bone without animation."""
@@ -1344,6 +1415,26 @@ class FBXExportTest(unittest.TestCase):
             with self.subTest(frame=frame):
                 bpy.context.scene.frame_set(frame)
                 self.assertAlmostEqual(instance.matrix_world.translation.x, x, places=4)
+
+    def test_collection_instance_visibility(self):
+        collection = bpy.data.collections.new('Prototype')
+        self.mesh_object('Source', collection=collection)
+        instancer = self.collection_instancer('Instancer', collection)
+        scene = bpy.context.scene
+        scene.frame_end = 3
+        for frame, hidden in ((1, False), (2, True), (3, False)):
+            instancer.hide_viewport = hidden
+            instancer.keyframe_insert('hide_viewport', frame=frame)
+        for start in (1, 2):
+            scene.frame_set(start)
+            self.export(filepath=self.filepath.with_stem(str(start)))
+            self.assertEqual(instancer.hide_viewport, start == 2)
+        for start in (1, 2):
+            self.import_exported(filepath=self.filepath.with_stem(str(start)), anim_offset=0)
+            instance = next(obj for obj in bpy.data.objects if obj.type == 'MESH')
+            for frame in (1, 2, 3):
+                bpy.context.scene.frame_set(frame)
+                self.assertEqual(instance.visible_get(), frame != 2)
 
     def test_geometry_nodes_instances(self):
         cone_material = bpy.data.materials.new("ConeMaterial")

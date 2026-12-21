@@ -247,7 +247,7 @@ float4x4 export_local_matrix(const FbxExportContext &ctx,
   float4x4 parent_world = float4x4::identity();
 
   /* Skin clusters provide the link to the armature, other parents are kept. */
-  if (record.parent_index >= 0 && !record.skin_armatures.contains(record.parent_index)) {
+  if (record.parent_index >= 0 && !record.is_skinned_to(record.parent_index)) {
     const FbxExportNode &parent_record = ctx.nodes[record.parent_index];
     parent = parent_record.fnode;
     parent_world = export_world_matrix(ctx, parent_record);
