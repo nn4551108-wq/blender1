@@ -281,7 +281,7 @@ class Context : public compositor::Context {
 
     ViewLayer *view_layer = static_cast<ViewLayer *>(
         BLI_findlink(&original_scene->view_layers, view_layer_index));
-    if (StringRef(view_layer->name) != DRW_context_get()->view_layer->name) {
+    if (!view_layer || StringRef(view_layer->name) != DRW_context_get()->view_layer->name) {
       return this->get_invalid_pass();
     }
 
@@ -362,9 +362,13 @@ class Context : public compositor::Context {
       Result *input_result = new Result(
           this->create_result(ResultType::Color, ResultPrecision::Half));
       if (input_socket == node_group.interface_inputs()[0]) {
-        /* First socket is the viewport combined pass. */
+        /* First socket is the viewport combined pass. Use the original scene since it contains
+         * the view layers that get_pass() relies on. */
+        const Scene *original_scene = DEG_get_original(scene_);
         const int active_view_layer_index = BLI_findstringindex(
-            &scene_->view_layers, DRW_context_get()->view_layer->name, offsetof(ViewLayer, name));
+            &original_scene->view_layers,
+            DRW_context_get()->view_layer->name,
+            offsetof(ViewLayer, name));
         Result combined_pass = this->get_pass(
             scene_, active_view_layer_index, RE_PASSNAME_COMBINED);
         input_result->share_data(combined_pass);
