@@ -1374,7 +1374,8 @@ void tag_id_for_update(AnimationChannel &channel);
 /**
  * Inserts a keyframe into the animation data of the given data channel.
  *
- * Inserts the key at the current scene frame.
+ * Inserts the key at the current scene frame. If the data channel is an F-Curve and has an
+ * ANIMATED_ID tag, the current value of the animated property is used.
  *
  * This handles not only FCurve channels, but also the other types of data channels
  * (e.g. GreasePencil).

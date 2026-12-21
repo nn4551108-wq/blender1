@@ -1834,30 +1834,27 @@ void insert_key_on_data_channel(ed::animfilter::DataChannel &data_channel,
 {
   using namespace ed::animfilter;
 
-  auto insert_fcurve_key = [](FCurve &fcu,
-                              const ToolSettings &ts,
-                              const float fcurve_frame,
-                              const eInsertKeyFlags flag) {
-    const float curval = evaluate_fcurve(&fcu, fcurve_frame);
-    animrig::KeyframeSettings settings = animrig::get_keyframe_settings(true);
-    settings.keyframe_type = eBezTriple_KeyframeType(ts.keyframe_type);
-    insert_vert_fcurve(&fcu, {fcurve_frame, curval}, settings, flag);
-  };
-
   BLI_assert(data_channel.is_source_editable());
 
-  const float scene_frame = BKE_scene_frame_get(&scene);
   const ToolSettings *ts = scene.toolsettings;
   /* We only use the cycle aware flag here because this is only used when directly inserting to a
    * single FCurve in which case INSERTKEY_MATRIX and INSERTKEY_NEEDED are not useful.*/
   const eInsertKeyFlags flag = animrig::get_keyframing_flags(&scene) & INSERTKEY_CYCLE_AWARE;
 
+  auto insert_fcurve_key = [ts, flag](FCurve &fcu, const float fcurve_frame) {
+    const float curval = evaluate_fcurve(&fcu, fcurve_frame);
+    animrig::KeyframeSettings settings = animrig::get_keyframe_settings(/*from_userprefs=*/true);
+    settings.keyframe_type = eBezTriple_KeyframeType(ts->keyframe_type);
+    insert_vert_fcurve(&fcu, {fcurve_frame, curval}, settings, flag);
+  };
+
   const bool grease_pencil_hold_previous = ((ts->gpencil_flags & GP_TOOL_FLAG_RETAIN_LAST) != 0);
+  const float scene_frame = BKE_scene_frame_get(&scene);
 
   switch (data_channel.data_type()) {
     case DataChannelType::DRIVER: {
       FCurve *fcu = data_channel.source().data_as<FCurve>();
-      insert_fcurve_key(*fcu, *ts, scene_frame, flag);
+      insert_fcurve_key(*fcu, scene_frame);
       break;
     }
 
@@ -1866,7 +1863,8 @@ void insert_key_on_data_channel(ed::animfilter::DataChannel &data_channel,
       FCurve *fcu = data_channel.source().data_as<FCurve>();
       ID *id = data_channel.tags().data_of_first_tag<ID>(ChannelTagType::ANIMATED_ID);
       /* If an ID exists in the tags, go through the full key insertion codepath so unkeyed
-       * changes on the data are recorded into keys. */
+       * changes on the data are recorded into keys, instead of just keying the current F-Curve
+       * value. */
       if (id) {
         const std::optional<StringRefNull> channel_group = fcu->grp ?
                                                                std::optional(fcu->grp->name) :
@@ -1893,7 +1891,7 @@ void insert_key_on_data_channel(ed::animfilter::DataChannel &data_channel,
       else {
         const TimeMapping fcurve_to_scene_time = fcurve_channel.get_time_mapping();
         const float fcurve_frame = fcurve_to_scene_time.unmap(scene_frame);
-        insert_fcurve_key(*fcu, *ts, fcurve_frame, flag);
+        insert_fcurve_key(*fcu, fcurve_frame);
       }
       break;
     }

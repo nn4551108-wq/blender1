@@ -10,6 +10,7 @@
 #include "BKE_global.hh"
 #include "BKE_key.hh"
 #include "BKE_library.hh"
+#include "BKE_scene.hh"
 #include "BKE_scene_context.hh"
 #include "BKE_screen.hh"
 
@@ -647,8 +648,9 @@ static void channel_slider_autokey_callback(bContext *C, void *channel, void * /
   Main *bmain = CTX_data_main(C);
   BLI_assert(scene != nullptr);
   BLI_assert(bmain != nullptr);
+  const float cfra = BKE_scene_frame_get(scene);
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
-      CTX_data_depsgraph_pointer(C), float(scene->r.cfra));
+      CTX_data_depsgraph_pointer(C), cfra);
 
   if (anim_channel.type() == AnimationChannelType::SUMMARY) {
     /* Shape key summary channel special case.
