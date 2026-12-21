@@ -2675,7 +2675,7 @@ float4x4 calc_brush_local_matrix(const float3 &tip_normal,
    * apparent to the user).
    * The Y-axis of the brush-local frame has to lie in the intersection of the tangent plane
    * and the motion plane. */
-  const float3 z = tip_normal;
+  const float3 z = math::normalize(tip_normal);
   const float3 y = math::normalize(math::cross(z, motion_normal_local));
   const float3 x = math::normalize(math::cross(y, z));
 
