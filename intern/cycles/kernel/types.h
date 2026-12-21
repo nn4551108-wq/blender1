@@ -63,16 +63,6 @@ CCL_NAMESPACE_BEGIN
 #else
 #  define INTEGRATOR_SHADOW_ISECT_SIZE INTEGRATOR_SHADOW_ISECT_SIZE_CPU
 #endif
-
-/* All ShaderData structs need to have the same alignment. */
-#ifdef __KERNEL_ONEAPI__
-/* On Intel GPUs, for large structs in private memory, an alignment of 64 gives the best
- * performance. */
-#  define SHADER_DATA_ALIGNMENT 64
-#else
-#  define SHADER_DATA_ALIGNMENT 16
-#endif
-
 // NOLINTEND
 
 /* Sampling Patterns */
@@ -1056,7 +1046,15 @@ enum ShaderDataObjectFlag : uint {
                      SD_OBJECT_HAS_VOLUME_MOTION | SD_OBJECT_HAS_CORNER_NORMALS)
 };
 
-struct ccl_align(SHADER_DATA_ALIGNMENT) ShaderData {
+struct
+#ifdef __KERNEL_ONEAPI__
+    /* On Intel GPUs, for large structs in private memory, an alignment of 64 gives the best
+     * performance. */
+    ccl_align(64)
+#else
+    ccl_align(16)
+#endif
+        ShaderDataBase {
   /* position */
   float3 P;
   /* smooth normal for shading */
@@ -1137,26 +1135,39 @@ struct ccl_align(SHADER_DATA_ALIGNMENT) ShaderData {
   Spectrum closure_emission_background;
   Spectrum closure_transparent_extinction;
 
-  /* At the end so we can adjust size in ShaderDataTinyStorage. */
+#ifdef __KERNEL_METAL__
+  /* Metal does not support derived classes, so there ShaderData is this struct with the closures
+   * and the smaller storages are byte arrays. */
   struct ShaderClosure closure[MAX_CLOSURE];
+#endif
 };
 
-#ifdef __KERNEL_GPU__
-/* ShaderDataTinyStorage needs the same alignment as ShaderData, or else
- * the pointer cast in AS_SHADER_DATA invokes undefined behavior. */
-struct ccl_align(SHADER_DATA_ALIGNMENT) ShaderDataTinyStorage {
+#ifdef __KERNEL_METAL__
+using ShaderData = ShaderDataBase;
+
+/* The storages need the same alignment as ShaderData, or else the pointer cast in AS_SHADER_DATA
+ * invokes undefined behavior. */
+struct ccl_align(16) ShaderDataTinyStorage {
   char pad[sizeof(ShaderData) - sizeof(ShaderClosure) * MAX_CLOSURE];
 };
-
-/* ShaderDataCausticsStorage needs the same alignment as ShaderData, or else
- * the pointer cast in AS_SHADER_DATA invokes undefined behavior. */
-struct ccl_align(SHADER_DATA_ALIGNMENT) ShaderDataCausticsStorage {
+struct ccl_align(16) ShaderDataCausticsStorage {
   char pad[sizeof(ShaderData) - sizeof(ShaderClosure) * (MAX_CLOSURE - CAUSTICS_MAX_CLOSURE)];
 };
 #else
+struct ShaderData : ShaderDataBase {
+  struct ShaderClosure closure[MAX_CLOSURE];
+};
+
+#  ifdef __KERNEL_GPU__
+struct ShaderDataTinyStorage : ShaderDataBase {};
+struct ShaderDataCausticsStorage : ShaderDataBase {
+  struct ShaderClosure closure[CAUSTICS_MAX_CLOSURE];
+};
+#  else
 /* On the CPU use full size, to avoid compiler and ASAN warnings. */
 using ShaderDataTinyStorage = ShaderData;
 using ShaderDataCausticsStorage = ShaderData;
+#  endif
 #endif
 
 #define AS_SHADER_DATA(shader_data_tiny_storage) \
