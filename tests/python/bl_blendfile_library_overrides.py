@@ -197,6 +197,8 @@ class TestLibraryOverridesArmatureParent(TestHelper):
         arm_local = arm_obj.override_hierarchy_create(bpy.context.scene, bpy.context.view_layer)
         bpy.context.view_layer.update()
 
+        # Create an override if necessary, and verify that the test setup itself is correct,
+        # before running the actual test.
         assert obj_local.override_library is not None
         if do_override_object_data:
             obj_local.data.override_create(remap_local_usages=True)
