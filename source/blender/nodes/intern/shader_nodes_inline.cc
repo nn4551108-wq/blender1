@@ -157,7 +157,10 @@ struct SocketValue {
       if (!socket.runtime->declaration) {
         return std::nullopt;
       }
-      if (socket.runtime->declaration->default_input_type != NODE_DEFAULT_INPUT_VALUE) {
+      if (!ELEM(socket_default_input_type(NTREE_SHADER, socket),
+                NODE_DEFAULT_INPUT_VALUE,
+                NODE_DEFAULT_INPUT_AUTO))
+      {
         return std::nullopt;
       }
       switch (socket.typeinfo->type) {
@@ -433,7 +436,7 @@ class ShaderNodesInliner {
       bNodeSocket *copied_socket = static_cast<bNodeSocket *>(
           BLI_findlink(&copied_node->inputs, socket.socket->index()));
       this->set_input_socket_value(
-          src_node, *copied_node, *copied_socket, value_by_socket_.lookup(socket));
+          src_node, *copied_node, *copied_socket, value_by_socket_.lookup(socket), socket.socket);
     }
 
     this->restore_zones_in_output_tree();
@@ -2269,7 +2272,8 @@ class ShaderNodesInliner {
       bNodeSocket &dst_input_socket = *socket_map.lookup(src_input_socket);
       const SocketInContext input_socket_ctx = {in_context, src_input_socket};
       const SocketValue &value = value_by_socket_.lookup(input_socket_ctx);
-      this->set_input_socket_value({in_context, &node}, copied_node, dst_input_socket, value);
+      this->set_input_socket_value(
+          {in_context, &node}, copied_node, dst_input_socket, value, src_input_socket);
     }
     for (const bNodeSocket *src_output_socket : node.output_sockets()) {
       if (this->socket_is_ignored(*src_output_socket)) {
@@ -2290,6 +2294,13 @@ class ShaderNodesInliner {
   {
     if (from_socket_type.type == to_socket_type.type) {
       return src_value;
+    }
+    if (const auto *input_socket_value = std::get_if<InputSocketValue>(&src_value.value)) {
+      if (const std::optional<LinkedSocketValue> link = this->try_link_default_input(
+              socket_default_input_type(NTREE_SHADER, *input_socket_value->socket)))
+      {
+        return this->handle_implicit_conversion({*link}, from_socket_type, to_socket_type);
+      }
     }
     if (std::get_if<LinkedSocketValue>(&src_value.value)) {
       if (to_socket_type.type == SOCK_BOOLEAN) {
@@ -2378,21 +2389,37 @@ class ShaderNodesInliner {
   void set_input_socket_value(const NodeInContext &original_node,
                               bNode &dst_node,
                               bNodeSocket &dst_socket,
-                              const SocketValue &value)
+                              const SocketValue &value,
+                              const bNodeSocket *original_socket = nullptr)
   {
     BLI_assert(dst_socket.is_input());
-    if (dst_socket.flag & SOCK_HIDE_VALUE) {
-      if (const auto *input_socket_value = std::get_if<InputSocketValue>(&value.value)) {
-        if (input_socket_value->socket->flag & SOCK_HIDE_VALUE) {
-          /* Don't add a value or link of the source and destination sockets don't have a value. */
-          return;
-        }
+    /* Note we get the default input type from the original socket rather than
+     * rebuilding the declaration for the destination node, as that can remove
+     * sockets we still hold pointers to. */
+    const NodeDefaultInputType dst_default_input = socket_default_input_type(
+        NTREE_SHADER, original_socket ? *original_socket : dst_socket);
+    const bool dst_is_auto = dst_default_input != NODE_DEFAULT_INPUT_VALUE;
+    if (const auto *input_socket_value = std::get_if<InputSocketValue>(&value.value)) {
+      const NodeDefaultInputType src_default_input = socket_default_input_type(
+          NTREE_SHADER, *input_socket_value->socket);
+      if (dst_is_auto && ELEM(src_default_input, NODE_DEFAULT_INPUT_AUTO, dst_default_input)) {
+        /* Don't add a value or link, so the destination socket behaves as unlinked. */
+        return;
+      }
+      /* The destination socket would use another value when unlinked, so link the
+       * default input explicitly. For example a normal passed to a Mix node. */
+      if (const std::optional<LinkedSocketValue> link = this->try_link_default_input(
+              src_default_input))
+      {
+        this->set_input_socket_value(
+            original_node, dst_node, dst_socket, {*link}, original_socket);
+        return;
       }
     }
     if (const std::optional<PrimitiveSocketValue> primitive_value = value.to_primitive(
             *dst_socket.typeinfo))
     {
-      if (dst_socket.flag & SOCK_HIDE_VALUE) {
+      if (dst_is_auto) {
         /* Can't store the primitive value directly on the socket. So create a new input node and
          * link it instead. */
         const NodeAndSocket node_and_socket = this->try_primitive_value_to_output_socket(
@@ -2463,6 +2490,19 @@ class ShaderNodesInliner {
       return;
     }
     BLI_assert_unreachable();
+  }
+
+  /** Add a node that outputs the value of a shader default input type (if there is one). */
+  std::optional<LinkedSocketValue> try_link_default_input(const NodeDefaultInputType type)
+  {
+    const std::optional<ShaderDefaultInputSource> source = shader_default_input_source(type);
+    if (!source) {
+      return std::nullopt;
+    }
+    bNode *node = this->add_node(source->node_idname);
+    bNodeSocket *socket = bke::node_find_socket(*node, SOCK_OUT, source->socket_identifier);
+    BLI_assert(socket);
+    return LinkedSocketValue{node, socket};
   }
 
   NodeAndSocket try_primitive_value_to_output_socket(const PrimitiveSocketValue &value)
