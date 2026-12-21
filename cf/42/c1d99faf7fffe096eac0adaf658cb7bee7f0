@@ -1,2 +1,2 @@
 Referenced by issue #166891, Crash when switching a Geometry Nodes modifier node group from one with an Object input to one with a Collection input
-Referenced by issue #168461, Pen Tool: Right-Click when dragging the mouse doesn't cancel the operation
+Referenced by issue #168461, Pen Tool: Right-Click while moving point doesn't cancel the operation
