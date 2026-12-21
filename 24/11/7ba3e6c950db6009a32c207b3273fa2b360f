@@ -5,3 +5,4 @@ Referenced by issue #162760, Can't snap on curve control points if curve is gene
 Referenced by issue #162736, Geometry Nodes: Duplicate Elements does not propagate attributes from other domains
 Referenced by issue #162739, Sculpt mode transform undo
 Referenced by issue #162744, VSE: Freeze with text strips
+Referenced by issue #106406, is_overridable crash with ShapeKey bl_rna normals functions' "normals" parameters
