@@ -1461,7 +1461,7 @@ struct DNA_ReconstructInfo {
 };
 
 static void reconstruct_structs(const DNA_ReconstructInfo *reconstruct_info,
-                                const int blocks,
+                                const int64_t blocks_nr,
                                 const int old_struct_index,
                                 const int new_struct_index,
                                 const char *old_blocks,
@@ -1532,7 +1532,7 @@ static void reconstruct_struct(const DNA_ReconstructInfo *reconstruct_info,
 
 /** Reconstructs an array of structs. */
 static void reconstruct_structs(const DNA_ReconstructInfo *reconstruct_info,
-                                const int blocks,
+                                const int64_t blocks_nr,
                                 const int old_struct_index,
                                 const int new_struct_index,
                                 const char *old_blocks,
@@ -1544,7 +1544,7 @@ static void reconstruct_structs(const DNA_ReconstructInfo *reconstruct_info,
   const int old_block_size = reconstruct_info->oldsdna->types_size[old_struct->type_index];
   const int new_block_size = reconstruct_info->newsdna->types_size[new_struct->type_index];
 
-  for (int a = 0; a < blocks; a++) {
+  for (int64_t a = 0; a < blocks_nr; a++) {
     const char *old_block = old_blocks + a * old_block_size;
     char *new_block = new_blocks + a * new_block_size;
     reconstruct_struct(reconstruct_info, new_struct_index, old_block, new_block);
@@ -1553,7 +1553,7 @@ static void reconstruct_structs(const DNA_ReconstructInfo *reconstruct_info,
 
 void *DNA_struct_reconstruct(const DNA_ReconstructInfo *reconstruct_info,
                              int old_struct_index,
-                             int blocks,
+                             int64_t blocks_nr,
                              const void *old_blocks,
                              const char *alloc_name,
                              int64_t *r_alloc_size)
@@ -1571,18 +1571,31 @@ void *DNA_struct_reconstruct(const DNA_ReconstructInfo *reconstruct_info,
 
   const SDNA_Struct *new_struct = newsdna->structs[new_struct_index];
   const int new_block_size = newsdna->types_size[new_struct->type_index];
+  const int old_block_size = oldsdna->types_size[old_struct->type_index];
+
+  /* Amount of data would overflow int64_t capacity. */
+  if ((blocks_nr > std::numeric_limits<int64_t>::max() / int64_t(old_block_size)) ||
+      (blocks_nr > std::numeric_limits<int64_t>::max() / int64_t(new_block_size)))
+  {
+    return nullptr;
+  }
 
   const int alignment = DNA_struct_alignment(newsdna, new_struct_index);
   char *new_blocks = static_cast<char *>(
-      MEM_new_array_zeroed_aligned(new_block_size, blocks, alignment, alloc_name));
+      MEM_new_array_zeroed_aligned(new_block_size, size_t(blocks_nr), alignment, alloc_name));
+  if (!new_blocks) {
+    /* Failed to allocate memory, likely due to too large size. */
+    return nullptr;
+  }
+
   reconstruct_structs(reconstruct_info,
-                      blocks,
+                      blocks_nr,
                       old_struct_index,
                       new_struct_index,
                       static_cast<const char *>(old_blocks),
                       new_blocks);
   if (r_alloc_size) {
-    *r_alloc_size = int64_t(new_block_size) * blocks;
+    *r_alloc_size = int64_t(new_block_size) * blocks_nr;
   }
   return new_blocks;
 }

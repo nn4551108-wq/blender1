@@ -169,7 +169,7 @@ const char *DNA_struct_get_compareflags(const struct SDNA *oldsdna, const struct
  */
 void *DNA_struct_reconstruct(const struct DNA_ReconstructInfo *reconstruct_info,
                              int old_struct_index,
-                             int blocks,
+                             int64_t blocks,
                              const void *old_blocks,
                              const char *alloc_name,
                              int64_t *r_alloc_size = nullptr);
