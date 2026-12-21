@@ -640,9 +640,9 @@ std::optional<uchar4> ChannelItem::get_background_color() const
 }
 
 /* Callback for when the user changes channel slider values. Auto-inserts keys. */
-static void channel_slider_autokey_callback(bContext *C, void *channel, void * /* unused */)
+static void channel_slider_autokey_callback(bContext *C, void *channel_voidp, void * /*arg2*/)
 {
-  AnimationChannel &anim_channel = *static_cast<AnimationChannel *>(channel);
+  AnimationChannel &channel = *static_cast<AnimationChannel *>(channel_voidp);
 
   Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
   Main *bmain = CTX_data_main(C);
@@ -652,7 +652,7 @@ static void channel_slider_autokey_callback(bContext *C, void *channel, void * /
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
       CTX_data_depsgraph_pointer(C), cfra);
 
-  if (anim_channel.type() == AnimationChannelType::SUMMARY) {
+  if (channel.type() == AnimationChannelType::SUMMARY) {
     /* Shape key summary channel special case.
      *
      * This should only ever come up in the shape key editor mode of
@@ -664,7 +664,7 @@ static void channel_slider_autokey_callback(bContext *C, void *channel, void * /
      * is that `value` slider on a shape key *summary channel* does not
      * represent any particular FCurve, it only represents the property. */
 
-    SummaryChannel &summary_channel = static_cast<SummaryChannel &>(anim_channel);
+    SummaryChannel &summary_channel = static_cast<SummaryChannel &>(channel);
     if (summary_channel.tag_type() != ChannelTagType::SHAPE_KEY) {
       return;
     }
@@ -697,12 +697,11 @@ static void channel_slider_autokey_callback(bContext *C, void *channel, void * /
     return;
   }
 
-  if (anim_channel.type() != AnimationChannelType::DATA) {
+  if (channel.type() != AnimationChannelType::DATA) {
     return;
   }
 
-  DataChannel &data_channel = static_cast<DataChannel &>(anim_channel);
-
+  DataChannel &data_channel = static_cast<DataChannel &>(channel);
   insert_key_on_data_channel(data_channel, *bmain, anim_eval_context, *scene);
 
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
