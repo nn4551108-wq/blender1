@@ -72,6 +72,7 @@ HIPDevice::HIPDevice(const DeviceInfo &info, Stats &stats, Profiler &profiler, b
   need_image_info = false;
 
   pitch_alignment = 0;
+  has_image_support = true;
 
   /* Initialize HIP. */
   hipError_t result = hipInit(0);
@@ -97,6 +98,12 @@ HIPDevice::HIPDevice(const DeviceInfo &info, Stats &stats, Profiler &profiler, b
 
   hip_assert(
       hipDeviceGetAttribute(&pitch_alignment, hipDeviceAttributeTexturePitchAlignment, hipDevice));
+
+  has_image_support = hipHasImageSupport(hipDevId);
+  if (!has_image_support) {
+    /* `kernel/util/image.h` addresses rows as `y * width`, so keep 2D images tightly packed. */
+    pitch_alignment = 1;
+  }
 
   unsigned int ctx_flags = hipDeviceLmemResizeToMax;
   if (can_map_host) {
@@ -138,12 +145,14 @@ bool HIPDevice::support_device(const uint64_t /*kernel_features*/)
   if (hipSupportsDevice(hipDevId)) {
     return true;
   }
-  /* We only support Navi and above. */
+  /* We only support Navi and above, and the Instinct CDNA accelerators. */
   hipDeviceProp_t props;
   hipGetDeviceProperties(&props, hipDevId);
 
-  set_error(string_printf("HIP backend requires AMD RDNA graphics card or up, but found %s.",
-                          props.name));
+  set_error(
+      string_printf("HIP backend requires AMD RDNA graphics card or up, or an AMD Instinct "
+                    "MI300/MI350 accelerator, but found %s.",
+                    props.name));
   return false;
 }
 
@@ -274,6 +283,7 @@ string HIPDevice::compile_kernel(const uint64_t kernel_features,
     /* Reduce optimization level on VEGA GPUs to avoid some rendering artifacts */
     options.append(" -O1");
   }
+  options.append(hipArchKernelCompileFlags(arch));
   options.append(" --offload-arch=").append(arch);
 
   const string include_path = source_path;
@@ -796,7 +806,7 @@ void HIPDevice::image_alloc(device_image &mem)
   /* Set Mapping and tag that we need to (re-)upload to device */
   KernelImageInfo tex_info = mem.info;
 
-  if (!is_nanovdb_type(mem.info.data_type)) {
+  if (!is_nanovdb_type(mem.info.data_type) && has_image_support) {
     /* Bindless textures. */
     hipResourceDesc resDesc;
     memset(&resDesc, 0, sizeof(resDesc));

@@ -1992,7 +1992,7 @@ class CyclesPreferences(bpy.types.AddonPreferences):
                               hip_minimum_pro_driver_version, icon='BLANK1', translate=False)
                 elif sys.platform.startswith("linux"):
                     col.label(
-                        text=rpt_("Requires AMD GPU with RDNA architecture"),
+                        text=rpt_("Requires AMD GPU with RDNA architecture, or AMD Instinct MI300/MI350"),
                         icon='BLANK1',
                         translate=False)
                     col.label(

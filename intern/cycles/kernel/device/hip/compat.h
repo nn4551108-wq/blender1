@@ -32,6 +32,7 @@ typedef unsigned long long uint64_t;
 #define ccl_device_extern extern "C" __device__
 #define ccl_device_inline __device__ __inline__
 #define ccl_device_forceinline __device__ __forceinline__
+#define ccl_always_inline __device__ __forceinline__
 #define ccl_device_noinline __device__ __noinline__
 #define ccl_device_noinline_cpu ccl_device
 #define ccl_device_inline_method ccl_device
@@ -81,6 +82,12 @@ typedef unsigned long long uint64_t;
 #define ccl_gpu_ballot(predicate) __ballot(predicate)
 
 /* GPU texture objects */
+#if (defined(__HIP_NO_IMAGE_SUPPORT) && __HIP_NO_IMAGE_SUPPORT) || defined(__gfx942__) || \
+    defined(__gfx950__)
+/* No texture units (MI300, MI350): images live in linear memory and are sampled in software
+ * with `kernel/util/image.h`, like the oneAPI software texturing path. */
+#  define __KERNEL_HIP_SOFTWARE_TEXTURING__
+#else
 typedef hipTextureObject_t ccl_gpu_image_object_2D;
 
 template<typename T>
@@ -90,6 +97,7 @@ ccl_device_forceinline T ccl_gpu_image_object_read_2D(const ccl_gpu_image_object
 {
   return tex2D<T>(texobj, x, y);
 }
+#endif
 
 /* Use fast math functions */
 

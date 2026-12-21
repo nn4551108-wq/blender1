@@ -103,6 +103,10 @@ if(WITH_CYCLES_HIP_BINARIES AND WITH_CYCLES_DEVICE_HIPRT)
 
   set(hiprt_hipfb "")
   foreach(arch ${CYCLES_HIP_BINARIES_ARCH})
+    # HIP RT is not used on the Instinct CDNA accelerators, see device_hip_info().
+    if(${arch} MATCHES "^gfx9")
+      continue()
+    endif()
     set(hiprt_file ${CMAKE_CURRENT_BINARY_DIR}/kernel_rt_${arch}.hipfb)
     set(hiprt_file_compressed ${hiprt_file}.zst)
     set(hiprt_flags

@@ -59,13 +59,61 @@ static std::string hipDeviceArch(const int hipDevId)
   return (arch == nullptr) ? props.gcnArchName : arch;
 }
 
+/**
+ * AMD Instinct accelerators with the CDNA compute architecture:
+ * MI300X (gfx942) and MI350X/MI355X (gfx950).
+ *
+ * They run 64-wide waves and have no ray tracing hardware.
+ *
+ * @param hipDevId HIP device ordinal.
+ * @return True when the device is one of the CDNA architectures listed above.
+ */
+static inline bool hipIsInstinctCDNA(const int hipDevId)
+{
+  const std::string arch = hipDeviceArch(hipDevId);
+  return (arch == "gfx942" || arch == "gfx950");
+}
+
+/**
+ * Whether the device can sample HIP texture objects.
+ *
+ * gfx94x and gfx95x (MI300, MI350) have no texture units, and HIP defines
+ * `__HIP_NO_IMAGE_SUPPORT` for them. Their kernels sample images in software from linear
+ * memory with `kernel/util/image.h`, like the oneAPI software texturing path.
+ *
+ * @param hipDevId HIP device ordinal.
+ * @return False for gfx94x and gfx95x, true otherwise.
+ */
+static inline bool hipHasImageSupport(const int hipDevId)
+{
+  const std::string arch = hipDeviceArch(hipDevId);
+  return !(arch.rfind("gfx94", 0) == 0 || arch.rfind("gfx95", 0) == 0);
+}
+
+/**
+ * Extra hipcc flags for compiling Cycles kernels for an architecture. Must match
+ * `kernel/device/hip/CMakeLists.txt`.
+ *
+ * On gfx9 (CDNA) some kernel functions exceed the 128 KiB branch range. When the compiler
+ * reserves a register pair for their long branches, ROCm 7 can hand it s[30:31], the return
+ * address, and the function then never returns. Without the reservation the compiler picks a
+ * free pair as it expands each long branch.
+ *
+ * @param arch GPU architecture name, e.g. "gfx942".
+ * @return Flags to append, with a leading space, or an empty string.
+ */
+static inline const char *hipArchKernelCompileFlags(const std::string &arch)
+{
+  return (arch.rfind("gfx9", 0) == 0) ? " -mllvm -amdgpu-long-branch-factor=0" : "";
+}
+
 static inline bool hipSupportsDevice(const int hipDevId)
 {
   int major, minor;
   hipDeviceGetAttribute(&major, hipDeviceAttributeComputeCapabilityMajor, hipDevId);
   hipDeviceGetAttribute(&minor, hipDeviceAttributeComputeCapabilityMinor, hipDevId);
 
-  return (major >= 10);
+  return (major >= 10) || hipIsInstinctCDNA(hipDevId);
 }
 
 static inline bool hipIsRDNA2OrNewer(const int hipDevId)

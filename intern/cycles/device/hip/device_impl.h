@@ -28,6 +28,8 @@ class HIPDevice : public GPUDevice {
   hipCtx_t hipContext;
   hipModule_t hipModule;
   int pitch_alignment;
+  /** False when images are sampled in software from linear memory, see #hipHasImageSupport. */
+  bool has_image_support;
   int hipDevId;
   int hipDevArchitecture;
   int hipRuntimeVersion;

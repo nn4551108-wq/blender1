@@ -175,7 +175,12 @@ void device_hip_info(vector<DeviceInfo> &devices)
     DeviceInfo info;
 
     info.type = DEVICE_HIP;
-    info.description = string(name);
+    /* The name comes from libdrm's amdgpu.ids, which can lag behind new devices. */
+    info.description = (name[0] != '\0') ?
+                           string(name) :
+                           string_printf("AMD %s %s",
+                                         hipIsInstinctCDNA(num) ? "Instinct" : "GPU",
+                                         hipDeviceArch(num).c_str());
     info.num = num;
 
     info.has_nanovdb = true;

@@ -10,7 +10,11 @@
 #  include "kernel/device/hip/config.h"
 #  include "kernel/device/hip/globals.h"
 
-#  include "kernel/device/gpu/image.h"
+#  ifdef __KERNEL_HIP_SOFTWARE_TEXTURING__
+#    include "kernel/util/image.h"
+#  else
+#    include "kernel/device/gpu/image.h"
+#  endif
 #  include "kernel/device/gpu/kernel.h"
 
 #endif

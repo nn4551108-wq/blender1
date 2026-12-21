@@ -65,9 +65,19 @@ if(WITH_CYCLES_HIP_BINARIES AND WITH_CYCLES_DEVICE_HIP)
       set(hip_opt_flags "")
     endif()
 
+    # gfx9 (CDNA) kernels have functions beyond the 128 KiB branch range, and ROCm 7 can give
+    # the register pair reserved for their long branches s[30:31], the return address, so the
+    # functions never return. Keep in sync with hipArchKernelCompileFlags() in device/hip/util.h.
+    if(${arch} MATCHES "^gfx9")
+      set(hip_arch_flags -mllvm -amdgpu-long-branch-factor=0)
+    else()
+      set(hip_arch_flags "")
+    endif()
+
     set(hip_flags
       ${hip_flags}
       --offload-arch=${arch}
+      ${hip_arch_flags}
       ${HIP_HIPCC_FLAGS}
       --genco
       ${CMAKE_CURRENT_SOURCE_DIR}${hip_kernel_src}

@@ -340,7 +340,7 @@ ccl_device float4 kernel_image_interp(KernelGlobals kg,
 
   float2 xy = zero_float2();
 
-  if (tex.tile_descriptor_offset != UINT_MAX) {
+  if (tex.tile_descriptor_offset != KERNEL_TILE_LOAD_NONE) {
     /* Wrapping. */
     if (!kernel_image_tile_wrap(
             ExtensionType(tex.extension_s), ExtensionType(tex.extension_t), uv.val))
