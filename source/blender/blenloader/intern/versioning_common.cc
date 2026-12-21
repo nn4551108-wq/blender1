@@ -59,8 +59,11 @@ void version_material_add_default_shader_nodes(Main &bmain,
                                                Material &material,
                                                const char *frame_label)
 {
+  /* Users defined a material node tree, but deactivated it by disabling "Use Nodes". So we
+   * simulate the same effect by creating a new Material Output node and setting it to active. */
   bNodeTree *ntree = material.nodetree;
   if (ntree == nullptr) {
+    /* In case the material was created in Python API it might have been missing a node tree. */
     ntree = bke::node_tree_add_tree_embedded(
         &bmain, &material.id, "Material Node Tree Versioning", "ShaderNodeTree");
   }
@@ -77,7 +80,8 @@ void version_material_add_default_shader_nodes(Main &bmain,
   STRNCPY(frame->label, frame_label);
 
   {
-    /* For EEVEE, recreate the material properties using a Principled BSDF. */
+    /* For EEVEE, we use a principled BSDF shader because we need to recreate the metallic,
+     * specular and roughness properties of the material for use_nodes = false.*/
     bNode &new_output_eevee = version_node_add_empty(*ntree, "ShaderNodeOutputMaterial");
     bNodeSocket &output_surface_input = version_node_add_socket(
         *ntree, new_output_eevee, SOCK_IN, "NodeSocketShader", "Surface");
@@ -111,6 +115,8 @@ void version_material_add_default_shader_nodes(Main &bmain,
     specular_input.default_value_typed<bNodeSocketValueFloat>()->value = material.spec;
 
     if (old_output != nullptr) {
+      /* Position the newly created node after the old output. Assume the old output node is at
+       * the far right of the node tree. */
       shader_eevee.location[0] = old_output->location[0] + 1.5f * old_output->width;
       shader_eevee.location[1] = old_output->location[1];
     }
@@ -131,7 +137,8 @@ void version_material_add_default_shader_nodes(Main &bmain,
     version_node_add_socket(
         *ntree, new_output_cycles, SOCK_IN, "NodeSocketVector", "Displacement");
     version_node_add_socket(*ntree, new_output_cycles, SOCK_IN, "NodeSocketFloat", "Thickness");
-
+    /* We don't activate the output explicitly to avoid having two active outputs. We assume
+     * `node_tree.get_output_node('Cycles')` will return this node. */
     new_output_cycles.custom1 = SHD_OUTPUT_CYCLES;
 
     bNode &shader_cycles = *bke::node_add_static_node(nullptr, *ntree, SH_NODE_BSDF_DIFFUSE);

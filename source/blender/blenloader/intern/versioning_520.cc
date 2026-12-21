@@ -917,11 +917,11 @@ void blo_do_versions_520(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   /* Some Grease Pencil materials from older files can have use_nodes enabled
    * but no node tree. The 5.0 versioning skipped these materials, so create
    * the default shader setup here. */
-  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 502, 45)) {
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 502, 46)) {
     for (Material &material : bmain->materials) {
       if (material.gp_style != nullptr && material.nodetree == nullptr) {
         version_material_add_default_shader_nodes(
-            *bmain, material, "Versioning: Missing Grease Pencil Material Node Tree");
+            *bmain, material, RPT_("Versioning: Missing Grease Pencil Material Node Tree"));
       }
     }
   }
