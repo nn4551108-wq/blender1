@@ -1,2 +1,3 @@
 Referenced by issue #166250, Scene Strip Thumbnails cause infinite camera loop switch
 Referenced by issue #165951, VSE compositor: 0-value alpha in Mix Color node produces wrong output when using Strip's Alpha channel as factor
+Referenced by issue #125589, Window_manager invoked popup crashes blender if File Browser opens maximized
