@@ -9,3 +9,4 @@ Referenced by issue #82251, Outliner Material Drag&Drop GUI issue
 Referenced by issue #81675, renaming a collection in outliner triggers renaming mode for all meshes inside
 Referenced by issue #81555, Outliner object state filter does not update on selection change
 Referenced by issue #79987, Crash when joining objects
+Referenced by pull request #105903, fix #99584: Outliner selection not working correctly after undoing object deletion
