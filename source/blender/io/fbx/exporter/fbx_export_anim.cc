@@ -208,7 +208,7 @@ struct PropertyTrack {
   std::string name;
   /* Original IDs whose Actions animate the property. */
   Vector<const ID *> owners;
-  /* Evaluates the current value, in exported units. */
+  /* Evaluates the current value in exported units. Empty for properties sampled as a group. */
   std::function<double3()> sample;
   int components = 1;
   double unit = 1.0;
@@ -216,6 +216,20 @@ struct PropertyTrack {
   bool stepped = false;
   double3 initial; /* Static value, as written to the file. */
   SampledCurve curve;
+
+  void add_sample(const SampleTimes &times, const double3 &value)
+  {
+    for (int c = 0; c < components; c++) {
+      curve.differs_from_initial |= std::abs(value[c] - initial[c]) > 1e-6 * unit;
+    }
+    curve.add_sample(times, value, components, unit, stepped);
+  }
+};
+
+/* Sample all properties of a camera or light together, once per frame. */
+struct PropertyGroup {
+  IndexRange tracks;
+  std::function<Vector<FbxAnimatableValue>()> get_values;
 };
 
 struct ShapeTrack {
@@ -230,6 +244,7 @@ struct AnimTracks {
   Vector<TransformTrack> transforms;
   Vector<ShapeTrack> shapes;
   Vector<PropertyTrack> properties;
+  Vector<PropertyGroup> property_groups;
 };
 
 struct TransformChannel {
@@ -574,19 +589,18 @@ static void add_value_tracks(AnimTracks &tracks,
                              std::function<Vector<FbxAnimatableValue>()> get_values)
 {
   const Vector<FbxAnimatableValue> values = get_values();
-  for (const int64_t i : values.index_range()) {
+  const IndexRange range(tracks.properties.size(), values.size());
+  tracks.property_groups.append({range, std::move(get_values)});
+  for (const FbxAnimatableValue &value : values) {
     PropertyTrack track;
     track.element = element;
-    track.name = values[i].name;
+    track.name = value.name;
     track.owners.append(&owner);
-    track.components = values[i].components;
-    track.unit = values[i].unit;
-    track.curve_scale = values[i].curve_scale;
-    track.sample = [get_values, i]() {
-      const Vector<FbxAnimatableValue> values = get_values();
-      return i < values.size() ? values[i].value : double3(0.0);
-    };
-    add_track(tracks, std::move(track));
+    track.components = value.components;
+    track.unit = value.unit;
+    track.curve_scale = value.curve_scale;
+    track.initial = value.value;
+    tracks.properties.append(std::move(track));
   }
 }
 
@@ -808,12 +822,17 @@ static bool bake_animation(FbxExportContext &ctx,
           *DEG_get_evaluated(ctx.depsgraph, track.key), track, times, shape_weights);
     }
     for (PropertyTrack &track : tracks.properties) {
-      const double3 value = track.sample();
-      for (int c = 0; c < track.components; c++) {
-        track.curve.differs_from_initial |= std::abs(value[c] - track.initial[c]) >
-                                            1e-6 * track.unit;
+      if (track.sample) {
+        track.add_sample(times, track.sample());
       }
-      track.curve.add_sample(times, value, track.components, track.unit, track.stepped);
+    }
+    for (const PropertyGroup &group : tracks.property_groups) {
+      const Vector<FbxAnimatableValue> values = group.get_values();
+      MutableSpan<PropertyTrack> properties = tracks.properties.as_mutable_span().slice(
+          group.tracks);
+      for (const int64_t i : properties.index_range()) {
+        properties[i].add_sample(times, i < values.size() ? values[i].value : double3(0.0));
+      }
     }
   }
 
