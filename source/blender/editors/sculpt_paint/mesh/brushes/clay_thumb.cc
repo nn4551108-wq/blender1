@@ -172,7 +172,8 @@ void do_clay_thumb_brush(const Depsgraph &depsgraph,
         ss.cache->clay_thumb_brush.front_angle, 0.0f, 60.0f);
   }
 
-  const float4x4 mat = math::invert(calc_brush_local_matrix(*ss.cache, brush, normal));
+  const float4x4 mat = math::invert(calc_brush_local_matrix(
+      normal, ss.cache->stroke_motion_normal_symm, ss.cache->location_symm, 1.0f));
 
   float3 normal_tilt;
   rotate_v3_v3v3fl(

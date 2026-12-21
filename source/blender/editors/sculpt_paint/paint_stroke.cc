@@ -315,7 +315,9 @@ bool PaintStroke::update(bContext *C,
 
     paint_runtime.anchored_size = paint_runtime.pixel_radius = sqrtf(dx * dx + dy * dy);
 
-    paint_runtime.brush_rotation = atan2f(dy, dx) + float(0.5f * M_PI);
+    const float rotation = atan2f(dy, dx) + float(0.5f * M_PI);
+    paint_runtime.brush_rotation = rotation;
+    paint_runtime.last_rake_angle = rotation;
 
     if (brush.flag & BRUSH_EDGE_TO_EDGE) {
       halfway[0] = dx * 0.5f + initial_mouse_[0];
@@ -1293,7 +1295,9 @@ bool PaintStroke::curve_end(bContext *C, wmOperator *op)
                                     sizeof(float[2]));
     }
 
-    if (br.tip_settings.flags & BRUSH_TIP_RAKE) {
+    if ((br.tip_settings.flags & BRUSH_TIP_RAKE) ||
+        bke::paint::needs_stroke_rake_rotation(this->paint_mode, br))
+    {
       do_rake = true;
       for (int j = 0; j < 2; j++) {
         BKE_curve_forward_diff_tangent_bezier(pcp->bez.vec[1][j],
@@ -1545,7 +1549,9 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
       paint_stroke_line_constrain(this->last_mouse_position, this->constrained_pos, mouse);
     }
     if (stroke_started_ && (first_modal || ISMOUSE_MOTION(event->type))) {
-      if (br->tip_settings.flags & BRUSH_TIP_RAKE) {
+      if ((br->tip_settings.flags & BRUSH_TIP_RAKE) ||
+          bke::paint::needs_stroke_rake_rotation(mode, *br))
+      {
         copy_v2_v2(paint_runtime.last_rake, this->last_mouse_position);
       }
       BKE_paint_calculate_rake_rotation(*paint, mode, *br, mouse, true, true);

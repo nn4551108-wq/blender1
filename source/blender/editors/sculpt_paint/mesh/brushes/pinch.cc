@@ -244,8 +244,10 @@ void do_pinch_brush(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
 
-  const float4x4 mat = math::invert(
-      calc_brush_local_matrix(*ss.cache, brush, ss.cache->sculpt_normal_symm));
+  const float4x4 mat = math::invert(calc_brush_local_matrix(ss.cache->sculpt_normal_symm,
+                                                            ss.cache->stroke_motion_normal_symm,
+                                                            ss.cache->location_symm,
+                                                            1.0f));
   const std::array<float3, 2> stroke_xz{math::normalize(mat.x_axis()),
                                         math::normalize(mat.z_axis())};
 

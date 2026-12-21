@@ -1970,6 +1970,13 @@ bool supports_symmetry_tiling(const PaintMode paint_mode, const Brush &brush)
   BLI_assert_unreachable();
   return false;
 }
+bool needs_stroke_rake_rotation(const PaintMode mode, const Brush &brush)
+{
+  return mode == PaintMode::Sculpt && ELEM(brush.sculpt_brush_type,
+                                           SCULPT_BRUSH_TYPE_CLAY_THUMB,
+                                           SCULPT_BRUSH_TYPE_PINCH,
+                                           SCULPT_BRUSH_TYPE_MULTIPLANE_SCRAPE);
+}
 }  // namespace bke::paint
 
 float BKE_paint_grid_paint_mask(const GridPaintMask *gpm, uint level, uint x, uint y)
@@ -2020,6 +2027,9 @@ void BKE_paint_update_brush_rake_rotation(Paint &paint,
                                           float rotation)
 {
   bke::PaintRuntime &paint_runtime = *paint.runtime;
+  if (bke::paint::needs_stroke_rake_rotation(mode, brush)) {
+    paint_runtime.last_rake_angle = rotation;
+  }
   paint_runtime.brush_rotation = paint_rake_rotation_active(mode, brush) ? rotation : 0.0f;
 }
 
@@ -2033,7 +2043,9 @@ bool BKE_paint_calculate_rake_rotation(Paint &paint,
   bke::PaintRuntime &paint_runtime = *paint.runtime;
 
   bool ok = false;
-  if (paint_rake_rotation_active(mode, brush)) {
+  if (paint_rake_rotation_active(mode, brush) ||
+      bke::paint::needs_stroke_rake_rotation(mode, brush))
+  {
     const float r = paint_rake_rotation_spacing(paint, brush, in_stroke, is_first_dab);
     float rotation;
 

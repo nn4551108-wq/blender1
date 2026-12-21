@@ -3546,6 +3546,7 @@ void cache_calc_brushdata_symm(StrokeCache &cache,
   cache.initial_location_symm = symmetry_flip(cache.initial_location, symm);
   cache.initial_normal_symm = symmetry_flip(cache.initial_normal, symm);
   cache.tip_motion_normal_symm = symmetry_flip(cache.tip_motion_normal, symm);
+  cache.stroke_motion_normal_symm = symmetry_flip(cache.stroke_motion_normal, symm);
 
   /* XXX This reduces the length of the grab delta if it approaches the line of symmetry
    * XXX However, a different approach appears to be needed. */
@@ -3579,6 +3580,7 @@ void cache_calc_brushdata_symm(StrokeCache &cache,
   mul_m4_v3(cache.symm_rot_mat.ptr(), cache.initial_location_symm);
   mul_m4_v3(cache.symm_rot_mat.ptr(), cache.initial_normal_symm);
   mul_m4_v3(cache.symm_rot_mat.ptr(), cache.tip_motion_normal_symm);
+  mul_m4_v3(cache.symm_rot_mat.ptr(), cache.stroke_motion_normal_symm);
 
   if (cache.supports_gravity) {
     cache.gravity_direction_symm = symmetry_flip(cache.gravity_direction, symm);
@@ -5458,6 +5460,8 @@ static void stroke_cache_update(ViewContext &vc,
 
   /* Calculate brush's 3D normal direction from screen-space rotation. */
   cache.tip_motion_normal = calc_motion_normal_from_angle(*cache.vc, cache.location, tip_rotation);
+  cache.stroke_motion_normal = calc_motion_normal_from_angle(
+      *cache.vc, cache.location, paint_runtime.last_rake_angle);
 
   cache.iteration_count++;
 }

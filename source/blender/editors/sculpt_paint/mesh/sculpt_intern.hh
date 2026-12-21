@@ -285,6 +285,8 @@ struct StrokeCache {
 
   float3 tip_motion_normal = float3(0);
   float3 tip_motion_normal_symm = float3(0);
+  float3 stroke_motion_normal = float3(0);
+  float3 stroke_motion_normal_symm = float3(0);
   float3 grab_delta = float3(0);
   float3 grab_delta_symm = float3(0);
   float3 old_grab_location = float3(0);

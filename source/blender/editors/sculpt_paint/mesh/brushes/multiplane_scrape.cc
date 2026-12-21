@@ -580,7 +580,7 @@ void do_multiplane_scrape_brush(const Depsgraph &depsgraph,
 
   /* Init brush local space matrix. */
   const float4x4 mat = calc_brush_local_matrix(
-      area_normal, ss.cache->tip_motion_normal_symm, ss.cache->location_symm, 1.0f);
+      area_normal, ss.cache->stroke_motion_normal_symm, ss.cache->location_symm, 1.0f);
   const float4x4 mat_inv = math::invert(mat);
 
   /* Update matrix for the cursor preview. */
