@@ -431,7 +431,6 @@ BLI_INLINE ft_pix blf_kerning(FontBLF *font,
 /**
  * Wrap #BLI_str_utf8_as_unicode_step_safe, composing decomposed (NFD) Hangul into syllables.
  * Needed as fonts give each Jamo a full advance, see #168149.
- * For the calculation, see "Conjoining Jamo Behavior" in the Unicode standard.
  */
 static uint blf_utf8_step_compose_hangul(const char *str, const size_t str_len, size_t *i_p)
 {
@@ -449,6 +448,9 @@ static uint blf_utf8_step_compose_hangul(const char *str, const size_t str_len, 
     return 0;
   };
 
+  /* Compose Hangul Jamo into syllables,
+   * see "Conjoining Jamo Behavior" (section 3.12) in the Unicode standard:
+   * https://www.unicode.org/versions/Unicode13.0.0/ch03.pdf#G24646 */
   if (charcode >= 0x1100 && charcode <= 0x1112) {
     if (const uint vowel = step_if_in_range(0x1161, 0x1175)) {
       charcode = 0xAC00 + ((charcode - 0x1100) * 21 + (vowel - 0x1161)) * 28;
