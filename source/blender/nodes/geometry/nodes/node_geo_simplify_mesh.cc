@@ -339,6 +339,8 @@ static Set<int> find_tris_covering_kept_faces(const Mesh &mesh,
  * face (see #find_tris_covering_kept_faces). meshoptimizer only sees corner fans, so it can create
  * a pair of triangles with opposite winding on different fans of the same vertices. It never
  * creates triangles with a repeated vertex, because it removes triangles with a repeated position.
+ * They can only come through from an invalid input face that repeats a vertex, which is not
+ * supported.
  */
 static IndexMask find_unique_triangles(const Mesh &mesh,
                                        const IndexMask &kept_faces,
@@ -887,6 +889,8 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
     options |= meshopt_SimplifyRegularize;
   }
 
+  /* With Ratio 0 and a large Error, all selected faces can be removed, so the result can be empty.
+   * This is intended, no triangle is kept just so that something is left. */
   Array<int3> new_fan_tris(fan_tris.size());
   const int new_indices_num = meshopt_simplifyWithAttributes(
       new_fan_tris.as_mutable_span().cast<int>().data(),
