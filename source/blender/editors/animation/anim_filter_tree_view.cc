@@ -697,6 +697,8 @@ static void channel_slider_autokey_callback(bContext *C, void *channel_voidp, vo
     return;
   }
 
+  /* There are only two animation channel types, so if it wasn't a summary, it must be data. */
+  BLI_assert(channel.type() == AnimationChannelType::DATA);
   if (channel.type() != AnimationChannelType::DATA) {
     return;
   }
