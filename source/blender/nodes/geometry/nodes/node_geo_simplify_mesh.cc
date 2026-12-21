@@ -390,21 +390,14 @@ static void fill_face_offsets(const OffsetIndices<int> src_faces,
 }
 
 /** The input face of every result face, the source of its attributes. */
-static Array<int> calc_dst_to_src_face(const Mesh &mesh,
-                                       const IndexMask &kept_faces,
-                                       const Span<int3> new_corner_tris,
+static Array<int> calc_dst_to_src_face(const IndexMask &kept_faces,
+                                       const Span<int> new_tri_faces,
                                        const IndexMask &new_tris)
 {
-  const RankedBitSpan corner_to_face = mesh.corner_to_face_map();
   Array<int> dst_to_src_face(kept_faces.size() + new_tris.size());
   kept_faces.to_indices(dst_to_src_face.as_mutable_span().take_front(kept_faces.size()));
-  MutableSpan<int> tri_to_src_face = dst_to_src_face.as_mutable_span().drop_front(
-      kept_faces.size());
-  new_tris.foreach_index(
-      [&](const int tri, const int pos) {
-        tri_to_src_face[pos] = corner_to_face.rank(new_corner_tris[tri][0]);
-      },
-      exec_mode::grain_size(4096));
+  array_utils::gather(
+      new_tri_faces, new_tris, dst_to_src_face.as_mutable_span().drop_front(kept_faces.size()));
   return dst_to_src_face;
 }
 
@@ -560,12 +553,13 @@ static void copy_edge_attributes(const Mesh &src_mesh,
 
 /**
  * Build the result mesh: unselected faces are copied as they are, followed by the simplified
- * triangles (as corners of the input). Vertices of the input that are not used by any face are
- * kept, with the loose edges.
+ * triangles (as corners of the input, with the input face of each). Vertices of the input that are
+ * not used by any face are kept, with the loose edges.
  */
 static Mesh *build_result(const Mesh &src_mesh,
                           const IndexMask &kept_faces,
                           const Span<int3> new_corner_tris,
+                          const Span<int> new_tri_faces,
                           const Span<int> corner_to_fan,
                           const bke::AttributeFilter &attribute_filter)
 {
@@ -591,8 +585,7 @@ static Mesh *build_result(const Mesh &src_mesh,
   bke::MutableAttributeAccessor dst_attributes = dst_mesh->attributes_for_write();
   fill_face_offsets(src_faces, kept_faces, kept_corners, dst_mesh->face_offsets_for_write());
   const OffsetIndices<int> dst_faces = dst_mesh->faces();
-  const Array<int> dst_to_src_face = calc_dst_to_src_face(
-      src_mesh, kept_faces, new_corner_tris, new_tris);
+  const Array<int> dst_to_src_face = calc_dst_to_src_face(kept_faces, new_tri_faces, new_tris);
   const Array<int> dst_to_src_corner = calc_dst_to_src_corner(
       src_faces, dst_faces, kept_faces, new_corner_tris, new_tris);
 
@@ -649,17 +642,17 @@ static Mesh *build_result(const Mesh &src_mesh,
   return dst_mesh;
 }
 
-/** The triangles of the selected faces, with corner fans as their vertices. */
-static Array<int3> calc_fan_tris(const OffsetIndices<int> src_faces,
-                                 const Span<int3> corner_tris,
-                                 const Span<int> corner_to_fan,
-                                 const IndexMask &selection)
+/**
+ * The triangles of the selected faces, as corners. When all faces are selected, these are the
+ * triangles of the mesh, otherwise they are copied to \a r_data.
+ */
+static Span<int3> calc_selected_tris(const OffsetIndices<int> src_faces,
+                                     const Span<int3> corner_tris,
+                                     const IndexMask &selection,
+                                     Array<int3> &r_data)
 {
   if (selection.size() == src_faces.size()) {
-    Array<int3> fan_tris(corner_tris.size());
-    array_utils::gather(
-        corner_to_fan, corner_tris.cast<int>(), fan_tris.as_mutable_span().cast<int>());
-    return fan_tris;
+    return corner_tris;
   }
   Array<int> tri_offsets_data(selection.size() + 1);
   selection.foreach_index(
@@ -669,18 +662,85 @@ static Array<int3> calc_fan_tris(const OffsetIndices<int> src_faces,
       exec_mode::grain_size(4096));
   const OffsetIndices<int> tri_offsets = offset_indices::accumulate_counts_to_offsets(
       tri_offsets_data);
-  Array<int3> fan_tris(tri_offsets.total_size());
+  r_data.reinitialize(tri_offsets.total_size());
   selection.foreach_index(
       [&](const int face, const int pos) {
-        const IndexRange src_range = bke::mesh::face_triangles_range(src_faces, face);
-        MutableSpan<int3> dst = fan_tris.as_mutable_span().slice(tri_offsets[pos]);
-        for (const int i : src_range.index_range()) {
-          const int3 &tri = corner_tris[src_range[i]];
-          dst[i] = int3(corner_to_fan[tri[0]], corner_to_fan[tri[1]], corner_to_fan[tri[2]]);
-        }
+        r_data.as_mutable_span()
+            .slice(tri_offsets[pos])
+            .copy_from(corner_tris.slice(bke::mesh::face_triangles_range(src_faces, face)));
       },
       exec_mode::grain_size(1024));
-  return fan_tris;
+  return r_data;
+}
+
+/**
+ * How well a selected triangle matches a result triangle, both with corner fans as their
+ * vertices: two points for every shared corner fan, and one more when they share an edge in the
+ * same direction, which puts them on the same side of that edge.
+ */
+static int calc_match_score(const int3 &src_fans, const int3 &new_fans)
+{
+  int score = 0;
+  bool same_edge = false;
+  for (const int i : IndexRange(3)) {
+    for (const int j : IndexRange(3)) {
+      if (new_fans[i] == src_fans[j]) {
+        score += 2;
+        same_edge |= new_fans[(i + 1) % 3] == src_fans[(j + 1) % 3];
+      }
+    }
+  }
+  return same_edge ? score + 1 : score;
+}
+
+/**
+ * The selected triangle that every result triangle replaces, the source of its attributes: the
+ * one with the best #calc_match_score, or the one with the lowest index among equally good ones.
+ * meshoptimizer only moves vertices onto other vertices, so triangles that it did not change find
+ * themselves, and other triangles find one they could have come from, on the same side of a
+ * shared edge when there is one.
+ */
+static Array<int> find_source_tris(const Span<int3> fan_tris,
+                                   const int fans_num,
+                                   const Span<int3> new_fan_tris)
+{
+  /* The selected triangles of every corner fan, as positions in the #fan_tris values. */
+  Array<int> offsets;
+  Array<int> indices;
+  const GroupedSpan<int> fan_to_tri_corners = offset_indices::build_groups_from_indices(
+      fan_tris.cast<int>(), fans_num, offsets, indices);
+  Array<int> src_tris(new_fan_tris.size());
+  threading::parallel_for(new_fan_tris.index_range(), 1024, [&](const IndexRange range) {
+    for (const int new_tri : range) {
+      const int3 &new_fans = new_fan_tris[new_tri];
+      int best_tri = -1;
+      int best_score = 0;
+      int3 fans_by_size = new_fans;
+      std::sort(&fans_by_size[0], &fans_by_size[0] + 3, [&](const int a, const int b) {
+        return fan_to_tri_corners[a].size() < fan_to_tri_corners[b].size();
+      });
+      for (const int i : IndexRange(3)) {
+        /* Triangles that share two corner fans have one of the two fans with the fewest
+         * triangles, so once one of them is found, the last fan only has worse matches. Skipping
+         * it keeps corner fans with many triangles fast. */
+        if (i == 2 && best_score >= 4) {
+          break;
+        }
+        for (const int tri_corner : fan_to_tri_corners[fans_by_size[i]]) {
+          const int tri = tri_corner / 3;
+          const int score = calc_match_score(fan_tris[tri], new_fans);
+          if (score > best_score || (score == best_score && tri < best_tri)) {
+            best_tri = tri;
+            best_score = score;
+          }
+        }
+      }
+      /* meshoptimizer only uses corner fans of the selected triangles. */
+      BLI_assert(best_tri != -1);
+      src_tris[new_tri] = best_tri;
+    }
+  });
+  return src_tris;
 }
 
 static Mesh *simplify_mesh(const Mesh &src_mesh,
@@ -720,8 +780,13 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
     fan_positions[fan] = positions[corner_verts[fans.fan_to_corner[fan]]];
   }
   /* Only the triangles of selected faces are simplified, so the ratio applies to them. */
-  const Array<int3> fan_tris = calc_fan_tris(
-      src_faces, corner_tris, fans.corner_to_fan, selection);
+  Array<int3> selected_tris_data;
+  const Span<int3> selected_tris = calc_selected_tris(
+      src_faces, corner_tris, selection, selected_tris_data);
+  Array<int3> fan_tris(selected_tris.size());
+  array_utils::gather(fans.corner_to_fan.as_span(),
+                      selected_tris.cast<int>(),
+                      fan_tris.as_mutable_span().cast<int>());
 
   /* The vertices of unselected faces stay where they are, so their faces stay connected. */
   IndexMaskMemory memory;
@@ -809,11 +874,23 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
       nullptr);
   const int new_tris_num = new_indices_num / 3;
 
+  const Span<int3> result_fan_tris = new_fan_tris.as_span().take_front(new_tris_num);
   Array<int3> new_corner_tris(new_tris_num);
   array_utils::gather(fans.fan_to_corner.as_span(),
-                      new_fan_tris.as_span().take_front(new_tris_num).cast<int>(),
+                      result_fan_tris.cast<int>(),
                       new_corner_tris.as_mutable_span().cast<int>());
-  return build_result(src_mesh, kept_faces, new_corner_tris, fans.corner_to_fan, attribute_filter);
+
+  /* Result triangles get the face attributes of the selected triangle they replace. */
+  const Array<int> src_tris = find_source_tris(fan_tris, fans_num, result_fan_tris);
+  const RankedBitSpan corner_to_face = src_mesh.corner_to_face_map();
+  Array<int> new_tri_faces(new_tris_num);
+  threading::parallel_for(new_tri_faces.index_range(), 4096, [&](const IndexRange range) {
+    for (const int tri : range) {
+      new_tri_faces[tri] = corner_to_face.rank(selected_tris[src_tris[tri]][0]);
+    }
+  });
+  return build_result(
+      src_mesh, kept_faces, new_corner_tris, new_tri_faces, fans.corner_to_fan, attribute_filter);
 }
 
 #endif /* WITH_MESHOPTIMIZER */
