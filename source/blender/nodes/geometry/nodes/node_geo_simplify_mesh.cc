@@ -4,6 +4,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <mutex>
+
+#include <fmt/format.h>
 
 #include "BKE_anonymous_attribute_id.hh"
 #include "BKE_attribute.hh"
@@ -19,9 +23,11 @@
 #include "BLI_map.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_vector.hh"
+#include "BLI_mutex.hh"
 #include "BLI_ordered_edge.hh"
 #include "BLI_set.hh"
 #include "BLI_task.hh"
+#include "BLI_vector_set.hh"
 #include "DNA_mesh_types.h"
 #include "DNA_meshdata_types.h"
 
@@ -172,10 +178,10 @@ static CornerFans build_corner_fans(const Mesh &mesh, const Span<int> protected_
 }
 
 /**
- * The UV maps that are kept, in storage order. UV maps that are not copied to the result
- * (anonymous attributes that nothing reads later) must not change it.
+ * The names of the UV maps that are kept, in storage order. UV maps that are not copied to the
+ * result (anonymous attributes that nothing reads later) must not change it.
  */
-static Vector<VArraySpan<float2>> uv_maps(const Mesh &mesh,
+static Vector<StringRefNull> uv_map_names(const Mesh &mesh,
                                           const bke::AttributeFilter &attribute_filter)
 {
   /* meshoptimizer supports up to 32 attribute values per vertex. */
@@ -187,11 +193,23 @@ static Vector<VArraySpan<float2>> uv_maps(const Mesh &mesh,
     }
     names.append(name);
   }
-  Vector<VArraySpan<float2>> maps;
-  for (const StringRefNull name : names.as_span().take_front(max_uv_maps)) {
-    maps.append(*mesh.attributes().lookup<float2>(name, bke::AttrDomain::Corner));
-  }
-  return maps;
+  names.resize(std::min<int64_t>(names.size(), max_uv_maps));
+  return names;
+}
+
+static bool uvs_are_finite(const Span<float2> uv)
+{
+  return threading::parallel_reduce(
+      uv.index_range(),
+      4096,
+      true,
+      [&](const IndexRange range, bool finite) {
+        for (const float2 &value : uv.slice(range)) {
+          finite &= std::isfinite(value.x) && std::isfinite(value.y);
+        }
+        return finite;
+      },
+      std::logical_and<>());
 }
 
 /** The length on the surface of one unit of the UV map, from the areas of all triangles. */
@@ -751,7 +769,8 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
                            const float uv_weight,
                            const IndexMask &locked_vertices,
                            const IndexMask &protected_edges,
-                           const bool regularize)
+                           const bool regularize,
+                           Vector<std::string> &r_invalid_uv_maps)
 {
   const Span<float3> positions = src_mesh.vert_positions();
   const OffsetIndices<int> src_faces = src_mesh.faces();
@@ -832,11 +851,22 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
         meshopt_simplifyScale(
             reinterpret_cast<const float *>(fan_positions.data()), fans_num, sizeof(float3)),
         1e-12f);
-    const Vector<VArraySpan<float2>> maps = uv_maps(src_mesh, attribute_filter);
-    for (const int map : maps.index_range()) {
-      uv_weights.append_n_times(
-          uv_weight * uv_length_scale(positions, corner_verts, corner_tris, maps[map]) / extent,
-          2);
+    const bke::AttributeAccessor attributes = src_mesh.attributes();
+    Vector<VArraySpan<float2>> maps;
+    for (const StringRefNull name : uv_map_names(src_mesh, attribute_filter)) {
+      VArraySpan<float2> map = *attributes.lookup<float2>(name, bke::AttrDomain::Corner);
+      /* meshoptimizer needs finite values. */
+      if (!uvs_are_finite(map)) {
+        r_invalid_uv_maps.append(name);
+        continue;
+      }
+      const float weight = uv_weight * uv_length_scale(positions, corner_verts, corner_tris, map) /
+                           extent;
+      /* The weight is not finite when positions are not. Maps without area add nothing. */
+      if (std::isfinite(weight) && weight > 0.0f) {
+        maps.append(std::move(map));
+        uv_weights.append_n_times(weight, 2);
+      }
     }
     fan_uvs.reinitialize(int64_t(fans_num) * uv_weights.size());
     for (const int fan : IndexRange(fans_num)) {
@@ -916,6 +946,8 @@ static void node_geo_exec(GeoNodeExecParams params)
       "Protected Edge"_ustr);
   const bool regularize = params.extract_input<bool>("Regularize"_ustr);
 
+  Mutex invalid_uv_maps_mutex;
+  VectorSet<std::string> invalid_uv_maps;
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
     const Mesh *src_mesh = geometry_set.get_mesh();
     if (!src_mesh || src_mesh->faces_num == 0) {
@@ -946,6 +978,7 @@ static void node_geo_exec(GeoNodeExecParams params)
     edge_evaluator.evaluate();
     const IndexMask protected_edges = edge_evaluator.get_evaluated_as_mask(0);
 
+    Vector<std::string> mesh_invalid_uv_maps;
     Mesh *mesh = simplify_mesh(*src_mesh,
                                selection,
                                attribute_filter,
@@ -954,11 +987,21 @@ static void node_geo_exec(GeoNodeExecParams params)
                                uv_weight,
                                locked_vertices,
                                protected_edges,
-                               regularize);
+                               regularize,
+                               mesh_invalid_uv_maps);
     geometry::debug_randomize_mesh_order(mesh);
 
     geometry_set.replace_mesh(mesh);
+    if (!mesh_invalid_uv_maps.is_empty()) {
+      std::scoped_lock lock(invalid_uv_maps_mutex);
+      invalid_uv_maps.add_multiple(mesh_invalid_uv_maps);
+    }
   });
+  for (const std::string &name : invalid_uv_maps) {
+    params.error_message_add(
+        NodeWarningType::Warning,
+        fmt::format(fmt::runtime(TIP_("UV map \"{}\" has invalid values and is ignored")), name));
+  }
 #else
   params.error_message_add(NodeWarningType::Error,
                            TIP_("Disabled, Blender was compiled without meshoptimizer"));
