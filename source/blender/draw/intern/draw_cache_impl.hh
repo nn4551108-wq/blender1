@@ -27,6 +27,7 @@ class View;
 namespace gpu {
 class Batch;
 class BottomLevelAS;
+class IndexBuf;
 class UniformBuf;
 class VertBuf;
 }  // namespace gpu
@@ -106,14 +107,6 @@ void DRW_mesh_batch_cache_free_old(Mesh *mesh, int ctime);
 void DRW_curves_batch_cache_free_old(Curves *curves, int ctime);
 void DRW_pointcloud_batch_cache_free_old(PointCloud *pointcloud, int ctime);
 void DRW_gsplat_batch_cache_free_old(PointCloud *pointcloud, int ctime);
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Generic
- * \{ */
-
-void DRW_vertbuf_create_wiredata(gpu::VertBuf *vbo, int vert_len);
 
 /** \} */
 
@@ -270,6 +263,8 @@ Batch *DRW_mesh_batch_cache_get_verts_with_select_id(Mesh &mesh);
  * \{ */
 
 Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh);
+/** Only edges with angles above the scene's wireframe threshold. */
+Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh, const Scene &scene);
 
 /** \} */
 
