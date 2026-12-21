@@ -221,15 +221,109 @@ static float uv_length_scale(const Span<float3> positions,
 }
 
 /**
- * Skip triangles with the same vertices as an earlier one. meshoptimizer only sees corner fans,
- * so it can create a pair of triangles with opposite winding on different fans of the same
- * vertices. It never creates triangles with a repeated vertex, because it removes triangles with
- * a repeated position.
+ * Result triangles that cover an unselected face: together they are a triangulation of the face,
+ * on its vertices. meshoptimizer does not see unselected faces, so it can collapse selected faces
+ * that close an unselected one onto its vertices, which gives a second layer on the face.
+ * Triangles that only cover a part of an unselected face are kept, because removing them would
+ * open a hole. Triangles on the vertices of a selected face are kept too, because they are not
+ * new: the node does not fix a second layer that is already in the input.
+ *
+ * \param sorted_verts: The vertices of every result triangle, in ascending order.
+ * \param tris: The result triangles to check.
  */
-static IndexMask find_unique_triangles(const Span<int> corner_verts,
+static Set<int> find_tris_covering_kept_faces(const Mesh &mesh,
+                                              const IndexMask &kept_faces,
+                                              const Span<int3> sorted_verts,
+                                              const Span<int> tris)
+{
+  const OffsetIndices<int> faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
+  const GroupedSpan<int> vert_to_face = mesh.vert_to_face_map();
+  Array<bool> face_kept(faces.size(), false);
+  kept_faces.to_bools(face_kept);
+
+  /* Searches the shorter list, so large faces and vertices with many faces stay fast. */
+  const auto face_has_vert = [&](const int face, const int vert) {
+    const Span<int> face_verts = corner_verts.slice(faces[face]);
+    const Span<int> vert_faces = vert_to_face[vert];
+    return face_verts.size() < vert_faces.size() ? face_verts.contains(vert) :
+                                                   vert_faces.contains(face);
+  };
+  /* An unselected face that has all vertices of the triangle, or -1 when there is none or when a
+   * selected face has them too. */
+  Array<int> tri_to_kept_face(tris.size(), -1);
+  threading::parallel_for(tris.index_range(), 4096, [&](const IndexRange range) {
+    for (const int i : range) {
+      const int3 &verts = sorted_verts[tris[i]];
+      /* Faces with all vertices of the triangle are around the vertex with the fewest faces. */
+      const int vert = *std::min_element(&verts[0], &verts[0] + 3, [&](const int a, const int b) {
+        return vert_to_face[a].size() < vert_to_face[b].size();
+      });
+      for (const int face : vert_to_face[vert]) {
+        if (!face_has_vert(face, verts[0]) || !face_has_vert(face, verts[1]) ||
+            !face_has_vert(face, verts[2]))
+        {
+          continue;
+        }
+        if (!face_kept[face]) {
+          tri_to_kept_face[i] = -1;
+          break;
+        }
+        tri_to_kept_face[i] = face;
+      }
+    }
+  });
+  Map<int, Vector<int>> kept_face_tris;
+  for (const int i : tris.index_range()) {
+    if (tri_to_kept_face[i] != -1) {
+      kept_face_tris.lookup_or_add_default(tri_to_kept_face[i]).append(tris[i]);
+    }
+  }
+
+  /* The triangles cover the face when they are as many as in a triangulation of it, use every
+   * edge of the face once, and every other edge twice. */
+  Set<int> covering_tris;
+  for (const auto item : kept_face_tris.items()) {
+    const IndexRange face_corners = faces[item.key];
+    const Span<int> face_tris = item.value;
+    if (face_tris.size() != face_corners.size() - 2) {
+      continue;
+    }
+    Map<OrderedEdge, int> edge_uses;
+    for (const int tri : face_tris) {
+      const int3 &verts = sorted_verts[tri];
+      for (const int i : IndexRange(3)) {
+        edge_uses.lookup_or_add(OrderedEdge(verts[i], verts[(i + 1) % 3]), 0)++;
+      }
+    }
+    bool covers = true;
+    for (const int corner : face_corners) {
+      const int next_corner = bke::mesh::face_corner_next(face_corners, corner);
+      covers &= edge_uses.pop_default(OrderedEdge(corner_verts[corner], corner_verts[next_corner]),
+                                      0) == 1;
+    }
+    for (const int uses : edge_uses.values()) {
+      covers &= uses == 2;
+    }
+    if (covers) {
+      covering_tris.add_multiple(face_tris);
+    }
+  }
+  return covering_tris;
+}
+
+/**
+ * Skip triangles with the same vertices as an earlier one, and triangles that cover an unselected
+ * face (see #find_tris_covering_kept_faces). meshoptimizer only sees corner fans, so it can create
+ * a pair of triangles with opposite winding on different fans of the same vertices. It never
+ * creates triangles with a repeated vertex, because it removes triangles with a repeated position.
+ */
+static IndexMask find_unique_triangles(const Mesh &mesh,
+                                       const IndexMask &kept_faces,
                                        const Span<int3> new_corner_tris,
                                        IndexMaskMemory &memory)
 {
+  const Span<int> corner_verts = mesh.corner_verts();
   Array<int3> sorted_verts(new_corner_tris.size());
   threading::parallel_for(new_corner_tris.index_range(), 4096, [&](const IndexRange range) {
     for (const int tri : range) {
@@ -246,6 +340,12 @@ static IndexMask find_unique_triangles(const Span<int> corner_verts,
                                        sorted_verts.index_range(),
                                        tri_groups.as_mutable_span(),
                                        &unique_tris);
+
+  if (!kept_faces.is_empty()) {
+    const Set<int> covering_tris = find_tris_covering_kept_faces(
+        mesh, kept_faces, sorted_verts, unique_tris);
+    unique_tris.remove_if([&](const int tri) { return covering_tris.contains(tri); });
+  }
   return IndexMask::from_indices(unique_tris.as_span(), memory);
 }
 
@@ -475,7 +575,7 @@ static Mesh *build_result(const Mesh &src_mesh,
   const bke::AttributeAccessor src_attributes = src_mesh.attributes();
 
   IndexMaskMemory memory;
-  const IndexMask new_tris = find_unique_triangles(src_corner_verts, new_corner_tris, memory);
+  const IndexMask new_tris = find_unique_triangles(src_mesh, kept_faces, new_corner_tris, memory);
   const Array<bool> vert_used = calc_used_verts(src_mesh, kept_faces, new_corner_tris, new_tris);
   const IndexMask vert_mask = IndexMask::from_bools(vert_used, memory);
   Array<int> src_to_dst_vert(src_mesh.verts_num);
