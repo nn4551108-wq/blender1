@@ -25,7 +25,7 @@
 #include "BKE_main.hh"
 #include "BKE_modifier.hh"
 #include "BKE_scene.hh"
-#include "BLI_function_ref.hh"
+#include "BLI_array.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
 #include "BLI_math_constants.hh"
@@ -57,6 +57,133 @@
 
 namespace blender::io::fbx {
 
+struct SampleTimes {
+  ufbxw_ktime first;
+  ufbxw_ktime previous;
+  ufbxw_ktime current;
+};
+
+/* Keep only keys needed to reproduce the samples. A constant curve needs just its value,
+ * even when an Action requires writing keys at both ends. */
+struct SampledCurve {
+  struct Keyframe {
+    ufbxw_ktime time;
+    double3 value;
+  };
+
+  Vector<Keyframe, 0> keys;
+  double3 previous = double3(0.0);
+  double3 slope_min = double3(0.0);
+  double3 slope_max = double3(0.0);
+  bool differs_from_initial = false;
+
+  void reset()
+  {
+    keys.clear_and_shrink();
+    differs_from_initial = false;
+  }
+
+  void reset_slopes()
+  {
+    slope_min = double3(-std::numeric_limits<double>::infinity());
+    slope_max = double3(std::numeric_limits<double>::infinity());
+  }
+
+  /* Greedily extend a segment from the last key / anchor. Each skipped sample narrows the
+   * range of slopes that keep the segment within tolerance of all samples so far. */
+  void constrain_slopes(const ufbxw_ktime time,
+                        const double3 &value,
+                        const int components,
+                        const double unit)
+  {
+    const Keyframe &anchor = keys.last();
+    const double dt = double(time - anchor.time);
+    for (int c = 0; c < components; c++) {
+      const double v = value[c];
+      const double a = anchor.value[c];
+      /* Scale by the change since the anchor so offsetting a curve doesn't affect reduction. */
+      const double tolerance = 1e-5 * std::max(unit, std::abs(v - a));
+      slope_min[c] = std::max(slope_min[c], (v - tolerance - a) / dt);
+      slope_max[c] = std::min(slope_max[c], (v + tolerance - a) / dt);
+    }
+  }
+
+  void add_sample(const SampleTimes &times,
+                  const double3 &value,
+                  const int components,
+                  const double unit,
+                  const bool stepped = false)
+  {
+    if (times.current == times.first) {
+      previous = value;
+      return;
+    }
+    if (keys.is_empty()) {
+      if (value == previous) {
+        return;
+      }
+      keys.append({times.first, previous});
+      if (!stepped) {
+        reset_slopes();
+        /* Of the identical samples before the first change, the last constrains the slope
+         * most tightly. */
+        if (times.previous != times.first) {
+          constrain_slopes(times.previous, previous, components, unit);
+        }
+      }
+    }
+    if (stepped) {
+      if (value != previous) {
+        keys.append({times.current, value});
+      }
+    }
+    else {
+      const Keyframe &anchor = keys.last();
+      const double dt = double(times.current - anchor.time);
+      for (int c = 0; c < components; c++) {
+        const double slope = (value[c] - anchor.value[c]) / dt;
+        if (!(slope >= slope_min[c] && slope <= slope_max[c])) {
+          /* The previous sample ended the last valid segment. Start a new one there. */
+          keys.append({times.previous, previous});
+          reset_slopes();
+          break;
+        }
+      }
+      constrain_slopes(times.current, value, components, unit);
+    }
+    previous = value;
+  }
+
+  void write(ufbxw_scene *fbx,
+             ufbxw_anim_prop property,
+             const SampleTimes &times,
+             const int components,
+             const double scale,
+             const bool stepped = false) const
+  {
+    const uint32_t type = stepped ? UFBXW_KEYFRAME_CONSTANT : UFBXW_KEYFRAME_LINEAR;
+    const auto write_key = [&](const ufbxw_ktime time, const double3 &value) {
+      if (components == 3) {
+        ufbxw_anim_add_keyframe_vec3(
+            fbx, property, time, {value.x * scale, value.y * scale, value.z * scale}, type);
+      }
+      else {
+        ufbxw_anim_add_keyframe_real(fbx, property, time, value.x * scale, type);
+      }
+    };
+    if (keys.is_empty()) {
+      write_key(times.first, previous);
+    }
+    for (const Keyframe &key : keys) {
+      write_key(key.time, key.value);
+    }
+    if (times.current != times.first && (keys.is_empty() || keys.last().time != times.current)) {
+      write_key(times.current, previous);
+    }
+    ufbxw_anim_finish_keyframes(fbx, property);
+  }
+};
+
 /* Note: in an Action take, transform and shape key tracks of the IDs the take animates are
  * "bound": they write constant channels too (except shapes that stay at zero), so that each take
  * is independent of the static pose. Other tracks and all property tracks only write channels
@@ -68,7 +195,9 @@ struct TransformTrack {
   const Bone *bone;
   /* Static transform, as written to the file. */
   FbxNodeTransform initial;
-  Vector<FbxNodeTransform> samples;
+  SampledCurve translation;
+  SampledCurve rotation;
+  SampledCurve scale;
   bool bound = false;
 };
 
@@ -86,12 +215,13 @@ struct PropertyTrack {
   double curve_scale = 1.0;
   bool stepped = false;
   double3 initial; /* Static value, as written to the file. */
-  Vector<double3> samples;
+  SampledCurve curve;
 };
 
 struct ShapeTrack {
   const Key *key;
-  MutableSpan<FbxExportShape> channels;
+  Span<FbxExportShape> channels;
+  Array<SampledCurve> curves;
   bool bound = false;
 };
 
@@ -102,209 +232,47 @@ struct AnimTracks {
   Vector<PropertyTrack> properties;
 };
 
-/* Call fn for each sample index that needs a key. Skips samples that are linear between
- * their neighbors. First and last samples are always keyed.
- *
- * `value` returns the value of component `c` at sample `i`.
- * Scale the tolerance by the change since the anchor, with a minimum in exported units.
- * Offsetting the entire animation should not change which keys are kept. */
-static void for_each_key(const Span<ufbxw_ktime> times,
-                         const int components,
-                         const FunctionRef<double(int64_t i, int c)> value,
-                         const FunctionRef<void(int64_t)> fn,
-                         const double unit = 1.0)
-{
-  constexpr int max_components = 3;
-  BLI_assert(components <= max_components);
-  const int64_t count = times.size();
-  if (count == 0) {
-    return;
-  }
-  fn(0);
-  if (count == 1) {
-    return;
-  }
-
-  /* Greedily extend a segment from the last key (anchor), keeping per component the range of
-   * slopes for which all samples skipped so far stay within tolerance of the line from the anchor.
-   * A sample can end the segment when its own slope is within that range. */
-  int64_t anchor = 0;
-  double slope_min[max_components];
-  double slope_max[max_components];
-  const auto reset_slopes = [&]() {
-    std::fill_n(slope_min, components, -std::numeric_limits<double>::infinity());
-    std::fill_n(slope_max, components, std::numeric_limits<double>::infinity());
-  };
-  reset_slopes();
-  for (int64_t i = 1; i < count; i++) {
-    const double dt = double(times[i] - times[anchor]);
-    bool fits = true;
-    for (int c = 0; c < components && fits; c++) {
-      const double slope = (value(i, c) - value(anchor, c)) / dt;
-      fits = slope >= slope_min[c] && slope <= slope_max[c];
-    }
-    if (!fits) {
-      /* The previous sample ended the last valid segment: key it and restart from there.
-       * Sample `i` is adjacent to the new anchor, so it always fits. */
-      anchor = i - 1;
-      fn(anchor);
-      reset_slopes();
-    }
-    if (i == count - 1) {
-      break;
-    }
-    /* Sample `i` becomes a skipped sample of the segment: constrain the slopes. */
-    const double dt_i = double(times[i] - times[anchor]);
-    for (int c = 0; c < components; c++) {
-      const double v = value(i, c);
-      const double v_anchor = value(anchor, c);
-      const double tolerance = 1e-5 * std::max(unit, std::abs(v - v_anchor));
-      slope_min[c] = std::max(slope_min[c], (v - tolerance - v_anchor) / dt_i);
-      slope_max[c] = std::min(slope_max[c], (v + tolerance - v_anchor) / dt_i);
-    }
-  }
-  fn(count - 1);
-}
-
 struct TransformChannel {
   float3 FbxNodeTransform::*member;
+  SampledCurve TransformTrack::*curve;
   ufbxw_anim_prop (*animate)(ufbxw_scene *, ufbxw_node, ufbxw_anim_layer);
   double value_scale;
   bool is_length;
 };
 
 static const TransformChannel transform_channels[] = {
-    {&FbxNodeTransform::translation, ufbxw_node_animate_translation, 1.0, true},
-    {&FbxNodeTransform::rotation, ufbxw_node_animate_rotation, RAD2DEG(1.0), false},
-    {&FbxNodeTransform::scale, ufbxw_node_animate_scaling, 1.0, false},
+    {&FbxNodeTransform::translation,
+     &TransformTrack::translation,
+     ufbxw_node_animate_translation,
+     1.0,
+     true},
+    {&FbxNodeTransform::rotation,
+     &TransformTrack::rotation,
+     ufbxw_node_animate_rotation,
+     RAD2DEG(1.0),
+     false},
+    {&FbxNodeTransform::scale, &TransformTrack::scale, ufbxw_node_animate_scaling, 1.0, false},
 };
-
-static void write_transform_channel(ufbxw_scene *fbx,
-                                    ufbxw_anim_layer layer,
-                                    const TransformTrack &track,
-                                    Span<ufbxw_ktime> times,
-                                    const TransformChannel &channel,
-                                    bool force,
-                                    const double length_scale)
-{
-  const float3 &initial = track.initial.*channel.member;
-  const double unit = channel.is_length ? length_scale : 1.0;
-  if (!force && std::ranges::none_of(track.samples,
-                                     [&](const FbxNodeTransform &sample) {
-                                       return !math::is_equal(
-                                           sample.*channel.member, initial, float(1e-6 * unit));
-                                     }))
-  {
-    return;
-  }
-
-  const ufbxw_anim_prop property = channel.animate(fbx, track.node, layer);
-  const auto sample_value = [&](const int64_t i, const int c) -> double {
-    return (track.samples[i].*channel.member)[c];
-  };
-  const double scale = channel.value_scale;
-  for_each_key(
-      times,
-      3,
-      sample_value,
-      [&](const int64_t i) {
-        const float3 &value = track.samples[i].*channel.member;
-        ufbxw_anim_add_keyframe_vec3(fbx,
-                                     property,
-                                     times[i],
-                                     {value.x * scale, value.y * scale, value.z * scale},
-                                     UFBXW_KEYFRAME_LINEAR);
-      },
-      unit);
-  ufbxw_anim_finish_keyframes(fbx, property);
-}
-
-/* Whether all samples, multiplied by \a value_scale, stay within \a tolerance of \a initial. */
-static bool samples_match(const Span<float> samples,
-                          const double initial,
-                          const double value_scale,
-                          const double tolerance)
-{
-  return std::ranges::all_of(samples, [&](const float value) {
-    return std::abs(value * value_scale - initial) <= tolerance;
-  });
-}
-
-static void write_real_keys(ufbxw_scene *fbx,
-                            ufbxw_anim_prop property,
-                            Span<ufbxw_ktime> times,
-                            Span<float> samples,
-                            const double value_scale,
-                            const double unit = 1.0)
-{
-  const auto sample_value = [&](const int64_t i, int /*c*/) -> double { return samples[i]; };
-  for_each_key(
-      times,
-      1,
-      sample_value,
-      [&](const int64_t i) {
-        ufbxw_anim_add_keyframe_real(
-            fbx, property, times[i], samples[i] * value_scale, UFBXW_KEYFRAME_LINEAR);
-      },
-      unit);
-  ufbxw_anim_finish_keyframes(fbx, property);
-}
 
 static void write_property_track(ufbxw_scene *fbx,
                                  ufbxw_anim_layer layer,
-                                 Span<ufbxw_ktime> times,
+                                 const SampleTimes &times,
                                  const PropertyTrack &track)
 {
-  const int components = track.components;
-  if (std::ranges::all_of(track.samples,
-                          [&](const double3 &value) {
-                            for (int c = 0; c < components; c++) {
-                              if (std::abs(value[c] - track.initial[c]) > 1e-6 * track.unit) {
-                                return false;
-                              }
-                            }
-                            return true;
-                          }))
-  {
+  if (!track.curve.differs_from_initial) {
     return;
   }
   const ufbxw_anim_prop property = ufbxw_animate_prop_len(
       fbx, track.element, track.name.data(), track.name.size(), layer);
-  const double scale = track.curve_scale;
-  const uint32_t type = track.stepped ? UFBXW_KEYFRAME_CONSTANT : UFBXW_KEYFRAME_LINEAR;
-  for (int c = 0; c < components; c++) {
-    ufbxw_anim_set_default_value(fbx, property, c, track.initial[c] * scale);
+  for (int c = 0; c < track.components; c++) {
+    ufbxw_anim_set_default_value(fbx, property, c, track.initial[c] * track.curve_scale);
   }
-  const auto write_key = [&](const int64_t i) {
-    const double3 value = track.samples[i] * scale;
-    if (components == 3) {
-      ufbxw_anim_add_keyframe_vec3(fbx, property, times[i], {value.x, value.y, value.z}, type);
-    }
-    else {
-      ufbxw_anim_add_keyframe_real(fbx, property, times[i], value.x, type);
-    }
-  };
-  if (track.stepped) {
-    /* Key the ends and every change. */
-    for (const int64_t i : track.samples.index_range()) {
-      if (i == 0 || i == track.samples.size() - 1 || track.samples[i] != track.samples[i - 1]) {
-        write_key(i);
-      }
-    }
-  }
-  else {
-    for_each_key(
-        times,
-        components,
-        [&](const int64_t i, const int c) { return track.samples[i][c]; },
-        write_key,
-        track.unit);
-  }
-  ufbxw_anim_finish_keyframes(fbx, property);
+  track.curve.write(fbx, property, times, track.components, track.curve_scale, track.stepped);
 }
 
 static void sample_shape_channels(const Key &key,
-                                  MutableSpan<FbxExportShape> channels,
+                                  ShapeTrack &track,
+                                  const SampleTimes &times,
                                   Vector<float> &weights)
 {
   weights.resize(key.block.count());
@@ -316,40 +284,42 @@ static void sample_shape_channels(const Key &key,
   else {
     BKE_key_evaluate_absolute_weights(key, weights);
   }
-  for (FbxExportShape &shape : channels) {
-    shape.samples.append(weights[shape.key_index]);
+  for (const int64_t i : track.channels.index_range()) {
+    const FbxExportShape &shape = track.channels[i];
+    const float weight = weights[shape.key_index];
+    SampledCurve &curve = track.curves[i];
+    curve.differs_from_initial |= std::abs(weight * 100.0 - shape.initial_weight) > 1e-4;
+    curve.add_sample(times, double3(weight), 1, 1.0);
   }
 }
 
 static void write_shape_channels(ufbxw_scene *fbx,
                                  ufbxw_anim_layer layer,
-                                 Span<ufbxw_ktime> times,
-                                 Span<FbxExportShape> channels,
-                                 bool force)
+                                 const SampleTimes &times,
+                                 const ShapeTrack &track)
 {
   /* Blender shape weights are factors, FBX are percentages. */
   constexpr double value_scale = 100.0;
-  for (const FbxExportShape &shape : channels) {
-    const double initial = ufbxw_blend_channel_get_weight(fbx, shape.channel);
+  for (const int64_t i : track.channels.index_range()) {
+    const FbxExportShape &shape = track.channels[i];
+    const SampledCurve &curve = track.curves[i];
     /* Skip shapes that stay at zero. Action takes record all others, even when constant. */
-    if (samples_match(shape.samples, initial, value_scale, 1e-4) &&
-        (!force || std::abs(initial) <= 1e-4))
-    {
+    if (!curve.differs_from_initial && (!track.bound || std::abs(shape.initial_weight) <= 1e-4)) {
       continue;
     }
-    write_real_keys(fbx,
-                    ufbxw_animate_prop(fbx, shape.channel.id, "DeformPercent", layer),
-                    times,
-                    shape.samples,
-                    value_scale);
+    curve.write(fbx,
+                ufbxw_animate_prop(fbx, shape.channel.id, "DeformPercent", layer),
+                times,
+                1,
+                value_scale);
     if (shape.mesh_property.id) {
       /* Match the Python exporter by also keying the mesh property named after the shape. */
       const ufbxw_string name = ufbxw_get_name(fbx, shape.channel.id);
-      write_real_keys(
+      curve.write(
           fbx,
           ufbxw_animate_prop_len(fbx, shape.mesh_property.id, name.data, name.length, layer),
           times,
-          shape.samples,
+          1,
           value_scale);
     }
   }
@@ -738,15 +708,17 @@ static AnimTracks collect_anim_tracks(FbxExportContext &ctx)
       for (const FbxExportBone &bone : bones->bones) {
         const float4x4 bone_local = static_rest ? export_bone_rest_local_matrix(ctx, *bone.bone) :
                                                   export_bone_local_matrix(ctx, *bone.bone, pose);
-        tracks.transforms.append({i, bone.node, bone.bone, decompose_transform(bone_local), {}});
+        tracks.transforms.append(
+            {i, bone.node, bone.bone, decompose_transform(bone_local), {}, {}, {}});
       }
     }
     const float4x4 local = export_local_matrix(ctx, record);
-    tracks.transforms.append({i, record.fnode, nullptr, decompose_transform(local), {}});
+    tracks.transforms.append({i, record.fnode, nullptr, decompose_transform(local), {}, {}, {}});
   }
   for (FbxExportShapeKey &shape_key : ctx.shape_keys) {
     if (!shape_key.channels.is_empty()) {
-      tracks.shapes.append({shape_key.key, shape_key.channels});
+      tracks.shapes.append(
+          {shape_key.key, shape_key.channels, Array<SampledCurve>(shape_key.channels.size())});
     }
   }
   add_property_tracks(ctx, tracks);
@@ -771,17 +743,19 @@ static bool bake_animation(FbxExportContext &ctx,
   bool any_bound = false;
   for (TransformTrack &track : tracks.transforms) {
     track.bound = is_bound(ctx.nodes[track.object_index].object->id);
-    track.samples.clear();
+    track.translation.reset();
+    track.rotation.reset();
+    track.scale.reset();
     any_bound |= track.bound;
   }
   for (PropertyTrack &track : tracks.properties) {
-    track.samples.clear();
+    track.curve.reset();
     any_bound |= std::ranges::any_of(track.owners, [&](const ID *id) { return is_bound(*id); });
   }
   for (ShapeTrack &track : tracks.shapes) {
     track.bound = is_bound(track.key->id);
-    for (FbxExportShape &shape : track.channels) {
-      shape.samples.clear();
+    for (SampledCurve &curve : track.curves) {
+      curve.reset();
     }
     any_bound |= track.bound;
   }
@@ -801,12 +775,13 @@ static bool bake_animation(FbxExportContext &ctx,
   /* The step is a float, so e.g. 4 / 0.1f is slightly less than 40. Use a tolerance so that the
    * last frame is not dropped. */
   const int64_t sample_count = int64_t(std::floor((end - start) / frame_step + 1e-4)) + 1;
-  Vector<ufbxw_ktime> times;
-  times.reserve(sample_count);
+  const ufbxw_ktime start_time = frame_to_time(start);
+  SampleTimes times{start_time, start_time, start_time};
   Vector<float> shape_weights;
   for (int64_t sample = 0; sample < sample_count; sample++) {
     const double frame = std::min(start + double(sample) * frame_step, end);
-    times.append(frame_to_time(frame));
+    times.previous = times.current;
+    times.current = frame_to_time(frame);
     BKE_scene_frame_set(&scene, float(frame));
     DEG_evaluate_on_framechange(ctx.depsgraph, float(frame));
     iterator.update_nodes();
@@ -816,16 +791,29 @@ static bool bake_animation(FbxExportContext &ctx,
                                               *track.bone,
                                               ctx.get_evaluated_object(track.object_index)->pose) :
                                           export_local_matrix(ctx, ctx.nodes[track.object_index]);
-      const float3 &previous_rotation = track.samples.is_empty() ? track.initial.rotation :
-                                                                   track.samples.last().rotation;
-      track.samples.append(decompose_transform(local, &previous_rotation));
+      const float3 previous_rotation = sample == 0 ? track.initial.rotation :
+                                                     float3(track.rotation.previous);
+      const FbxNodeTransform transform = decompose_transform(local, &previous_rotation);
+      for (const TransformChannel &channel : transform_channels) {
+        const double unit = channel.is_length ? ctx.length_scale : 1.0;
+        SampledCurve &curve = track.*channel.curve;
+        const float3 &value = transform.*channel.member;
+        curve.differs_from_initial |= !math::is_equal(
+            value, track.initial.*channel.member, float(1e-6 * unit));
+        curve.add_sample(times, double3(value), 3, unit);
+      }
     }
     for (ShapeTrack &track : tracks.shapes) {
       sample_shape_channels(
-          *DEG_get_evaluated(ctx.depsgraph, track.key), track.channels, shape_weights);
+          *DEG_get_evaluated(ctx.depsgraph, track.key), track, times, shape_weights);
     }
     for (PropertyTrack &track : tracks.properties) {
-      track.samples.append(track.sample());
+      const double3 value = track.sample();
+      for (int c = 0; c < track.components; c++) {
+        track.curve.differs_from_initial |= std::abs(value[c] - track.initial[c]) >
+                                            1e-6 * track.unit;
+      }
+      track.curve.add_sample(times, value, track.components, track.unit, track.stepped);
     }
   }
 
@@ -833,18 +821,21 @@ static bool bake_animation(FbxExportContext &ctx,
   ufbxw_set_name(ctx.fbx, stack.id, take ? take->name.c_str() : BKE_id_name(scene.id));
   /* The sampling step may skip the last frame of the take. */
   const ufbxw_ktime end_time = frame_to_time(end);
-  ufbxw_anim_stack_set_time_range(ctx.fbx, stack, times.first(), end_time);
-  ufbxw_anim_stack_set_reference_time_range(ctx.fbx, stack, times.first(), end_time);
+  ufbxw_anim_stack_set_time_range(ctx.fbx, stack, times.first, end_time);
+  ufbxw_anim_stack_set_reference_time_range(ctx.fbx, stack, times.first, end_time);
   const ufbxw_anim_layer layer = ufbxw_create_anim_layer(ctx.fbx, stack);
   ufbxw_set_name(ctx.fbx, layer.id, "BaseLayer");
   for (const TransformTrack &track : tracks.transforms) {
     for (const TransformChannel &channel : transform_channels) {
-      write_transform_channel(
-          ctx.fbx, layer, track, times, channel, track.bound, ctx.length_scale);
+      const SampledCurve &curve = track.*channel.curve;
+      if (track.bound || curve.differs_from_initial) {
+        curve.write(
+            ctx.fbx, channel.animate(ctx.fbx, track.node, layer), times, 3, channel.value_scale);
+      }
     }
   }
   for (const ShapeTrack &track : tracks.shapes) {
-    write_shape_channels(ctx.fbx, layer, times, track.channels, track.bound);
+    write_shape_channels(ctx.fbx, layer, times, track);
   }
   for (const PropertyTrack &track : tracks.properties) {
     write_property_track(ctx.fbx, layer, times, track);

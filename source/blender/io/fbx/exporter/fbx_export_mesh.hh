@@ -24,7 +24,7 @@ struct FbxExportShape {
   int64_t key_index;
   ufbxw_blend_channel channel;
   ufbxw_mesh mesh_property; /* Mesh carrying the matching shape weight property, if written. */
-  Vector<float> samples;
+  double initial_weight;    /* In percent. */
 };
 
 struct FbxExportMesh {

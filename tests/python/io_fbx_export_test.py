@@ -2262,7 +2262,8 @@ class FBXExportTest(unittest.TestCase):
         scene.frame_set(1)
 
         text = self.export(ascii=True)
-        # Only the animated object gets a visibility curve, with a key at every change.
+        # Only the animated object gets a curve. Key the ends and the changes at frames 3 and 4.
+        self.assertEqual(key_counts(text), [4])
         self.assertEqual(len(re.findall(r'AnimationCurveNode: \d+, "AnimCurveNode::Visibility"',
                                         text)), 1)
         self.export()

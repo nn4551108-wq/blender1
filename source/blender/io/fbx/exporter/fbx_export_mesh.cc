@@ -596,7 +596,7 @@ static bool export_shape_keys(ufbxw_scene *fscene,
       mesh_property = fmesh;
     }
     if (shape_channels) {
-      shape_channels->append({index, channel, mesh_property, {}});
+      shape_channels->append({index, channel, mesh_property, percent});
     }
 
     const int group = is_relative ? BKE_object_defgroup_name_index(&object, block.vgroup) : -1;
