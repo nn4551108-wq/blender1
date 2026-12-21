@@ -3830,9 +3830,9 @@ def km_frames(params):
     items.extend([
         # Frame offsets
         ("screen.frame_offset", {"type": 'LEFT_ARROW', "value": 'PRESS', "repeat": True},
-         {"properties": [("delta", -1)]}),
+         {"properties": [("delta", -1), ("stop_playback", True)]}),
         ("screen.frame_offset", {"type": 'RIGHT_ARROW', "value": 'PRESS', "repeat": True},
-         {"properties": [("delta", 1)]}),
+         {"properties": [("delta", 1), ("stop_playback", True)]}),
         ("screen.frame_jump", {"type": 'RIGHT_ARROW', "value": 'PRESS', "shift": True, "repeat": True},
          {"properties": [("end", True)]}),
         ("screen.frame_jump", {"type": 'LEFT_ARROW', "value": 'PRESS', "shift": True, "repeat": True},
@@ -3850,9 +3850,9 @@ def km_frames(params):
         ("screen.keyframe_jump", {"type": 'MEDIA_FIRST', "value": 'PRESS'},
          {"properties": [("next", False)]}),
         ("screen.frame_offset", {"type": 'WHEELDOWNMOUSE', "value": 'PRESS', "alt": True},
-         {"properties": [("delta", 1)]}),
+         {"properties": [("delta", 1), ("stop_playback", True)]}),
         ("screen.frame_offset", {"type": 'WHEELUPMOUSE', "value": 'PRESS', "alt": True},
-         {"properties": [("delta", -1)]}),
+         {"properties": [("delta", -1), ("stop_playback", True)]}),
     ])
 
     if not params.legacy:
@@ -3876,9 +3876,9 @@ def km_frames(params):
         # Old playback
         items.extend([
             ("screen.frame_offset", {"type": 'UP_ARROW', "value": 'PRESS', "shift": True, "repeat": True},
-             {"properties": [("delta", 10)]}),
+             {"properties": [("delta", 10), ("stop_playback", True)]}),
             ("screen.frame_offset", {"type": 'DOWN_ARROW', "value": 'PRESS', "shift": True, "repeat": True},
-             {"properties": [("delta", -10)]}),
+             {"properties": [("delta", -10), ("stop_playback", True)]}),
             ("screen.frame_jump", {"type": 'UP_ARROW', "value": 'PRESS', "shift": True, "ctrl": True, "repeat": True},
              {"properties": [("end", True)]}),
             ("screen.frame_jump", {"type": 'DOWN_ARROW', "value": 'PRESS', "shift": True, "ctrl": True, "repeat": True},
@@ -5120,6 +5120,7 @@ def km_image_paint(params):
          {"properties": [("brush_toggle", 'SMOOTH')]}),
         ("paint.brush_colors_flip", {"type": 'X', "value": 'PRESS'}, None),
         ("paint.grab_clone", {"type": 'RIGHTMOUSE', "value": 'PRESS'}, None),
+        ("paint.clone_source_set", {"type": 'X', "value": 'PRESS', "shift": True}, None),
         ("paint.sample_color",
          {"type": 'X', "value": 'PRESS', "shift": True},
          {"properties": [("merged", False)]}),
@@ -6983,16 +6984,6 @@ def km_generic_gizmo(_params):
         "Generic Gizmo",
         {"space_type": 'EMPTY', "region_type": 'WINDOW'},
         {"items": _template_items_gizmo_tweak_value()},
-    )
-
-    return keymap
-
-
-def km_generic_gizmo_drag(_params):
-    keymap = (
-        "Generic Gizmo Drag",
-        {"space_type": 'EMPTY', "region_type": 'WINDOW'},
-        {"items": _template_items_gizmo_tweak_value_drag()},
     )
 
     return keymap
@@ -9240,7 +9231,6 @@ def generate_keymaps(params=None):
 
         # Gizmos.
         km_generic_gizmo(params),
-        km_generic_gizmo_drag(params),
         km_generic_gizmo_maybe_drag(params),
         km_generic_gizmo_click_drag(params),
         km_generic_gizmo_select(params),

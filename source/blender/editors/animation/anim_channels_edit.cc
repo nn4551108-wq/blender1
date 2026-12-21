@@ -311,16 +311,17 @@ static std::optional<rctf> get_channel_data_bounds(ed::animfilter::AnimationChan
 
   if (channel.type() == AnimationChannelType::SUMMARY) {
     SummaryChannel &summary_channel = static_cast<SummaryChannel &>(channel);
-    foreach_channel(summary_channel, [&](AnimationChannel &child) {
-      if (child.type() == AnimationChannelType::DATA) {
-        DataChannel &data_channel = static_cast<DataChannel &>(child);
-        if (data_channel.data_type() == DataChannelType::FCURVE) {
-          std::optional<rctf> fcurve_bounds = get_channel_fcurve_bounds(
-              static_cast<FCurveChannel &>(data_channel), space_link, scene, id, range);
-          if (fcurve_bounds.has_value()) {
-            BLI_rctf_union(&bounds, &fcurve_bounds.value());
-          }
-        }
+    const ChannelVisitRule visit_rule = ChannelVisitRule::DATACHANNEL;
+    foreach_channel(summary_channel, visit_rule, [&](AnimationChannel &child) {
+      BLI_assert(child.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(child);
+      if (data_channel.data_type() != DataChannelType::FCURVE) {
+        return;
+      }
+      std::optional<rctf> fcurve_bounds = get_channel_fcurve_bounds(
+          static_cast<FCurveChannel &>(data_channel), space_link, scene, id, range);
+      if (fcurve_bounds.has_value()) {
+        BLI_rctf_union(&bounds, &fcurve_bounds.value());
       }
     });
   }
@@ -5167,7 +5168,6 @@ static bool select_anim_channel_keys(bAnimContext *ac, int channel_index, bool e
   int filter;
   bool success = false;
   FCurve *fcu;
-  int i;
 
   /* get the channel that was clicked on */
   /* filter channels */
@@ -5202,8 +5202,6 @@ static bool select_anim_channel_keys(bAnimContext *ac, int channel_index, bool e
 
   /* F-Curve may not have any keyframes */
   if (fcu && fcu->bezt) {
-    BezTriple *bezt;
-
     if (!extend) {
       filter = (ANIMFILTER_DATA_VISIBLE);
       ANIM_animdata_filter(
@@ -5211,9 +5209,9 @@ static bool select_anim_channel_keys(bAnimContext *ac, int channel_index, bool e
       for (bAnimListElem &ale : anim_data) {
         FCurve *fcu_inner = static_cast<FCurve *>(ale.key_data);
 
-        if (fcu_inner != nullptr && fcu_inner->bezt != nullptr) {
-          for (i = 0, bezt = fcu_inner->bezt; i < fcu_inner->totvert; i++, bezt++) {
-            bezt->f2 = bezt->f1 = bezt->f3 = eBezTriple_Flag{};
+        if (fcu_inner) {
+          for (BezTriple &bezt : fcu_inner->bezt_span()) {
+            bezt.f2 = bezt.f1 = bezt.f3 = eBezTriple_Flag{};
           }
         }
       }
@@ -5221,8 +5219,8 @@ static bool select_anim_channel_keys(bAnimContext *ac, int channel_index, bool e
       ANIM_animdata_freelist(&anim_data);
     }
 
-    for (i = 0, bezt = fcu->bezt; i < fcu->totvert; i++, bezt++) {
-      bezt->f2 = bezt->f1 = bezt->f3 = BEZT_FLAG_SELECT;
+    for (BezTriple &bezt : fcu->bezt_span()) {
+      bezt.f2 = bezt.f1 = bezt.f3 = BEZT_FLAG_SELECT;
     }
   }
 

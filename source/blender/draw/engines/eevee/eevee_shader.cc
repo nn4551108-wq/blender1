@@ -307,9 +307,9 @@ bool ShaderModule::request_specializations(bool block_until_ready,
             set_value("use_transmission", use_transmission);
             set_value("shadow_ray_count", shadow_ray_count);
             set_value("shadow_ray_step_count", shadow_ray_step_count);
-          }
 
-          handles.append(GPU_shader_async_specialization(specialization));
+            handles.append(GPU_shader_async_specialization(specialization));
+          }
         }
 
         return handles;
@@ -981,6 +981,12 @@ static SlotAllocator add_pipeline_create_info(gpu::shader::ShaderCreateInfo &inf
      * don't use them. */
     available_slots.reserve_sampler_slot(HIZ_PREVIOUS_LAYER_TEX_SLOT);
     available_slots.reserve_sampler_slot(RADIANCE_PREVIOUS_LAYER_TEX_SLOT);
+    available_slots.reserve_sampler_slot(SHADOW_TILEMAPS_TEX_SLOT);
+    available_slots.reserve_sampler_slot(SHADOW_ATLAS_TEX_SLOT);
+    available_slots.reserve_sampler_slot(VOLUME_PROBE_TEX_SLOT);
+    available_slots.reserve_sampler_slot(SPHERE_PROBE_TEX_SLOT);
+    available_slots.reserve_sampler_slot(PLANAR_PROBE_DEPTH_TEX_SLOT);
+    available_slots.reserve_sampler_slot(PLANAR_PROBE_RADIANCE_TEX_SLOT);
   }
 
   /* Iterate over user samplers and request their slots. */
@@ -1349,14 +1355,8 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
 
   std::string generated_resource_header = info.typedef_source_generated;
   /* Insert resource declaration after types declaration. */
-  generated_resource_header += "#ifdef CREATE_INFO_RES_PASS_eevee_node_tree\n";
-  generated_resource_header += "CREATE_INFO_RES_PASS_eevee_node_tree\n";
-  generated_resource_header += "#endif\n";
-  generated_resource_header += "#ifdef CREATE_INFO_RES_BATCH_eevee_node_tree\n";
-  generated_resource_header += "CREATE_INFO_RES_BATCH_eevee_node_tree\n";
-  generated_resource_header += "#endif\n";
-  generated_resource_header += "#ifdef CREATE_INFO_RES_GEOMETRY_eevee_node_tree\n";
-  generated_resource_header += "CREATE_INFO_RES_GEOMETRY_eevee_node_tree\n";
+  generated_resource_header += "#ifdef CREATE_INFO_RES_eevee_node_tree\n";
+  generated_resource_header += "CREATE_INFO_RES_eevee_node_tree\n";
   generated_resource_header += "#endif\n";
   generated_resource_header += "\n";
 
