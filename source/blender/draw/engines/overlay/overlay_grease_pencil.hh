@@ -86,6 +86,13 @@ class GreasePencil : Overlay {
           show_lines_ = true;
           skip_unselected_ = true;
         }
+        /* Show the handles when the pen tool is active. */
+        if (state.active_tool && STREQ(state.active_tool->idname, "builtin.pen")) {
+          show_lines_ = true;
+          skip_unselected_ = true;
+          show_handles_ = true;
+          show_points_ = true;
+        }
         break;
       case OB_MODE_VERTEX_GREASE_PENCIL:
         /* Vertex paint mode. */

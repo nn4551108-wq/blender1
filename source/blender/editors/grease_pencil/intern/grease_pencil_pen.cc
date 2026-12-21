@@ -182,9 +182,11 @@ class GreasePencilPenToolOperation : public curves::pen_tool::PenToolOperation {
                                              wmOperator *op,
                                              const wmEvent * /*event*/) override
   {
-    if (this->vc.scene->toolsettings->gpencil_selectmode_edit != GP_SELECTMODE_POINT) {
-      BKE_report(op->reports, RPT_ERROR, "Selection Mode must be Points");
-      return OPERATOR_CANCELLED;
+    if (this->vc.obact->mode & OB_MODE_EDIT) {
+      if (this->vc.scene->toolsettings->gpencil_selectmode_edit != GP_SELECTMODE_POINT) {
+        BKE_report(op->reports, RPT_ERROR, "Selection Mode must be Points");
+        return OPERATOR_CANCELLED;
+      }
     }
 
     GreasePencil *grease_pencil = id_cast<GreasePencil *>(this->vc.obact->data);

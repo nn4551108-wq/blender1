@@ -1982,7 +1982,7 @@ def brush_basic_grease_pencil_paint_settings(layout, context, brush, props, *, c
                 prop_owner=gp_settings,
             )
 
-    if props:
+    if is_primitive_tool and props:
         layout.prop(props, "subdivision")
 
     # Brush details

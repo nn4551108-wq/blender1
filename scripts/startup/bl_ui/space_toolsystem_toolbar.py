@@ -2427,6 +2427,41 @@ class _defs_grease_pencil_paint:
             draw_settings=draw_settings,
         )
 
+    @ToolDef.from_fn
+    def pen():
+        def draw_settings(context, layout, tool):
+            if context.region.type != 'TOOL_HEADER':
+                return
+
+            paint = context.tool_settings.gpencil_paint
+            brush = paint.brush
+
+            if brush is None:
+                return
+
+            gp_settings = brush.gpencil_settings
+
+            row = layout.row(align=True)
+
+            BrushAssetShelf.draw_popup_selector(row, context, brush)
+
+            from bl_ui.properties_paint_common import (
+                brush_basic_grease_pencil_paint_settings,
+                brush_basic__draw_color_selector,
+            )
+
+            brush_basic__draw_color_selector(context, layout, brush, gp_settings)
+            brush_basic_grease_pencil_paint_settings(layout, context, brush, None, compact=True)
+        return dict(
+            idname="builtin.pen",
+            label="Pen",
+            cursor='CROSSHAIR',
+            icon="ops.curve.pen",
+            widget=None,
+            keymap=(),
+            draw_settings=draw_settings,
+        )
+
     @staticmethod
     def grease_pencil_primitive_toolbar(context, layout, _tool, props):
         if context.region.type != 'TOOL_HEADER':
@@ -4269,6 +4304,7 @@ class VIEW3D_PT_tools_active(ToolSelectPanelHelper, Panel):
             _draw_tool,
             _defs_grease_pencil_paint.erase,
             _defs_grease_pencil_paint.fill,
+            _defs_grease_pencil_paint.pen,
             *_tools_grease_pencil_primitives,
             None,
             _defs_grease_pencil_paint.trim,
