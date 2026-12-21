@@ -14,3 +14,4 @@ Referenced by issue #160349, Fix #160339: Edit mode crash with array modifier
 Referenced by issue #160339, Crash while editing mesh with Array modifier
 Referenced by issue #153195, Serious Performance Issue with Auto Smooth Modifier on Complex Scenes
 Referenced by issue #128496, MixColor node in value mode in complex material setups, unexpectidly desaturates all colors - NVIDIA only?
+Referenced by issue #146205, keyframing hide_viewport and vertex coords leads to assert-fail
