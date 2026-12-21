@@ -115,9 +115,9 @@ struct CornerFans {
 };
 
 /**
- * For every corner, an identifier of its fan: the corners of a vertex between two protected
- * edges. Corners in different fans get different corner fans, so meshoptimizer keeps protected
- * edges like borders.
+ * For every corner, an identifier of its fan, which is one of its corners: the corners of a vertex
+ * between two protected edges. Corners in different fans get different corner fans, so
+ * meshoptimizer keeps protected edges like borders.
  */
 static Array<int> calc_corner_fans(const Mesh &mesh, const Span<bool> edge_protected)
 {
@@ -159,14 +159,18 @@ static CornerFans build_corner_fans(const Mesh &mesh, const Span<int> protected_
   const GroupedSpan<int> vert_to_corner = mesh.vert_to_corner_map();
   CornerFans fans;
   fans.corner_to_fan.reinitialize(mesh.corners_num);
+  /* The corner fan of every fan identifier, so vertices with many fans stay fast. */
+  Array<int> fan_by_id(protected_fans.is_empty() ? 0 : mesh.corners_num, -1);
   for (const int vert : IndexRange(mesh.verts_num)) {
     const int first_fan = fans.fan_to_corner.size();
     for (const int corner : vert_to_corner[vert]) {
       int fan = first_fan;
-      while (fan < fans.fan_to_corner.size() && !protected_fans.is_empty() &&
-             protected_fans[corner] != protected_fans[fans.fan_to_corner[fan]])
-      {
-        fan++;
+      if (!protected_fans.is_empty()) {
+        int &id_fan = fan_by_id[protected_fans[corner]];
+        if (id_fan == -1) {
+          id_fan = fans.fan_to_corner.size();
+        }
+        fan = id_fan;
       }
       if (fan == fans.fan_to_corner.size()) {
         fans.fan_to_corner.append(corner);
