@@ -132,7 +132,17 @@ float4x4 export_bone_local_matrix(const FbxExportContext &ctx, const Bone &bone,
   const float4x4 parent_matrix = bone_pose_matrix(*bone.parent, pose);
   float4x4 parent_inverse;
   invert_m4_m4_safe(parent_inverse.ptr(), parent_matrix.ptr());
-  return convert_bone_local(ctx, parent_inverse * matrix);
+  float4x4 local = convert_bone_local(ctx, parent_inverse * matrix);
+  if (bone.inherit_scale_mode == BONE_INHERIT_SCALE_NONE) {
+    /* With disabled scale inheritance, FBX still applies the parent's local scale to the
+     * child's translation. Cancel the inverse scale only for the child's three axes. */
+    const float4x4 parent_local = export_bone_local_matrix(ctx, *bone.parent, pose);
+    const float3 scale = math::to_scale<true>(parent_local);
+    local.x_axis() *= scale;
+    local.y_axis() *= scale;
+    local.z_axis() *= scale;
+  }
+  return local;
 }
 
 /* Rest matrices computed from bone head, tail and roll can have tiny skew (by around 1e-6) due
@@ -217,6 +227,9 @@ static void export_bones(const FbxExportContext &ctx,
       continue;
     }
     const ufbxw_node node = create_bone_node(fbx, bone.name, parent);
+    if (bone.parent && bone.inherit_scale_mode == BONE_INHERIT_SCALE_NONE) {
+      ufbxw_node_set_inherit_type(fbx, node, UFBXW_INHERIT_TYPE_IGNORE_PARENT_SCALE);
+    }
     set_local_transform(fbx,
                         node,
                         static_rest ? export_bone_rest_local_matrix(ctx, bone) :

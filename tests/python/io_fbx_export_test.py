@@ -1182,6 +1182,29 @@ class FBXExportTest(unittest.TestCase):
                 self.assert_close(attachment.matrix_world, matrix)
                 self.assert_close(world_positions(mesh), positions)
 
+    def test_bone_inherit_scale_none(self):
+        bpy.context.scene.frame_end = 3
+        rig = self.armature_object('Rig', [('Parent', None, (0, 0, 0), (0, 1, 0)),
+                                           ('Child', 'Parent', (0, 1, 0), (1, 2, 0))])
+        rig.data.bones['Child'].inherit_scale = 'NONE'
+        mesh = self.mesh_object('Skin', parent=rig)
+        skin_to(mesh, rig, {'Parent': {0: 1}, 'Child': {1: 1, 2: 1}})
+        parent = rig.pose.bones['Parent']
+        for frame, scale in ((1, (1, 1, 1)), (3, (0.5, 2, 1.5))):
+            parent.scale = scale
+            parent.keyframe_insert('scale', frame=frame)
+
+        expected = sample_frames(range(1, 4), lambda: world_positions(mesh))
+        self.export()
+        self.import_exported(anim_offset=0)
+        child = bpy.data.objects['Rig'].data.bones['Child']
+        self.assertEqual(child.parent.name, 'Parent')
+        self.assertEqual(child.inherit_scale, 'NONE')
+        for frame, positions in expected.items():
+            with self.subTest(frame=frame):
+                bpy.context.scene.frame_set(frame)
+                self.assert_close(world_positions(bpy.data.objects['Skin']), positions)
+
     def build_transform_scene(self):
         bpy.context.scene.frame_end = 3
         parent = self.empty("Parent", rotation=(0.3, 0.2, 0.1))
