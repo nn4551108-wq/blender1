@@ -430,6 +430,28 @@ if (has_volume) {
 
   shader_data_setup_from_restir(kg, state, &current, render_buffer); // !!!: 
 
+#ifdef __SUBSURFACE__
+  /* A disk SSS pixel may have adopted a neighbor's exit point in spatial reuse: shade there. */
+  const ccl_global float *own_record = restir_sss_exit_record(kg, pixel_index, render_buffer);
+  RestirSssEntry own_entry;
+  uint32_t exit_pixel = pixel_index;
+
+  if (RESTIR_SSS_EXIT_REUSE && restir_sss_entry_unpack(own_record, &own_entry) &&
+      own_record[RESTIR_SSS_EXIT_SOURCE] > 0.0f)
+  {
+    exit_pixel = (uint32_t)own_record[RESTIR_SSS_EXIT_SOURCE] - 1;
+  }
+
+  if (exit_pixel != pixel_index) {
+    if (!integrator_restir_unpack_shader(kg, &current, exit_pixel, render_buffer)) {
+      restir_final_next(state, has_volume);
+      return;
+    }
+
+    shader_data_setup_from_restir(kg, state, &current, render_buffer); // !!!: reads pixel's own rec instead of the neighbor's?
+  }
+#endif
+
   // light_sample_from_uv(kg, &current.sd, current.path_flag, &reservoir.ls); // !!!
   light_sample_from_reference( // !!!: Re-Constructs DI analytic lights only
       kg,
@@ -456,8 +478,24 @@ if (has_volume) {
 
   /* Restore the exit's throughput and visibility. Restore only runs when a record exists. */
   if (const ccl_global float *rec = restir_sss_exit_record(kg, pixel_index, render_buffer)) {
-    INTEGRATOR_STATE_WRITE(state, path, throughput) = rgb_to_spectrum(
-        make_float3(rec[2], rec[3], rec[4]));
+    Spectrum exit_throughput = rgb_to_spectrum(make_float3(rec[2], rec[3], rec[4]));
+
+#ifdef __SUBSURFACE__
+    if (exit_pixel != pixel_index) {
+      /* The receiver's entry through the adopted exit, with that exit's own weight, which the
+       * spatial pass divided out of the reservoir. */
+      const ccl_global float *source_record = restir_sss_exit_record(
+          kg, exit_pixel, render_buffer);
+      RestirSssEntry source_entry;
+
+      if (restir_sss_entry_unpack(source_record, &source_entry)) {
+        exit_throughput = restir_sss_exit_contribution(own_entry, current.sd.P, current.sd.Ng) *
+                          restir_sss_exit_weight(
+                              kg, source_entry, source_record, current.sd.P, current.sd.Ng);
+      }
+    }
+#endif
+    INTEGRATOR_STATE_WRITE(state, path, throughput) = exit_throughput;
 
     const PathRayVisibility vis = INTEGRATOR_STATE(state, path, visibility) &
                                   ~PATH_RAY_VISIBILITY_CAMERA;
@@ -557,14 +595,37 @@ const bool debug = (pixel_index % 61) == 0; // DEBUG ONLY
 
   // TODO(Tri): M is only incremented with spatial_iteration?
 
+
+#ifdef __SUBSURFACE__
+// !!!: first iteration only: later ones read reservoirs whose exit is not the pixel's own.
+  /* Disk SSS pixels reuse (exit point, light) pairs; everything else reuses lights only. */
+  RestirSssEntry current_entry;
+  const bool reuse_sss_exit = RESTIR_SSS_EXIT_REUSE && current.is_sss_exit &&
+                              kernel_data.integrator.restir_pairwise &&
+                              kernel_data.integrator.restir_spatial_iterations == 1 &&
+                              restir_sss_entry_unpack(
+                                  restir_sss_exit_record(kg, pixel_index, render_buffer),
+                                  &current_entry);
+#else
+  const bool reuse_sss_exit = false;
+#endif
+
   if (restir_di_enabled(kg)) {
     /* Uniformly sample neighboring reservoirs within a radius. There is probability to pick the same
      * reservoir twice, but the chance should be low if the radius is big enough and low descrepancy
      * samples are used. */
     if (kernel_data.integrator.restir_pairwise) {
-      streaming_di_samples(
-          kg, state, &spatial_resampling, &current, &rng_state,
-          di_samples, visibility, render_buffer);
+#ifdef __SUBSURFACE__
+      if (reuse_sss_exit) {
+        streaming_di_samples_sss(kg, state, &spatial_resampling, &current, current_entry,
+                                 &rng_state, di_samples, visibility, render_buffer);
+      }
+      else
+#endif
+      {
+        streaming_di_samples(kg, state, &spatial_resampling, &current, &rng_state,
+                             di_samples, visibility, render_buffer);
+      }
     }
     else {
       streaming_di_samples_balance(

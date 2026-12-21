@@ -435,8 +435,10 @@ PassInfo Pass::get_info(const PassType type,
        * 15-17    entry radius.rgb
        * 18       spatial search radius in pixels (0 = global radius)
        * 19-21    entry throughput.rgb
+       !!!: Holds up to 16.7m indecis... Problem at 8k at above!
+       * 22       exit adopted by spatial reuse (pixel index + 1, 0 = own)
        */
-      pass_info.num_components = 22;
+      pass_info.num_components = 23;
       break;
 
     case PASS_RESTIR_PT_PREVIOUS_RESERVOIR:

@@ -51,7 +51,7 @@ ccl_device_inline int restir_spatial_radius(KernelGlobals kg,
 
   const int radius = max(kernel_data.integrator.restir_spatial_radius, (int)(scatter_radius + 0.5f));
 
-ccl_debug_printf("restir_spatial_radius(): pixel=%u: stored_radius=%f: radius=%f: scatter_radius=%f\n",
+ccl_debug_printf("restir_spatial_radius(): pixel=%u: stored_radius=%f: radius=%d: scatter_radius=%f\n",
                  pixel, (double)record[RESTIR_SSS_EXIT_SEARCH_RADIUS], radius, (double)scatter_radius); // !!!: DEBUG ONLY
 
   return radius;

@@ -359,6 +359,193 @@ ccl_debug_printf( // !!!: Doesn't print
   return finalized;
 }
 
+#ifdef __SUBSURFACE__
+/* Pairwise spatial reuse of (exit point, light) pairs for a pixel whose visible point is a disk
+ * SSS exit. The receiver adopts a neighbor's exit & light unchanged, and only its own entry
+ * decides how much that exit is worth.
+ * Note: The shading point is shared, so the light needs no Jacobian & no re-evaluation. */
+ccl_device_noinline bool streaming_di_samples_sss(KernelGlobals kg,
+                                                  IntegratorState state,
+                                                  const ccl_private SpatialResampling *resampling,
+                                                  ccl_private SpatialReservoir *current,
+                                                  const ccl_private RestirSssEntry &current_entry,
+                                                  const ccl_private RNGState *rng_state,
+                                                  const int samples,
+                                                  const bool visibility,
+                                                  ccl_global float *ccl_restrict render_buffer)
+{
+  PROFILING_INIT(kg, PROFILING_RESTIR_SPATIAL_RESAMPLING);
+
+  const bool read_prev = INTEGRATOR_STATE(state, path, spatial_iteration) % 2;
+  const uint32_t pixel = INTEGRATOR_STATE(state, path, render_pixel_index);
+  const ccl_global float *current_record = restir_sss_exit_record(kg, pixel, render_buffer);
+
+  Reservoir canonical = restir_unpack_canonical_reservoir(
+      kg, state, current, render_buffer, read_prev);
+
+  /* The canonical sample is the pixel's own exit and light. */
+  const float canonical_exit_weight = restir_sss_exit_weight(
+      kg, current_entry, current_record, current->sd.P, current->sd.Ng);
+  float canonical_target = 0.0f;
+  if (!reservoir_is_empty(&canonical)) {
+    light_sample_from_reference(kg,
+                                &canonical.reference,
+                                current->sd.P,
+                                current->sd.N,
+                                current->sd.time,
+                                current->sd.shader,
+                                current->path_flag,
+                                &canonical.light);
+    radiance_eval(
+        kg, state, &current->sd, &canonical.light, &canonical.radiance, nullptr, visibility);
+    canonical_target = restir_sss_sample_target(
+        kg, current_entry, current->sd.P, current->sd.Ng, canonical.radiance.sum);
+  }
+
+  float canonical_mis_weight = 1.0f;
+  int valid_neighbors = 1;
+  const int neighbors = samples - 1;
+
+  /* Which pixel's exit ended up in the reservoir, and that exit's own weight. */
+  uint32_t selected_exit_pixel = pixel;
+  float selected_exit_weight = canonical_exit_weight;
+
+  for (int i = 1; i < samples; i++) {
+    const float3 rand = path_branched_rng_3D(
+        kg,
+        rng_state,
+        INTEGRATOR_STATE(state, path, spatial_iteration) * samples + i,
+        kernel_data.integrator.restir_spatial_iterations * samples,
+        PRNG_SPATIAL_RESAMPLING);
+
+    SpatialReservoir neighbor;
+    spatial_reservoir_init(kg, &neighbor);
+
+    if (!restir_unpack_neighbor(
+            kg, resampling, current, &neighbor, i, rand, render_buffer, read_prev))
+    {
+      continue;
+    }
+
+    /* Only disk SSS exits can be re-weighted by another entry. */
+    const ccl_global float *neighbor_record = restir_sss_exit_record(
+        kg, neighbor.pixel_index.z, render_buffer);
+    RestirSssEntry neighbor_entry;
+    if (!restir_sss_entry_unpack(neighbor_record, &neighbor_entry)) {
+      continue;
+    }
+
+    valid_neighbors++;
+
+    /* Canonical sample as the neighbor's entry would see it. */
+    if (!reservoir_is_empty(&canonical)) {
+      const float canonical_at_neighbor = restir_sss_sample_target(
+          kg, neighbor_entry, current->sd.P, current->sd.Ng, canonical.radiance.sum);
+
+      canonical_mis_weight += (1.0f - reservoir_pairwise_mis_weight(canonical_at_neighbor,
+                                                                   canonical_target,
+                                                                   (float)neighbor.reservoir.M,
+                                                                   (float)canonical.M));
+    }
+
+    if (spatial_reservoir_is_empty(&neighbor)) {
+      continue;
+    }
+
+    /* The neighbor's sample, at the neighbor's own exit. */
+    shader_data_setup_from_restir(kg, state, &neighbor, render_buffer); // !!!: should take correct records since restir_unpack_neighbor() sets the pixel_index 
+
+    light_sample_from_reference(kg,
+                                &neighbor.reservoir.reference,
+                                neighbor.sd.P,
+                                neighbor.sd.N,
+                                neighbor.sd.time,
+                                neighbor.sd.shader,
+                                neighbor.path_flag,
+                                &neighbor.reservoir.light);
+    radiance_eval(kg,
+                  state,
+                  &neighbor.sd,
+                  &neighbor.reservoir.light,
+                  &neighbor.reservoir.radiance,
+                  nullptr,
+                  visibility);
+
+    const float neighbor_exit_weight = restir_sss_exit_weight(
+        kg, neighbor_entry, neighbor_record, neighbor.sd.P, neighbor.sd.Ng);
+    const float neighbor_at_neighbor = restir_sss_sample_target(
+        kg, neighbor_entry, neighbor.sd.P, neighbor.sd.Ng, neighbor.reservoir.radiance.sum);
+
+    /* The same sample through the receiver's entry. */
+    bsdf_eval_mul(&neighbor.reservoir.radiance,
+                  restir_sss_exit_contribution(current_entry, neighbor.sd.P, neighbor.sd.Ng));
+    const float neighbor_at_canonical = restir_sss_luminance(
+        kg, neighbor.reservoir.radiance.sum);
+
+    neighbor.reservoir.total_weight *= neighbor_exit_weight *
+                                       reservoir_pairwise_mis_weight(
+                                           neighbor_at_neighbor,
+                                           neighbor_at_canonical,
+                                           (float)neighbor.reservoir.M * neighbors,
+                                           (float)canonical.M);
+
+    if (reservoir_add_reservoir(&current->reservoir, neighbor.reservoir, rand.z)) {
+      selected_exit_pixel = neighbor.pixel_index.z;
+      selected_exit_weight = neighbor_exit_weight;
+    }
+  }
+
+  if (!reservoir_is_empty(&canonical)) {
+    bsdf_eval_mul(&canonical.radiance,
+                  restir_sss_exit_contribution(current_entry, current->sd.P, current->sd.Ng));
+    canonical.total_weight *= canonical_exit_weight * canonical_mis_weight;
+
+    const float rand = path_branched_rng_3D(
+                           kg,
+                           rng_state,
+                           INTEGRATOR_STATE(state, path, spatial_iteration),
+                           kernel_data.integrator.restir_spatial_iterations * samples,
+                           PRNG_SPATIAL_RESAMPLING)
+                           .z;
+
+    if (reservoir_add_reservoir(&current->reservoir, canonical, rand)) {
+      selected_exit_pixel = pixel;
+      selected_exit_weight = canonical_exit_weight;
+    }
+  }
+
+  current->reservoir.total_weight /= valid_neighbors;
+
+  const bool finalized = reservoir_finalize(&current->reservoir);
+
+  /* The final evaluation restores the exit weight together with the throughput. */
+  if (finalized && selected_exit_weight > 0.0f) {
+    current->reservoir.total_weight /= selected_exit_weight;
+  }
+
+  /* Tell the final evaluation which exit to shade at (0 = the pixel's own). */
+  film_overwrite_pass_float(pixel_render_buffer(kg, pixel, render_buffer) +
+                                kernel_data.film.pass_restir_sss_exit + RESTIR_SSS_EXIT_SOURCE,
+                            (selected_exit_pixel == pixel) ? 0.0f :
+                                                             (float)(selected_exit_pixel + 1));
+
+// if (pixel != selected_exit_pixel) { // Only print neighbor adopted pixels; add  && current->reservoir.total_weight > 0.0f as well?
+  ccl_debug_printf(
+      "streaming_di_samples_sss(): pixel=%u: valid_neighbors=%d: canonical_mis_weight=%f: "
+      "selected_exit_pixel=%u: selected_exit_weight=%f: out_weight=%f: finalized=%d\n",
+      pixel,
+      valid_neighbors,
+      (double)canonical_mis_weight,
+      selected_exit_pixel,
+      (double)selected_exit_weight,
+      (double)current->reservoir.total_weight,
+      (int)finalized);
+// }
+
+  return finalized;
+}
+#endif /* __SUBSURFACE__ */
+
 // !!!(Tri): Fails for background lights; see integrator_restir_unpack_shader()
 /* Combines the progressive & cross-frame history into current's reservoir. */
 ccl_device_inline bool streaming_temporal_resample(KernelGlobals kg,

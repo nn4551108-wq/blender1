@@ -63,6 +63,17 @@ ccl_device_inline float restir_sss_exit_target(KernelGlobals kg,
   return restir_sss_luminance(kg, restir_sss_exit_contribution(entry, exit_P, exit_Ng));
 }
 
+/* Target of an (exit point, light) sample for the pixel that owns the entry. */
+ccl_device_inline float restir_sss_sample_target(KernelGlobals kg,
+                                                 const RestirSssEntry &entry,
+                                                 const float3 exit_P,
+                                                 const float3 exit_Ng,
+                                                 const Spectrum radiance)
+{
+  return restir_sss_luminance(
+        kg, restir_sss_exit_contribution(entry, exit_P, exit_Ng) * radiance);
+}
+
 /* Weight of the exit point the disk sampler generated for this pixel, relative to the target. */
 ccl_device_inline float restir_sss_exit_weight(KernelGlobals kg,
                                                const RestirSssEntry &entry,

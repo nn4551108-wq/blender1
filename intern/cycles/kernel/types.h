@@ -72,6 +72,11 @@ CCL_NAMESPACE_BEGIN
 #define RESTIR_SSS_ENTRY_RADIUS 15
 #define RESTIR_SSS_ENTRY_THROUGHPUT 19
 
+#define RESTIR_SSS_EXIT_SOURCE 22
+
+// TODO(Tri): Experimental, Remove
+#define RESTIR_SSS_EXIT_REUSE 1
+
 // MARK: - ReSTIR GI (PT) reservor pass layout.
 
 #define RESTIR_PT_X2_P 0
