@@ -2,3 +2,4 @@ Referenced by commit 360ccd1e800, Fix #161772: Assert when using autocomplete fo
 Referenced by commit 56ef3a461e0, RNA: Prevent regular properties from accessing meta-data PointerRNA.
 Referenced by issue #161772, Assert when using autocomplete for functions in python console
 Referenced by issue #161745, RNA: Prevent regular properties from accessing meta-data PointerRNA.
+Referenced by issue #106406, is_overridable crash with ShapeKey bl_rna normals functions' "normals" parameters
