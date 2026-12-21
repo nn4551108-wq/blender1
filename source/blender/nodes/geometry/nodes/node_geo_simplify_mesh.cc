@@ -880,13 +880,22 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
                       result_fan_tris.cast<int>(),
                       new_corner_tris.as_mutable_span().cast<int>());
 
-  /* Result triangles get the face attributes of the selected triangle they replace. */
+  /* Result triangles get the attributes of the selected triangle they replace: of its face, and
+   * of its corners in the same corner fans. */
   const Array<int> src_tris = find_source_tris(fan_tris, fans_num, result_fan_tris);
   const RankedBitSpan corner_to_face = src_mesh.corner_to_face_map();
   Array<int> new_tri_faces(new_tris_num);
   threading::parallel_for(new_tri_faces.index_range(), 4096, [&](const IndexRange range) {
     for (const int tri : range) {
-      new_tri_faces[tri] = corner_to_face.rank(selected_tris[src_tris[tri]][0]);
+      const int3 &src_corners = selected_tris[src_tris[tri]];
+      new_tri_faces[tri] = corner_to_face.rank(src_corners[0]);
+      for (const int i : IndexRange(3)) {
+        for (const int j : IndexRange(3)) {
+          if (fans.corner_to_fan[src_corners[j]] == result_fan_tris[tri][i]) {
+            new_corner_tris[tri][i] = src_corners[j];
+          }
+        }
+      }
     }
   });
   return build_result(
