@@ -6,8 +6,15 @@
  * \ingroup nodes
  */
 
-#include "BLI_listbase.hh"
+#include <functional>
 
+#include "BLI_cpp_type.hh"
+#include "BLI_function_ref.hh"
+#include "BLI_listbase.hh"
+#include "BLI_resource_scope.hh"
+#include "BLI_string.hh"
+
+#include "BKE_compositor.hh"
 #include "BKE_compute_context_cache.hh"
 #include "BKE_compute_contexts.hh"
 #include "BKE_context.hh"
@@ -22,11 +29,15 @@
 #include "NOD_inverse_eval_path.hh"
 #include "NOD_partial_eval.hh"
 #include "NOD_socket_usage_inference.hh"
+#include "NOD_socket_value_inference.hh"
 
 #include "DNA_layer_types.h"
 #include "DNA_modifier_types.h"
+#include "DNA_scene_types.h"
 #include "DNA_space_types.h"
 #include "DNA_windowmanager_types.h"
+
+#include "DEG_depsgraph_query.hh"
 
 #include "ED_node.hh"
 
@@ -37,8 +48,11 @@ namespace blender::nodes::gizmos {
 
 bool is_builtin_gizmo_node(const bNode &node)
 {
-  return ELEM(
-      node.type_legacy, GEO_NODE_GIZMO_LINEAR, GEO_NODE_GIZMO_DIAL, GEO_NODE_GIZMO_TRANSFORM);
+  return ELEM(node.type_legacy,
+              GEO_NODE_GIZMO_LINEAR,
+              GEO_NODE_GIZMO_DIAL,
+              GEO_NODE_GIZMO_TRANSFORM,
+              CMP_NODE_GIZMO_LINEAR);
 }
 
 /**
@@ -65,6 +79,12 @@ static ie::ElemVariant get_gizmo_socket_elem(const bNode &node, const bNodeSocke
         elem.rotation = ie::RotationElem::all();
         elem.scale = ie::VectorElem::all();
       }
+      return {elem};
+    }
+    case CMP_NODE_GIZMO_LINEAR: {
+      ie::VectorElem elem;
+      elem.x = ie::FloatElem::all();
+      elem.y = ie::FloatElem::all();
       return {elem};
     }
   }
@@ -242,6 +262,53 @@ static void foreach_gizmo_for_input(const ie::SocketElem &input_socket,
   }
 }
 
+static void collect_used_gizmo_inputs(const TreeGizmoPropagation &gizmo_propagation,
+                                      Set<ie::SocketElem> &used_gizmo_inputs)
+{
+  /* Check gizmos on value nodes. */
+  for (auto &&item : gizmo_propagation.gizmo_inputs_by_value_nodes.items()) {
+    const bNode &node = *item.key.node;
+    const bNodeSocket &output_socket = node.output_socket(0);
+    if (node.is_selected() || (output_socket.flag & SOCK_GIZMO_PIN)) {
+      used_gizmo_inputs.add_multiple(item.value);
+      continue;
+    }
+    for (const ie::SocketElem &socket_elem : item.value) {
+      if (socket_elem.socket->owner_node().is_selected()) {
+        used_gizmo_inputs.add(socket_elem);
+      }
+    }
+  }
+  /* Check gizmos on input sockets. */
+  for (auto &&item : gizmo_propagation.gizmo_inputs_by_node_inputs.items()) {
+    const bNodeSocket &socket = *item.key.socket;
+    if (socket.is_inactive()) {
+      continue;
+    }
+    const bNode &node = socket.owner_node();
+    if (node.is_selected() || (socket.flag & SOCK_GIZMO_PIN)) {
+      used_gizmo_inputs.add_multiple(item.value);
+      continue;
+    }
+    for (const ie::SocketElem &socket_elem : item.value) {
+      if (socket_elem.socket->owner_node().is_selected()) {
+        used_gizmo_inputs.add(socket_elem);
+      }
+    }
+  }
+  /* Check built-in gizmo nodes. */
+  for (const bNode *gizmo_node : gizmo_propagation.gizmo_nodes) {
+    if (gizmo_node->is_muted()) {
+      continue;
+    }
+    const bNodeSocket &gizmo_input_socket = gizmo_node->input_socket(0);
+    if (gizmo_node->is_selected() || (gizmo_input_socket.flag & SOCK_GIZMO_PIN)) {
+      used_gizmo_inputs.add(
+          {&gizmo_input_socket, *ie::get_elem_variant_for_socket_type(gizmo_input_socket.type)});
+    }
+  }
+}
+
 static void foreach_active_gizmo_in_open_node_editor(
     const SpaceNode &snode,
     const Object *object_filter,
@@ -288,49 +355,7 @@ static void foreach_active_gizmo_in_open_node_editor(
   snode.edittree->ensure_topology_cache();
   const TreeGizmoPropagation &gizmo_propagation = *snode.edittree->runtime->gizmo_propagation;
   Set<ie::SocketElem> used_gizmo_inputs;
-
-  /* Check gizmos on value nodes. */
-  for (auto &&item : gizmo_propagation.gizmo_inputs_by_value_nodes.items()) {
-    const bNode &node = *item.key.node;
-    const bNodeSocket &output_socket = node.output_socket(0);
-    if (node.is_selected() || (output_socket.flag & SOCK_GIZMO_PIN)) {
-      used_gizmo_inputs.add_multiple(item.value);
-      continue;
-    }
-    for (const ie::SocketElem &socket_elem : item.value) {
-      if (socket_elem.socket->owner_node().is_selected()) {
-        used_gizmo_inputs.add(socket_elem);
-      }
-    }
-  }
-  /* Check gizmos on input sockets. */
-  for (auto &&item : gizmo_propagation.gizmo_inputs_by_node_inputs.items()) {
-    const bNodeSocket &socket = *item.key.socket;
-    if (socket.is_inactive()) {
-      continue;
-    }
-    const bNode &node = socket.owner_node();
-    if (node.is_selected() || (socket.flag & SOCK_GIZMO_PIN)) {
-      used_gizmo_inputs.add_multiple(item.value);
-      continue;
-    }
-    for (const ie::SocketElem &socket_elem : item.value) {
-      if (socket_elem.socket->owner_node().is_selected()) {
-        used_gizmo_inputs.add(socket_elem);
-      }
-    }
-  }
-  /* Check built-in gizmo nodes. */
-  for (const bNode *gizmo_node : gizmo_propagation.gizmo_nodes) {
-    if (gizmo_node->is_muted()) {
-      continue;
-    }
-    const bNodeSocket &gizmo_input_socket = gizmo_node->input_socket(0);
-    if (gizmo_node->is_selected() || (gizmo_input_socket.flag & SOCK_GIZMO_PIN)) {
-      used_gizmo_inputs.add(
-          {&gizmo_input_socket, *ie::get_elem_variant_for_socket_type(gizmo_input_socket.type)});
-    }
-  }
+  collect_used_gizmo_inputs(gizmo_propagation, used_gizmo_inputs);
   for (const ie::SocketElem &gizmo_input : used_gizmo_inputs) {
     foreach_gizmo_for_input(gizmo_input,
                             compute_context_cache,
@@ -344,14 +369,14 @@ static void foreach_active_gizmo_in_open_node_editor(
   }
 }
 
-static void foreach_active_gizmo_in_open_editors(const wmWindowManager &wm,
-                                                 const Object *object_filter,
-                                                 const NodesModifierData *nmd_filter,
-                                                 bke::ComputeContextCache &compute_context_cache,
-                                                 const ForeachGizmoFn fn)
+static void foreach_open_space_node(const wmWindowManager &wm,
+                                    const FunctionRef<void(const SpaceNode &)> fn)
 {
   for (const wmWindow &window : wm.windows) {
     const bScreen *active_screen = BKE_workspace_active_screen_get(window.workspace_hook);
+    if (active_screen == nullptr) {
+      continue;
+    }
     Vector<const bScreen *> screens = {active_screen};
     if (ELEM(active_screen->state, SCREENMAXIMIZED, SCREENFULL)) {
       const ScrArea *area = active_screen->areabase.first();
@@ -360,16 +385,54 @@ static void foreach_active_gizmo_in_open_editors(const wmWindowManager &wm,
     for (const bScreen *screen : screens) {
       for (const ScrArea &area : screen->areabase) {
         const SpaceLink *sl = area.spacedata.first_as<SpaceLink>();
-        if (sl == nullptr) {
+        if (sl == nullptr || sl->spacetype != SPACE_NODE) {
           continue;
         }
-        if (sl->spacetype != SPACE_NODE) {
-          continue;
-        }
-        const SpaceNode &snode = *reinterpret_cast<const SpaceNode *>(sl);
-        foreach_active_gizmo_in_open_node_editor(
-            snode, object_filter, nmd_filter, compute_context_cache, fn);
+        fn(*reinterpret_cast<const SpaceNode *>(sl));
       }
+    }
+  }
+}
+
+static void foreach_active_gizmo_in_open_editors(const wmWindowManager &wm,
+                                                 const Object *object_filter,
+                                                 const NodesModifierData *nmd_filter,
+                                                 bke::ComputeContextCache &compute_context_cache,
+                                                 const ForeachGizmoFn fn)
+{
+  foreach_open_space_node(wm, [&](const SpaceNode &snode) {
+    foreach_active_gizmo_in_open_node_editor(
+        snode, object_filter, nmd_filter, compute_context_cache, fn);
+  });
+}
+
+static void foreach_active_gizmo_exposed_to_group_inputs(
+    const bNodeTree &tree,
+    const Vector<InferenceValue> &input_values,
+    const ComputeContext &root_compute_context,
+    bke::ComputeContextCache &compute_context_cache,
+    const ForeachGizmoInModifierFn fn)
+{
+  ResourceScope scope;
+  const auto get_input_value = [&](const int group_input_i) {
+    return input_values[group_input_i];
+  };
+  SocketValueInferencer value_inferencer{tree, scope, compute_context_cache, get_input_value};
+  socket_usage_inference::SocketUsageInferencer usage_inferencer(
+      tree, scope, value_inferencer, compute_context_cache);
+
+  const TreeGizmoPropagation &gizmo_propagation = *tree.runtime->gizmo_propagation;
+  for (auto &&item : gizmo_propagation.gizmo_inputs_by_group_inputs.items()) {
+    const ie::GroupInputElem &group_input_elem = item.key;
+    if (item.value.is_empty()) {
+      continue;
+    }
+    if (!usage_inferencer.is_group_input_used(group_input_elem.group_input_index)) {
+      continue;
+    }
+    for (const ie::SocketElem &socket_elem : item.value) {
+      foreach_gizmo_for_input(
+          socket_elem, compute_context_cache, &root_compute_context, tree, fn);
     }
   }
 }
@@ -397,29 +460,11 @@ static void foreach_active_gizmo_exposed_to_modifier(
   const Vector<InferenceValue> input_values = get_input_inference_values(
       ValueInferenceContext::GeometryNodesModifier, *nmd.node_group, properties_ptr, scope);
 
-  const auto get_input_value = [&](const int group_input_i) {
-    return input_values[group_input_i];
-  };
-  SocketValueInferencer value_inferencer{
-      *nmd.node_group, scope, compute_context_cache, get_input_value};
-  socket_usage_inference::SocketUsageInferencer usage_inferencer(
-      *nmd.node_group, scope, value_inferencer, compute_context_cache);
-
   const ComputeContext &object_context = compute_context_cache.for_data_block(nullptr, object.id);
   const ComputeContext &root_compute_context = compute_context_cache.for_geometry_nodes_modifier(
       &object_context, nmd);
-  for (auto &&item : tree.runtime->gizmo_propagation->gizmo_inputs_by_group_inputs.items()) {
-    const ie::GroupInputElem &group_input_elem = item.key;
-    if (item.value.is_empty()) {
-      continue;
-    }
-    if (!usage_inferencer.is_group_input_used(group_input_elem.group_input_index)) {
-      continue;
-    }
-    for (const ie::SocketElem &socket_elem : item.value) {
-      foreach_gizmo_for_input(socket_elem, compute_context_cache, &root_compute_context, tree, fn);
-    }
-  }
+  foreach_active_gizmo_exposed_to_group_inputs(
+      tree, input_values, root_compute_context, compute_context_cache, fn);
 }
 
 void foreach_active_gizmo_in_modifier(const Object &object,
@@ -486,6 +531,261 @@ void foreach_active_gizmo(const bContext &C,
   }
 }
 
+/* -------------------------------------------------------------------- */
+/** \name Compositor Scene Effects
+ * \{ */
+
+static const bNodeTree *scene_effect_gizmo_tree(const SceneCompositorEffect &effect)
+{
+  if (effect.node_group == nullptr || ID_MISSING(effect.node_group)) {
+    return nullptr;
+  }
+  if (!bke::compositor::is_effect_enabled(effect, bke::compositor::ExecutionMode::Preview)) {
+    return nullptr;
+  }
+  const bNodeTree *tree = DEG_get_original(effect.node_group);
+  if (tree == nullptr || ID_MISSING(tree) || tree->runtime->gizmo_propagation == nullptr) {
+    return nullptr;
+  }
+  return tree;
+}
+
+static void foreach_active_compositor_gizmo_in_open_node_editor(
+    const SpaceNode &snode,
+    const Scene *scene_filter,
+    const SceneCompositorEffect *effect_filter,
+    bke::ComputeContextCache &compute_context_cache,
+    const ForeachCompositorGizmoFn fn)
+{
+  if (snode.edittree == nullptr || snode.edittree->type != NTREE_COMPOSIT) {
+    return;
+  }
+  if (!snode.edittree->runtime->gizmo_propagation) {
+    return;
+  }
+  const std::optional<ed::space_node::SceneAndCompositorEffect> scene_and_effect =
+      ed::space_node::get_scene_compositor_effect_for_node_editor(snode);
+  if (!scene_and_effect) {
+    return;
+  }
+  const Scene &scene = *scene_and_effect->scene;
+  const SceneCompositorEffect &effect = *scene_and_effect->effect;
+  if (scene_filter && &scene != scene_filter) {
+    return;
+  }
+  if (effect_filter && !STREQ(effect.name, effect_filter->name)) {
+    return;
+  }
+  if (scene_effect_gizmo_tree(effect) == nullptr) {
+    return;
+  }
+  const ComputeContext *current_compute_context = ed::space_node::compute_context_for_edittree(
+      snode, compute_context_cache);
+  if (!current_compute_context) {
+    return;
+  }
+
+  snode.edittree->ensure_topology_cache();
+  const TreeGizmoPropagation &gizmo_propagation = *snode.edittree->runtime->gizmo_propagation;
+  Set<ie::SocketElem> used_gizmo_inputs;
+  collect_used_gizmo_inputs(gizmo_propagation, used_gizmo_inputs);
+
+  for (const ie::SocketElem &gizmo_input : used_gizmo_inputs) {
+    foreach_gizmo_for_input(
+        gizmo_input,
+        compute_context_cache,
+        current_compute_context,
+        *snode.edittree,
+        [&](const ComputeContext &compute_context,
+            const bNode &gizmo_node,
+            const bNodeSocket &gizmo_socket) {
+          fn(scene, effect, compute_context, gizmo_node, gizmo_socket);
+        });
+  }
+}
+
+static void foreach_active_gizmo_exposed_to_scene_effect(
+    const Scene &scene,
+    const SceneCompositorEffect &effect,
+    bke::ComputeContextCache &compute_context_cache,
+    const ForeachCompositorGizmoFn fn)
+{
+  const bNodeTree *tree_ptr = scene_effect_gizmo_tree(effect);
+  if (tree_ptr == nullptr) {
+    return;
+  }
+  const bNodeTree &tree = *tree_ptr;
+  tree.ensure_interface_cache();
+  PointerRNA effect_ptr = RNA_pointer_create_discrete(
+      const_cast<ID *>(&scene.id),
+      RNA_SceneCompositorEffect,
+      const_cast<SceneCompositorEffect *>(&effect));
+  PointerRNA properties_ptr = RNA_pointer_get(&effect_ptr, "properties");
+
+  ResourceScope scope;
+  const Vector<InferenceValue> input_values = get_input_inference_values(
+      ValueInferenceContext::CompositorSceneEffect, tree, properties_ptr, scope);
+
+  const ComputeContext &scene_context = compute_context_cache.for_data_block(nullptr, scene.id);
+  const ComputeContext &root_compute_context = compute_context_cache.for_scene_compositor_effect(
+      &scene_context, effect);
+  foreach_active_gizmo_exposed_to_group_inputs(
+      tree,
+      input_values,
+      root_compute_context,
+      compute_context_cache,
+      [&](const ComputeContext &compute_context,
+          const bNode &gizmo_node,
+          const bNodeSocket &gizmo_socket) {
+        fn(scene, effect, compute_context, gizmo_node, gizmo_socket);
+      });
+}
+
+static std::optional<const ComputeContext *> rebuild_group_context_chain_on_null_root(
+    const ComputeContext *context, bke::ComputeContextCache &compute_context_cache)
+{
+  if (context == nullptr) {
+    return static_cast<const ComputeContext *>(nullptr);
+  }
+  if (const auto *group_context = dynamic_cast<const bke::GroupNodeComputeContext *>(context)) {
+    const std::optional<const ComputeContext *> new_parent =
+        rebuild_group_context_chain_on_null_root(context->parent(), compute_context_cache);
+    if (!new_parent.has_value()) {
+      return std::nullopt;
+    }
+    return static_cast<const ComputeContext *>(&compute_context_cache.for_group_node(
+        *new_parent, group_context->node_id(), group_context->tree()));
+  }
+  if (dynamic_cast<const bke::SceneCompositorEffectComputeContext *>(context) != nullptr ||
+      dynamic_cast<const bke::DataBlockComputeContext *>(context) != nullptr)
+  {
+    return static_cast<const ComputeContext *>(nullptr);
+  }
+  /* Other contexts (e.g. zones) are not supported for gizmos. */
+  return std::nullopt;
+}
+
+static std::optional<bke::SocketValueVariant> inference_value_to_socket_value(
+    const bNodeSocket &socket, const InferenceValue &value)
+{
+  if (!value.is_primitive_value()) {
+    return std::nullopt;
+  }
+  const CPPType *type = socket.typeinfo->base_cpp_type;
+  if (type == nullptr) {
+    return std::nullopt;
+  }
+  bke::SocketValueVariant variant;
+  void *dst = variant.allocate_single(*type);
+  type->copy_construct(value.get_primitive_ptr(), dst);
+  return variant;
+}
+
+static const bNodeTree &get_effect_tree(const SceneCompositorEffect &effect)
+{
+  BLI_assert(effect.node_group != nullptr && !ID_MISSING(effect.node_group));
+  return *effect.node_group;
+}
+
+struct CompositorGizmoValues::Impl {
+  const bNodeTree &tree;
+  eval_log::NodesEvalLog *eval_log;
+  bke::ComputeContextCache compute_context_cache;
+  Vector<InferenceValue> input_values;
+  std::function<InferenceValue(int group_input_i)> group_input_value_fn;
+  ResourceScope scope;
+  std::unique_ptr<SocketValueInferencer> value_inferencer;
+  const ComputeContext *root_compute_context = nullptr;
+
+  Impl(const Scene &scene,
+       const SceneCompositorEffect &effect,
+       eval_log::NodesEvalLog *eval_log)
+      : tree(get_effect_tree(effect)), eval_log(eval_log)
+  {
+    tree.ensure_topology_cache();
+    tree.ensure_interface_cache();
+    PointerRNA effect_ptr = RNA_pointer_create_discrete(
+        const_cast<ID *>(&scene.id),
+        RNA_SceneCompositorEffect,
+        const_cast<SceneCompositorEffect *>(&effect));
+    PointerRNA properties_ptr = RNA_pointer_get(&effect_ptr, "properties");
+    input_values = get_input_inference_values(
+        ValueInferenceContext::CompositorSceneEffect, tree, properties_ptr, scope);
+    group_input_value_fn = [this](const int group_input_i) {
+      return input_values[group_input_i];
+    };
+    value_inferencer = std::make_unique<SocketValueInferencer>(
+        tree, scope, compute_context_cache, group_input_value_fn, std::nullopt, true);
+    const ComputeContext &scene_context = compute_context_cache.for_data_block(nullptr, scene.id);
+    root_compute_context = &compute_context_cache.for_scene_compositor_effect(&scene_context,
+                                                                             effect);
+  }
+
+  std::optional<bke::SocketValueVariant> get_value(const SocketInContext &socket)
+  {
+    if (socket.socket == nullptr) {
+      return std::nullopt;
+    }
+    const std::optional<const ComputeContext *> inference_context =
+        rebuild_group_context_chain_on_null_root(socket.context, compute_context_cache);
+    if (inference_context.has_value()) {
+      const InferenceValue value = value_inferencer->get_socket_value(
+          {*inference_context, socket.socket});
+      if (std::optional<bke::SocketValueVariant> variant = inference_value_to_socket_value(
+              *socket.socket, value))
+      {
+        return variant;
+      }
+    }
+    if (eval_log == nullptr) {
+      return std::nullopt;
+    }
+    const ComputeContext *log_context = socket.context ? socket.context : root_compute_context;
+    if (log_context == nullptr) {
+      return std::nullopt;
+    }
+    eval_log::NodeTreeLog &tree_log = eval_log->get_tree_log(log_context->hash());
+    tree_log.ensure_socket_values();
+    return ie::get_logged_socket_value(tree_log, *socket.socket);
+  }
+};
+
+CompositorGizmoValues::CompositorGizmoValues(const Scene &scene,
+                                             const SceneCompositorEffect &effect,
+                                             eval_log::NodesEvalLog *eval_log)
+    : impl_(std::make_unique<Impl>(scene, effect, eval_log))
+{
+}
+
+CompositorGizmoValues::~CompositorGizmoValues() = default;
+
+std::optional<bke::SocketValueVariant> CompositorGizmoValues::get_value(
+    const SocketInContext &socket)
+{
+  return impl_->get_value(socket);
+}
+
+/** \} */
+
+void foreach_active_compositor_gizmo(const bContext &C,
+                                     const Scene &scene,
+                                     bke::ComputeContextCache &compute_context_cache,
+                                     const ForeachCompositorGizmoFn fn)
+{
+  const wmWindowManager *wm = CTX_wm_manager(&C);
+  if (wm) {
+    foreach_open_space_node(*wm, [&](const SpaceNode &snode) {
+      foreach_active_compositor_gizmo_in_open_node_editor(
+          snode, &scene, nullptr, compute_context_cache, fn);
+    });
+  }
+
+  if (const SceneCompositorEffect *active_effect = bke::compositor::get_active_effect(scene)) {
+    foreach_active_gizmo_exposed_to_scene_effect(
+        scene, *active_effect, compute_context_cache, fn);
+  }
+}
+
 void foreach_compute_context_on_gizmo_path(const ComputeContext &gizmo_context,
                                            const bNode &gizmo_node,
                                            const bNodeSocket &gizmo_socket,
@@ -527,31 +827,27 @@ ie::ElemVariant get_editable_gizmo_elem(const ComputeContext &gizmo_context,
   return *found_elem;
 }
 
-void apply_gizmo_change(
-    bContext &C,
-    Object &object,
-    NodesModifierData &nmd,
-    eval_log::NodesEvalLog &eval_log,
+static Vector<ie::SocketToUpdate> gather_gizmo_socket_updates(
     const ComputeContext &gizmo_context,
     const bNodeSocket &gizmo_socket,
+    const FunctionRef<std::optional<bke::SocketValueVariant>(const SocketInContext &)> get_value_fn,
     const FunctionRef<void(bke::SocketValueVariant &value)> apply_on_gizmo_value_fn)
 {
   Vector<ie::SocketToUpdate> sockets_to_update;
 
   const bNodeTree &gizmo_node_tree = gizmo_socket.owner_tree();
-  eval_log::NodeTreeLog &gizmo_tree_log = eval_log.get_tree_log(gizmo_context.hash());
+  gizmo_node_tree.ensure_topology_cache();
 
   /* Gather all sockets to update together with their new values. */
   for (const bNodeLink *link : gizmo_socket.directly_linked_links()) {
-    gizmo_node_tree.ensure_topology_cache();
     if (!link->is_used()) {
       continue;
     }
     if (link->fromnode->is_dangling_reroute()) {
       continue;
     }
-    const std::optional<bke::SocketValueVariant> old_value = ie::get_logged_socket_value(
-        gizmo_tree_log, *link->fromsock);
+    const std::optional<bke::SocketValueVariant> old_value = get_value_fn(
+        {&gizmo_context, link->fromsock});
     if (!old_value) {
       continue;
     }
@@ -566,8 +862,52 @@ void apply_gizmo_change(
     sockets_to_update.append({&gizmo_context, &gizmo_socket, link, new_value});
   }
 
+  return sockets_to_update;
+}
+
+void apply_gizmo_change(
+    bContext &C,
+    Object &object,
+    NodesModifierData &nmd,
+    eval_log::NodesEvalLog &eval_log,
+    const ComputeContext &gizmo_context,
+    const bNodeSocket &gizmo_socket,
+    const FunctionRef<void(bke::SocketValueVariant &value)> apply_on_gizmo_value_fn)
+{
+  const auto get_logged_value =
+      [&eval_log](const SocketInContext &socket) -> std::optional<bke::SocketValueVariant> {
+    if (!socket.context) {
+      return std::nullopt;
+    }
+    eval_log::NodeTreeLog &tree_log = eval_log.get_tree_log(socket.context->hash());
+    tree_log.ensure_socket_values();
+    return ie::get_logged_socket_value(tree_log, *socket.socket);
+  };
+
+  const Vector<ie::SocketToUpdate> sockets_to_update = gather_gizmo_socket_updates(
+      gizmo_context, gizmo_socket, get_logged_value, apply_on_gizmo_value_fn);
+
   /* Actually backpropagate the socket values. */
   ie::backpropagate_socket_values(C, object, nmd, eval_log, sockets_to_update);
+}
+
+void apply_gizmo_change(
+    bContext &C,
+    Scene &scene,
+    SceneCompositorEffect &effect,
+    eval_log::NodesEvalLog *eval_log,
+    const ComputeContext &gizmo_context,
+    const bNodeSocket &gizmo_socket,
+    const FunctionRef<void(bke::SocketValueVariant &value)> apply_on_gizmo_value_fn)
+{
+  CompositorGizmoValues values{scene, effect, eval_log};
+  const auto get_value = [&](const SocketInContext &socket) { return values.get_value(socket); };
+
+  const Vector<ie::SocketToUpdate> sockets_to_update = gather_gizmo_socket_updates(
+      gizmo_context, gizmo_socket, get_value, apply_on_gizmo_value_fn);
+
+  /* Actually backpropagate the socket values. */
+  ie::backpropagate_socket_values(C, scene, effect, get_value, sockets_to_update);
 }
 
 bool value_node_has_gizmo(const bNodeTree &tree, const bNode &node)

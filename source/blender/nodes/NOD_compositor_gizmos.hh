@@ -139,5 +139,15 @@ bool scale_poll_space_image(const bContext *C, wmGizmoGroupType *gzgt);
 
 /** \} */
 
+/* -------------------------------------------------------------------- */
+/** \name Linear Gizmo
+ * \{ */
+
+void gizmo_linear_setup(const bContext *C, wmGizmoGroup *gzgroup);
+void gizmo_linear_refresh(const bContext *C, wmGizmoGroup *gzgroup);
+bool gizmo_linear_poll_space_image(const bContext *C, wmGizmoGroupType *gzgt);
+
+/** \} */
+
 }  // namespace nodes::gizmos
 }  // namespace blender

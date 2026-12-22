@@ -410,12 +410,7 @@ bool node_editor_is_for_geometry_nodes_modifier(const SpaceNode &snode,
   return object_and_modifier->nmd->modifier.persistent_uid == nmd.modifier.persistent_uid;
 }
 
-struct SceneAndCompositorEffect {
-  const Scene *scene = nullptr;
-  const SceneCompositorEffect *effect = nullptr;
-};
-
-static std::optional<SceneAndCompositorEffect> get_scene_compositor_effect_for_node_editor(
+std::optional<SceneAndCompositorEffect> get_scene_compositor_effect_for_node_editor(
     const SpaceNode &space_node)
 {
   if (space_node.node_tree_sub_type != SNODE_COMPOSITOR_SCENE) {

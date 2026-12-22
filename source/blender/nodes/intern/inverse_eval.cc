@@ -25,6 +25,8 @@
 #include "BKE_node_tree_update.hh"
 #include "BKE_type_conversions.hh"
 
+#include "DNA_scene_types.h"
+
 #include "BLI_map.hh"
 #include "BLI_math_euler.hh"
 #include "BLI_set.hh"
@@ -548,6 +550,39 @@ static bool set_value_node_value(bContext &C, bNode &node, const SocketValueVari
   return false;
 }
 
+static bool set_root_input_value(bContext &C,
+                                 ID &id,
+                                 const StringRefNull rna_path,
+                                 const eNodeSocketDatatype socket_type,
+                                 const SocketValueVariant &value_variant)
+{
+  switch (socket_type) {
+    case SOCK_FLOAT: {
+      const float value = value_variant.copy_as<float>();
+      return set_rna_property(C, id, rna_path, value);
+    }
+    case SOCK_INT: {
+      const int value = value_variant.copy_as<int>();
+      return set_rna_property(C, id, rna_path, value);
+    }
+    case SOCK_BOOLEAN: {
+      const bool value = value_variant.copy_as<bool>();
+      return set_rna_property(C, id, rna_path, value);
+    }
+    case SOCK_VECTOR: {
+      const float3 value = value_variant.copy_as<float3>();
+      return set_rna_property_float3(C, id, rna_path, value);
+    }
+    case SOCK_ROTATION: {
+      const math::Quaternion rotation = value_variant.copy_as<math::Quaternion>();
+      const float3 euler = float3(math::to_euler(rotation));
+      return set_rna_property_float3(C, id, rna_path, euler);
+    }
+    default:
+      return false;
+  }
+}
+
 static bool set_modifier_value(bContext &C,
                                Object &object,
                                NodesModifierData &nmd,
@@ -560,32 +595,24 @@ static bool set_modifier_value(bContext &C,
       "modifiers[\"{}\"].properties.inputs.{}.value",
       BLI_str_escape(nmd.modifier.name),
       interface_socket.identifier);
+  return set_root_input_value(
+      C, object.id, main_prop_rna_path, interface_socket.socket_typeinfo().type, value_variant);
+}
 
-  switch (interface_socket.socket_typeinfo().type) {
-    case SOCK_FLOAT: {
-      const float value = value_variant.copy_as<float>();
-      return set_rna_property(C, object.id, main_prop_rna_path, value);
-    }
-    case SOCK_INT: {
-      const int value = value_variant.copy_as<int>();
-      return set_rna_property(C, object.id, main_prop_rna_path, value);
-    }
-    case SOCK_BOOLEAN: {
-      const bool value = value_variant.copy_as<bool>();
-      return set_rna_property(C, object.id, main_prop_rna_path, value);
-    }
-    case SOCK_VECTOR: {
-      const float3 value = value_variant.copy_as<float3>();
-      return set_rna_property_float3(C, object.id, main_prop_rna_path, value);
-    }
-    case SOCK_ROTATION: {
-      const math::Quaternion rotation = value_variant.copy_as<math::Quaternion>();
-      const float3 euler = float3(math::to_euler(rotation));
-      return set_rna_property_float3(C, object.id, main_prop_rna_path, euler);
-    }
-    default:
-      return false;
-  }
+static bool set_scene_compositor_effect_value(bContext &C,
+                                              Scene &scene,
+                                              const SceneCompositorEffect &effect,
+                                              const bNodeTreeInterfaceSocket &interface_socket,
+                                              const SocketValueVariant &value_variant)
+{
+  DEG_id_tag_update(&scene.id, ID_RECALC_COMPOSITOR);
+
+  const std::string main_prop_rna_path = fmt::format(
+      "compositor_effects[\"{}\"].properties.inputs.{}.value",
+      BLI_str_escape(effect.name),
+      interface_socket.identifier);
+  return set_root_input_value(
+      C, scene.id, main_prop_rna_path, interface_socket.socket_typeinfo().type, value_variant);
 }
 
 std::optional<SocketValueVariant> get_logged_socket_value(eval_log::NodeTreeLog &tree_log,
@@ -641,7 +668,7 @@ std::optional<SocketValueVariant> get_logged_socket_value(eval_log::NodeTreeLog 
 
 static void backpropagate_socket_values_through_node(
     const NodeInContext &ctx_node,
-    eval_log::NodesEvalLog &eval_log,
+    const FunctionRef<std::optional<SocketValueVariant>(const SocketInContext &)> get_value_fn,
     Map<SocketInContext, SocketValueVariant> &value_by_socket,
     Vector<const bNodeSocket *> &r_modified_inputs)
 {
@@ -653,11 +680,9 @@ static void backpropagate_socket_values_through_node(
     return;
   }
   if (!context) {
-    /* We need a context here to access the tree log. */
+    /* We need a context here to look up the current socket values. */
     return;
   }
-  eval_log::NodeTreeLog &tree_log = eval_log.get_tree_log(context->hash());
-  tree_log.ensure_socket_values();
 
   /* Build a temporary map of old socket values for the node evaluation. */
   Map<const bNodeSocket *, SocketValueVariant> old_socket_values;
@@ -665,9 +690,7 @@ static void backpropagate_socket_values_through_node(
     if (!socket->is_available()) {
       continue;
     }
-    /* Retrieve input socket values from the log. */
-    if (const std::optional<SocketValueVariant> value = get_logged_socket_value(tree_log, *socket))
-    {
+    if (const std::optional<SocketValueVariant> value = get_value_fn({context, socket})) {
       old_socket_values.add(socket, *value);
     }
   }
@@ -679,10 +702,7 @@ static void backpropagate_socket_values_through_node(
     if (const SocketValueVariant *value = value_by_socket.lookup_ptr({context, socket})) {
       old_socket_values.add(socket, *value);
     }
-    /* If not, retrieve the output socket value from the log. */
-    else if (const std::optional<SocketValueVariant> value = get_logged_socket_value(tree_log,
-                                                                                     *socket))
-    {
+    else if (const std::optional<SocketValueVariant> value = get_value_fn({context, socket})) {
       old_socket_values.add(socket, *value);
     }
   }
@@ -698,14 +718,12 @@ static void backpropagate_socket_values_through_node(
   }
 }
 
-bool backpropagate_socket_values(bContext &C,
-                                 Object &object,
-                                 NodesModifierData &nmd,
-                                 eval_log::NodesEvalLog &eval_log,
-                                 const Span<SocketToUpdate> sockets_to_update)
+static bool backpropagate_socket_values_impl(
+    bContext &C,
+    const FunctionRef<std::optional<SocketValueVariant>(const SocketInContext &)> get_value_fn,
+    const Span<SocketToUpdate> sockets_to_update,
+    const FunctionRef<bool(const Map<SocketInContext, SocketValueVariant> &)> apply_root_inputs_fn)
 {
-  nmd.node_group->ensure_topology_cache();
-
   bke::ComputeContextCache compute_context_cache;
   Map<SocketInContext, SocketValueVariant> value_by_socket;
 
@@ -746,7 +764,7 @@ bool backpropagate_socket_values(bContext &C,
       /* Evaluate node. */
       [&](const NodeInContext &ctx_node, Vector<const bNodeSocket *> &r_modified_inputs) {
         backpropagate_socket_values_through_node(
-            ctx_node, eval_log, value_by_socket, r_modified_inputs);
+            ctx_node, get_value_fn, value_by_socket, r_modified_inputs);
       },
       /* Propagate value. */
       [&](const SocketInContext &ctx_from, const SocketInContext &ctx_to) {
@@ -788,21 +806,85 @@ bool backpropagate_socket_values(bContext &C,
       any_success |= set_value_node_value(C, node_mutable, *value);
     }
   }
-  /* Set new values for modifier inputs. */
-  const bke::DataBlockComputeContext data_block_context{nullptr, object.id};
-  const bke::GeometryNodesModifierComputeContext modifier_context{&data_block_context, nmd};
-  for (const bNode *group_input_node : nmd.node_group->group_input_nodes()) {
-    for (const bNodeSocket *socket : group_input_node->output_sockets().drop_back(1)) {
-      if (const SocketValueVariant *value = value_by_socket.lookup_ptr(
-              {&modifier_context, socket}))
-      {
-        any_success |= set_modifier_value(
-            C, object, nmd, *nmd.node_group->interface_inputs()[socket->index()], *value);
-      }
-    }
-  }
+  /* Set new values for the node group inputs exposed by the modifier or scene effect. */
+  any_success |= apply_root_inputs_fn(value_by_socket);
 
   return any_success;
+}
+
+bool backpropagate_socket_values(bContext &C,
+                                 Object &object,
+                                 NodesModifierData &nmd,
+                                 eval_log::NodesEvalLog &eval_log,
+                                 const Span<SocketToUpdate> sockets_to_update)
+{
+  nmd.node_group->ensure_topology_cache();
+
+  const auto get_logged_value =
+      [&eval_log](const SocketInContext &socket) -> std::optional<SocketValueVariant> {
+    if (!socket.context) {
+      return std::nullopt;
+    }
+    eval_log::NodeTreeLog &tree_log = eval_log.get_tree_log(socket.context->hash());
+    tree_log.ensure_socket_values();
+    return get_logged_socket_value(tree_log, *socket.socket);
+  };
+
+  return backpropagate_socket_values_impl(
+      C,
+      get_logged_value,
+      sockets_to_update,
+      [&](const Map<SocketInContext, SocketValueVariant> &value_by_socket) -> bool {
+        const bke::DataBlockComputeContext data_block_context{nullptr, object.id};
+        const bke::GeometryNodesModifierComputeContext modifier_context{&data_block_context, nmd};
+        bool any_success = false;
+        for (const bNode *group_input_node : nmd.node_group->group_input_nodes()) {
+          for (const bNodeSocket *socket : group_input_node->output_sockets().drop_back(1)) {
+            if (const SocketValueVariant *value = value_by_socket.lookup_ptr(
+                    {&modifier_context, socket}))
+            {
+              any_success |= set_modifier_value(
+                  C, object, nmd, *nmd.node_group->interface_inputs()[socket->index()], *value);
+            }
+          }
+        }
+        return any_success;
+      });
+}
+
+bool backpropagate_socket_values(
+    bContext &C,
+    Scene &scene,
+    SceneCompositorEffect &effect,
+    const FunctionRef<std::optional<SocketValueVariant>(const SocketInContext &)> get_value_fn,
+    const Span<SocketToUpdate> sockets_to_update)
+{
+  effect.node_group->ensure_topology_cache();
+
+  return backpropagate_socket_values_impl(
+      C,
+      get_value_fn,
+      sockets_to_update,
+      [&](const Map<SocketInContext, SocketValueVariant> &value_by_socket) -> bool {
+        const bke::DataBlockComputeContext data_block_context{nullptr, scene.id};
+        const bke::SceneCompositorEffectComputeContext effect_context{&data_block_context, effect};
+        bool any_success = false;
+        for (const bNode *group_input_node : effect.node_group->group_input_nodes()) {
+          for (const bNodeSocket *socket : group_input_node->output_sockets().drop_back(1)) {
+            if (const SocketValueVariant *value = value_by_socket.lookup_ptr(
+                    {&effect_context, socket}))
+            {
+              any_success |= set_scene_compositor_effect_value(
+                  C,
+                  scene,
+                  effect,
+                  *effect.node_group->interface_inputs()[socket->index()],
+                  *value);
+            }
+          }
+        }
+        return any_success;
+      });
 }
 
 InverseEvalParams::InverseEvalParams(

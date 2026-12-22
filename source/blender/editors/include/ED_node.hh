@@ -40,6 +40,8 @@ struct Object;
 struct rcti;
 struct rctf;
 struct NodesModifierData;
+struct Scene;
+struct SceneCompositorEffect;
 
 namespace bke {
 class bNodeTreeZone;
@@ -127,6 +129,16 @@ std::optional<ObjectAndModifier> get_geometry_nodes_modifier_for_node_editor(
 bool node_editor_is_for_geometry_nodes_modifier(const SpaceNode &snode,
                                                 const Object &object,
                                                 const NodesModifierData &nmd);
+
+struct SceneAndCompositorEffect {
+  const Scene *scene = nullptr;
+  const SceneCompositorEffect *effect = nullptr;
+};
+/**
+ * Finds the scene compositor effect for the node editor, taking pinning into account.
+ */
+std::optional<SceneAndCompositorEffect> get_scene_compositor_effect_for_node_editor(
+    const SpaceNode &snode);
 
 /**
  * Get the compute context for the active context that the user is currently looking at in that

@@ -17,6 +17,7 @@
 #include "DNA_material_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_node_types.h"
+#include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
 #include "DNA_space_types.h"
 #include "DNA_text_types.h"
@@ -4024,6 +4025,55 @@ static Set<const bNodeSocket *> find_sockets_on_active_gizmo_paths(
   return sockets_on_gizmo_paths;
 }
 
+static Set<const bNodeSocket *> find_sockets_on_active_compositor_gizmo_paths(
+    const bContext &C, const SpaceNode &snode, bke::ComputeContextCache &compute_context_cache)
+{
+  const std::optional<ed::space_node::SceneAndCompositorEffect> scene_and_effect =
+      ed::space_node::get_scene_compositor_effect_for_node_editor(snode);
+  if (!scene_and_effect || snode.edittree == nullptr) {
+    return {};
+  }
+  snode.edittree->ensure_topology_cache();
+
+  const ComputeContext *current_compute_context = ed::space_node::compute_context_for_edittree(
+      snode, compute_context_cache);
+  if (!current_compute_context) {
+    return {};
+  }
+
+  Set<const bNodeSocket *> sockets_on_gizmo_paths;
+
+  nodes::gizmos::foreach_active_compositor_gizmo(
+      C,
+      *scene_and_effect->scene,
+      compute_context_cache,
+      [&](const Scene &gizmo_scene,
+          const SceneCompositorEffect &gizmo_effect,
+          const ComputeContext &gizmo_context,
+          const bNode &gizmo_node,
+          const bNodeSocket &gizmo_socket) {
+        if (gizmo_scene.id.session_uid != scene_and_effect->scene->id.session_uid) {
+          return;
+        }
+        if (!STREQ(gizmo_effect.name, scene_and_effect->effect->name)) {
+          return;
+        }
+        nodes::gizmos::foreach_socket_on_gizmo_path(
+            gizmo_context,
+            gizmo_node,
+            gizmo_socket,
+            [&](const ComputeContext &compute_context,
+                const bNodeSocket &socket,
+                const nodes::inverse_eval::ElemVariant & /*elem*/) {
+              if (compute_context.hash() == current_compute_context->hash()) {
+                sockets_on_gizmo_paths.add(&socket);
+              }
+            });
+      });
+
+  return sockets_on_gizmo_paths;
+}
+
 /**
  * Returns the reroute node linked to the input of the given reroute, if there is one.
  */
@@ -4883,6 +4933,10 @@ static void draw_nodetree(const bContext &C, ARegion &region, bNodeTree &ntree)
     /* This set of socket is used when drawing links to determine which links should use the
      * special gizmo drawing. */
     ntree.runtime->sockets_on_active_gizmo_paths = find_sockets_on_active_gizmo_paths(
+        C, *snode, compute_context_cache);
+  }
+  else if (ntree.type == NTREE_COMPOSIT) {
+    ntree.runtime->sockets_on_active_gizmo_paths = find_sockets_on_active_compositor_gizmo_paths(
         C, *snode, compute_context_cache);
   }
   else if (ntree.type == NTREE_SHADER) {

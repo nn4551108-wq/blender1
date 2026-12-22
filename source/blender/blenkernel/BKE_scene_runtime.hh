@@ -41,7 +41,7 @@ namespace bke {
 class CompositorRuntime {
  public:
   /* A nodes log of the last compositor evaluation. */
-  std::unique_ptr<nodes::eval_log::NodesEvalLog> nodes_evaluation_log;
+  std::shared_ptr<nodes::eval_log::NodesEvalLog> nodes_evaluation_log;
   /* Cached data for the interactive compositor. */
   bke::compositor::Cache cache;
   /* A dependency graph used for interactive compositing. This is initialized the first time it is

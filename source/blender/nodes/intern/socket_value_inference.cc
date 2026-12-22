@@ -55,6 +55,7 @@ class SocketValueInferencerImpl {
   Set<const bNodeSocket *> animated_sockets_;
   Set<const bNodeTree *> trees_with_handled_animation_data_;
   std::optional<Span<bool>> top_level_ignored_inputs_;
+  bool use_current_values_for_animated_sockets_;
 
   const bNodeTree &root_tree_;
 
@@ -64,11 +65,13 @@ class SocketValueInferencerImpl {
       ResourceScope &scope,
       bke::ComputeContextCache &compute_context_cache,
       const FunctionRef<InferenceValue(int group_input_i)> group_input_value_fn,
-      const std::optional<Span<bool>> top_level_ignored_inputs)
+      const std::optional<Span<bool>> top_level_ignored_inputs,
+      const bool use_current_values_for_animated_sockets)
       : scope_(scope),
         compute_context_cache_(compute_context_cache),
         group_input_value_fn_(group_input_value_fn),
         top_level_ignored_inputs_(top_level_ignored_inputs),
+        use_current_values_for_animated_sockets_(use_current_values_for_animated_sockets),
         root_tree_(tree)
   {
     root_tree_.ensure_topology_cache();
@@ -782,7 +785,7 @@ class SocketValueInferencerImpl {
       all_socket_values_.add_new(socket, InferenceValue::Unknown());
       return;
     }
-    if (animated_sockets_.contains(socket.socket)) {
+    if (animated_sockets_.contains(socket.socket) && !use_current_values_for_animated_sockets_) {
       /* The value of animated sockets is not known statically. */
       all_socket_values_.add_new(socket, InferenceValue::Unknown());
       return;
@@ -929,9 +932,14 @@ SocketValueInferencer::SocketValueInferencer(
     ResourceScope &scope,
     bke::ComputeContextCache &compute_context_cache,
     const FunctionRef<InferenceValue(int group_input_i)> group_input_value_fn,
-    const std::optional<Span<bool>> top_level_ignored_inputs)
-    : impl_(scope.construct<SocketValueInferencerImpl>(
-          tree, scope, compute_context_cache, group_input_value_fn, top_level_ignored_inputs))
+    const std::optional<Span<bool>> top_level_ignored_inputs,
+    const bool use_current_values_for_animated_sockets)
+    : impl_(scope.construct<SocketValueInferencerImpl>(tree,
+                                                       scope,
+                                                       compute_context_cache,
+                                                       group_input_value_fn,
+                                                       top_level_ignored_inputs,
+                                                       use_current_values_for_animated_sockets))
 {
 }
 

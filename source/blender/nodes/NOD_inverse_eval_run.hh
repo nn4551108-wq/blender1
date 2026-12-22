@@ -11,12 +11,16 @@
 #include "BKE_node_socket_value.hh"
 
 #include "BLI_compute_context.hh"
+#include "BLI_function_ref.hh"
 
 #include "NOD_eval_log.hh"
+#include "NOD_node_in_compute_context.hh"
 
 namespace blender {
 
 struct NodesModifierData;
+struct Scene;
+struct SceneCompositorEffect;
 
 namespace nodes::inverse_eval {
 
@@ -43,6 +47,17 @@ bool backpropagate_socket_values(bContext &C,
                                  NodesModifierData &nmd,
                                  eval_log::NodesEvalLog &eval_log,
                                  Span<SocketToUpdate> sockets_to_update);
+
+/**
+ * Same as above, but updates compositor scene effect inputs instead of modifier inputs. The
+ * socket values used during back-propagation are provided by \a get_value_fn.
+ */
+bool backpropagate_socket_values(
+    bContext &C,
+    Scene &scene,
+    SceneCompositorEffect &effect,
+    const FunctionRef<std::optional<SocketValueVariant>(const SocketInContext &)> get_value_fn,
+    Span<SocketToUpdate> sockets_to_update);
 
 /**
  * Attempts to get the value for a specific socket from the log.

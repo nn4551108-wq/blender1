@@ -6,7 +6,13 @@
  * \ingroup nodes
  */
 
+#include <functional>
+#include <memory>
+#include <optional>
+
+#include "BLI_hash.hh"
 #include "BLI_listbase_iterator.hh"
+#include "BLI_map.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector.hh"
@@ -15,14 +21,18 @@
 #include "BLI_string.hh"
 
 #include "BKE_compositor.hh"
+#include "BKE_compute_context_cache.hh"
 #include "BKE_context.hh"
 #include "BKE_image.hh"
 #include "BKE_image_render.hh"
+#include "BKE_main_invariants.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
+#include "BKE_scene_runtime.hh"
 
 #include "DNA_listBase.h"
 #include "DNA_node_types.h"
+#include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
 #include "DNA_space_types.h"
 #include "DNA_windowmanager_types.h"
@@ -40,6 +50,7 @@
 
 #include "NOD_compositor_gizmos.hh" /* Own include. */
 #include "NOD_eval_log.hh"
+#include "NOD_geometry_nodes_gizmos.hh"
 
 namespace blender::nodes::gizmos {
 
@@ -305,12 +316,13 @@ void bbox_draw_prepare_space_node(const bContext *C, wmGizmoGroup *gzgroup)
 void bbox_draw_prepare_space_image(const bContext *C, wmGizmoGroup *gzgroup)
 {
   ARegion *region = CTX_wm_region(C);
-  wmGizmo *gz = gzgroup->gizmos.first();
 
   SpaceImage *sima = CTX_wm_space_image(C);
   const float2 offset = float2{sima->xof, sima->yof} * sima->zoom;
 
-  node_gizmo_calc_matrix_space(region, sima->zoom, offset, gz->matrix_space);
+  for (wmGizmo &gz : gzgroup->gizmos) {
+    node_gizmo_calc_matrix_space(region, sima->zoom, offset, gz.matrix_space);
+  }
 }
 
 static void gizmo_node_box_mask_prop_matrix_get(const wmGizmo *gz,
@@ -894,6 +906,272 @@ void glare_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 
   BKE_image_release_ibuf(ima, ibuf, lock);
 }
+
+/* -------------------------------------------------------------------- */
+/** \name Linear Gizmo
+ *
+ * Unlike the direct-RNA gizmos in this file, the value of this gizmo is propagated backwards
+ * through the node tree (see #TreeGizmoPropagation) to reach the editable target it controls.
+ * Dragging the widget reports an absolute position which replaces the X and Y components of the
+ * value, then back-propagated via #apply_gizmo_change.
+ * \{ */
+
+struct GizmoLinearID {
+  const Scene *scene = nullptr;
+  const SceneCompositorEffect *effect = nullptr;
+  ComputeContextHash compute_context_hash;
+  int node_id = 0;
+
+  friend bool operator==(const GizmoLinearID &a, const GizmoLinearID &b) = default;
+
+  uint64_t hash() const
+  {
+    return get_default_hash(
+        this->scene, this->effect, this->compute_context_hash, this->node_id);
+  }
+};
+
+struct GizmoLinearWidget {
+  wmGizmo *gizmo = nullptr;
+  float2 position = float2(0.0f);
+  bool has_position = false;
+
+  /**
+   * Applies a change made with the gizmo. This is a closure so that it can keep the compute
+   * contexts and evaluation log it was created with alive while interacting.
+   */
+  std::function<void(const FunctionRef<void(bke::SocketValueVariant &)>)> apply_change;
+};
+
+struct NodeGizmoLinearWidgetGroup {
+  Map<GizmoLinearID, std::unique_ptr<GizmoLinearWidget>> widgets;
+};
+
+static void gizmo_linear_value_get(const wmGizmo * /*gz*/,
+                                   wmGizmoProperty *gz_prop,
+                                   void *value_p)
+{
+  float *offset = static_cast<float *>(value_p);
+  BLI_assert(gz_prop->type->array_length == 3);
+
+  const GizmoLinearWidget &widget = *static_cast<const GizmoLinearWidget *>(
+      gz_prop->custom_func.user_data);
+
+  offset[0] = widget.position.x;
+  offset[1] = widget.position.y;
+  offset[2] = 0.0f;
+}
+
+static void gizmo_linear_value_set(const wmGizmo * /*gz*/,
+                                   wmGizmoProperty *gz_prop,
+                                   const void *value_p)
+{
+  const float *offset = static_cast<const float *>(value_p);
+  BLI_assert(gz_prop->type->array_length == 3);
+
+  GizmoLinearWidget &widget = *static_cast<GizmoLinearWidget *>(
+      gz_prop->custom_func.user_data);
+  const float2 new_position{offset[0], offset[1]};
+  widget.position = new_position;
+  widget.has_position = true;
+
+  if (!widget.apply_change) {
+    return;
+  }
+  widget.apply_change([&](bke::SocketValueVariant &value) {
+    float3 &vec = value.ensure_type<float3>();
+    vec.x = new_position.x;
+    vec.y = new_position.y;
+  });
+}
+
+bool gizmo_linear_poll_space_image(const bContext *C, wmGizmoGroupType * /*gzgt*/)
+{
+  const SpaceImage *sima = CTX_wm_space_image(C);
+  if (sima == nullptr) {
+    return false;
+  }
+  if (!image_gizmo_is_set_visible(*sima)) {
+    return false;
+  }
+  const Scene *scene = CTX_data_scene(C);
+  if (scene == nullptr) {
+    return false;
+  }
+  const SceneCompositorEffect *effect = bke::compositor::get_active_effect(*scene);
+  if (effect == nullptr) {
+    return false;
+  }
+  if (!bke::compositor::is_effect_enabled(*effect, bke::compositor::ExecutionMode::Preview)) {
+    return false;
+  }
+  return effect->node_group != nullptr && !ID_MISSING(effect->node_group);
+}
+
+static void gizmo_linear_widget_setup(wmGizmo *gz, GizmoLinearWidget *widget)
+{
+  RNA_enum_set(gz->ptr, "draw_style", ED_GIZMO_MOVE_STYLE_CROSS_2D);
+  WM_gizmo_set_flag(gz, WM_GIZMO_NEEDS_UNDO, true);
+  WM_gizmo_set_flag(gz, WM_GIZMO_DRAW_MODAL, true);
+
+  wmGizmoPropertyFnParams fn_params{};
+  fn_params.value_get_fn = gizmo_linear_value_get;
+  fn_params.value_set_fn = gizmo_linear_value_set;
+  fn_params.user_data = widget;
+  WM_gizmo_target_property_def_func(gz, "offset", &fn_params);
+}
+
+void gizmo_linear_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
+{
+  NodeGizmoLinearWidgetGroup *group = MEM_new<NodeGizmoLinearWidgetGroup>(__func__);
+
+  gzgroup->customdata = group;
+  gzgroup->customdata_free = [](void *customdata) {
+    MEM_delete(static_cast<NodeGizmoLinearWidgetGroup *>(customdata));
+  };
+}
+
+void gizmo_linear_refresh(const bContext *C, wmGizmoGroup *gzgroup)
+{
+  NodeGizmoLinearWidgetGroup &group = *static_cast<NodeGizmoLinearWidgetGroup *>(
+      gzgroup->customdata);
+
+  Map<GizmoLinearID, std::unique_ptr<GizmoLinearWidget>> new_widgets;
+
+  const Scene *scene = CTX_data_scene(C);
+  if (scene != nullptr) {
+    /* This needs to stay around for a bit longer because the compute contexts are required when
+     * applying the gizmo changes. */
+    auto compute_context_cache = std::make_shared<bke::ComputeContextCache>();
+
+    Map<std::pair<const Scene *, const SceneCompositorEffect *>,
+        std::unique_ptr<CompositorGizmoValues>>
+        values_by_effect;
+
+    foreach_active_compositor_gizmo(
+        *C,
+        *scene,
+        *compute_context_cache,
+        [&](const Scene &gizmo_scene,
+            const SceneCompositorEffect &effect,
+            const ComputeContext &compute_context,
+            const bNode &gizmo_node,
+            const bNodeSocket &gizmo_socket) {
+          const GizmoLinearID id{
+              &gizmo_scene, &effect, compute_context.hash(), gizmo_node.identifier};
+          if (new_widgets.contains(id)) {
+            /* Already handled. */
+            return;
+          }
+
+          std::unique_ptr<GizmoLinearWidget> widget;
+          bool is_new_widget = false;
+          if (std::optional<std::unique_ptr<GizmoLinearWidget>> old_widget = group.widgets.pop_try(
+                  id))
+          {
+            widget = std::move(*old_widget);
+          }
+          else {
+            widget = std::make_unique<GizmoLinearWidget>();
+            widget->gizmo = WM_gizmo_new("GIZMO_GT_move_3d", gzgroup, nullptr);
+            is_new_widget = true;
+          }
+
+          if (gizmo_is_interacting(*widget->gizmo)) {
+            /* While interacting, the position is controlled by the gizmo itself. */
+            new_widgets.add(id, std::move(widget));
+            return;
+          }
+
+          const std::shared_ptr<eval_log::NodesEvalLog> eval_log =
+              gizmo_scene.runtime->compositor.nodes_evaluation_log;
+          std::unique_ptr<CompositorGizmoValues> &values_ptr = values_by_effect.lookup_or_add_cb(
+              std::pair{&gizmo_scene, &effect},
+              [&]() {
+                return std::make_unique<CompositorGizmoValues>(
+                    gizmo_scene, effect, eval_log.get());
+              });
+          const std::optional<bke::SocketValueVariant> value = values_ptr->get_value(
+              {&compute_context, &gizmo_socket});
+
+          std::optional<float2> new_position;
+          if (value.has_value()) {
+            if (const float3 *vec = value->get_if<float3>()) {
+              new_position = float2(vec->x, vec->y);
+            }
+          }
+
+          bool position_changed = false;
+          if (new_position.has_value()) {
+            if (!widget->has_position || widget->position != *new_position) {
+              widget->position = *new_position;
+              widget->has_position = true;
+              position_changed = true;
+            }
+            WM_gizmo_set_flag(widget->gizmo, WM_GIZMO_HIDDEN, false);
+          }
+          else if (eval_log) {
+            /* The value is unknown even though there is an evaluation log: hide the gizmo. */
+            WM_gizmo_set_flag(widget->gizmo, WM_GIZMO_HIDDEN, true);
+          }
+          else {
+            /* The evaluator clears its log while a job is running. Keep the last known position
+             * if there is one, otherwise hide the gizmo. */
+            WM_gizmo_set_flag(widget->gizmo, WM_GIZMO_HIDDEN, !widget->has_position);
+          }
+
+          /* Also refreshes the cached offset inside the move gizmo. */
+          if (is_new_widget || position_changed) {
+            gizmo_linear_widget_setup(widget->gizmo, widget.get());
+          }
+
+          /* Update the callback to apply gizmo changes based on the new context. */
+          widget->apply_change =
+              [C = C,
+               compute_context_cache,
+               gizmo_context = &compute_context,
+               gizmo_socket = &gizmo_socket,
+               scene = &gizmo_scene,
+               effect = &effect,
+               eval_log](const FunctionRef<void(bke::SocketValueVariant &)> modify_value) {
+                apply_gizmo_change(*const_cast<bContext *>(C),
+                                   *const_cast<Scene *>(scene),
+                                   *const_cast<SceneCompositorEffect *>(effect),
+                                   eval_log.get(),
+                                   *gizmo_context,
+                                   *gizmo_socket,
+                                   modify_value);
+                Main *main = CTX_data_main(C);
+                BKE_main_ensure_invariants(*main);
+                WM_main_add_notifier(NC_NODE | ND_NODE_GIZMO, nullptr);
+              };
+
+          new_widgets.add(id, std::move(widget));
+        });
+
+    /* Hide all except the interacting gizmo. */
+    bool any_gizmo_interactive = false;
+    for (const std::unique_ptr<GizmoLinearWidget> &widget : new_widgets.values()) {
+      any_gizmo_interactive |= gizmo_is_interacting(*widget->gizmo);
+    }
+    if (any_gizmo_interactive) {
+      for (std::unique_ptr<GizmoLinearWidget> &widget : new_widgets.values()) {
+        if (!gizmo_is_interacting(*widget->gizmo)) {
+          WM_gizmo_set_flag(widget->gizmo, WM_GIZMO_HIDDEN, true);
+        }
+      }
+    }
+  }
+
+  /* Remove widgets for gizmos that are not active anymore. */
+  for (std::unique_ptr<GizmoLinearWidget> &widget : group.widgets.values()) {
+    WM_gizmo_unlink(
+        &gzgroup->gizmos, gzgroup->parent_gzmap, widget->gizmo, const_cast<bContext *>(C));
+  }
+  group.widgets = std::move(new_widgets);
+}
+
+/** \} */
 
 struct NodeCornerPinWidgetGroup {
   wmGizmo *gizmos[4];
@@ -2107,7 +2385,9 @@ bool node_has_gizmo(const bNode &node)
          node.is_type("CompositorNodeSplit"_ustr) ||
          node.is_type("CompositorNodeTranslate"_ustr) ||
          node.is_type("CompositorNodeTransform"_ustr) ||
-         node.is_type("CompositorNodeScale"_ustr) || node.is_type("CompositorNodeViewer"_ustr);
+         node.is_type("CompositorNodeScale"_ustr) ||
+         node.is_type("CompositorNodeGizmoLinear"_ustr) ||
+         node.is_type("CompositorNodeViewer"_ustr);
 }
 
 /** \} */

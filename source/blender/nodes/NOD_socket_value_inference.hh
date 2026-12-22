@@ -88,12 +88,18 @@ class SocketValueInferencer {
   SocketValueInferencerImpl &impl_;
 
  public:
+  /**
+   * \param use_current_values_for_animated_sockets: If true, the current socket value is used
+   *   for animated sockets instead of treating their value as unknown. This is useful when
+   *   displaying a value at the current frame, e.g. for gizmos.
+   */
   SocketValueInferencer(
       const bNodeTree &tree,
       ResourceScope &scope,
       bke::ComputeContextCache &compute_context_cache,
       FunctionRef<InferenceValue(int group_input_i)> group_input_value_fn = nullptr,
-      std::optional<Span<bool>> top_level_ignored_inputs = std::nullopt);
+      std::optional<Span<bool>> top_level_ignored_inputs = std::nullopt,
+      bool use_current_values_for_animated_sockets = false);
 
   InferenceValue get_socket_value(const SocketInContext &socket);
 };

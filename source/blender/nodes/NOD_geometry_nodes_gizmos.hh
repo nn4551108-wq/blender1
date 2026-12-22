@@ -8,6 +8,9 @@
 
 #pragma once
 
+#include <memory>
+#include <optional>
+
 #include "BLI_compute_context.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_multi_value_map.hh"
@@ -21,6 +24,8 @@ namespace blender {
 
 struct Object;
 struct NodesModifierData;
+struct Scene;
+struct SceneCompositorEffect;
 struct wmWindowManager;
 
 namespace nodes::gizmos {
@@ -73,6 +78,12 @@ using ForeachGizmoInModifierFn = FunctionRef<void(const ComputeContext &compute_
                                                   const bNode &gizmo_node,
                                                   const bNodeSocket &gizmo_socket)>;
 
+using ForeachCompositorGizmoFn = FunctionRef<void(const Scene &scene,
+                                                  const SceneCompositorEffect &effect,
+                                                  const ComputeContext &compute_context,
+                                                  const bNode &gizmo_node,
+                                                  const bNodeSocket &gizmo_socket)>;
+
 /**
  * Similar to #foreach_active_gizmo but filters the list of gizmos to those that are relevant for a
  * specific modifier evaluation.
@@ -82,6 +93,38 @@ void foreach_active_gizmo_in_modifier(const Object &object,
                                       const wmWindowManager &wm,
                                       bke::ComputeContextCache &compute_context_cache,
                                       ForeachGizmoInModifierFn fn);
+
+/**
+ * Calls the given function for each gizmo that is active in the compositor for the given scene. It
+ * scans open compositor node editors for selected or pinned gizmos and also finds the gizmos
+ * exposed on the inputs of the active scene effect.
+ */
+void foreach_active_compositor_gizmo(const bContext &C,
+                                     const Scene &scene,
+                                     bke::ComputeContextCache &compute_context_cache,
+                                     ForeachCompositorGizmoFn fn);
+
+/**
+ * Provides access to the current socket values of a compositor scene effect for gizmo interaction.
+ * Values are inferred statically when possible, falling back to the evaluation log.
+ */
+class CompositorGizmoValues {
+ public:
+  struct Impl;
+
+ private:
+  std::unique_ptr<Impl> impl_;
+
+ public:
+  CompositorGizmoValues(const Scene &scene,
+                        const SceneCompositorEffect &effect,
+                        eval_log::NodesEvalLog *eval_log);
+  ~CompositorGizmoValues();
+  CompositorGizmoValues(const CompositorGizmoValues &) = delete;
+  CompositorGizmoValues &operator=(const CompositorGizmoValues &) = delete;
+
+  std::optional<bke::SocketValueVariant> get_value(const SocketInContext &socket);
+};
 
 /**
  * Iterates over all compute contexts that are touched by a specific gizmo back-propagation path.
@@ -133,6 +176,17 @@ void apply_gizmo_change(bContext &C,
                         Object &object,
                         NodesModifierData &nmd,
                         eval_log::NodesEvalLog &eval_log,
+                        const ComputeContext &gizmo_context,
+                        const bNodeSocket &gizmo_socket,
+                        FunctionRef<void(bke::SocketValueVariant &value)> apply_on_gizmo_value_fn);
+
+/**
+ * Same as above, but for gizmos in compositor scene effects.
+ */
+void apply_gizmo_change(bContext &C,
+                        Scene &scene,
+                        SceneCompositorEffect &effect,
+                        eval_log::NodesEvalLog *eval_log,
                         const ComputeContext &gizmo_context,
                         const bNodeSocket &gizmo_socket,
                         FunctionRef<void(bke::SocketValueVariant &value)> apply_on_gizmo_value_fn);
