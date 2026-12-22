@@ -150,9 +150,12 @@ static OffsetIndices<int> calc_tri_point_offsets(const Mesh &mesh,
   threading::parallel_for(corner_tris.index_range(), 1024, [&](const IndexRange range) {
     for (const int64_t tri_i : range) {
       const int3 &tri = corner_tris[tri_i];
-      const float area = area_tri_v3(positions[corner_verts[tri[0]]],
-                                     positions[corner_verts[tri[1]]],
-                                     positions[corner_verts[tri[2]]]);
+      float area = area_tri_v3(positions[corner_verts[tri[0]]],
+                               positions[corner_verts[tri[1]]],
+                               positions[corner_verts[tri[2]]]);
+      if (isnanf(area)) {
+        area = 0.0f;
+      }
       const int corner_tri_seed = noise::hash(tri_i, seed);
       RandomNumberGenerator corner_tri_rng(corner_tri_seed);
       r_count_data[tri_i] = corner_tri_rng.round_probabilistic(area * density);
