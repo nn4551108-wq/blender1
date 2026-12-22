@@ -4,3 +4,4 @@ Referenced by issue #168337, Vulkan: Invalid VkPipeline and intermittent crashes
 Referenced by issue #168320, Parent without inverse keeps rotation but clears location
 Referenced by issue #168354, OTIO import produces different strip lengths for equal-duration tracks at 25 fps
 Referenced by issue #168377, Geometry Nodes: Viewer: Curves attribute overlay not working in edit mode
+Referenced by issue #168509, Eevee: Material lighting nodes are not composeable
