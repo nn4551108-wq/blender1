@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include "BKE_action.hh"
+#include "BKE_anim_data.hh"
+#include "BKE_animsys.hh"
 
 #include "ANIM_action.hh"
 
@@ -14,6 +16,40 @@
 #include "testing/testing.h"
 
 namespace blender::bke::tests {
+
+TEST_F(anim_data, BKE_animdata_fix_paths_remove_tmpact_test)
+{
+  Main *bmain = BKE_main_new();
+  Object *cube = BKE_object_add_only_object(bmain, OB_EMPTY, "Cube");
+  bAction *action = BKE_id_new<bAction>(bmain, "Active Action");
+  bAction *tmpact = BKE_id_new<bAction>(bmain, "Temp Action");
+
+  /* Only the Action displaced by NLA tweak mode has a matching F-Curve. */
+  ASSERT_TRUE(animrig::assign_action(tmpact, cube->id));
+  animrig::action_fcurve_ensure(bmain, *tmpact, cube->id, {"location", 0});
+  animrig::action_fcurve_ensure(bmain, *tmpact, cube->id, {"scale", 0});
+  AnimData &adt = *cube->adt;
+  const animrig::slot_handle_t tmp_slot_handle = adt.slot_handle;
+
+  ASSERT_TRUE(animrig::assign_action(action, cube->id));
+  animrig::action_fcurve_ensure(bmain, *action, cube->id, {"scale", 0});
+  ASSERT_EQ(animrig::ActionSlotAssignmentResult::OK,
+            animrig::assign_tmpaction_and_slot_handle(tmpact, tmp_slot_handle, {cube->id, adt}));
+
+  EXPECT_TRUE(BKE_animdata_fix_paths_remove(&cube->id, "location"));
+
+  const auto *tmp_bag = animrig::channelbag_for_action_slot(tmpact->wrap(), tmp_slot_handle);
+  const auto *bag = animrig::channelbag_for_action_slot(action->wrap(), adt.slot_handle);
+  ASSERT_NE(nullptr, tmp_bag);
+  ASSERT_NE(nullptr, bag);
+  EXPECT_EQ(nullptr, tmp_bag->fcurve_find({"location", 0}));
+  EXPECT_NE(nullptr, tmp_bag->fcurve_find({"scale", 0}));
+  EXPECT_NE(nullptr, bag->fcurve_find({"scale", 0}));
+
+  BKE_main_free(bmain);
+}
+
+
 
 TEST(anim_data, BKE_fcurves_id_cb_test)
 {
