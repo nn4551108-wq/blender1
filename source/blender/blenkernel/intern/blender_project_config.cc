@@ -308,7 +308,7 @@ static void project_asset_library_add(TomlAssetLibrary project_asset_library)
      * notify the user about this in the UI.
      */
     new_library->flag |= ASSET_LIBRARY_DISABLED;
-    new_library->runtime->invalid_uuid = project_asset_library.uuid.c_str();
+    new_library->runtime->invalid_uuid = project_asset_library.uuid;
   }
 
   if (project_asset_library.use_relative_path) {

@@ -244,8 +244,8 @@ bool read_remote_listing(const StringRefNull root_dirpath,
                          const RemoteListingWaitForPagesFn wait_fn,
                          const std::optional<Timestamp> ignore_before_timestamp)
 {
-  /* This actually does the work, and returns a  ReadingResult. It's implemented as a
-   * lambda function, to be able to use early returns on error. */
+  /* This actually does the work, and returns a ReadingResult. It's implemented as a lambda
+   * function, to be able to use early returns on error. */
   auto get_result = [&]() {
     const ReadingResult<AssetLibraryMeta> meta = AssetLibraryMeta::read(root_dirpath,
                                                                         ignore_before_timestamp);

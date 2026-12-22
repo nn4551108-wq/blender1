@@ -519,7 +519,7 @@ static void rna_userdef_asset_library_remote_url_update(bContext *C, PointerRNA 
 static void rna_userdef_asset_library_uuid_get(PointerRNA *ptr, char *value)
 {
   const bUserAssetLibrary *library = (bUserAssetLibrary *)ptr->data;
-  if (!library->runtime->invalid_uuid.empty()) {
+  if (!library->runtime->uuid_is_valid()) {
     BLI_uuid_format(value, library->runtime->uuid);
   }
   else {
@@ -531,13 +531,13 @@ static int rna_userdef_asset_library_uuid_length(PointerRNA *ptr)
 {
   const bUserAssetLibrary *library = (bUserAssetLibrary *)ptr->data;
   /* UUID_STRING_SIZE - 1 as we exclude the null terminator. */
-  return (!library->runtime->invalid_uuid.empty()) ? UUID_STRING_SIZE - 1 : 0;
+  return (!library->runtime->uuid_is_valid()) ? UUID_STRING_SIZE - 1 : 0;
 }
 
 static void rna_userdef_asset_library_invalid_uuid_get(PointerRNA *ptr, char *value)
 {
   const bUserAssetLibrary *library = ptr->data_as<bUserAssetLibrary>();
-  if (!library->runtime->invalid_uuid.empty()) {
+  if (!library->runtime->uuid_is_valid()) {
     strcpy(value, library->runtime->invalid_uuid.c_str());
   }
   else {

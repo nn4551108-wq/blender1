@@ -220,6 +220,11 @@ void AS_asset_library_import_method_ensure_valid(Main &bmain)
 
 namespace asset_system {
 
+bool bUserAssetLibrary_Runtime::uuid_is_valid() const
+{
+  return this->invalid_uuid.empty() && !BLI_uuid_is_nil(this->uuid);
+}
+
 AssetLibrary::AssetLibrary(eAssetLibraryType library_type,
                            const bool is_read_only,
                            StringRef name,

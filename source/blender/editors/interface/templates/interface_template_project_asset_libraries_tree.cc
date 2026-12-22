@@ -76,7 +76,7 @@ struct ProjectAssetLibraryListItem : public AssetLibraryListItemCommon {
     }
 
     if (library.user_library && !is_remote_library &&
-        !library.user_library->runtime->invalid_uuid.empty())
+        !library.user_library->runtime->uuid_is_valid())
     {
       row.label("", ICON_ERROR);
       row.enabled_set(false);

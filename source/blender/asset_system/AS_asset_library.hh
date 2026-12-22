@@ -48,6 +48,9 @@ struct bUserAssetLibrary_Runtime {
    * UUIDs to config files. (If it is invalid it is up to the end user to fix it.)
    */
   std::string invalid_uuid;
+
+  /** Checks if the Asset library has been created with a valid and non null UUID. */
+  bool uuid_is_valid() const;
 };
 
 class AssetRepresentation;

@@ -112,7 +112,7 @@ void draw_active_library_settings(const bContext *C,
   if (library.user_library) {
     PointerRNA library_ptr = RNA_pointer_create_discrete(
         nullptr, RNA_UserAssetLibrary, library.user_library);
-    if (!library.user_library->runtime->invalid_uuid.empty()) {
+    if (!library.user_library->runtime->uuid_is_valid()) {
       asset_library_identifier_invalid_error_draw(layout, library);
     }
     if (library.user_library->flag & ASSET_LIBRARY_USE_REMOTE_URL) {
