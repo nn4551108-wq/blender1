@@ -700,6 +700,8 @@ struct bUserAssetLibrary {
   short import_method = ASSET_IMPORT_PACK;  /* eAssetImportMethod */
   short flag = ASSET_LIBRARY_RELATIVE_PATH; /* eAssetLibrary_Flag */
   char _pad0[4] = {};
+
+  /** Allocated runtime data, never written on disk. */
   asset_system::bUserAssetLibrary_Runtime *runtime = nullptr;
 };
 
