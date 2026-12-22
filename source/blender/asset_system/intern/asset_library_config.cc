@@ -9,8 +9,11 @@
 #include "toml.hpp"
 
 #include "AS_asset_library.hh"
+#include "AS_remote_library.hh"
 
+#include "BLI_endian_switch.hh"
 #include "BLI_fileops.hh"  // IWYU pragma: keep
+#include "BLI_hash_md5.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_string_ref.hh"
 
@@ -175,11 +178,60 @@ static ReadingResult<> user_asset_library_parse_uuid(const bUserAssetLibrary &cu
   return ReadingResult<>::Success();
 }
 
+static UUID remote_library_uuid_from_url(const StringRefNull &url)
+{
+  /* Standard RFC 4122 URL Namespace: "6ba7b811-9dad-11d1-80b4-00c04fd430c8" */
+  static UUID UUID_NS_URL = []() {
+    constexpr char UUID_NS_URL_STR[] = "6ba7b811-9dad-11d1-80b4-00c04fd430c8";
+    UUID result;
+    const bool parsed = BLI_uuid_parse_string(&result, UUID_NS_URL_STR);
+    BLI_assert(parsed);
+#ifdef __LITTLE_ENDIAN__
+    BLI_endian_switch_uint32(&result.time_low);
+    BLI_endian_switch_uint16(&result.time_mid);
+    BLI_endian_switch_uint16(&result.time_hi_and_version);
+#endif
+    return result;
+  }();
+
+  Vector<uint8_t> buffer;
+  buffer.reserve(sizeof(UUID_NS_URL) + url.size());
+  buffer.extend(reinterpret_cast<const uint8_t *>(&UUID_NS_URL), sizeof(UUID_NS_URL));
+  buffer.extend(reinterpret_cast<const uint8_t *>(url.data()), url.size());
+
+  uint8_t hash[16];
+  BLI_hash_md5_buffer(reinterpret_cast<const char *>(buffer.data()), buffer.size(), hash);
+
+  /* 3. Set Version to 3 (0011xxxx). */
+  hash[6] = (hash[6] & 0x0F) | 0x30;
+
+  /* 4. Set Variant to RFC 4122 (10xxxxxx). */
+  hash[8] = (hash[8] & 0x3F) | 0x80;
+
+  UUID uuid;
+  std::memcpy(&uuid, hash, 16);
+
+#ifdef __LITTLE_ENDIAN__
+  BLI_endian_switch_uint32(&uuid.time_low);
+  BLI_endian_switch_uint16(&uuid.time_mid);
+  BLI_endian_switch_uint16(&uuid.time_hi_and_version);
+#endif
+
+  return uuid;
+}
+
+static void online_user_asset_library_generate_uuid(bUserAssetLibrary &custom_library)
+{
+  custom_library.runtime->uuid = remote_library_uuid_from_url(custom_library.remote_url);
+}
+
 void user_asset_library_uuid_ensure(bUserAssetLibrary &custom_library)
 {
-  /* Project defined Asset Libraries' UUIDS are defined in the project TOML file. */
-  BLI_assert(!(custom_library.flag & ASSET_LIBRARY_PROJECT_DEFINED));
 
+  if (custom_library.flag & ASSET_LIBRARY_USE_REMOTE_URL) {
+    online_user_asset_library_generate_uuid(custom_library);
+    return;
+  }
   const ReadingResult<> result = [&]() {
     custom_library.runtime->uuid = BLI_uuid_nil();
     custom_library.runtime->invalid_uuid.clear();
