@@ -29,6 +29,7 @@
 #include "BLI_string_utf8.h"
 #include "BLI_string_utils.hh"
 #include "BLI_sys_types.h"
+#include "BLT_translation.hh"
 
 #include "BKE_anim_visualization.h"
 #include "BKE_animsys.h"
