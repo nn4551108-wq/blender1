@@ -1,2 +1,3 @@
 Referenced by issue #167922, Blender freezes when loading Materials
 Referenced by issue #167409, Crashes: Blender 5.1+ If none GP material in a GP brush is assigned
+Referenced by issue #168508, Blender 5.2.5 crashes in blo_do_versions_500 when opening a Blender 4.3.2 asset library
