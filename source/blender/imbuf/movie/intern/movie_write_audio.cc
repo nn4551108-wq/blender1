@@ -140,7 +140,6 @@ static bool write_audio_frame(MovieWriter *context, const int state_frame)
 bool movie_audio_open(MovieWriter *context,
                       const Scene *scene,
                       int start_frame,
-                      int mixrate,
                       float volume,
                       ReportList *reports)
 {
@@ -174,15 +173,21 @@ bool movie_audio_open(MovieWriter *context,
         break;
     }
 
-    specs.rate = mixrate;
+      /* The closest supported sample rate, set in #alloc_audio_stream. Mixing at the
+       * requested rate instead would get the audio out of sync with the video. */
+    const int closest_supported_sample_rate = c->sample_rate;
+    specs.rate = closest_supported_sample_rate;
+
     if (success) {
       context->audio_recording = BKE_sound_recording_ensure(scene);
       context->audio_start_frame = start_frame;
       /* The same sample that the mixdown seeks to. */
       context->audio_mixdown_fps = scene->frames_per_second();
-      context->audio_mixdown_rate = mixrate;
+      context->audio_mixdown_rate = closest_supported_sample_rate;
       context->audio_mixdown_sample = std::max(
-          int64_t(double(start_frame) / context->audio_mixdown_fps * mixrate), int64_t(0));
+          int64_t(double(start_frame) / context->audio_mixdown_fps *
+                  closest_supported_sample_rate),
+          int64_t(0));
       BKE_sound_recording_mixdown_open(*context->audio_recording,
                                        scene,
                                        specs,
@@ -192,7 +197,7 @@ bool movie_audio_open(MovieWriter *context,
     }
   }
 #  else
-  UNUSED_VARS(context, scene, start_frame, mixrate, volume, reports);
+  UNUSED_VARS(context, scene, start_frame, volume, reports);
 #  endif
   return success;
 }

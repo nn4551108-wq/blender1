@@ -115,7 +115,6 @@ struct MovieWriter {
 bool movie_audio_open(MovieWriter *context,
                       const Scene *scene,
                       int start_frame,
-                      int mixrate,
                       float volume,
                       ReportList *reports);
 void movie_audio_close(MovieWriter *context, bool is_autosplit);

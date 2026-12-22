@@ -2123,7 +2123,6 @@ static MovieWriter *ffmpeg_movie_open(const Scene *scene,
     success = movie_audio_open(context,
                                scene,
                                preview ? rd->psfra : rd->sfra,
-                               rd->ffcodecdata.audio_mixrate,
                                rd->ffcodecdata.audio_volume,
                                reports);
   }
