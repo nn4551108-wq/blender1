@@ -57,6 +57,7 @@ const Span<EnumPropertyItem> rna_enum_bake_pass_type_items = rna_enum_bake_pass_
 #  include "BKE_appdir.hh"
 #  include "BKE_context.hh"
 #  include "BKE_image.hh"
+#  include "BKE_image_metadata.hh"
 #  include "BKE_report.hh"
 #  include "BKE_scene.hh"
 
@@ -1029,9 +1030,7 @@ static void rna_def_render_engine(BlenderRNA *brna)
       .default_value(true)
       .registerable_optional()
       .label("Use Image Save")
-      .description(
-          "Save images/movie to disk while rendering an animation. "
-          "Disabling image saving is only supported when bl_use_postprocess is also disabled.");
+      .description("Save images/movie to disk while rendering an animation");
 
   srna.add_bool("bl_use_gpu_context")
       .sdna("type->flag", RE_USE_GPU_CONTEXT)

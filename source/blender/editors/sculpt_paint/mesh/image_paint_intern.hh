@@ -11,6 +11,8 @@
 #include "BKE_image_wrappers.hh"
 #include "BKE_paint.hh"
 
+#include "BLI_bounds_types.hh"
+
 #include "IMB_colormanagement.hh"
 
 namespace blender::ed::sculpt_paint::image {
@@ -153,17 +155,21 @@ struct ImageData : NonCopyable {
 /** Canvas image colors as seen from the view, used as the source of the clone brush. */
 class SourceTexture {
  private:
-  /** Region space position of the first pixel. */
-  int2 offset_ = int2(0);
+  /** Texture-space positions that (0, 0) and (1, 1) map to. May be negative. */
+  Bounds<float2> texture_bounds_;
   int2 size_ = int2(0);
   /** Premultiplied scene linear colors, transparent where no visible surface was hit. */
   Array<float4, 0> colors_ = {};
 
  public:
-  SourceTexture() = default;
-  SourceTexture(const int2 &offset, const int2 &size, Array<float4, 0> colors)
-      : offset_(offset), size_(size), colors_(std::move(colors))
+  SourceTexture(const Bounds<float2> &texture_bounds, const int2 &size, Array<float4, 0> colors)
+      : texture_bounds_(texture_bounds), size_(size), colors_(std::move(colors))
   {
+  }
+
+  const Bounds<float2> texture_bounds() const
+  {
+    return texture_bounds_;
   }
 
   const Span<float4> colors() const
@@ -171,18 +177,13 @@ class SourceTexture {
     return colors_;
   }
 
-  const int2 offset() const
-  {
-    return offset_;
-  }
-
   const int2 size() const
   {
     return size_;
   }
 
-  /** Bilinear sample at a region space position, transparent outside of the texture. */
-  float4 sample(const float2 &position) const;
+  /** Bilinear sample at a uv coordinate, transparent outside of the texture. */
+  float4 sample(const float2 &uv) const;
 };
 
 void do_3d_image_paint_brush(const Depsgraph &depsgraph,

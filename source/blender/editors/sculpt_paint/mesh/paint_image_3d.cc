@@ -49,6 +49,7 @@
 #include "BKE_brush.hh"
 #include "BKE_bvh.hh"
 #include "BKE_image.hh"
+#include "BKE_image_tiles.hh"
 #include "BKE_image_wrappers.hh"
 #include "BKE_mesh.hh"
 #include "BKE_mesh_sample.hh"
@@ -1159,8 +1160,8 @@ static void foreach_run(const PaintStepContext &ctx,
   const StrokeCache &cache = ctx.cache;
   const ImageData *mask_data = ctx.mask_data;
   const bool is_mask_inverted = ctx.is_mask_inverted;
-  const MTex *mask_tex = BKE_brush_mask_texture_get(&brush, PaintMode::Texture3D);
-  const bool use_mask_texture = mask_tex->tex != nullptr;
+  const MTex &mask_tex = BKE_brush_mask_texture_get(brush, PaintMode::Texture3D);
+  const bool use_mask_texture = mask_tex.tex != nullptr;
 
   const eBrushFalloffShape falloff_shape = eBrushFalloffShape(brush.falloff_shape);
   const BrushBounds brush_bounds(
@@ -1638,13 +1639,12 @@ static void calc_brush_texture_colors(const SculptSession &ss,
       r_colors[i] = float4(0.0f);
       continue;
     }
-    float texture_value;
-    float4 texture_rgba;
     /* NOTE: This is not a thread-safe call. */
-    apply_brush_texture(ss, brush, mtex, positions[i], thread_id, &texture_value, texture_rgba);
+    const TextureSampleResult result = apply_brush_texture(
+        ss, brush, mtex, positions[i], thread_id);
     /* NOTE: Use the same logic as in vertex paint. The RGB channels are the brush
      * color multiplied by the texture color and pre-multiplied with the texture alpha channel. */
-    r_colors[i] = float4(brush_color.xyz() * texture_rgba.xyz() * texture_rgba.w, texture_rgba.w);
+    r_colors[i] = float4(brush_color.xyz() * result.rgba.xyz() * result.rgba.w, result.rgba.w);
   }
 }
 
@@ -2191,7 +2191,7 @@ static SourceTexture blur_source_texture(const SourceTexture &texture,
     }
   });
 
-  return SourceTexture(texture.offset(), texture.size(), std::move(new_colors));
+  return SourceTexture(texture.texture_bounds(), texture.size(), std::move(new_colors));
 }
 
 static std::optional<float2> project_to_region(const ARegion &region,
@@ -2384,9 +2384,10 @@ static void paint_constant_color(const Depsgraph &depsgraph,
 /** \name Clone brush helpers
  * \{ */
 
-float4 SourceTexture::sample(const float2 &position) const
+float4 SourceTexture::sample(const float2 &uv) const
 {
-  const float2 source_position = position - float2(offset_);
+  const float2 source_position = texture_bounds_.min +
+                                 uv * (texture_bounds_.max - texture_bounds_.min);
   const int2 src = int2(math::floor(source_position));
   const float2 frac = source_position - float2(src);
   const auto texel = [&](const int x, const int y) -> float4 {
@@ -2409,7 +2410,7 @@ static float4 sample_canvas_image(const ImageData &image_data, const float2 &uv)
   TileNumber tile_number = 1001;
   float2 tile_uv = uv;
   if (image_data.image->source == IMA_SRC_TILED) {
-    tile_number = BKE_image_get_tile_from_pos(image_data.image, uv, tile_uv, nullptr);
+    tile_number = BKE_image_tile_from_uv(image_data.image, uv, tile_uv, nullptr);
     if (tile_number == 0) {
       return float4(0.0f);
     }
@@ -2466,12 +2467,15 @@ static std::optional<SourceTexture> sample_source_texture(
     const Depsgraph &depsgraph,
     Object &ob,
     const ImageData &image_data,
-    const Bounds<int2> &region_bounds,
+    const Bounds<float2> &source_bounds,
     const int pad = 0,
     const std::optional<float3> start_pos = std::nullopt,
     const float max_distance_sq = FLT_MAX)
 {
   PRF_scope(ProfileCategory::Editor);
+
+  const Bounds<int2> region_bounds = Bounds<int2>(int2(math::floor(source_bounds.min) - 1),
+                                                  int2(math::ceil(source_bounds.max) + 1));
 
   const ViewContext &vc = *ob.runtime->sculpt_session->cache->vc;
   const ARegion &region = *vc.region;
@@ -2543,7 +2547,9 @@ static std::optional<SourceTexture> sample_source_texture(
     }
   });
 
-  return SourceTexture(offset, size, std::move(colors));
+  const Bounds<float2> uv_bounds(source_bounds.min - float2(offset),
+                                 source_bounds.max - float2(offset));
+  return SourceTexture(uv_bounds, size, std::move(colors));
 }
 
 /**
@@ -2577,7 +2583,9 @@ static std::optional<Bounds<float2>> calc_clone_target_bounds(const StrokeCache 
   if (!center) {
     return std::nullopt;
   }
-  /* Inverse of #paint_calc_object_space_radius. */
+
+  /* Inverse of #paint_calc_object_space_radius. The brush radius is constant in object space
+   * during the stroke, so its size in pixels depends on the depth of the location. */
   const float3 center_world = math::transform_point(ob.object_to_world(), cache.location);
   const float scale = math::abs(mat4_to_scale(ob.object_to_world().ptr()));
   const float pixel_size = ED_view3d_pixel_size_no_ui_scale(cache.vc->rv3d, center_world);
@@ -2585,11 +2593,22 @@ static std::optional<Bounds<float2>> calc_clone_target_bounds(const StrokeCache 
   return Bounds<float2>(*center - pixel_radius, *center + pixel_radius);
 }
 
+/**
+ * Convert the region coordinate to the texture UV coordinate.
+ *
+ * Assumes that both the \a region_position and \a target_bounds describes the original
+ * (non-symmetric) locations.
+ */
+static float2 region_to_uv(const float2 &region_position, const Bounds<float2> &target_bounds)
+{
+  return (region_position - target_bounds.min) / (target_bounds.max - target_bounds.min);
+}
+
 static void do_paint_pixels_from_clone_source(const PaintStepContext &ctx,
                                               const PaintBlendSettings &blend_settings,
                                               const SourceTexture &source,
-                                              const float2 &source_offset,
                                               const float4x4 &source_projection_mat,
+                                              const Bounds<float2> &target_bounds,
                                               ImageData &image_data,
                                               bke::pbvh::MeshNode &node,
                                               PixelNode &pixel_node)
@@ -2597,6 +2616,7 @@ static void do_paint_pixels_from_clone_source(const PaintStepContext &ctx,
   PRF_scope(ProfileCategory::Editor);
 
   const ARegion &region = *ctx.cache.vc->region;
+
   foreach_run(ctx,
               image_data,
               node,
@@ -2610,7 +2630,7 @@ static void do_paint_pixels_from_clone_source(const PaintStepContext &ctx,
                   if (const std::optional<float2> target = project_to_region(
                           region, source_projection_mat, run.positions[i]))
                   {
-                    tls.texture_colors[i] = source.sample(*target + source_offset);
+                    tls.texture_colors[i] = source.sample(region_to_uv(*target, target_bounds));
                   }
                 }
                 paint_blend_pixels(blend_settings,
@@ -2657,8 +2677,8 @@ void do_3d_image_paint_brush(const Depsgraph &depsgraph,
 {
   const float4 brush_color = brush_paint_color_get(
       paint_settings.paint, brush, *ob.runtime->sculpt_session->cache);
-  const MTex *color_mtex = BKE_brush_color_texture_get(&brush, PaintMode::Texture3D);
-  if (color_mtex && color_mtex->tex) {
+  const MTex &color_mtex = BKE_brush_color_texture_get(brush, PaintMode::Texture3D);
+  if (color_mtex.tex) {
     paint_source_texture_color(depsgraph,
                                paint_settings,
                                brush,
@@ -2666,7 +2686,7 @@ void do_3d_image_paint_brush(const Depsgraph &depsgraph,
                                image_data,
                                mask_data,
                                brush_color,
-                               *color_mtex,
+                               color_mtex,
                                limit_stroke_opacity,
                                node_mask);
   }
@@ -2805,12 +2825,10 @@ void do_3d_image_blur_brush(const Depsgraph &depsgraph,
   /* Sample the source before painting, as the source and target regions can overlap. When the
    * target bounds are unknown, sample the whole region. The sampling is clamped to the region. */
   const std::optional<Bounds<float2>> target_bounds = calc_clone_target_bounds(cache, ob);
-  const Bounds<int2> source_bounds = Bounds<int2>(int2(math::floor(target_bounds->min)) - 1,
-                                                  int2(math::ceil(target_bounds->max)) + 1);
   const std::optional<SourceTexture> source = sample_source_texture(depsgraph,
                                                                     ob,
                                                                     image_data,
-                                                                    source_bounds,
+                                                                    *target_bounds,
                                                                     brush.blur_kernel_radius,
                                                                     cache.location_symm,
                                                                     cache.radius_squared);
@@ -2858,9 +2876,8 @@ std::optional<SourceTexture> sample_clone_source(const Depsgraph &depsgraph,
   if (!target_bounds) {
     return std::nullopt;
   }
-  const Bounds<int2> source_bounds = Bounds<int2>(
-      int2(math::floor(target_bounds->min + source_offset)) - 1,
-      int2(math::ceil(target_bounds->max + source_offset)) + 1);
+  const Bounds<float2> source_bounds = Bounds<float2>(target_bounds->min + source_offset,
+                                                      target_bounds->max + source_offset);
   return sample_source_texture(depsgraph, ob, image_data, source_bounds);
 }
 
@@ -2878,8 +2895,6 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
 
   const SculptSession &ss = *ob.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
-  BLI_assert(ss.texture_paint.paint_clone_source_offset);
-  const float2 source_offset = *ss.texture_paint.paint_clone_source_offset;
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
@@ -2889,6 +2904,11 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
       [&](const int i) { fetch_image_buffers(image_data, mask_data, nodes[i], pixel_nodes[i]); });
 
   const float4x4 source_projection_mat = calc_clone_source_projection(cache);
+  const std::optional<Bounds<float2>> orig_target_bounds = calc_clone_target_bounds(cache, ob);
+  if (!orig_target_bounds) {
+    BLI_assert(0);
+    return;
+  }
 
   const PaintBlendSettings blend_settings(brush);
   const PaintStepContext ctx(
@@ -2899,8 +2919,8 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
         do_paint_pixels_from_clone_source(ctx,
                                           blend_settings,
                                           source,
-                                          source_offset,
                                           source_projection_mat,
+                                          *orig_target_bounds,
                                           image_data,
                                           nodes[i],
                                           pixel_nodes[i]);
