@@ -494,6 +494,37 @@ static PointerRNA rna_CollectionImport_import_properties_get(PointerRNA *ptr)
   return RNA_pointer_create_discrete(ptr->owner_id, ot->srna, data->import_properties);
 }
 
+static std::optional<std::string> rna_CollectionImport_path(const PointerRNA *ptr)
+{
+  const ID *owner_id = ptr->owner_id;
+  if (!owner_id) {
+    return std::nullopt;
+  }
+  const Collection *collection = id_cast<const Collection *>(owner_id);
+  if (!collection->importer) {
+    return std::nullopt;
+  }
+  return "importer";
+}
+
+static std::optional<std::string> rna_CollectionExport_path(const PointerRNA *ptr)
+{
+  const ID *owner_id = ptr->owner_id;
+  if (!owner_id) {
+    return std::nullopt;
+  }
+  const Collection *collection = id_cast<const Collection *>(owner_id);
+  const CollectionExport *exporter = reinterpret_cast<CollectionExport *>(ptr->data);
+  if (!exporter) {
+    return std::nullopt;
+  }
+  const int index = BLI_findindex(&collection->exporters, exporter);
+  if (index == -1) {
+    return std::nullopt;
+  }
+  return fmt::format("exporters['{}']", exporter->name);
+}
+
 static void rna_CollectionExport_name_set(PointerRNA *ptr, const char *value)
 {
   CollectionExport *data = reinterpret_cast<CollectionExport *>(ptr->data);
@@ -902,6 +933,7 @@ static void rna_def_collection_importer_data(BlenderRNA *brna)
   srna.sdna("CollectionImport")
       .label("Collection Import Data")
       .description("Importer configured for the collection");
+  srna.path_func("rna_CollectionImport_path");
 
   srna.add_pointer("archive_library")
       .sdna("runtime->archive_library")
@@ -946,6 +978,7 @@ static void rna_def_collection_exporter_data(BlenderRNA *brna)
   srna.sdna("CollectionExport")
       .label("Collection Export Data")
       .description("Exporter configured for the collection");
+  srna.path_func("rna_CollectionExport_path");
 
   srna.add_string("name").name_property().funcs(nullptr, nullptr, "rna_CollectionExport_name_set");
   srna.label("Name").description("");

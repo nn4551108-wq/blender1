@@ -645,11 +645,14 @@ const Span<EnumPropertyItem> rna_enum_wm_report_items = rna_enum_wm_report_items
 
 #ifdef RNA_RUNTIME
 
+#  include <fmt/format.h>
+
 #  include "BLI_string_utils.hh"
 
 #  include "WM_api.hh"
 
 #  include "DNA_ID.h"
+#  include "DNA_collection_types.h"
 #  include "DNA_workspace_types.h"
 
 #  include "BKE_global.hh"
@@ -699,6 +702,42 @@ static StructRNA *rna_OperatorProperties_refine(PointerRNA *ptr)
 static IDProperty **rna_OperatorProperties_idprops(PointerRNA *ptr)
 {
   return reinterpret_cast<IDProperty **>(&ptr->data);
+}
+
+static std::optional<std::string> rna_OperatorProperties_path(const PointerRNA *ptr)
+{
+  const ID *id = ptr->owner_id;
+  if (!id) {
+    return std::nullopt;
+  }
+
+  if (id->id_type() == ID_GR) {
+    const Collection *collection = id_cast<const Collection *>(id);
+
+    if (collection->importer) {
+      if (ptr->data == collection->importer->import_properties) {
+        return "importer.import_properties";
+      }
+    }
+
+    for (CollectionExport &exporter : collection->exporters) {
+      if (ptr->data == exporter.export_properties) {
+        return fmt::format("exporters['{}'].export_properties", exporter.name);
+      }
+    }
+
+    return std::nullopt;
+  }
+
+  if (id->id_type() == ID_WM) {
+    wmOperator *op = rna_OperatorProperties_find_operator(const_cast<PointerRNA *>(ptr));
+    if (op != nullptr) {
+      return fmt::format("operators['{}']", op->idname);
+    }
+    return std::nullopt;
+  }
+
+  return std::nullopt;
 }
 
 static void rna_Operator_name_get(PointerRNA *ptr, char *value)
@@ -2352,7 +2391,8 @@ static void rna_def_operator(BlenderRNA *brna)
       .property_tags(rna_enum_operator_property_tag_items)
       .no_datablock_idproperties()
       .no_dnastruct_idproperties()
-      .no_context_without_owner_id();
+      .no_context_without_owner_id()
+      .path_func("rna_OperatorProperties_path");
 }
 
 static void rna_def_macro_operator(BlenderRNA *brna)
