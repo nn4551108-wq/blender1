@@ -134,9 +134,9 @@ uint2 get_pixel_coord(sampler2D tex, float2 uv)
   return uint2(uv * size);
 }
 
-float4 apply_dither(float4 col, uint2 uv)
+float4 apply_dither(float4 col, uint2 uv, float weight)
 {
-  col.rgb += dither_random_value(uv) * 0.0033 * parameters.dither;
+  col.rgb += dither_random_value(uv) * 0.0033 * parameters.dither * weight;
   return col;
 }
 
@@ -148,10 +148,10 @@ float4 apply_dither(float4 col, uint2 uv)
 
 float4 OCIO_ProcessColor(float4 col, float4 col_overlay)
 {
-  /* Only dither pixels that contain image data. Areas outside the image (e.g. the editor
-   * background) are empty here, so the overlays merged over them stay undithered.
-   * Premultiplied pixels with color but zero alpha still count as image data. */
-  bool has_image_data = any(notEqual(col, float4(0.0)));
+  /* Control dither strength by the value of the largest channel. Including the color
+   * channels ensures premultiplied pixels like glow, with color but zero alpha, get
+   * dithered too. */
+  float image_weight = clamp(max(col.a, max(col.r, max(col.g, col.b))), 0.0, 1.0);
 
 #ifdef USE_CURVE_MAPPING
   col = curvemapping_evaluate_premulRGBF(col);
@@ -202,9 +202,10 @@ float4 OCIO_ProcessColor(float4 col, float4 col_overlay)
     col.rgb = sign(col.rgb) * pow(abs(col.rgb), float3(parameters.exponent));
   }
 
-  if (parameters.dither > 0.0 && has_image_data) {
+  if (parameters.dither > 0.0) {
     uint2 texel = get_pixel_coord(image_texture, texCoord_interp.xy);
-    col = apply_dither(col, texel);
+    float dither_weight = parameters.do_overlay_merge ? image_weight : 1.0;
+    col = apply_dither(col, texel, dither_weight);
   }
 #endif
 
