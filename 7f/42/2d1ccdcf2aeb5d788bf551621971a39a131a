@@ -2,3 +2,4 @@ Referenced by issue #92066, Baking dynamic paint to image sequence is cancelled 
 Referenced by issue #168464, Unintuitive mix order of Principled BSDF base layers
 Referenced by issue #168471, 3D Texture Paint: Seam bleeding issue with high res mesh and view normal auto-masking
 Referenced by pull request #168472, Fix: Cycles crash on x86-64 CPUs without RDTSCP
+Referenced by issue #168525, glTF export writes invalid animation pointers for custom properties containing `/` or `~`
