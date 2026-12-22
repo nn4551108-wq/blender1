@@ -32,7 +32,7 @@ Referenced by issue #168308, Blender Crash
 Referenced by issue #168003, Crashing
 Referenced by issue #168453, Baking changes active image in image editors, even if they're pinned
 Referenced by issue #99619, Blender Crash when deleting images too fast
-Referenced by issue #168463, Linux Mint 27 Wayland - There is No Titlebar
+Referenced by issue #168463, No window frame on Linux Mint with Cinnamon Wayland desktop environment
 Referenced by issue #168469, Blender Crash When Editing Material Colours
 Referenced by issue #168476, Blender has stoped working
 Referenced by issue #168477, Decimate 35M poly mesh crash
