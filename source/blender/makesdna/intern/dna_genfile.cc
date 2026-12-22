@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <limits>
 
 #include <fmt/format.h>
 
@@ -1461,7 +1462,7 @@ struct DNA_ReconstructInfo {
 };
 
 static void reconstruct_structs(const DNA_ReconstructInfo *reconstruct_info,
-                                const int64_t blocks_nr,
+                                const int64_t blocks_num,
                                 const int old_struct_index,
                                 const int new_struct_index,
                                 const char *old_blocks,
@@ -1532,7 +1533,7 @@ static void reconstruct_struct(const DNA_ReconstructInfo *reconstruct_info,
 
 /** Reconstructs an array of structs. */
 static void reconstruct_structs(const DNA_ReconstructInfo *reconstruct_info,
-                                const int64_t blocks_nr,
+                                const int64_t blocks_num,
                                 const int old_struct_index,
                                 const int new_struct_index,
                                 const char *old_blocks,
@@ -1544,7 +1545,7 @@ static void reconstruct_structs(const DNA_ReconstructInfo *reconstruct_info,
   const int old_block_size = reconstruct_info->oldsdna->types_size[old_struct->type_index];
   const int new_block_size = reconstruct_info->newsdna->types_size[new_struct->type_index];
 
-  for (int64_t a = 0; a < blocks_nr; a++) {
+  for (int64_t a = 0; a < blocks_num; a++) {
     const char *old_block = old_blocks + a * old_block_size;
     char *new_block = new_blocks + a * new_block_size;
     reconstruct_struct(reconstruct_info, new_struct_index, old_block, new_block);
@@ -1552,12 +1553,16 @@ static void reconstruct_structs(const DNA_ReconstructInfo *reconstruct_info,
 }
 
 void *DNA_struct_reconstruct(const DNA_ReconstructInfo *reconstruct_info,
-                             int old_struct_index,
-                             int64_t blocks_nr,
+                             const int old_struct_index,
+                             const int64_t blocks_num,
                              const void *old_blocks,
                              const char *alloc_name,
                              int64_t *r_alloc_size)
 {
+  if (blocks_num <= 0) {
+    return nullptr;
+  }
+
   const SDNA *oldsdna = reconstruct_info->oldsdna;
   const SDNA *newsdna = reconstruct_info->newsdna;
 
@@ -1570,32 +1575,38 @@ void *DNA_struct_reconstruct(const DNA_ReconstructInfo *reconstruct_info,
   }
 
   const SDNA_Struct *new_struct = newsdna->structs[new_struct_index];
-  const int new_block_size = newsdna->types_size[new_struct->type_index];
-  const int old_block_size = oldsdna->types_size[old_struct->type_index];
+  const int64_t new_block_size = int64_t(newsdna->types_size[new_struct->type_index]);
+  const int64_t old_block_size = int64_t(oldsdna->types_size[old_struct->type_index]);
+
+  /* New SDNA is compiled with Blender, its data should always be valid. */
+  BLI_assert(new_block_size > 0);
+  if (old_block_size <= 0) {
+    return nullptr;
+  }
 
   /* Amount of data would overflow int64_t capacity. */
-  if ((blocks_nr > std::numeric_limits<int64_t>::max() / int64_t(old_block_size)) ||
-      (blocks_nr > std::numeric_limits<int64_t>::max() / int64_t(new_block_size)))
-  {
+  const int64_t max_num_old_blocks = std::numeric_limits<int64_t>::max() / int64_t(old_block_size);
+  const int64_t max_num_new_blocks = std::numeric_limits<int64_t>::max() / int64_t(new_block_size);
+  if (blocks_num > max_num_old_blocks || blocks_num > max_num_new_blocks) {
     return nullptr;
   }
 
   const int alignment = DNA_struct_alignment(newsdna, new_struct_index);
   char *new_blocks = static_cast<char *>(
-      MEM_new_array_zeroed_aligned(new_block_size, size_t(blocks_nr), alignment, alloc_name));
+      MEM_new_array_zeroed_aligned(new_block_size, size_t(blocks_num), alignment, alloc_name));
   if (!new_blocks) {
     /* Failed to allocate memory, likely due to too large size. */
     return nullptr;
   }
 
   reconstruct_structs(reconstruct_info,
-                      blocks_nr,
+                      blocks_num,
                       old_struct_index,
                       new_struct_index,
                       static_cast<const char *>(old_blocks),
                       new_blocks);
   if (r_alloc_size) {
-    *r_alloc_size = int64_t(new_block_size) * blocks_nr;
+    *r_alloc_size = new_block_size * blocks_num;
   }
   return new_blocks;
 }

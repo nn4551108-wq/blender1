@@ -2063,6 +2063,9 @@ static void *read_struct(
           }
         }
 #endif
+        /* NOTE: no invalidation of the blendfile in case #DNA_struct_reconstruct returns
+         * nullptr, as this might happen in valid cases too (e.g. attempt to read too big of a
+         * block of data). This potentially allows for partial blendfile reading. */
         temp = DNA_struct_reconstruct(
             fd->reconstruct_info, bh->SDNAnr, bh->nr, (bh + 1), alloc_name, r_alloc_len);
       }
