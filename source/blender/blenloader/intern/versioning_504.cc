@@ -534,6 +534,8 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
                            (brush.flag2 & BRUSH_USE_COLOR_AS_DISPLACEMENT) &&
                            brush.mtex.brush_map_mode == MTEX_MAP_MODE_AREA;
 
+      brush.flag2 |= BRUSH_USE_COLOR_AS_DISPLACEMENT;
+
       /* If the mask texture was used as VDM on draw brush, then it should stay in the color
        * texture slot and have its mapping mode changed to area mapping.
        */
