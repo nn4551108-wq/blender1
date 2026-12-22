@@ -14,7 +14,6 @@
 #include "BLI_math_vector_c.hh"
 #include "BLI_task.hh"
 
-#include <atomic>
 #include <limits>
 
 #include "BKE_customdata.hh"
@@ -120,28 +119,28 @@ static void set_face_varying_data_from_uv(Subdiv *subdiv,
 {
   opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv->topology_refiner;
   OpenSubdiv_Evaluator *evaluator = subdiv->evaluator;
-  const int num_faces = topology_refiner->base_level().GetNumFaces();
-  const int num_fvar_values = topology_refiner->base_level().GetNumFVarValues(layer_index);
+  const OpenSubdiv::Far::TopologyLevel &base_level = topology_refiner->base_level();
+  const int num_fvar_values = base_level.GetNumFVarValues(layer_index);
   const OffsetIndices<int> faces = mesh->faces();
   Array<int> first_corners(num_fvar_values, std::numeric_limits<int>::max());
 
-  /* A face-varying value can be shared by corners with slightly different UVs. */
-  threading::parallel_for(IndexRange(num_faces), 4096, [&](const IndexRange range) {
-    for (const int face_index : range) {
-      /* TODO(sergey): OpenSubdiv's C-API converter can change winding of
-       * loops of a face, need to watch for that, to prevent wrong UVs assigned.
-       */
-      const OpenSubdiv::Vtr::ConstIndexArray uv_indices =
-          topology_refiner->base_level().GetFaceFVarValues(face_index, layer_index);
-      const int corner_start = faces[face_index].start();
-      for (int i = 0; i < uv_indices.size(); i++) {
-        const int corner = corner_start + i;
-        std::atomic_ref<int> first(first_corners[uv_indices[i]]);
-        int previous = first.load(std::memory_order_relaxed);
-        while (corner < previous &&
-               !first.compare_exchange_weak(previous, corner, std::memory_order_relaxed))
-        {
-        }
+  /* Face-varying values belong to one vertex, so each vertex can write its own values. */
+  threading::parallel_for(IndexRange(base_level.GetNumVertices()), 4096, [&](const IndexRange range) {
+    for (const int vertex : range) {
+      const OpenSubdiv::Vtr::ConstIndexArray vertex_faces = base_level.GetVertexFaces(vertex);
+      const OpenSubdiv::Vtr::ConstLocalIndexArray local_indices =
+          base_level.GetVertexFaceLocalIndices(vertex);
+      for (int i = 0; i < vertex_faces.size(); i++) {
+        const int face = vertex_faces[i];
+        const int local_index = local_indices[i];
+        /* TODO(sergey): OpenSubdiv's C-API converter can change winding of
+         * loops of a face, need to watch for that, to prevent wrong UVs assigned.
+         */
+        const OpenSubdiv::Vtr::ConstIndexArray uv_indices =
+            base_level.GetFaceFVarValues(face, layer_index);
+        const int corner = faces[face].start() + local_index;
+        int &first = first_corners[uv_indices[local_index]];
+        first = std::min(first, corner);
       }
     }
   });
