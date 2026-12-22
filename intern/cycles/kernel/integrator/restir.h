@@ -442,13 +442,19 @@ if (has_volume) {
     exit_pixel = (uint32_t)own_record[RESTIR_SSS_EXIT_SOURCE] - 1;
   }
 
+  /* Record of the exit shaded at: the adopted one, or this pixel's own. */
+  const ccl_global float *exit_record = restir_sss_exit_record(kg, exit_pixel, render_buffer);
+
   if (exit_pixel != pixel_index) {
-    if (!integrator_restir_unpack_shader(kg, &current, exit_pixel, render_buffer)) {
+    if (exit_record == nullptr ||
+        !integrator_restir_unpack_shader(kg, &current, exit_pixel, render_buffer))
+    {
       restir_final_next(state, has_volume);
       return;
     }
-
-    shader_data_setup_from_restir(kg, state, &current, render_buffer); // !!!: reads pixel's own rec instead of the neighbor's?
+    /* The adopted exit carries its own normal. shader_data_setup_from_restir() would read this
+     * pixel's record. */
+    shader_setup_sss_exit_from_restir(kg, &current.sd, exit_record);
   }
 #endif
 
@@ -482,16 +488,11 @@ if (has_volume) {
 
 #ifdef __SUBSURFACE__
     if (exit_pixel != pixel_index) {
-      /* The receiver's entry through the adopted exit, with that exit's own weight, which the
-       * spatial pass divided out of the reservoir. */
-      const ccl_global float *source_record = restir_sss_exit_record(
-          kg, exit_pixel, render_buffer);
       RestirSssEntry source_entry;
-
-      if (restir_sss_entry_unpack(source_record, &source_entry)) {
+      if (restir_sss_entry_unpack(exit_record, &source_entry)) {
         exit_throughput = restir_sss_exit_contribution(own_entry, current.sd.P, current.sd.Ng) *
                           restir_sss_exit_weight(
-                              kg, source_entry, source_record, current.sd.P, current.sd.Ng);
+                              kg, source_entry, exit_record, current.sd.P, current.sd.Ng);
       }
     }
 #endif
