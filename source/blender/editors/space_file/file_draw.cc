@@ -1118,6 +1118,7 @@ static void renamebutton_cb(bContext &C, StringRefNull oldname)
        * This is used later to select and scroll to the file.
        */
       STRNCPY(params->renamefile, filename);
+      STRNCPY(params->file, filename);
     }
 
     /* Ensure we select and scroll to the renamed file.
