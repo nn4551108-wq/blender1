@@ -452,10 +452,9 @@ static ImBuf *brush_painter_imbuf_new(
 
       if (is_texbrush) {
         brush_imbuf_tex_co(&tex_mapping, x, y, texco);
-        const MTex *mtex = &brush->mtex;
-        BLI_assert(mtex->tex);
+        BLI_assert(brush->mtex.tex);
         const TextureSampleResult result = BKE_brush_sample_tex_3d(
-            *painter->paint, *brush, *mtex, BrushTextureSlot::Color, texco, thread, pool);
+            *painter->paint, *brush, BrushTextureSlot::Color, texco, thread, pool);
         rgba = result.rgba;
         if (cache->is_srgb) {
           IMB_colormanagement_scene_linear_to_srgb_v3(rgba, rgba);
@@ -503,7 +502,6 @@ static void brush_painter_imbuf_update(BrushPainter *painter,
 {
   const Paint *paint = painter->paint;
   Brush *brush = painter->brush;
-  const MTex *mtex = &brush->mtex;
   BrushPainterCache *cache = &tile->cache;
 
   rctf tex_mapping = painter->tex_mapping;
@@ -553,9 +551,9 @@ static void brush_painter_imbuf_update(BrushPainter *painter,
       if (!use_texture_old) {
         if (is_texbrush) {
           brush_imbuf_tex_co(&tex_mapping, x, y, texco);
-          BLI_assert(mtex->tex);
+          BLI_assert(brush->mtex.tex);
           const TextureSampleResult result = BKE_brush_sample_tex_3d(
-              *painter->paint, *brush, *mtex, BrushTextureSlot::Color, texco, thread, pool);
+              *painter->paint, *brush, BrushTextureSlot::Color, texco, thread, pool);
           rgba = result.rgba;
           if (cache->is_srgb) {
             IMB_colormanagement_scene_linear_to_srgb_v3(rgba, rgba);

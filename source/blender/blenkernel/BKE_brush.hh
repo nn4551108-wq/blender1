@@ -149,7 +149,6 @@ struct TextureSampleResult {
  */
 TextureSampleResult BKE_brush_sample_tex_3d(const Paint &paint,
                                             const Brush &br,
-                                            const MTex &mtex,
                                             BrushTextureSlot slot,
                                             const float3 &point,
                                             int thread,
@@ -161,6 +160,11 @@ float BKE_brush_sample_masktex(const Paint &paint,
                                float pressure,
                                int thread,
                                ImagePool *pool);
+
+/**
+ * Get the texture for the given slot of this brush.
+ */
+const MTex &BKE_brush_texture_get(const Brush &brush, BrushTextureSlot slot);
 
 /**
  * Get the mask texture used by this brush.

@@ -543,7 +543,7 @@ static float4 paint_and_tex_color_alpha_intern(const VPaint &vp,
   BLI_assert(mtex.tex != nullptr);
   if (mtex.brush_map_mode == MTEX_MAP_MODE_3D) {
     const TextureSampleResult result = BKE_brush_sample_tex_3d(
-        vp.paint, *brush, mtex, BrushTextureSlot::Color, co, thread_id, nullptr);
+        vp.paint, *brush, BrushTextureSlot::Color, co, thread_id, nullptr);
     return result.rgba;
   }
   float co_ss[2]; /* screenspace */
@@ -553,7 +553,7 @@ static float4 paint_and_tex_color_alpha_intern(const VPaint &vp,
   {
     const float co_ss_3d[3] = {co_ss[0], co_ss[1], 0.0f}; /* we need a 3rd empty value */
     const TextureSampleResult result = BKE_brush_sample_tex_3d(
-        vp.paint, *brush, mtex, BrushTextureSlot::Color, co_ss_3d, thread_id, nullptr);
+        vp.paint, *brush, BrushTextureSlot::Color, co_ss_3d, thread_id, nullptr);
     return result.rgba;
   }
 

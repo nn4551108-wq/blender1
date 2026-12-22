@@ -1003,6 +1003,18 @@ void BKE_brush_curve_preset(Brush *b, eCurveMappingPreset preset)
   BKE_brush_tag_unsaved_changes(b);
 }
 
+const MTex &BKE_brush_texture_get(const Brush &brush, const BrushTextureSlot slot)
+{
+  switch (slot) {
+    case BrushTextureSlot::Color:
+      return brush.mtex;
+    case BrushTextureSlot::Mask:
+      return brush.mask_mtex;
+  }
+  BLI_assert_unreachable();
+  return {};
+}
+
 const MTex &BKE_brush_mask_texture_get(const Brush &brush, const PaintMode /*paint_mode*/)
 {
   return brush.mask_mtex;
@@ -1114,12 +1126,12 @@ static std::optional<TextureSampleResult> brush_sample_tex(const Paint *paint,
 
 TextureSampleResult BKE_brush_sample_tex_3d(const Paint &paint,
                                             const Brush &br,
-                                            const MTex &mtex,
                                             const BrushTextureSlot slot,
                                             const float3 &point,
                                             const int thread,
                                             ImagePool *pool)
 {
+  const MTex &mtex = BKE_brush_texture_get(br, slot);
   BLI_assert(mtex.tex);
   const bke::PaintRuntime *paint_runtime = paint.runtime;
   const bool is_mask = slot == BrushTextureSlot::Mask;

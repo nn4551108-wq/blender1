@@ -1622,7 +1622,6 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
 
 static void calc_brush_texture_colors(const SculptSession &ss,
                                       const Brush &brush,
-                                      const MTex &mtex,
                                       const float4 &brush_color,
                                       const Span<float3> positions,
                                       const Span<float> factors,
@@ -1639,7 +1638,7 @@ static void calc_brush_texture_colors(const SculptSession &ss,
     }
     /* NOTE: This is not a thread-safe call. */
     const TextureSampleResult result = apply_brush_texture(
-        ss, brush, mtex, BrushTextureSlot::Color, positions[i], thread_id);
+        ss, brush, BrushTextureSlot::Color, positions[i], thread_id);
     /* NOTE: Use the same logic as in vertex paint. The RGB channels are the brush
      * color multiplied by the texture color and pre-multiplied with the texture alpha channel. */
     r_colors[i] = float4(brush_color.xyz() * result.rgba.xyz() * result.rgba.w, result.rgba.w);
@@ -1649,7 +1648,6 @@ static void calc_brush_texture_colors(const SculptSession &ss,
 static void do_paint_pixels_from_source_texture(const PaintStepContext &ctx,
                                                 const PaintBlendSettings &blend_settings,
                                                 const float4 &brush_color,
-                                                const MTex &color_mtex,
                                                 ImageData &image_data,
                                                 bke::pbvh::MeshNode &node,
                                                 PixelNode &pixel_node)
@@ -1664,7 +1662,6 @@ static void do_paint_pixels_from_source_texture(const PaintStepContext &ctx,
                 tls.texture_colors.resize(run.size);
                 calc_brush_texture_colors(ctx.ss,
                                           ctx.brush,
-                                          color_mtex,
                                           brush_color,
                                           run.positions,
                                           run.factors,
@@ -2163,7 +2160,6 @@ static void paint_source_texture_color(const Depsgraph &depsgraph,
                                        ImageData &image_data,
                                        ImageData *mask_data,
                                        const float4 &brush_color,
-                                       const MTex &color_mtex,
                                        const bool limit_stroke_opacity,
                                        const IndexMask &node_mask)
 {
@@ -2185,7 +2181,7 @@ static void paint_source_texture_color(const Depsgraph &depsgraph,
   node_mask.foreach_index(
       [&](const int i) {
         do_paint_pixels_from_source_texture(
-            ctx, blend_settings, brush_color, color_mtex, image_data, nodes[i], pixel_nodes[i]);
+            ctx, blend_settings, brush_color, image_data, nodes[i], pixel_nodes[i]);
       },
       exec_mode::grain_size(1));
 
@@ -2524,7 +2520,6 @@ void do_3d_image_paint_brush(const Depsgraph &depsgraph,
                                image_data,
                                mask_data,
                                brush_color,
-                               color_mtex,
                                limit_stroke_opacity,
                                node_mask);
   }

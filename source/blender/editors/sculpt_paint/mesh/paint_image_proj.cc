@@ -5718,7 +5718,6 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               BLI_assert(mtex.tex);
               TextureSampleResult result = BKE_brush_sample_tex_3d(*ps->paint,
                                                                    *brush,
-                                                                   mtex,
                                                                    BrushTextureSlot::Color,
                                                                    samplecos,
                                                                    thread_index,
