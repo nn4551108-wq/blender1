@@ -38,5 +38,5 @@ Referenced by issue #168476, Blender has stoped working
 Referenced by issue #168477, Decimate 35M poly mesh crash
 Referenced by issue #168482, Crashes when I quit or exit blender
 Referenced by issue #168486, Windows: process memory grows by one subdivided mesh per worker thread on frame change (Subdivision + custom normals + many vertex weights)
-Referenced by issue #168490, Fix: Freeze when adding or removing asset libraries from Python
+Referenced by issue #168490, Freeze when adding or removing asset libraries from Python
 Referenced by issue #168491, Geometry Nodes: Distribute Points on Faces crashes when a vertex has a NaN position
