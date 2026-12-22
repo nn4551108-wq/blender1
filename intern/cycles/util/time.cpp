@@ -100,22 +100,18 @@ static uint64_t time_fast_tick_steady_clock()
 
 #  if defined(__x86_64__) || defined(_M_X64)
 
-static bool time_fast_use_rdtscp()
-{
-  static const bool use_rdtscp = system_cpu_support_rdtscp();
-  return use_rdtscp;
-}
+static const bool use_rdtscp = system_cpu_support_rdtscp();
 
 uint64_t time_fast_tick(uint32_t *last_cpu)
 {
-  if (!time_fast_use_rdtscp()) {
+  if (!use_rdtscp) [[unlikely]] {
     return time_fast_tick_steady_clock();
   }
   return __rdtscp(last_cpu);
 }
 uint64_t time_fast_frequency()
 {
-  if (!time_fast_use_rdtscp()) {
+  if (!use_rdtscp) [[unlikely]] {
     return time_fast_steady_clock_frequency;
   }
 
