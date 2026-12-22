@@ -463,6 +463,51 @@ struct NeighborMap {
   }
 };
 
+/**
+ * Group items by the bands of image rows they overlap, with padding around each band.
+ * \param get_rows: Returns the range of rows of an item, which can be empty.
+ */
+template<typename Fn>
+static GroupedSpan<int> group_by_band(const int64_t items_num,
+                                      const int bands_num,
+                                      const int band_size,
+                                      const int band_padding,
+                                      Array<int> &r_offsets,
+                                      Array<int> &r_indices,
+                                      const Fn &get_rows)
+{
+  /* Computing the bands is the slowest part, only that is multithreaded. */
+  Array<IndexRange> item_bands(items_num);
+  threading::parallel_for(item_bands.index_range(), 4096, [&](const IndexRange range) {
+    for (const int item : range) {
+      const IndexRange rows = get_rows(item);
+      if (rows.is_empty()) {
+        continue;
+      }
+      const int first = std::max(int(rows.first()) - band_padding, 0) / band_size;
+      const int last = std::min((int(rows.last()) + band_padding) / band_size, bands_num - 1);
+      item_bands[item] = IndexRange::from_begin_end_inclusive(first, last);
+    }
+  });
+
+  r_offsets = Array<int>(bands_num + 1, 0);
+  for (const IndexRange bands : item_bands) {
+    for (const int band : bands) {
+      r_offsets[band]++;
+    }
+  }
+  const OffsetIndices<int> offsets = offset_indices::accumulate_counts_to_offsets(r_offsets);
+
+  r_indices.reinitialize(offsets.total_size());
+  Array<int> current(r_offsets.as_span().drop_back(1));
+  for (const int item : item_bands.index_range()) {
+    for (const int band : item_bands[item]) {
+      r_indices[current[band]++] = item;
+    }
+  }
+  return GroupedSpan<int>(offsets, r_indices);
+}
+
 void find_tile_margin(const MeshData &mesh_data,
                       const BorderEdges &border_edges,
                       const float margin,
@@ -470,154 +515,275 @@ void find_tile_margin(const MeshData &mesh_data,
 {
   PRF_scope(ProfileCategory::Editor);
 
+  /* Process bands of rows in parallel, to limit memory usage for high resolution images. Each
+   * band also includes rows around it for the margin and #fit_pixel_to_position_map around the
+   * center of edges, so the result is independent of other bands. */
+  constexpr int band_size = 64;
+  const int band_padding = int(std::ceil(margin + 0.5f * FIT_MAX_EDGE_LENGTH + FIT_RADIUS));
   const int2 resolution = tile.resolution;
-  const IndexRange image_rows(resolution.y);
-  const int64_t pixels_num = int64_t(resolution.x) * resolution.y;
+  const int bands_num = (resolution.y + band_size - 1) / band_size;
 
   /* Distance from an edge where pixels are directly tested, others are found by propagation. This
    * must be at least sqrt(2) to reach the pixels next to those covered by triangles. */
   constexpr float seed_distance = 1.5f;
 
+  /* Rows of pixels in a band, including the ones around it. */
+  const auto get_padded_rows = [&](const int band) {
+    const int start = band * band_size;
+    return IndexRange::from_begin_end(std::max(start - band_padding, 0),
+                                      std::min(start + band_size + band_padding, resolution.y));
+  };
+
   const auto get_pixel_edge = [&](const int edge) {
     return PixelEdge(mesh_data, border_edges.edges[edge], tile.udim_offset, resolution);
   };
-  const auto pixel_index = [&](const int x, const int y) { return int64_t(y) * resolution.x + x; };
 
-  /* Find pixels covered by triangles, these are not part of the margin. */
-  Array<int> covering_tri(pixels_num, -1);
-  for (const int tri : mesh_data.corner_tris.index_range()) {
-    const int3 &corner_tri = mesh_data.corner_tris[tri];
-    const TriRasterizer rasterizer(mesh_data.uv_map[corner_tri[0]] - tile.udim_offset,
-                                   mesh_data.uv_map[corner_tri[1]] - tile.udim_offset,
-                                   mesh_data.uv_map[corner_tri[2]] - tile.udim_offset,
-                                   resolution);
-    const Bounds<int2> bounds = rasterizer.bounds;
-    for (int y = bounds.min.y; y < bounds.max.y; y++) {
-      for (int x = bounds.min.x; x < bounds.max.x; x++) {
-        if (rasterizer.inside(x, y)) {
-          covering_tri[pixel_index(x, y)] = tri;
-        }
-      }
-    }
-  }
-
-  Array<float> closest_distance_sq(pixels_num);
-  Array<int> closest_edge(pixels_num);
-  closest_distance_sq.fill(math::square(margin));
-  closest_edge.fill(-1);
-
-  Vector<int2> pixels;
-  Vector<int2> next_pixels;
-
-  const auto test_edge = [&](const int edge,
-                             const PixelEdge &pixel_edge,
-                             const int2 pixel,
-                             Vector<int2> &r_changed_pixels) {
-    const int64_t index = pixel_index(pixel.x, pixel.y);
-    if (covering_tri[index] != -1) {
-      return;
-    }
-    const float distance_sq = pixel_edge.distance_squared(float2(pixel) + 0.5f);
-    if (distance_sq < closest_distance_sq[index]) {
-      closest_distance_sq[index] = distance_sq;
-      closest_edge[index] = edge;
-      r_changed_pixels.append(pixel);
-    }
-  };
-
-  /* Find the closest edge for pixels right next to edges. */
+  /* Find cells of pixels near border edges. Triangles elsewhere can be skipped, which are most of
+   * them for typical UV maps. */
+  constexpr int cell_size = 32;
+  const int2 cells_num = (resolution + cell_size - 1) / cell_size;
+  Array<bool> is_border_cell(int64_t(cells_num.x) * cells_num.y, false);
   for (const int edge : border_edges.edges.index_range()) {
     const PixelEdge pixel_edge = get_pixel_edge(edge);
-    for (const int y : pixel_edge.rows_within_distance(seed_distance, resolution)) {
-      for (const int x :
-           pixel_edge.columns_within_distance(IndexRange(y, 1), seed_distance, resolution))
-      {
-        test_edge(edge, pixel_edge, int2(x, y), pixels);
+    const IndexRange rows = pixel_edge.rows_within_distance(band_padding, resolution);
+    if (rows.is_empty()) {
+      continue;
+    }
+    for (int y = rows.first() / cell_size; y <= rows.last() / cell_size; y++) {
+      const IndexRange columns = pixel_edge.columns_within_distance(
+          IndexRange(y * cell_size, cell_size), band_padding, resolution);
+      if (columns.is_empty()) {
+        continue;
       }
+      const int first = columns.first() / cell_size;
+      const int last = columns.last() / cell_size;
+      is_border_cell.as_mutable_span()
+          .slice(int64_t(y) * cells_num.x + first, last - first + 1)
+          .fill(true);
     }
   }
+  const auto is_near_border = [&](const Bounds<int2> &bounds) {
+    const int2 first = bounds.min / cell_size;
+    const int2 last = (bounds.max - 1) / cell_size;
+    for (int y = first.y; y <= last.y; y++) {
+      if (is_border_cell.as_span()
+              .slice(int64_t(y) * cells_num.x + first.x, last.x - first.x + 1)
+              .contains(true))
+      {
+        return true;
+      }
+    }
+    return false;
+  };
 
-  /* Propagate the closest edge to neighboring pixels, until reaching the margin distance or
-   * pixels that are closer to another edge. Compared to testing all pixels in the margin of
-   * each edge, this is efficient for dense UV maps with many edges per pixel. */
-  while (!pixels.is_empty()) {
-    next_pixels.clear();
-    for (const int2 &pixel : pixels) {
-      const int edge = closest_edge[pixel_index(pixel.x, pixel.y)];
-      const PixelEdge pixel_edge = get_pixel_edge(edge);
-      for (int y = std::max(pixel.y - 1, 0); y < std::min(pixel.y + 2, resolution.y); y++) {
-        for (int x = std::max(pixel.x - 1, 0); x < std::min(pixel.x + 2, resolution.x); x++) {
-          if (closest_edge[pixel_index(x, y)] != edge) {
-            test_edge(edge, pixel_edge, int2(x, y), next_pixels);
+  const auto get_rasterizer = [&](const int tri) {
+    const int3 &corner_tri = mesh_data.corner_tris[tri];
+    return TriRasterizer(mesh_data.uv_map[corner_tri[0]] - tile.udim_offset,
+                         mesh_data.uv_map[corner_tri[1]] - tile.udim_offset,
+                         mesh_data.uv_map[corner_tri[2]] - tile.udim_offset,
+                         resolution);
+  };
+  Array<int> tri_band_offsets;
+  Array<int> tri_band_indices;
+  const GroupedSpan<int> tris_by_band = group_by_band(
+      mesh_data.corner_tris.size(),
+      bands_num,
+      band_size,
+      band_padding,
+      tri_band_offsets,
+      tri_band_indices,
+      [&](const int tri) {
+        const Bounds<int2> bounds = get_rasterizer(tri).bounds;
+        if (bounds.min.x >= bounds.max.x || bounds.min.y >= bounds.max.y ||
+            !is_near_border(bounds)) {
+          return IndexRange();
+        }
+        return IndexRange::from_begin_end(bounds.min.y, bounds.max.y);
+      });
+
+  Array<int> edge_band_offsets;
+  Array<int> edge_band_indices;
+  const GroupedSpan<int> edges_by_band = group_by_band(
+      border_edges.edges.size(),
+      bands_num,
+      band_size,
+      band_padding,
+      edge_band_offsets,
+      edge_band_indices,
+      [&](const int edge) {
+        const PixelEdge pixel_edge = get_pixel_edge(edge);
+        const float x_min = std::min(pixel_edge.start.x, pixel_edge.end.x) - seed_distance;
+        const float x_max = std::max(pixel_edge.start.x, pixel_edge.end.x) + seed_distance;
+        return pixel_range(x_min, x_max, resolution.x).is_empty() ?
+                   IndexRange() :
+                   pixel_edge.rows_within_distance(seed_distance, resolution);
+      });
+
+  Array<Vector<MarginRow>> band_margin_rows(bands_num);
+  Array<Map<int, float3x3>> band_neighbor_maps(bands_num);
+  threading::parallel_for(IndexRange(bands_num), 1, [&](const IndexRange bands) {
+    const int64_t band_pixels_num = int64_t(resolution.x) * (band_size + 2 * band_padding);
+    Array<int> covering_tri(band_pixels_num);
+    Array<float> closest_distance_sq(band_pixels_num);
+    Array<int> closest_edge(band_pixels_num);
+    Vector<int2> pixels;
+    Vector<int2> next_pixels;
+
+    for (const int band : bands) {
+      if (edges_by_band[band].is_empty()) {
+        continue;
+      }
+      const IndexRange padded_rows = get_padded_rows(band);
+      const auto pixel_index = [&](const int x, const int y) {
+        return (y - padded_rows.start()) * resolution.x + x;
+      };
+
+      /* Find pixels covered by triangles, these are not part of the margin. */
+      covering_tri.fill(-1);
+      for (const int tri : tris_by_band[band]) {
+        const TriRasterizer rasterizer = get_rasterizer(tri);
+        const Bounds<int2> bounds = rasterizer.bounds;
+        for (const int y :
+             padded_rows.intersect(IndexRange::from_begin_end(bounds.min.y, bounds.max.y)))
+        {
+          for (int x = bounds.min.x; x < bounds.max.x; x++) {
+            if (rasterizer.inside(x, y)) {
+              covering_tri[pixel_index(x, y)] = tri;
+            }
           }
         }
       }
-    }
-    std::swap(pixels, next_pixels);
-  }
 
-  const auto get_island = [&](const int tri) {
-    return border_edges.face_islands[mesh_data.corner_tri_faces[tri]];
-  };
-  const auto get_island_position = [&](const int island,
-                                       const int2 pixel) -> std::optional<float3> {
-    if (!IndexRange(resolution.x).contains(pixel.x) || !image_rows.contains(pixel.y)) {
-      return std::nullopt;
-    }
-    const int tri = covering_tri[pixel_index(pixel.x, pixel.y)];
-    if (tri == -1 || get_island(tri) != island) {
-      return std::nullopt;
-    }
-    const int3 &corner_tri = mesh_data.corner_tris[tri];
-    const float2 uvs[3] = {mesh_data.uv_map[corner_tri[0]] - tile.udim_offset,
-                           mesh_data.uv_map[corner_tri[1]] - tile.udim_offset,
-                           mesh_data.uv_map[corner_tri[2]] - tile.udim_offset};
-    return calc_pixel_to_position_map(
-               mesh_data, tri, uvs, 1.0f / resolution.x, 1.0f / resolution.y) *
-           float3(float(pixel.x), float(pixel.y), 1.0f);
-  };
+      closest_distance_sq.fill(math::square(margin));
+      closest_edge.fill(-1);
 
-  /* Gather rows of pixels. */
-  Vector<MarginRow> &rows = tile.rows;
-  NeighborMap neighbor_map;
-  int neighbor_map_edge = -1;
-  for (const int y : image_rows) {
-    bool extend_row = false;
-    for (const int x : IndexRange(resolution.x)) {
-      const int edge = closest_edge[pixel_index(x, y)];
-      if (edge == -1) {
-        extend_row = false;
-        continue;
+      const auto test_edge = [&](const int edge,
+                                 const PixelEdge &pixel_edge,
+                                 const int2 pixel,
+                                 Vector<int2> &r_changed_pixels) {
+        const int64_t index = pixel_index(pixel.x, pixel.y);
+        if (covering_tri[index] != -1) {
+          return;
+        }
+        const float distance_sq = pixel_edge.distance_squared(float2(pixel) + 0.5f);
+        if (distance_sq < closest_distance_sq[index]) {
+          closest_distance_sq[index] = distance_sq;
+          closest_edge[index] = edge;
+          r_changed_pixels.append(pixel);
+        }
+      };
+
+      /* Find the closest edge for pixels right next to edges. */
+      pixels.clear();
+      for (const int edge : edges_by_band[band]) {
+        const PixelEdge pixel_edge = get_pixel_edge(edge);
+        for (const int y :
+             padded_rows.intersect(pixel_edge.rows_within_distance(seed_distance, resolution)))
+        {
+          for (const int x :
+               pixel_edge.columns_within_distance(IndexRange(y, 1), seed_distance, resolution))
+          {
+            test_edge(edge, pixel_edge, int2(x, y), pixels);
+          }
+        }
       }
-      if (edge != neighbor_map_edge) {
-        neighbor_map_edge = edge;
-        const BorderEdge &border_edge = border_edges.edges[edge];
-        const int island = get_island(border_edge.tri);
-        neighbor_map = NeighborMap(
-            mesh_data,
-            border_edges,
-            border_edge,
-            tile.udim_offset,
-            resolution,
-            [&](const int2 pixel) { return get_island_position(island, pixel); });
+
+      /* Propagate the closest edge to neighboring pixels, until reaching the margin distance or
+       * pixels that are closer to another edge. Compared to testing all pixels in the margin of
+       * each edge, this is efficient for dense UV maps with many edges per pixel. */
+      while (!pixels.is_empty()) {
+        next_pixels.clear();
+        for (const int2 &pixel : pixels) {
+          const int edge = closest_edge[pixel_index(pixel.x, pixel.y)];
+          const PixelEdge pixel_edge = get_pixel_edge(edge);
+          for (const int y : padded_rows.intersect(
+                   IndexRange::from_begin_end(std::max(pixel.y - 1, 0), pixel.y + 2)))
+          {
+            for (int x = std::max(pixel.x - 1, 0); x < std::min(pixel.x + 2, resolution.x); x++) {
+              if (closest_edge[pixel_index(x, y)] != edge) {
+                test_edge(edge, pixel_edge, int2(x, y), next_pixels);
+              }
+            }
+          }
+        }
+        std::swap(pixels, next_pixels);
       }
-      const EdgeRegion region = neighbor_map.contains(int2(x, y)) ?
-                                    EdgeRegion::Neighbor :
-                                    get_pixel_edge(edge).closest_region(
-                                        float2(float(x) + 0.5f, float(y) + 0.5f));
-      if (extend_row && rows.last().border_edge == edge && rows.last().region == region) {
-        rows.last().num_pixels++;
-        continue;
+
+      const auto get_island = [&](const int tri) {
+        return border_edges.face_islands[mesh_data.corner_tri_faces[tri]];
+      };
+      const auto get_island_position = [&](const int island,
+                                           const int2 pixel) -> std::optional<float3> {
+        if (!IndexRange(resolution.x).contains(pixel.x) || !padded_rows.contains(pixel.y)) {
+          return std::nullopt;
+        }
+        const int tri = covering_tri[pixel_index(pixel.x, pixel.y)];
+        if (tri == -1 || get_island(tri) != island) {
+          return std::nullopt;
+        }
+        const int3 &corner_tri = mesh_data.corner_tris[tri];
+        const float2 uvs[3] = {mesh_data.uv_map[corner_tri[0]] - tile.udim_offset,
+                               mesh_data.uv_map[corner_tri[1]] - tile.udim_offset,
+                               mesh_data.uv_map[corner_tri[2]] - tile.udim_offset};
+        return calc_pixel_to_position_map(
+                   mesh_data, tri, uvs, 1.0f / resolution.x, 1.0f / resolution.y) *
+               float3(float(pixel.x), float(pixel.y), 1.0f);
+      };
+
+      /* Gather rows of pixels. */
+      Vector<MarginRow> &rows = band_margin_rows[band];
+      NeighborMap neighbor_map;
+      int neighbor_map_edge = -1;
+      for (const int y :
+           IndexRange(int64_t(band) * band_size, band_size).intersect(IndexRange(resolution.y)))
+      {
+        bool extend_row = false;
+        for (const int x : IndexRange(resolution.x)) {
+          const int edge = closest_edge[pixel_index(x, y)];
+          if (edge == -1) {
+            extend_row = false;
+            continue;
+          }
+          if (edge != neighbor_map_edge) {
+            neighbor_map_edge = edge;
+            const BorderEdge &border_edge = border_edges.edges[edge];
+            const int island = get_island(border_edge.tri);
+            neighbor_map = NeighborMap(
+                mesh_data,
+                border_edges,
+                border_edge,
+                tile.udim_offset,
+                resolution,
+                [&](const int2 pixel) { return get_island_position(island, pixel); });
+          }
+          const EdgeRegion region = neighbor_map.contains(int2(x, y)) ?
+                                        EdgeRegion::Neighbor :
+                                        get_pixel_edge(edge).closest_region(
+                                            float2(float(x) + 0.5f, float(y) + 0.5f));
+          if (extend_row && rows.last().border_edge == edge && rows.last().region == region) {
+            rows.last().num_pixels++;
+            continue;
+          }
+          if (region == EdgeRegion::Neighbor) {
+            band_neighbor_maps[band].add(edge, neighbor_map.pixel_to_position);
+          }
+          rows.append({edge, region, ushort2(x, y), 1});
+          extend_row = true;
+        }
       }
-      if (region == EdgeRegion::Neighbor) {
-        tile.neighbor_maps.add(edge, neighbor_map.pixel_to_position);
-      }
-      rows.append({edge, region, ushort2(x, y), 1});
-      extend_row = true;
+    }
+  });
+
+  for (const Map<int, float3x3> &neighbor_maps : band_neighbor_maps) {
+    for (const auto &item : neighbor_maps.items()) {
+      tile.neighbor_maps.add(item.key, item.value);
     }
   }
 
   /* Group rows by edge. */
+  for (const Span<MarginRow> rows : band_margin_rows) {
+    tile.rows.extend(rows);
+  }
   parallel_sort(tile.rows.begin(), tile.rows.end(), [](const MarginRow &a, const MarginRow &b) {
     return std::tie(
                a.border_edge, a.region, a.start_image_coordinate.y, a.start_image_coordinate.x) <
