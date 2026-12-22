@@ -748,6 +748,62 @@ struct CompositorGizmoValues::Impl {
     tree_log.ensure_socket_values();
     return ie::get_logged_socket_value(tree_log, *socket.socket);
   }
+
+  const eval_log::ImageInfoLog *find_image_log(const ComputeContext &context,
+                                               const bNodeSocket &image_socket)
+  {
+    if (eval_log == nullptr) {
+      return nullptr;
+    }
+    eval_log::NodeTreeLog &tree_log = eval_log->get_tree_log(context.hash());
+    tree_log.ensure_socket_values();
+    return dynamic_cast<const eval_log::ImageInfoLog *>(
+        tree_log.find_socket_value_log(image_socket));
+  }
+
+  std::optional<float3x3> get_image_transform(const ComputeContext &gizmo_context)
+  {
+    if (eval_log == nullptr) {
+      return std::nullopt;
+    }
+    /* Gizmo values are pixels relative to the center of the image produced by the node group or
+     * scene effect that contains the gizmo. Use the transform of that output image, which includes
+     * transformations done by previous transform nodes. */
+    const bNodeTree *gizmo_tree = &tree;
+    if (const auto *group_context = dynamic_cast<const bke::GroupNodeComputeContext *>(
+            &gizmo_context))
+    {
+      const bNode *group_node = group_context->node();
+      if (group_node == nullptr || group_node->id == nullptr) {
+        return std::nullopt;
+      }
+      gizmo_tree = reinterpret_cast<const bNodeTree *>(group_node->id);
+    }
+    else if (dynamic_cast<const bke::SceneCompositorEffectComputeContext *>(&gizmo_context) ==
+                 nullptr &&
+             dynamic_cast<const bke::DataBlockComputeContext *>(&gizmo_context) == nullptr)
+    {
+      /* Gizmos in zones are not supported. */
+      return std::nullopt;
+    }
+
+    gizmo_tree->ensure_topology_cache();
+    const bNode *group_output_node = gizmo_tree->group_output_node();
+    if (group_output_node == nullptr) {
+      return std::nullopt;
+    }
+    const Span<const bNodeSocket *> input_sockets = group_output_node->input_sockets();
+    /* The last input socket is the virtual extend socket. */
+    if (input_sockets.size() < 2) {
+      return std::nullopt;
+    }
+    if (const eval_log::ImageInfoLog *image_log = this->find_image_log(gizmo_context,
+                                                                       *input_sockets[0]))
+    {
+      return image_log->transformation;
+    }
+    return std::nullopt;
+  }
 };
 
 CompositorGizmoValues::CompositorGizmoValues(const Scene &scene,
@@ -763,6 +819,12 @@ std::optional<bke::SocketValueVariant> CompositorGizmoValues::get_value(
     const SocketInContext &socket)
 {
   return impl_->get_value(socket);
+}
+
+std::optional<float3x3> CompositorGizmoValues::get_image_transform(
+    const ComputeContext &gizmo_context)
+{
+  return impl_->get_image_transform(gizmo_context);
 }
 
 /** \} */

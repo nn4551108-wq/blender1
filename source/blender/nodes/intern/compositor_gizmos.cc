@@ -13,6 +13,8 @@
 #include "BLI_hash.hh"
 #include "BLI_listbase_iterator.hh"
 #include "BLI_map.hh"
+#include "BLI_math_angle_types.hh"
+#include "BLI_math_matrix.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector.hh"
@@ -933,6 +935,7 @@ struct GizmoLinearID {
 struct GizmoLinearWidget {
   wmGizmo *gizmo = nullptr;
   float2 position = float2(0.0f);
+  float3x3 transform = float3x3::identity();
   bool has_position = false;
 
   /**
@@ -956,8 +959,9 @@ static void gizmo_linear_value_get(const wmGizmo * /*gz*/,
   const GizmoLinearWidget &widget = *static_cast<const GizmoLinearWidget *>(
       gz_prop->custom_func.user_data);
 
-  offset[0] = widget.position.x;
-  offset[1] = widget.position.y;
+  const float2 gizmo_position = math::transform_point(widget.transform, widget.position);
+  offset[0] = gizmo_position.x;
+  offset[1] = gizmo_position.y;
   offset[2] = 0.0f;
 }
 
@@ -970,7 +974,13 @@ static void gizmo_linear_value_set(const wmGizmo * /*gz*/,
 
   GizmoLinearWidget &widget = *static_cast<GizmoLinearWidget *>(
       gz_prop->custom_func.user_data);
-  const float2 new_position{offset[0], offset[1]};
+  bool invert_success = false;
+  const float3x3 inverse_transform = math::invert(widget.transform, invert_success);
+  if (!invert_success) {
+    return;
+  }
+  const float2 new_position = math::transform_point(
+      inverse_transform, float2(offset[0], offset[1]));
   widget.position = new_position;
   widget.has_position = true;
 
@@ -1012,6 +1022,13 @@ static void gizmo_linear_widget_setup(wmGizmo *gz, GizmoLinearWidget *widget)
   RNA_enum_set(gz->ptr, "draw_style", ED_GIZMO_MOVE_STYLE_CROSS_2D);
   WM_gizmo_set_flag(gz, WM_GIZMO_NEEDS_UNDO, true);
   WM_gizmo_set_flag(gz, WM_GIZMO_DRAW_MODAL, true);
+
+  float2 location, scale;
+  math::AngleRadian rotation;
+  math::to_loc_rot_scale(widget->transform, location, rotation, scale);
+  float rot[3][3];
+  axis_angle_to_mat3_single(rot, 'Z', float(rotation));
+  loc_rot_size_to_mat4(gz->matrix_basis, float3(0.0f), rot, float3(1.0f));
 
   wmGizmoPropertyFnParams fn_params{};
   fn_params.value_get_fn = gizmo_linear_value_get;
@@ -1111,6 +1128,16 @@ void gizmo_linear_refresh(const bContext *C, wmGizmoGroup *gzgroup)
             }
           }
 
+          bool transform_changed = false;
+          if (const std::optional<float3x3> new_transform = values_ptr->get_image_transform(
+                  compute_context))
+          {
+            if (widget->transform != *new_transform) {
+              widget->transform = *new_transform;
+              transform_changed = true;
+            }
+          }
+
           bool position_changed = false;
           if (new_position.has_value()) {
             if (!widget->has_position || widget->position != *new_position) {
@@ -1130,8 +1157,8 @@ void gizmo_linear_refresh(const bContext *C, wmGizmoGroup *gzgroup)
             WM_gizmo_set_flag(widget->gizmo, WM_GIZMO_HIDDEN, !widget->has_position);
           }
 
-          /* Also refreshes the cached offset inside the move gizmo. */
-          if (is_new_widget || position_changed) {
+          /* Also refreshes the cached transform inside the move gizmo. */
+          if (is_new_widget || position_changed || transform_changed) {
             gizmo_linear_widget_setup(widget->gizmo, widget.get());
           }
 

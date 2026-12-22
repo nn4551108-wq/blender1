@@ -13,6 +13,7 @@
 
 #include "BLI_compute_context.hh"
 #include "BLI_function_ref.hh"
+#include "BLI_math_matrix_types.hh"
 #include "BLI_multi_value_map.hh"
 
 #include "NOD_inverse_eval_path.hh"
@@ -124,6 +125,12 @@ class CompositorGizmoValues {
   CompositorGizmoValues &operator=(const CompositorGizmoValues &) = delete;
 
   std::optional<bke::SocketValueVariant> get_value(const SocketInContext &socket);
+
+  /**
+   * Returns the transform of the image produced by the node group or scene effect containing the
+   * gizmo. Gizmo values are relative to the center of that image.
+   */
+  std::optional<float3x3> get_image_transform(const ComputeContext &gizmo_context);
 };
 
 /**
