@@ -93,16 +93,16 @@ static ReadingResult<toml::value> user_asset_library_config_read_file(
                 custom_library.resolved_dirpath,
                 BLENDER_ASSET_LIB_TOML_FILENAME);
 
-  if (BLI_exists(blender_asset_lib_toml_path)) {
-    toml::result file_result = toml::try_parse(blender_asset_lib_toml_path, TOML_SPEC_VERSION);
-    if (file_result.is_err()) {
-      asset_lib_config_print_errors(file_result.unwrap_err());
-      return ReadingResult<>::Failure(N_("Error reading configuration file."));
-    }
-    return ReadingResult<toml::value>::Success(file_result.unwrap());
+  if (!BLI_exists(blender_asset_lib_toml_path)) {
+    /* No file found, load an empty Asset Library Configuration. */
+    return ReadingResult<toml::value>::Success(default_asset_lib_config_get());
   }
-  /* No file found, load an empty Asset Library Configuration. */
-  return ReadingResult<toml::value>::Success(default_asset_lib_config_get());
+  toml::result file_result = toml::try_parse(blender_asset_lib_toml_path, TOML_SPEC_VERSION);
+  if (file_result.is_err()) {
+    asset_lib_config_print_errors(file_result.unwrap_err());
+    return ReadingResult<>::Failure(N_("Error reading configuration file."));
+  }
+  return ReadingResult<toml::value>::Success(file_result.unwrap());
 }
 
 /** Write the Asset Library Configutation file. */
@@ -120,8 +120,12 @@ static ReadingResult<> user_asset_library_config_write_file(bUserAssetLibrary &c
   if (file_handle == nullptr) {
     return ReadingResult<>::Failure(N_("Error writing configuration file."));
   }
-  fputs(toml_as_string.c_str(), file_handle);
-  fclose(file_handle);
+  if (fputs(toml_as_string.c_str(), file_handle) == EOF) {
+    return ReadingResult<>::Failure(N_("I/O error when writing configuration file."));
+  }
+  if (fclose(file_handle) == EOF) {
+    return ReadingResult<>::Failure(N_("I/O error when writing configuration file."));
+  }
   return ReadingResult<>::Success();
 }
 
@@ -136,7 +140,7 @@ static ReadingResult<> user_asset_library_config_file_uuid_ensure(
     /* Raise error if the config `[library]` field is set but is not a table. */
     if (lib_value && !lib_value->is_table()) {
       return ReadingResult<>::Failure(
-          N_("Configuration file entry [\"library\"] was not a table value."));
+          N_("Configuration file entry [library] was not a table value."));
     }
     asset_lib_config["library"] = toml::table{};
   }
@@ -149,7 +153,7 @@ static ReadingResult<> user_asset_library_config_file_uuid_ensure(
     /* Raise error if the config `[library][uuid]` field is set but is not a string. */
     if (uuid_value && !uuid_value->is_string()) {
       return ReadingResult<>::Failure(
-          N_("Configuration file entry [\"library\"][\"uuid\"] was not a table value."));
+          N_("Configuration file entry [library][uuid] was not a table value."));
     }
 
     library_value["uuid"] = UUID(BLI_uuid_generate_random()).str();
@@ -158,11 +162,11 @@ static ReadingResult<> user_asset_library_config_file_uuid_ensure(
   return ReadingResult<>::Success();
 }
 
-static ReadingResult<> user_asset_library_parse_uuid(bUserAssetLibrary &custom_library,
+static ReadingResult<> user_asset_library_parse_uuid(const bUserAssetLibrary &custom_library,
                                                      toml::value &asset_lib_config)
 {
   bUUID lib_uuid;
-  std::string uuid_str = asset_lib_config["library"]["uuid"].as_string();
+  const std::string uuid_str = asset_lib_config["library"]["uuid"].as_string();
   if (!BLI_uuid_parse_string(&lib_uuid, uuid_str.c_str())) {
     custom_library.runtime->invalid_uuid = uuid_str;
     return ReadingResult<>::Failure(N_("Invalid Asset Library UUID in configuration files."));
