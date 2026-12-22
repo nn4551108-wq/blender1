@@ -4749,6 +4749,7 @@ static void brush_init_tex(const Sculpt &sd, SculptSession &ss)
     ntreeTexBeginExecTree(color_tex.tex->nodetree);
   }
   if (mask_tex.tex && mask_tex.tex->nodetree) {
+    /* Has internal flag to detect it only does it once. */
     ntreeTexBeginExecTree(mask_tex.tex->nodetree);
   }
 

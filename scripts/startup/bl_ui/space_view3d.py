@@ -100,14 +100,15 @@ class VIEW3D_HT_tool_header(Header):
 
         def draw_3d_brush_settings(layout, tool_mode):
             layout.popover("VIEW3D_PT_tools_brush_settings_advanced", text="Brush")
-            if tool_mode != 'PAINT_WEIGHT' and tool_mode != 'SCULPT':
-                layout.popover("VIEW3D_PT_tools_brush_texture")
-            elif tool_mode == 'SCULPT':
-                brush = context.tool_settings.sculpt.brush
-                if brush and brush.sculpt_brush_type == 'DRAW':
+            if tool_mode in {'PAINT_TEXTURE', 'PAINT_VERTEX', 'SCULPT'}:
+                if tool_mode == 'SCULPT':
+                    brush = context.tool_settings.sculpt.brush
+                    if brush and brush.sculpt_brush_type == 'DRAW':
+                        layout.popover("VIEW3D_PT_tools_brush_texture")
+                else:
                     layout.popover("VIEW3D_PT_tools_brush_texture")
 
-            if tool_mode == 'PAINT_TEXTURE' or tool_mode == 'SCULPT':
+            if tool_mode in {'PAINT_TEXTURE', 'SCULPT'}:
                 layout.popover("VIEW3D_PT_tools_mask_texture")
             layout.popover("VIEW3D_PT_tools_brush_stroke")
             layout.popover("VIEW3D_PT_tools_brush_shape")
