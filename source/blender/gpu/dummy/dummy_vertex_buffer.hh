@@ -21,14 +21,15 @@ class DummyVertexBuffer : public VertBuf {
   void bind_as_texture(uint /*binding*/) override {}
   void wrap_handle(uint64_t /*handle*/) override {}
 
-  void update_sub(uint /*start*/, uint /*len*/, const void * /*data*/) override {}
-  void copy_sub(VertBuf & /*source_buf*/,
-                uint /*source_first_vertex*/,
-                uint /*dest_first_vertex*/,
-                uint /*vertex_len*/) override
+  bool update_sub(Span<VertBufUpdateRange> /*ranges*/, const void * /*data*/) override
   {
+    return false;
   }
-  void read(void * /*data*/) const override {}
+  void copy_sub(VertBuf & /*source_buf*/, Span<VertBufCopyRange> /*ranges*/) override {}
+  bool read(void * /*data*/) const override
+  {
+    return false;
+  }
 
  protected:
   void acquire_data() override
@@ -40,7 +41,10 @@ class DummyVertexBuffer : public VertBuf {
   {
     MEM_SAFE_DELETE(data_);
   }
-  void upload_data() override {}
+  bool upload_data() override
+  {
+    return false;
+  }
 };
 
 }  // namespace blender::gpu

@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.4.0 Alpha (b'6c6f527b5ffb')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'6bf655861a99')\n"
 "Report-Msgid-Bugs-To: Leandro Paganelli <leandrobp@fastmail.com>\n"
-"POT-Creation-Date: 2026-11-23 08:41+0000\n"
+"POT-Creation-Date: 2026-12-21 00:00+0000\n"
 "PO-Revision-Date: 2026-10-20 16:12+0000\n"
 "Last-Translator: Gilberto Rodrigues <gilbertorodrigues@outlook.com>\n"
 "Language-Team: Portuguese (Brazil) <https://translate.blender.org/projects/blender-ui/ui/pt_BR/>\n"
@@ -4137,6 +4137,14 @@ msgid "UV Random"
 msgstr "UV Aleatório"
 
 
+msgid "Random Angle"
+msgstr "Ângulos aleatórios"
+
+
+msgid "Rake"
+msgstr "Alisar"
+
+
 msgid "Path to the archive"
 msgstr "Caminho para o arquivo"
 
@@ -4271,6 +4279,10 @@ msgstr "Fonte de dados usada para o plano de fundo."
 
 msgid "Movie Clip"
 msgstr "Clipe de filme"
+
+
+msgid "Render Result"
+msgstr "Resultado da renderização"
 
 
 msgid "Camera Clip"
@@ -7755,6 +7767,10 @@ msgid "Distance between two bones or objects"
 msgstr "Distância entre dois ossos ou objetos."
 
 
+msgid "Muted"
+msgstr "Mudo"
+
+
 msgid "Brush Settings"
 msgstr "Configurações de pincel"
 
@@ -8667,10 +8683,6 @@ msgid "F-Curve and its keyframes are hidden in the Graph Editor graphs"
 msgstr "A curva-f e seus quadros-chave são ocultados dentro dos gráficos do editor gráfico."
 
 
-msgid "False when F-Curve could not be evaluated in past, so should be skipped when evaluating"
-msgstr "Falso quando uma curva-f já não pôde ser avaliada no passado, portanto, a mesma poderá não ser usada nas procedências das avaliações."
-
-
 msgid "Keyframes"
 msgstr "Quadros-chave"
 
@@ -8689,10 +8701,6 @@ msgstr "Modificadores"
 
 msgid "Modifiers affecting the shape of the F-Curve"
 msgstr "Modificadores afetando o formato da curva-f."
-
-
-msgid "Muted"
-msgstr "Mudo"
 
 
 msgid "Sampled Points"
@@ -11867,10 +11875,6 @@ msgid "Plane Normal"
 msgstr "Normais do plano"
 
 
-msgid "Rake"
-msgstr "Alisar"
-
-
 msgid "How much grab will follow cursor rotation"
 msgstr "Permite definir quanto a operação de agarrar seguirá a rotação do cursor."
 
@@ -13838,10 +13842,6 @@ msgstr "Multi-camadas"
 
 msgid "UV Test"
 msgstr "Teste de UV"
-
-
-msgid "Render Result"
-msgstr "Resultado da renderização"
 
 
 msgid "Compositing"
@@ -17811,10 +17811,6 @@ msgid "Color Management"
 msgstr "Gerenciamento de cores"
 
 
-msgid "Choose BW for saving grayscale images, RGB for saving red, green and blue channels, and RGBA for saving red, green, blue and alpha channels"
-msgstr "Escolha BW (preto e branco) para salvar as imagens em escala de cinza, RGB (cores) para salvar os canais vermelho, verde e azul, e RGBA para salvar os canais vermelho, verde, azul e canal alfa (transparências)."
-
-
 msgid "BW"
 msgstr "P / B"
 
@@ -17901,6 +17897,10 @@ msgstr "Formato de mídia com múltiplas visualizações."
 
 msgid "Multi-View"
 msgstr "Múltipla visualização"
+
+
+msgid "Passes"
+msgstr "Passos"
 
 
 msgid "Image Preview"
@@ -21124,12 +21124,52 @@ msgid "Material slot name"
 msgstr "Nome do compartimento do material."
 
 
-msgid "Merge"
-msgstr "Fundir"
+msgid "Select More/Less"
+msgstr "Selecionar mais ou menos"
+
+
+msgid "Metaball"
+msgstr "Meta-esfera"
+
+
+msgid "Light"
+msgstr "Luz"
+
+
+msgid "Light Probe"
+msgstr "Sonda de Luz"
+
+
+msgid "Add Image"
+msgstr "Adicionar Imagem"
+
+
+msgid "Relations"
+msgstr "Relações"
+
+
+msgid "Rigid Body"
+msgstr "Corpo rígido"
+
+
+msgid "Instances"
+msgstr "Instâncias"
+
+
+msgid "Apply"
+msgstr "Aplicar"
+
+
+msgid "Track"
+msgstr "Rastrear"
 
 
 msgid "Import"
 msgstr "Importar"
+
+
+msgid "Quick Effects"
+msgstr "Efeitos instantâneos"
 
 
 msgid "Show/Hide"
@@ -21140,12 +21180,16 @@ msgid "Clean Up"
 msgstr "Limpeza"
 
 
-msgid "Special Characters"
-msgstr "Caracteres especiais"
+msgid "Make Single User"
+msgstr "Tornar usuário único"
 
 
-msgid "Metaball"
-msgstr "Meta-esfera"
+msgid "Convert"
+msgstr "Converter"
+
+
+msgid "Hooks"
+msgstr "Ganchos"
 
 
 msgid "Math"
@@ -21156,8 +21200,60 @@ msgid "UV"
 msgstr "UV"
 
 
+msgid "Random Mask"
+msgstr "Máscara Aleatória"
+
+
+msgid "Clear Transform"
+msgstr "Limpar transformações"
+
+
+msgid "In-Betweens"
+msgstr "Entre as continuidades"
+
+
+msgid "Propagate"
+msgstr "Propagar"
+
+
 msgid "Names"
 msgstr "Nomes"
+
+
+msgid "Toggle Bone Options"
+msgstr "Alternar opções de ossos"
+
+
+msgid "Enable Bone Options"
+msgstr "Habilitar opções de ossos"
+
+
+msgid "Disable Bone Options"
+msgstr "Desabilitar as opções de ossos"
+
+
+msgid "Mesh Select Mode"
+msgstr "Modo de seleção de malhas"
+
+
+msgid "Face Data"
+msgstr "Dados das faces"
+
+
+msgid "Merge"
+msgstr "Fundir"
+
+
+msgid "Linked"
+msgstr "Vinculando"
+
+
+msgid "Layout"
+msgstr "Organizar"
+
+
+msgid "Special Characters"
+msgstr "Caracteres especiais"
 
 
 msgid "Bone Roll"
@@ -21166,6 +21262,14 @@ msgstr "Rolagem dos ossos"
 
 msgid "Stroke"
 msgstr "Traços"
+
+
+msgid "Keying"
+msgstr "Inserção de chaves"
+
+
+msgid "Tracking"
+msgstr "Rastreamento"
 
 
 msgid "Pivot Point"
@@ -21178,14 +21282,6 @@ msgstr "Atrair"
 
 msgid "Proportional Editing Falloff"
 msgstr "Tipo de decaimento para edição proporcional"
-
-
-msgid "Linked"
-msgstr "Vinculando"
-
-
-msgid "Layout"
-msgstr "Organizar"
 
 
 msgid "Mirror"
@@ -21220,10 +21316,6 @@ msgid "View Regions"
 msgstr "Visualizar Regiões"
 
 
-msgid "Select More/Less"
-msgstr "Selecionar mais ou menos"
-
-
 msgid "Select Similar"
 msgstr "Selecionar por similaridades"
 
@@ -21232,104 +21324,12 @@ msgid "Select All by Trait"
 msgstr "Selecionar todos por características..."
 
 
-msgid "Keying"
-msgstr "Inserção de chaves"
-
-
 msgid "Select Linked"
 msgstr "Selecionar vinculados(as)"
 
 
-msgid "Tracking"
-msgstr "Rastreamento"
-
-
 msgid "Select Loops"
 msgstr "Selecionar anéis"
-
-
-msgid "Light"
-msgstr "Luz"
-
-
-msgid "Light Probe"
-msgstr "Sonda de Luz"
-
-
-msgid "Add Image"
-msgstr "Adicionar Imagem"
-
-
-msgid "Relations"
-msgstr "Relações"
-
-
-msgid "Rigid Body"
-msgstr "Corpo rígido"
-
-
-msgid "Apply"
-msgstr "Aplicar"
-
-
-msgid "Track"
-msgstr "Rastrear"
-
-
-msgid "Quick Effects"
-msgstr "Efeitos instantâneos"
-
-
-msgid "Make Single User"
-msgstr "Tornar usuário único"
-
-
-msgid "Convert"
-msgstr "Converter"
-
-
-msgid "Hooks"
-msgstr "Ganchos"
-
-
-msgid "Random Mask"
-msgstr "Máscara Aleatória"
-
-
-msgid "Clear Transform"
-msgstr "Limpar transformações"
-
-
-msgid "In-Betweens"
-msgstr "Entre as continuidades"
-
-
-msgid "Propagate"
-msgstr "Propagar"
-
-
-msgid "Toggle Bone Options"
-msgstr "Alternar opções de ossos"
-
-
-msgid "Enable Bone Options"
-msgstr "Habilitar opções de ossos"
-
-
-msgid "Disable Bone Options"
-msgstr "Desabilitar as opções de ossos"
-
-
-msgid "Mesh Select Mode"
-msgstr "Modo de seleção de malhas"
-
-
-msgid "Face Data"
-msgstr "Dados das faces"
-
-
-msgid "Instances"
-msgstr "Instâncias"
 
 
 msgid "Basic"
@@ -27210,6 +27210,10 @@ msgid "Comment"
 msgstr "Comentar"
 
 
+msgid "Vector Curves"
+msgstr "Curvas de vetor"
+
+
 msgid "Input Items"
 msgstr "Itens de Entrada"
 
@@ -27792,10 +27796,6 @@ msgid "UV coordinates to be used for mapping"
 msgstr "Quais coordenadas UV serão usadas para mapeamento."
 
 
-msgid "Vector Curves"
-msgstr "Curvas de vetor"
-
-
 msgid "Object space vector displacement mapping"
 msgstr "Vetor de mapa de deslocamento no espaço do objeto."
 
@@ -28106,6 +28106,10 @@ msgstr "O conector virtual de um nó."
 
 msgid "Default Value"
 msgstr "Valor padrão"
+
+
+msgid "Generated"
+msgstr "Geradas"
 
 
 msgid "Boolean Node Socket Interface"
@@ -29635,10 +29639,6 @@ msgstr "Exagerados"
 
 msgid "Jitter"
 msgstr "Tremulação"
-
-
-msgid "Generated"
-msgstr "Geradas"
 
 
 msgctxt "Operator"
@@ -35047,6 +35047,10 @@ msgid "Y Start"
 msgstr "Início de Y"
 
 
+msgid "Alpha Threshold"
+msgstr "Ajuste fino de alfa"
+
+
 msgid "New Object"
 msgstr "Novo Objeto"
 
@@ -35109,15 +35113,6 @@ msgstr "Amostra de peso para pintura de pesos"
 
 
 msgctxt "Operator"
-msgid "Add Render Slot"
-msgstr "Adicionar Compartimento de Renderização"
-
-
-msgid "Add a new render slot"
-msgstr "Adiciona um novo compartimento de renderização"
-
-
-msgctxt "Operator"
 msgid "Clear Render Region"
 msgstr "Limpar região de renderização"
 
@@ -35146,10 +35141,6 @@ msgstr "Ponto preto"
 msgctxt "Operator"
 msgid "Cycle Render Slot"
 msgstr "Reciclar compartimentos de renderização"
-
-
-msgid "Cycle through all non-void render slots"
-msgstr "Recicla através de todos os compartimentos de renderização que não estão vazios."
 
 
 msgid "Cycle in Reverse"
@@ -40917,8 +40908,8 @@ msgid "Nested"
 msgstr "Aninhada"
 
 
-msgid "Add as child of selected collection"
-msgstr "Adicionar como filha da coleção selecionada"
+msgid "Rename"
+msgstr "Renomear"
 
 
 msgctxt "Operator"
@@ -41044,10 +41035,6 @@ msgstr "Assegura que o bloco de dados seja salvo mesmo que não esteja em uso (p
 
 msgid "Clear Fake User"
 msgstr "Limpar usuário virtual"
-
-
-msgid "Rename"
-msgstr "Renomear"
 
 
 msgid "New ID"
@@ -42513,6 +42500,10 @@ msgid "Remove existing theme file if exists"
 msgstr "Remove o arquivo de tema existente caso haja algum."
 
 
+msgid "Factory Startup"
+msgstr "Iniciar com configurações originais"
+
+
 msgctxt "Operator"
 msgid "Add New Cache"
 msgstr "Adicionar novo cache"
@@ -42626,20 +42617,6 @@ msgstr "Linha"
 msgctxt "Curve"
 msgid "Round"
 msgstr "Arredondado"
-
-
-msgctxt "Operator"
-msgid "Cancel Render View"
-msgstr "Cancelar visualização de renderização"
-
-
-msgctxt "Operator"
-msgid "Show/Hide Render View"
-msgstr "Mostrar ou ocultar a visualização da renderização"
-
-
-msgid "Toggle show render view"
-msgstr "Alterna entre mostrar e ocultar a visualização da renderização."
 
 
 msgid "Type of generated constraint"
@@ -47032,10 +47009,6 @@ msgid "Load user interface setup from the .blend file"
 msgstr "Carrega a configuração de interface de usuário do arquivo .blend"
 
 
-msgid "Factory Startup"
-msgstr "Iniciar com configurações originais"
-
-
 msgctxt "Operator"
 msgid "Load Preferences"
 msgstr "Abrir Preferências"
@@ -47951,10 +47924,6 @@ msgstr "Máximo de rebatimentos"
 
 msgid "Shutter Curve"
 msgstr "Curva do obturador"
-
-
-msgid "Passes"
-msgstr "Passos"
 
 
 msgid "Performance"
@@ -52447,10 +52416,6 @@ msgid "Parameters defining the render slot"
 msgstr "Parâmetros definindo o compartimento de renderização."
 
 
-msgid "Render slot name"
-msgstr "Nome do compartimento de renderização."
-
-
 msgid "Collection of render layers"
 msgstr "Coleção de camadas de renderização."
 
@@ -55954,6 +55919,10 @@ msgid "Multiply the intensity of each pixel"
 msgstr "Multiplica a intensidade de cada pixel."
 
 
+msgid "Release"
+msgstr "Liberar"
+
+
 msgid "RGB curves modifier for sequence strip"
 msgstr "Modificador de curvas de cores (RGB) para a faixa de sequência."
 
@@ -56220,10 +56189,6 @@ msgstr "Possui fonte de ângulo de textura"
 
 msgid "Stencil"
 msgstr "Estêncil"
-
-
-msgid "Random Angle"
-msgstr "Ângulos aleatórios"
 
 
 msgid "Brush texture random angle"
@@ -58035,10 +58000,6 @@ msgid "Dependencies in the scene data"
 msgstr "Dependências nos dados da cena"
 
 
-msgid "Alpha Threshold"
-msgstr "Ajuste fino de alfa"
-
-
 msgid "Z, Index, normal, UV and vector passes are only affected by surfaces with alpha transparency equal to or higher than this threshold"
 msgstr "Z, índices, normais, UV e passos de vetor somente são afetados pelas superfícies com transparência alfa igual ou mais alto do que este ajuste."
 
@@ -58189,10 +58150,6 @@ msgstr "Calcula a oclusão dos objetos com a cor do ambiente, como se eles estiv
 
 msgid "Press"
 msgstr "Pressionar"
-
-
-msgid "Release"
-msgstr "Liberar"
 
 
 msgid "Operator Properties"
@@ -59820,6 +59777,11 @@ msgstr "Modo de interpolação"
 
 
 msgctxt "Operator"
+msgid "Easing Type"
+msgstr "Tipos de facilitação"
+
+
+msgctxt "Operator"
 msgid "Discontinuity (Euler) Filter"
 msgstr "Filtro de descontinuidade (Euler)"
 
@@ -59879,11 +59841,6 @@ msgid "Hide Unselected Curves"
 msgstr "Ocultar curvas não selecionadas"
 
 
-msgctxt "Operator"
-msgid "Cleanup"
-msgstr "Limpeza"
-
-
 msgid "Source List"
 msgstr "Fonte das listas"
 
@@ -59929,11 +59886,6 @@ msgstr "Aumentar Número"
 msgctxt "Operator"
 msgid "Decrease Number"
 msgstr "Diminuir Número"
-
-
-msgctxt "Operator"
-msgid "Easing Type"
-msgstr "Tipos de facilitação"
 
 
 msgctxt "Operator"
@@ -60117,11 +60069,6 @@ msgstr "Dividir na Vertical"
 msgctxt "Operator"
 msgid "Sound"
 msgstr "Som"
-
-
-msgctxt "Operator"
-msgid "Rename..."
-msgstr "Renomear..."
 
 
 msgctxt "Operator"
@@ -60347,13 +60294,13 @@ msgstr "Espelhamento interativo"
 
 
 msgctxt "Operator"
-msgid "Change Path/Files"
-msgstr "Alterar caminhos e / ou arquivos"
+msgid "Swap Data"
+msgstr "Trocar dados"
 
 
 msgctxt "Operator"
-msgid "Swap Data"
-msgstr "Trocar dados"
+msgid "Rename..."
+msgstr "Renomear..."
 
 
 msgid "Raw"
@@ -61599,16 +61546,6 @@ msgstr "Suavizar Arestas"
 
 
 msgctxt "Operator"
-msgid "Delete Segment"
-msgstr "Apagar segmento"
-
-
-msgctxt "Operator"
-msgid "Delete Point"
-msgstr "Apagar ponto"
-
-
-msgctxt "Operator"
 msgid "Previous Character"
 msgstr "Caractere anterior"
 
@@ -61720,11 +61657,6 @@ msgstr "Remover Arestas"
 
 
 msgctxt "Operator"
-msgid "Bridge Faces"
-msgstr "Interligar Faces"
-
-
-msgctxt "Operator"
 msgid "Delete Faces"
 msgstr "Remover Faces"
 
@@ -61781,11 +61713,6 @@ msgstr "Escalonar distância do envelope"
 msgctxt "Operator"
 msgid "Scale Radius"
 msgstr "Escalonar raio"
-
-
-msgctxt "Operator"
-msgid "DOF Distance (Pick)"
-msgstr "Obter distância DOF"
 
 
 msgctxt "Operator"
@@ -62062,10 +61989,6 @@ msgstr "Sem título"
 
 msgid "True Normal"
 msgstr "Normal verdadeira"
-
-
-msgid "Slot %d"
-msgstr "Núm. %d"
 
 
 msgid "Cannot pack multiview images from raw data currently..."
@@ -63928,6 +63851,10 @@ msgid "Modifier is disabled"
 msgstr "O modificador está desabilitado."
 
 
+msgid "No frames to bake"
+msgstr "Sem quadros para gerar e gravar."
+
+
 msgid "Modifiers cannot be added to object '%s'"
 msgstr "Modificadores não podem ser adicionados ao objeto '%s'"
 
@@ -64062,10 +63989,6 @@ msgstr "%d vértices com limitação de pesos de influência."
 
 msgid "Vertex select needs to be enabled in weight paint mode"
 msgstr "A seleção de vértices necessita estar habilitada dentro do modo de pintura de pesos de influência."
-
-
-msgid "No frames to bake"
-msgstr "Sem quadros para gerar e gravar."
 
 
 msgid "Bake failed: no Dynamic Paint modifier found"
@@ -64978,16 +64901,8 @@ msgid "Missing %s%s%s component(s) of euler rotation for ID='%s' and RNA-Path='%
 msgstr "Faltando os componentes %s%s%s da rotação Euler para o identificador='%s' e Caminho-RNA='%s'"
 
 
-msgid "Composite"
-msgstr "Composição"
-
-
 msgid "Discard"
 msgstr "Descartar"
-
-
-msgid "Select Slot"
-msgstr "Seleção de compartimento"
 
 
 msgid "Select Layer"
@@ -66672,8 +66587,16 @@ msgid "Coat"
 msgstr "Capa"
 
 
+msgid "Transmission Depth"
+msgstr "Profundidade de transmissão "
+
+
 msgid "Subsurface Radius"
 msgstr "Raio para subdivisão de superfície"
+
+
+msgid "Emission Color"
+msgstr "Cor de emissão"
 
 
 msgid "Subsurface IOR"
@@ -66682,10 +66605,6 @@ msgstr "Índice de Refração da Sub-superfície"
 
 msgid "Anisotropic Rotation"
 msgstr "Rotação anisotrópica"
-
-
-msgid "Emission Color"
-msgstr "Cor de emissão"
 
 
 msgid "View Vector"
@@ -66778,10 +66697,6 @@ msgstr "Profundidade de polimento"
 
 msgid "Transparent Depth"
 msgstr "Profundidade de transparência"
-
-
-msgid "Transmission Depth"
-msgstr "Profundidade de transmissão "
 
 
 msgid "Color1"

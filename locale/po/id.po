@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.4.0 Alpha (b'6c6f527b5ffb')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'6bf655861a99')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 08:41+0000\n"
+"POT-Creation-Date: 2026-12-21 00:00+0000\n"
 "PO-Revision-Date: 2026-10-15 14:12+0000\n"
 "Last-Translator: Fadhul Rahim <fadhulrahim@gmail.com>\n"
 "Language-Team: Indonesian <https://translate.blender.org/projects/blender-ui/ui/id/>\n"
@@ -10631,6 +10631,14 @@ msgid "Rotational Difference"
 msgstr "Perbedaan Rotasi"
 
 
+msgid "Muted"
+msgstr "Dibisukan"
+
+
+msgid "RNA Path"
+msgstr "Jalur RNA"
+
+
 msgid "Brush Settings"
 msgstr "Pengaturan Kuas"
 
@@ -11131,10 +11139,6 @@ msgid "F-Curve and its keyframes are hidden in the Graph Editor graphs"
 msgstr "F-Kurva dan keyframenya tersembunyi di grafik Editor Grafik"
 
 
-msgid "False when F-Curve could not be evaluated in past, so should be skipped when evaluating"
-msgstr "Salah saat F-Kurva tidak dapat dievaluasi di masa lalu, jadi seharusnya dilewatkan saat evaluasi"
-
-
 msgid "Keyframes"
 msgstr "Keyframe"
 
@@ -11153,10 +11157,6 @@ msgstr "Pengubah"
 
 msgid "Modifiers affecting the shape of the F-Curve"
 msgstr "Pengubah mempengaruhi bentuk F-Kurva"
-
-
-msgid "Muted"
-msgstr "Dibisukan"
 
 
 msgid "Disable F-Curve evaluation"
@@ -15923,10 +15923,6 @@ msgid "Operations"
 msgstr "Operasi"
 
 
-msgid "RNA Path"
-msgstr "Jalur RNA"
-
-
 msgid "Mandatory"
 msgstr "Wajib"
 
@@ -17688,72 +17684,16 @@ msgid "Use Material Mask"
 msgstr "Gunakan Masker Bahan"
 
 
-msgid "Merge"
-msgstr "Menggabungkan"
-
-
-msgid "Import"
-msgstr "Impor"
-
-
-msgid "Utilities"
-msgstr "Utilitas"
+msgid "Assign Material"
+msgstr "Tugaskan Bahan"
 
 
 msgid "Metaball"
 msgstr "Metabola"
 
 
-msgid "Math"
-msgstr "Matematika"
-
-
-msgid "UV"
-msgstr "UV"
-
-
-msgid "Names"
-msgstr "Nama"
-
-
 msgid "Sample"
 msgstr "Sampel"
-
-
-msgid "Stroke"
-msgstr "Sapuan"
-
-
-msgid "Snap"
-msgstr "Jepret"
-
-
-msgid "Linked"
-msgstr "Terkoleksi"
-
-
-msgid "Layout"
-msgstr "Tata Letak"
-
-
-msgid "Mirror"
-msgstr "Cermin"
-
-
-msgid "Navigation"
-msgstr "Navigasi"
-
-
-msgid "Select Linked"
-msgstr "Seleksi yang Terhubung"
-
-
-msgid "Tracking"
-msgstr "Pelacakan"
-
-
-msgid "Assign Material"
-msgstr "Tugaskan Bahan"
 
 
 msgid "Light"
@@ -17768,6 +17708,14 @@ msgid "Add Image"
 msgstr "Tambah Gambar"
 
 
+msgid "Gizmo"
+msgstr "Gizmo"
+
+
+msgid "Instances"
+msgstr "Contoh-contoh"
+
+
 msgid "Apply"
 msgstr "Tetapkan"
 
@@ -17776,20 +17724,68 @@ msgid "Track"
 msgstr "Lacak"
 
 
+msgid "Import"
+msgstr "Impor"
+
+
 msgid "Asset"
 msgstr "Aset"
+
+
+msgid "Utilities"
+msgstr "Utilitas"
 
 
 msgid "Hooks"
 msgstr "Kait"
 
 
-msgid "Gizmo"
-msgstr "Gizmo"
+msgid "Math"
+msgstr "Matematika"
 
 
-msgid "Instances"
-msgstr "Contoh-contoh"
+msgid "UV"
+msgstr "UV"
+
+
+msgid "Names"
+msgstr "Nama"
+
+
+msgid "Merge"
+msgstr "Menggabungkan"
+
+
+msgid "Linked"
+msgstr "Terkoleksi"
+
+
+msgid "Layout"
+msgstr "Tata Letak"
+
+
+msgid "Stroke"
+msgstr "Sapuan"
+
+
+msgid "Tracking"
+msgstr "Pelacakan"
+
+
+msgid "Snap"
+msgstr "Jepret"
+
+
+msgid "Mirror"
+msgstr "Cermin"
+
+
+msgid "Navigation"
+msgstr "Navigasi"
+
+
+msgid "Select Linked"
+msgstr "Seleksi yang Terhubung"
 
 
 msgid "Animals"
@@ -20641,6 +20637,10 @@ msgid "Comment"
 msgstr "Komen"
 
 
+msgid "Vector Curves"
+msgstr "Kurva Vektor"
+
+
 msgid "Label Font Size"
 msgstr "Label Ukuran Font"
 
@@ -20873,10 +20873,6 @@ msgid "Wave Type"
 msgstr "Tipe"
 
 
-msgid "Vector Curves"
-msgstr "Kurva Vektor"
-
-
 msgid "Map input vector components with curves"
 msgstr "Memetakan komponen vektor masukan dengan kurva"
 
@@ -20964,6 +20960,10 @@ msgstr "Tipe Item"
 
 msgid "Default Value"
 msgstr "Nilai Default"
+
+
+msgid "Generated"
+msgstr "Dihasilkan"
 
 
 msgid "Active Node"
@@ -21394,10 +21394,6 @@ msgstr "Ekstrim"
 
 msgid "Jitter"
 msgstr "Getaran"
-
-
-msgid "Generated"
-msgstr "Dihasilkan"
 
 
 msgctxt "Operator"
@@ -22917,10 +22913,6 @@ msgstr "Menetapkan nilai grup aktif saat normalisasi yang lain"
 msgctxt "Operator"
 msgid "Smooth Vertex Group"
 msgstr "Haluskan Grup Vertex"
-
-
-msgid "Add a new render slot"
-msgstr "Tambah slot render baru"
 
 
 msgctxt "Operator"
@@ -24820,6 +24812,10 @@ msgid "New Collection"
 msgstr "Koleksi Baru"
 
 
+msgid "Rename"
+msgstr "Ganti Nama"
+
+
 msgctxt "Operator"
 msgid "Select Objects"
 msgstr "Pilih Objek"
@@ -24862,10 +24858,6 @@ msgstr "Buat Lokal"
 
 msgid "Paste"
 msgstr "Tempel"
-
-
-msgid "Rename"
-msgstr "Ganti Nama"
 
 
 msgid "New ID"
@@ -25358,11 +25350,6 @@ msgstr "Garis"
 msgctxt "Curve"
 msgid "Round"
 msgstr "Bulat"
-
-
-msgctxt "Operator"
-msgid "Cancel Render View"
-msgstr "Partikel"
 
 
 msgid "Material Preset"
@@ -29600,6 +29587,10 @@ msgid "White Balance"
 msgstr "Keseimbangan Putih"
 
 
+msgid "Release"
+msgstr "Lepas"
+
+
 msgid "Adaptation"
 msgstr "Adaptasi"
 
@@ -30063,10 +30054,6 @@ msgid "Press"
 msgstr "Pencet"
 
 
-msgid "Release"
-msgstr "Lepas"
-
-
 msgid "3D pose action, representing a controller's location and rotation"
 msgstr "Aksi pose 3D, merepresentasikan lokasi dan rotasi pengontrol"
 
@@ -30426,11 +30413,6 @@ msgstr "Kotak Gestur"
 msgctxt "WindowManager"
 msgid "Generic Gizmo"
 msgstr "Gizmo Generik"
-
-
-msgctxt "WindowManager"
-msgid "Generic Gizmo Drag"
-msgstr "Seret Gizmo Generik"
 
 
 msgctxt "WindowManager"
@@ -31931,11 +31913,6 @@ msgid "Interpolation Mode"
 msgstr "Mode Interpolasi"
 
 
-msgctxt "Operator"
-msgid "Easing Mode"
-msgstr "Mode Pelonggaran"
-
-
 msgid "Grease Pencil Objects"
 msgstr "Objek Pensil Grease"
 
@@ -32025,11 +32002,6 @@ msgstr "Urut dari"
 
 msgid "Folders"
 msgstr "Folder"
-
-
-msgctxt "Operator"
-msgid "Cleanup"
-msgstr "Bersihkan"
 
 
 msgid "Source List"
@@ -32179,6 +32151,11 @@ msgstr "Tampilkan Material yang Sama"
 
 
 msgctxt "Operator"
+msgid "Replace..."
+msgstr "Gantikkan..."
+
+
+msgctxt "Operator"
 msgid "Edit Externally"
 msgstr "Penyunting Gambar"
 
@@ -32257,16 +32234,6 @@ msgstr "Ulangi Gambar"
 
 
 msgctxt "Operator"
-msgid "Replace..."
-msgstr "Gantikkan..."
-
-
-msgctxt "Operator"
-msgid "Save a Copy..."
-msgstr "Simpan Salinan..."
-
-
-msgctxt "Operator"
 msgid "Pack"
 msgstr "Belakang"
 
@@ -32279,6 +32246,11 @@ msgstr "Axis X"
 msgctxt "Operator"
 msgid "Y Axis"
 msgstr "Axis Y"
+
+
+msgctxt "Operator"
+msgid "Save a Copy..."
+msgstr "Simpan Salinan..."
 
 
 msgctxt "Operator"
@@ -32309,11 +32281,6 @@ msgstr "Pisah Vertikal"
 msgctxt "Operator"
 msgid "Sound"
 msgstr "Suara"
-
-
-msgctxt "Operator"
-msgid "Rename..."
-msgstr "Ganti nama..."
 
 
 msgctxt "Operator"
@@ -32498,6 +32465,11 @@ msgstr "Cermin interaktif"
 msgctxt "Operator"
 msgid "Copy to Selected Strips..."
 msgstr "Salin ke Strip yang Dipilih..."
+
+
+msgctxt "Operator"
+msgid "Rename..."
+msgstr "Ganti nama..."
 
 
 msgid "Raw"
@@ -32989,6 +32961,11 @@ msgstr "Kurangi Kontras"
 
 
 msgctxt "Operator"
+msgid "Set Attribute..."
+msgstr "Tetapkan Atribut..."
+
+
+msgctxt "Operator"
 msgid "Extrude Vertices"
 msgstr "Memperpanjang Simpul"
 
@@ -33051,11 +33028,6 @@ msgstr "Bidang-bidang Datar"
 msgctxt "Operator"
 msgid "Arrange"
 msgstr "Mengatur"
-
-
-msgctxt "Operator"
-msgid "Set Attribute..."
-msgstr "Tetapkan Atribut..."
 
 
 msgctxt "Operator"
@@ -34224,6 +34196,10 @@ msgid "Constructive modifier cannot be applied to multi-res data in sculpt mode"
 msgstr "Penyunting Teks"
 
 
+msgid "No frames to bake"
+msgstr "Modus Sunting"
+
+
 msgid "Active object has no modifiers"
 msgstr "Benda aktif tidak mempunyai pengubah"
 
@@ -34262,10 +34238,6 @@ msgstr "Tambah Gambar"
 
 msgid "Editmode lattice is not supported yet"
 msgstr "Tidak dapat membuka dokumen"
-
-
-msgid "No frames to bake"
-msgstr "Modus Sunting"
 
 
 msgid "Concrete"
@@ -34582,10 +34554,6 @@ msgstr "Kurva-F Aktif tidak dapat diedit"
 
 msgid "No F-Modifiers to paste"
 msgstr "Modus Sunting"
-
-
-msgid "Select Slot"
-msgstr "Seleksi"
 
 
 msgid "Select Layer"
@@ -35767,6 +35735,14 @@ msgid "Subsurface Radius"
 msgstr "Radius Subpermukaan"
 
 
+msgid "Emission Color"
+msgstr "Warna Emisi"
+
+
+msgid "Subsurface"
+msgstr "Bawah Permukaan"
+
+
 msgid "Subsurface Scale"
 msgstr "Skala Subpermukaan"
 
@@ -35777,10 +35753,6 @@ msgstr "IOR Subpermukaan"
 
 msgid "Subsurface Anisotropy"
 msgstr "Anisotropi Subpermukaan"
-
-
-msgid "Emission Color"
-msgstr "Warna Emisi"
 
 
 msgctxt "NodeTree"
@@ -35796,10 +35768,6 @@ msgstr "Halus Mantel"
 msgctxt "NodeTree"
 msgid "Sheen Tint"
 msgstr "Halus Kemilau"
-
-
-msgid "Subsurface"
-msgstr "Bawah Permukaan"
 
 
 msgid "View Vector"

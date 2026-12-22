@@ -16,6 +16,7 @@
 
 #include "DNA_color_types.h"
 #include "DNA_defs.h"
+#include "DNA_image_enums.h"
 #include "DNA_listBase.h"
 #include "DNA_scene_enums.h"
 #include "DNA_screen_types.h" /* for #TextboxState. */
@@ -112,11 +113,6 @@ enum eStripProxyBuildFlag : uint16_t {
   SEQ_PROXY_SKIP_EXISTING = 1,
 };
 ENUM_OPERATORS(eStripProxyBuildFlag);
-
-enum eStripAlphaMode : uint8_t {
-  SEQ_ALPHA_STRAIGHT = 0,
-  SEQ_ALPHA_PREMUL = 1,
-};
 
 /**
  * Note: update #Strip::is_effect when adding new effect types.
@@ -451,7 +447,7 @@ struct Strip {
 
   StripColorTag color_tag = STRIP_COLOR_NONE;
 
-  eStripAlphaMode alpha_mode = SEQ_ALPHA_STRAIGHT;
+  eImageAlphaMode alpha_mode = IMA_ALPHA_STRAIGHT;
   char _pad2[2] = {};
   int _pad9 = {};
 
@@ -894,6 +890,7 @@ enum eStripModifierType : uint32_t {
   eSeqModifierType_Compositor = 9,
   eSeqModifierType_Pitch = 10,
   eSeqModifierType_Echo = 11,
+  eSeqModifierType_Compressor = 12,
   /* Keep last. */
   NUM_STRIP_MODIFIER_TYPES,
 };
@@ -1042,6 +1039,16 @@ struct EchoModifierData {
   float feedback = 0.5f;
   float mix = 0.5f;
   char _pad[4] = {};
+};
+
+struct CompressorModifierData {
+  StripModifierData modifier;
+  float threshold = -16.0f;
+  float ratio = 3.0f;
+  float knee = 15.0f;
+  float attack = 0.006f;
+  float release = 0.44f;
+  float makeup_gain = 0.0f;
 };
 
 /** \} */

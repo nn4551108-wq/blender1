@@ -136,34 +136,36 @@ static int gpu_shader_vect_transform(GPUMaterial *mat,
     if (nodeprop->convert_from == SHD_VECT_TRANSFORM_SPACE_CAMERA &&
         nodeprop->convert_to != SHD_VECT_TRANSFORM_SPACE_CAMERA)
     {
-      GPU_link(mat, "invert_z", inputlink, &inputlink);
+      GPU_node_graph_link(GPU_material_node_graph(*mat), "invert_z", {inputlink}, {&inputlink});
     }
 
     if (has_light_space) {
-      GPU_link(mat,
-               func_name,
-               in[1].link,
-               inputlink,
-               GPU_kernel_globals(),
-               GPU_shading_data(),
-               &out[0].link);
+      GPU_node_graph_link(GPU_material_node_graph(*mat),
+                          func_name,
+                          {in[1].link, inputlink, GPU_kernel_globals(), GPU_shading_data()},
+                          {&out[0].link});
     }
     else {
-      GPU_link(mat, func_name, inputlink, GPU_kernel_globals(), GPU_shading_data(), &out[0].link);
+      GPU_node_graph_link(GPU_material_node_graph(*mat),
+                          func_name,
+                          {inputlink, GPU_kernel_globals(), GPU_shading_data()},
+                          {&out[0].link});
     }
 
     if (nodeprop->convert_to == SHD_VECT_TRANSFORM_SPACE_CAMERA &&
         nodeprop->convert_from != SHD_VECT_TRANSFORM_SPACE_CAMERA)
     {
-      GPU_link(mat, "invert_z", out[0].link, &out[0].link);
+      GPU_node_graph_link(
+          GPU_material_node_graph(*mat), "invert_z", {out[0].link}, {&out[0].link});
     }
   }
   else {
-    GPU_link(mat, "set_rgb", inputlink, &out[0].link);
+    GPU_node_graph_link(GPU_material_node_graph(*mat), "set_rgb", {inputlink}, {&out[0].link});
   }
 
   if (nodeprop->type == SHD_VECT_TRANSFORM_TYPE_NORMAL) {
-    GPU_link(mat, "vector_normalize", out[0].link, &out[0].link);
+    GPU_node_graph_link(
+        GPU_material_node_graph(*mat), "vector_normalize", {out[0].link}, {&out[0].link});
   }
 
   return true;
@@ -248,8 +250,10 @@ void register_node_type_sh_vect_transform()
   ntype.declare = file_ns::node_declare;
   ntype.draw_buttons = file_ns::node_shader_buts_vect_transform;
   ntype.initfunc = file_ns::node_shader_init_vect_transform;
-  bke::node_type_storage(
-      ntype, "NodeShaderVectTransform", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeShaderVectTransform",
+                         node_free_standard_storage<NodeShaderVectTransform>,
+                         node_copy_standard_storage<NodeShaderVectTransform>);
   ntype.gather_link_search_ops = search_link_ops_for_shader_material_lighting_node;
   ntype.gpu_fn = file_ns::gpu_shader_vect_transform;
   ntype.materialx_fn = file_ns::node_shader_materialx;

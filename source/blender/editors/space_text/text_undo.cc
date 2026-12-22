@@ -14,7 +14,7 @@
 #include "DNA_text_types.h"
 
 #include "BLI_array_store.hh"
-#include "BLI_array_utils_c.hh" /* For `BLI_array_is_zeroed`. */
+#include "BLI_utildefines.hh"
 
 #include "BKE_context.hh"
 #include "BKE_main.hh"
@@ -72,12 +72,9 @@ static void text_state_encode(TextState *state, Text *text, BArrayStore *buffer_
 
 static void text_state_decode(TextState *state, Text *text)
 {
-  size_t buf_len;
   {
-    const uchar *buf = static_cast<const uchar *>(
-        BLI_array_store_state_data_get_alloc(state->buf_array_state, &buf_len));
-    txt_from_buf_for_undo(text, reinterpret_cast<const char *>(buf), buf_len);
-    MEM_delete(buf);
+    const Array<uint8_t> buf = BLI_array_store_state_data_get(state->buf_array_state);
+    txt_from_buf_for_undo(text, reinterpret_cast<const char *>(buf.data()), size_t(buf.size()));
   }
 
   const bool has_select = ((state->cursor_line != state->cursor_line_select) ||
@@ -111,7 +108,7 @@ static struct {
 
 static size_t text_undosys_step_encode_to_state(TextState *state, Text *text)
 {
-  BLI_assert(BLI_array_is_zeroed(state, 1));
+  BLI_assert(memory_is_zero(state, sizeof(*state)));
   if (g_text_buffers.buffer_store == nullptr) {
     g_text_buffers.buffer_store = BLI_array_store_create(1, ARRAY_CHUNK_SIZE);
   }
@@ -134,7 +131,7 @@ static bool text_undosys_poll(bContext * /*C*/)
 static void text_undosys_step_encode_init(bContext *C, UndoStep *us_p)
 {
   TextUndoStep *us = reinterpret_cast<TextUndoStep *>(us_p);
-  BLI_assert(BLI_array_is_zeroed(us->states, ARRAY_SIZE(us->states)));
+  BLI_assert(memory_is_zero(us->states, sizeof(us->states)));
 
   Text *text = CTX_data_edit_text(C);
 
@@ -238,7 +235,7 @@ void ED_text_undosys_type(UndoType *ut)
 
   ut->flags = UNDOTYPE_FLAG_NEED_CONTEXT_FOR_ENCODE | UNDOTYPE_FLAG_DECODE_ACTIVE_STEP;
 
-  ut->step_size = sizeof(TextUndoStep);
+  ut->set_step_type<TextUndoStep>();
 }
 
 /** \} */

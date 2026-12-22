@@ -21,7 +21,7 @@ CCL_NAMESPACE_BEGIN
  * and need to hard-code it. The static assert checks it's correct and also shows the
  * value in the error message for adding new entries. */
 #ifdef __KERNEL_GPU__
-#  define OSL_DEVICE_STRING(name, str, hash) ccl_device_constant DeviceString name = hash;
+#  define OSL_DEVICE_STRING(name, str, hash) ccl_inline_constant DeviceString name = hash;
 #else
 #  define OSL_DEVICE_STRING(name, str, hash) \
     static ustring name(str); \
@@ -125,6 +125,17 @@ OSL_DEVICE_STRING(u_v, "v", 5318568133543929321ull)
 
 OSL_DEVICE_STRING(u_scene_time, "scene:time", 18068208390528818485ull)
 OSL_DEVICE_STRING(u_scene_frame, "scene:frame", 4156453089429035495ull)
+
+OSL_DEVICE_STRING(u_beckmann, "beckmann", 14712237670914973463ull)
+OSL_DEVICE_STRING(u_ggx, "ggx", 11253504724482777663ull)
+OSL_DEVICE_STRING(u_multi_ggx, "multi_ggx", 16842698693386468366ull)
+OSL_DEVICE_STRING(u_single_ggx, "single_ggx", 5831584516734923948ull)
+
+OSL_DEVICE_STRING(u_ashikhmin_shirley, "ashikhmin_shirley", 11318482998918370922ull)
+OSL_DEVICE_STRING(u_burley, "burley", 186330084368958868ull)
+OSL_DEVICE_STRING(u_random_walk, "random_walk", 11360609267673527222ull)
+OSL_DEVICE_STRING(u_random_walk_skin, "random_walk_skin", 3096325052680726300ull)
+OSL_DEVICE_STRING(u_random_walk_legacy, "random_walk_legacy", 3162086485308246001ull)
 
 }  // namespace DeviceStrings
 

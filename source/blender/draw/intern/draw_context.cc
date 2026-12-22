@@ -1039,8 +1039,10 @@ static void foreach_obref_in_scene(
 
     if (ELEM(parent_filter, DrawFilter::Draw, DrawFilter::DrawNonRecursive) && ob_visible) {
       /* NOTE: object_duplilist_preview is still handled by DEG_OBJECT_ITER,
-       * dupli_parent and dupli_object_current won't be null for these. */
-      ObjectRef ob_ref(ob, data_.dupli_parent, data_.dupli_object_current);
+       * dupli_parent and dupli_object_current won't be null for these. The dupli parent is also
+       * set when the object itself is iterated before its preview duplis. */
+      Object *dupli_parent = data_.dupli_object_current ? data_.dupli_parent : nullptr;
+      ObjectRef ob_ref(ob, dupli_parent, data_.dupli_object_current);
       draw_object_cb(ob_ref);
     }
 
@@ -1220,8 +1222,16 @@ static void drw_engines_cache_populate(draw::ObjectRef &ref,
   }
 
   DRWContext &ctx = drw_get();
-  ctx.view_data_active->foreach_enabled_engine(
-      [&](DrawEngine &instance) { instance.object_sync(ref, *DRW_manager_get()); });
+  if (ref.preview_overlay_only()) {
+    DrawEngine::Pointer &overlay = ctx.view_data_active->overlay;
+    if (overlay.instance && overlay.instance->used) {
+      overlay.instance->object_sync(ref, *DRW_manager_get());
+    }
+  }
+  else {
+    ctx.view_data_active->foreach_enabled_engine(
+        [&](DrawEngine &instance) { instance.object_sync(ref, *DRW_manager_get()); });
+  }
 
   /* TODO: in the future it would be nice to generate once for all viewports.
    * But we need threaded DRW manager first. */
@@ -1435,8 +1445,13 @@ void DRWContext::engines_draw_scene()
   last_submission_time_ = float(BLI_time_now_seconds() - start_time);
 }
 
-void DRW_draw_region_engine_info(int xoffset, int *yoffset, int line_height)
+void DRW_draw_region_engine_info(const BLFStyle &font_style,
+                                 const BLFDrawParams &draw_params,
+                                 int xoffset,
+                                 int *yoffset,
+                                 int line_height)
 {
+  BLFDrawParams params = draw_params;
   DRWContext &ctx = drw_get();
   ctx.view_data_active->foreach_enabled_engine([&](DrawEngine &instance) {
     if (instance.info[0] != '\0') {
@@ -1446,7 +1461,8 @@ void DRW_draw_region_engine_info(int xoffset, int *yoffset, int line_height)
         buf_step = BLI_strchr_or_end(buf, '\n');
         const int buf_len = buf_step - buf;
         *yoffset -= line_height;
-        BLF_draw_default(xoffset, *yoffset, 0.0f, buf, buf_len);
+        params.position = float3(xoffset, *yoffset, 0.0f);
+        BLF_draw(font_style, params, StringRef(buf, buf_len));
       } while (*buf_step ? ((void)buf_step++, true) : false);
     }
   });

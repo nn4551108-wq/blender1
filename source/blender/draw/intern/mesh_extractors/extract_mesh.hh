@@ -10,6 +10,10 @@
 
 #pragma once
 
+#include "BLI_array.hh"
+#include "BLI_bit_span.hh"
+#include "BLI_index_mask.hh"
+#include "BLI_math_bits.hh"
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_task.hh"
@@ -19,6 +23,8 @@
 
 #include "BKE_mesh.hh"
 #include "BKE_object.hh"
+
+#include "ED_uvedit.hh"
 
 #include "bmesh.hh"
 
@@ -66,6 +72,8 @@ struct MeshRenderData {
   bool use_subsurf_fdots;
   bool hide_unmapped_edges;
   bool use_simplify_normals;
+  /** The object is in edit mode, whether its data is in #bm or in the original #Mesh. */
+  bool is_edit_mode;
 
   const ToolSettings *toolsettings;
   /** Edit Mesh */
@@ -93,6 +101,10 @@ struct MeshRenderData {
   int freestyle_face_ofs;
   /** Mesh */
   const Mesh *mesh;
+  /* Paint-mode selection flags from the *original* mesh: the evaluated mesh's copy is a CoW
+   * snapshot that can be stale when the flag toggles without a modifier re-eval (see #167215).
+   * The overlay's draw decision (overlay_paint.hh) already reads the original mesh's flag. */
+  eMesh_EditFlag orig_editflag = eMesh_EditFlag(0);
   Span<float3> vert_positions;
   Span<int2> edges;
   OffsetIndices<int> faces;
@@ -122,6 +134,20 @@ struct MeshRenderData {
 
   const char *active_color_name;
   const char *default_color_name;
+
+  /**
+   * Edit mode without a #BMesh: the original mesh, and the parts of its state that are not
+   * propagated to the evaluated mesh. Indexed by original element.
+   */
+  const Mesh *orig_mesh;
+  VArraySpan<bool> orig_select_vert;
+  VArraySpan<bool> orig_select_edge;
+  VArraySpan<bool> orig_select_poly;
+  VArraySpan<bool> orig_hide_edge;
+  VArraySpan<bool> orig_hide_poly;
+  int orig_act_vert = -1;
+  int orig_act_edge = -1;
+  int orig_act_face = -1;
 };
 
 inline const Mesh &editmesh_final_or_this(const Object &object, const Mesh &mesh)
@@ -209,6 +235,9 @@ MeshRenderData mesh_render_data_create(Object &object,
                                        bool do_uvedit,
                                        bool use_hide,
                                        const ToolSettings *ts);
+/** Render data for the CPU subdivided mesh, to compute data GPU subdivision does not support. */
+MeshRenderData mesh_render_data_create_subdiv_cpu(const MeshRenderData &mr,
+                                                  const Mesh &subdiv_mesh);
 void mesh_render_data_update_corner_normals(MeshRenderData &mr);
 void mesh_render_data_update_face_normals(MeshRenderData &mr);
 void mesh_render_data_update_loose_geom(MeshRenderData &mr, MeshBufferCache &cache);
@@ -225,6 +254,36 @@ struct EditLoopData {
   uchar crease;
   uchar bweight;
 };
+
+inline EditLoopData operator|(const EditLoopData a, const EditLoopData b)
+{
+  return {uchar(a.v_flag | b.v_flag),
+          uchar(a.e_flag | b.e_flag),
+          uchar(a.crease | b.crease),
+          uchar(a.bweight | b.bweight)};
+}
+
+/** Face flags (active, selected) of an original face, for edit mode without a #BMesh. */
+void mesh_render_data_face_flag_mesh(const MeshRenderData &mr, int face, EditLoopData &eattr);
+
+/**
+ * The UV editor flags of the original mesh for edit mode without a #BMesh, the counterparts of the
+ * UV parts of #mesh_render_data_face_flag and the loop flag functions. Face and corner indices are
+ * into the original mesh.
+ */
+void mesh_render_data_face_flag_uv_mesh(const MeshRenderData &mr,
+                                        const ed::uv::MeshUVSelectState &uv_state,
+                                        int face,
+                                        EditLoopData &eattr);
+void mesh_render_data_loop_flag_mesh(const MeshRenderData &mr,
+                                     const ed::uv::MeshUVSelectState &uv_state,
+                                     Span<bool> uv_pin,
+                                     int corner,
+                                     EditLoopData &eattr);
+void mesh_render_data_loop_edge_flag_mesh(const MeshRenderData &mr,
+                                          const ed::uv::MeshUVSelectState &uv_state,
+                                          int corner,
+                                          EditLoopData &eattr);
 
 void mesh_render_data_face_flag(const MeshRenderData &mr,
                                 const BMFace *efa,
@@ -339,10 +398,6 @@ gpu::VertBufPtr extract_vert_normals_subdiv(const MeshRenderData &mr,
                                             const DRWSubdivCache &subdiv_cache,
                                             gpu::VertBuf &pos);
 gpu::VertBufPtr extract_face_dot_normals(const MeshRenderData &mr, bool use_hq);
-gpu::VertBufPtr extract_edge_factor(const MeshRenderData &mr);
-gpu::VertBufPtr extract_edge_factor_subdiv(const DRWSubdivCache &subdiv_cache,
-                                           const MeshRenderData &mr,
-                                           gpu::VertBuf &pos);
 
 gpu::IndexBufPtr extract_tris(const MeshRenderData &mr, const SortedFaceData &face_sorted);
 void create_material_subranges(const SortedFaceData &face_sorted,
@@ -354,11 +409,20 @@ void extract_lines(const MeshRenderData &mr,
                    gpu::IndexBufPtr *lines,
                    gpu::IndexBufPtr *lines_loose,
                    bool &no_loose_wire);
+gpu::IndexBufPtr extract_lines_with_threshold(const MeshRenderData &mr,
+                                              float threshold,
+                                              bool &no_loose_wire);
 void extract_lines_subdiv(const DRWSubdivCache &subdiv_cache,
                           const MeshRenderData &mr,
                           gpu::IndexBufPtr *lines,
                           gpu::IndexBufPtr *lines_loose,
                           bool &no_loose_wire);
+void extract_lines_with_threshold_subdiv(const DRWSubdivCache &subdiv_cache,
+                                         const MeshRenderData &mr,
+                                         gpu::VertBuf &pos,
+                                         Span<WireframeThreshold> thresholds,
+                                         MutableSpan<gpu::IndexBufPtr> r_ibos,
+                                         bool &no_loose_wire);
 
 gpu::IndexBufPtr extract_points(const MeshRenderData &mr);
 gpu::IndexBufPtr extract_points_subdiv(const MeshRenderData &mr,
@@ -445,6 +509,9 @@ gpu::IndexBufPtr extract_edituv_points_subdiv(const MeshRenderData &mr,
 gpu::IndexBufPtr extract_edituv_face_dots(const MeshRenderData &mr);
 
 gpu::VertBufPtr extract_mesh_analysis(const MeshRenderData &mr, const float4x4 &object_to_world);
+gpu::VertBufPtr extract_mesh_analysis_subdiv(const MeshRenderData &mr,
+                                             const DRWSubdivCache &subdiv_cache,
+                                             const float4x4 &object_to_world);
 
 gpu::VertBufPtr extract_skin_roots(const MeshRenderData &mr);
 
@@ -462,6 +529,7 @@ gpu::VertBufPtr extract_attribute_subdiv(const MeshRenderData &mr,
                                          const DRWSubdivCache &subdiv_cache,
                                          StringRef name);
 gpu::VertBufPtr extract_attr_viewer(const MeshRenderData &mr, MeshBufferCache &cache);
+gpu::VertBufPtr extract_viewer_color(const MeshRenderData &mr, MeshBufferCache &cache);
 
 gpu::VertBufPtr extract_paint_overlay_flags(const MeshRenderData &mr);
 gpu::VertBufPtr extract_paint_overlay_flags_subdiv(const MeshRenderData &mr,

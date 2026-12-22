@@ -37,7 +37,6 @@ static const EnumPropertyItem mode_items[] = {
      0,
      N_("Grid"),
      N_("Distribute the points in a grid pattern inside of the volume")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -252,8 +251,8 @@ static void node_register()
   ntype.nclass = NODE_CLASS_GEOMETRY;
   bke::node_type_storage(ntype,
                          "NodeGeometryDistributePointsInVolume",
-                         node_free_standard_storage,
-                         node_copy_standard_storage);
+                         node_free_standard_storage<NodeGeometryDistributePointsInVolume>,
+                         node_copy_standard_storage<NodeGeometryDistributePointsInVolume>);
   ntype.initfunc = node_init;
   ntype.default_width = bke::NodeWidth::_180;
   ntype.declare = node_declare;

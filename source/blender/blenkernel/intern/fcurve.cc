@@ -22,8 +22,8 @@
 #include "DNA_curve_types.h"
 
 #include "BLI_easing.hh"
-#include "BLI_ghash.hh"
 #include "BLI_listbase.hh"
+#include "BLI_math_base.hh"
 #include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_rect.hh"
@@ -198,6 +198,26 @@ ParsedRNAPathRef FCurve::rna_path_parsed() const
     return {};
   }
   return *this->runtime->parsed_rna_path;
+}
+
+Span<BezTriple> FCurve::bezt_span() const
+{
+  if (this->bezt == nullptr) {
+    /* When this F-Curve holds sample points in this->fpt, this->totvert is the number of sample
+     * points, not the number of BezTriples. */
+    return Span<BezTriple>();
+  }
+  return Span(this->bezt, this->totvert);
+}
+
+MutableSpan<BezTriple> FCurve::bezt_span()
+{
+  if (this->bezt == nullptr) {
+    /* When this F-Curve holds sample points in this->fpt, this->totvert is the number of sample
+     * points, not the number of BezTriples. */
+    return MutableSpan<BezTriple>();
+  }
+  return MutableSpan(this->bezt, this->totvert);
 }
 
 void BKE_fmodifier_name_set(FModifier *fcm, const char *name)
@@ -549,7 +569,8 @@ int BKE_fcurve_bezt_binarysearch_index(const BezTriple array[],
  *
  * \param selected_keys_only: Only accept indices of bezt that are selected.
  * Is a subset of frame_range.
- * \param frame_range: Only consider keyframes in that frame interval. Can be nullptr.
+ * \param frame_range: Only consider keyframes in that frame interval. Can be nullptr. Treated as
+ * inclusive on both ends.
  */
 static bool get_bounding_bezt_indices(const FCurve *fcu,
                                       const bool selected_keys_only,
@@ -568,11 +589,12 @@ static bool get_bounding_bezt_indices(const FCurve *fcu,
   bool found = false;
   if (frame_range != nullptr) {
     /* If a range is passed in find the first and last keyframe within that range. */
-    bool replace = false;
+    bool is_on_first_frame = false;
     *r_first = BKE_fcurve_bezt_binarysearch_index(
-        fcu->bezt, frame_range[0], fcu->totvert, &replace);
+        fcu->bezt, frame_range[0], fcu->totvert, &is_on_first_frame);
+    bool is_on_last_frame = false;
     *r_last = BKE_fcurve_bezt_binarysearch_index(
-        fcu->bezt, frame_range[1], fcu->totvert, &replace);
+        fcu->bezt, frame_range[1], fcu->totvert, &is_on_last_frame);
 
     /* If first and last index are the same, no keyframes were found in the range. */
     if (*r_first == *r_last) {
@@ -582,7 +604,7 @@ static bool get_bounding_bezt_indices(const FCurve *fcu,
     /* The binary search returns an index where a keyframe would be inserted,
      * so it needs to be clamped to ensure it is in range of the array. */
     *r_first = clamp_i(*r_first, 0, fcu->totvert - 1);
-    *r_last = clamp_i(*r_last - 1, 0, fcu->totvert - 1);
+    *r_last = clamp_i(is_on_last_frame ? *r_last : *r_last - 1, 0, fcu->totvert - 1);
   }
 
   /* Only include selected items? */
@@ -944,11 +966,18 @@ bool BKE_fcurve_has_selected_control_points(const FCurve &fcu)
 {
   int i;
   BezTriple *bezt;
+
+  if (!fcu.bezt) {
+    /* Sampled FCurves not supported. */
+    return false;
+  }
+
   for (bezt = fcu.bezt, i = 0; i < fcu.totvert; ++i, ++bezt) {
     if ((bezt->f2 & SELECT) != 0) {
       return true;
     }
   }
+
   return false;
 }
 
@@ -2378,7 +2407,7 @@ static float fcurve_eval_samples(const FCurve *fcu, const FPoint *fpts, float ev
 
     /* If not exactly on the frame, perform linear interpolation with the next one. */
     if (t != 0.0f && t < 1.0f) {
-      cvalue = interpf(fpt->vec[1], (fpt + 1)->vec[1], 1.0f - t);
+      cvalue = math::interpolate((fpt + 1)->vec[1], fpt->vec[1], 1.0f - t);
     }
     else {
       cvalue = fpt->vec[1];
@@ -2694,12 +2723,7 @@ void BKE_fcurve_blend_read_data(BlendDataReader *reader, FCurve *fcu)
   }
 
   /* group */
-  BLO_read_struct(reader, bActionGroup, &fcu->grp);
-
-  /* clear disabled flag - allows disabled drivers to be tried again (#32155),
-   * but also means that another method for "reviving disabled F-Curves" exists
-   */
-  fcu->flag &= ~FCURVE_DISABLED;
+  BLO_read_struct_multi_users(reader, bActionGroup, &fcu->grp);
 
   /* driver */
   BLO_read_struct(reader, ChannelDriver, &fcu->driver);

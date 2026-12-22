@@ -162,6 +162,15 @@ struct ImBufGPU {
   blender::Mutex mutex;
 };
 
+struct ImBufMetadata {
+  /** Resolution in pixels per meter. Multiply by `0.0254` for DPI. */
+  double ppm[2] = {0.0, 0.0};
+
+  /** Frame rate in frames per second. */
+  int frs_sec = 0;
+  float frs_sec_base = 1.0f;
+};
+
 /** \} */
 
 /* -------------------------------------------------------------------- */
@@ -242,8 +251,7 @@ struct ImBuf {
    * undo is possible. */
   std::atomic<imbuf::ChangesetID> full_update_changeset_id = -1;
 
-  /** Resolution in pixels per meter. Multiply by `0.0254` for DPI. */
-  double ppm[2] = {0.0, 0.0};
+  struct ImBufMetadata meta;
 
   /** Amount of dithering to apply, when converting float -> byte. */
   float dither = 0.0f;
@@ -317,8 +325,8 @@ struct ImBuf {
   }
 };
 
-/** Return default color mode for the give number of channels. */
-[[nodiscard]] ImColorMode IMB_color_mode_from_channels(int channels);
+/** Return default color mode for the given number of channels & channel names. */
+[[nodiscard]] ImColorMode IMB_color_mode_from_channels(int channels, StringRef chan_id);
 
 /** Test if channel names indicate colors or data. */
 [[nodiscard]] bool IMB_chan_id_is_color(StringRef chan_id);

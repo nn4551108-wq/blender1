@@ -81,57 +81,54 @@ static int node_gpu_material(GPUMaterial *material,
   BKE_curvemapping_compute_range_dividers(curve_mapping, range_dividers);
 
   if (curve_mapping->tone == CURVE_TONE_FILMLIKE) {
-    return GPU_stack_link(material,
-                          node,
-                          "curves_film_like_compositor",
-                          inputs,
-                          outputs,
-                          band_texture,
-                          GPU_constant(&band_layer),
-                          GPU_uniform(&range_minimums[3]),
-                          GPU_uniform(&range_dividers[3]),
-                          GPU_uniform(&start_slopes[3]),
-                          GPU_uniform(&end_slopes[3]));
+    return GPU_node_graph_stack_link(GPU_material_node_graph(*material),
+                                     node,
+                                     "curves_film_like_compositor",
+                                     inputs,
+                                     outputs,
+                                     {band_texture,
+                                      GPU_constant(band_layer),
+                                      GPU_uniform(range_minimums[3]),
+                                      GPU_uniform(range_dividers[3]),
+                                      GPU_uniform(start_slopes[3]),
+                                      GPU_uniform(end_slopes[3])});
   }
 
-  const float min = 0.0f;
-  const float max = 1.0f;
-  GPU_link(material,
-           "clamp_value",
-           GPU_node_get_input_link(*node, inputs, "Fac"),
-           GPU_constant(&min),
-           GPU_constant(&max),
-           &GPU_node_get_input(*node, inputs, "Fac").link);
+  GPU_node_graph_link(
+      GPU_material_node_graph(*material),
+      "clamp_value",
+      {GPU_node_get_input_link(*node, inputs, "Fac"), GPU_constant(0.0f), GPU_constant(1.0f)},
+      {&GPU_node_get_input(*node, inputs, "Fac").link});
 
   /* If the RGB curves do nothing, use a function that skips RGB computations. */
   if (BKE_curvemapping_is_map_identity(curve_mapping, 0) &&
       BKE_curvemapping_is_map_identity(curve_mapping, 1) &&
       BKE_curvemapping_is_map_identity(curve_mapping, 2))
   {
-    return GPU_stack_link(material,
-                          node,
-                          "curves_combined_only_compositor",
-                          inputs,
-                          outputs,
-                          band_texture,
-                          GPU_constant(&band_layer),
-                          GPU_uniform(&range_minimums[3]),
-                          GPU_uniform(&range_dividers[3]),
-                          GPU_uniform(&start_slopes[3]),
-                          GPU_uniform(&end_slopes[3]));
+    return GPU_node_graph_stack_link(GPU_material_node_graph(*material),
+                                     node,
+                                     "curves_combined_only_compositor",
+                                     inputs,
+                                     outputs,
+                                     {band_texture,
+                                      GPU_constant(band_layer),
+                                      GPU_uniform(range_minimums[3]),
+                                      GPU_uniform(range_dividers[3]),
+                                      GPU_uniform(start_slopes[3]),
+                                      GPU_uniform(end_slopes[3])});
   }
 
-  return GPU_stack_link(material,
-                        node,
-                        "curves_combined_rgb_compositor",
-                        inputs,
-                        outputs,
-                        band_texture,
-                        GPU_constant(&band_layer),
-                        GPU_uniform(range_minimums),
-                        GPU_uniform(range_dividers),
-                        GPU_uniform(start_slopes),
-                        GPU_uniform(end_slopes));
+  return GPU_node_graph_stack_link(GPU_material_node_graph(*material),
+                                   node,
+                                   "curves_combined_rgb_compositor",
+                                   inputs,
+                                   outputs,
+                                   {band_texture,
+                                    GPU_constant(band_layer),
+                                    GPU_uniform(float4(range_minimums)),
+                                    GPU_uniform(float4(range_dividers)),
+                                    GPU_uniform(float4(start_slopes)),
+                                    GPU_uniform(float4(end_slopes))});
 }
 
 static float4 curves_rgba(const CurveMapping *curve_mapping,
@@ -144,7 +141,7 @@ static float4 curves_rgba(const CurveMapping *curve_mapping,
   BKE_curvemapping_set_black_white_ex(black, white, black_white_scale);
 
   float3 result;
-  BKE_curvemapping_evaluate_premulRGBF_ex(curve_mapping, result, color, black, black_white_scale);
+  BKE_curvemapping_evaluateRGBF_ex(curve_mapping, result, color, black, black_white_scale);
   return float4(math::interpolate(color.xyz(), result, math::clamp(factor, 0.0f, 1.0f)), color.w);
 }
 
@@ -154,7 +151,7 @@ static void node_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
 {
   CurveMapping *curve_mapping = get_curve_mapping(builder.node());
   BKE_curvemapping_init(curve_mapping);
-  BKE_curvemapping_premultiply(curve_mapping, false);
+  BKE_curvemapping_premultiply(curve_mapping, true);
 
   builder.construct_and_set_matching_fn_cb([&]() {
     return mf::build::SI4_SO<Color, float, Color, Color, Color>(

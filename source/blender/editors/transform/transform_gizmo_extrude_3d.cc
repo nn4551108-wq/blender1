@@ -6,10 +6,10 @@
  * \ingroup edmesh
  */
 
-#include "BLI_array_utils_c.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_vector_c.hh"
+#include "BLI_span.hh"
 #include "BLI_utildefines.hh"
 
 #include "BKE_context.hh"
@@ -17,6 +17,7 @@
 #include "BKE_scene.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -434,8 +435,7 @@ static void gizmo_mesh_extrude_invoke_prepare(const bContext * /*C*/,
   }
   else {
     /* Workaround for extrude action modifying normals. */
-    const int i = BLI_array_findindex(ggd->invoke_xyz_no, ARRAY_SIZE(ggd->invoke_xyz_no), &gz);
-    BLI_assert(i != -1);
+    const int i = Span(ggd->invoke_xyz_no, ARRAY_SIZE(ggd->invoke_xyz_no)).first_index(gz);
     bool use_normal_matrix = false;
     if (i == 3) {
       use_normal_matrix = true;
@@ -511,9 +511,9 @@ void VIEW3D_GGT_xform_extrude(wmGizmoGroupType *gzgt)
   static const EnumPropertyItem axis_type_items[] = {
       {EXTRUDE_AXIS_NORMAL, "NORMAL", 0, "Normal", "Only show normal axis"},
       {EXTRUDE_AXIS_XYZ, "XYZ", 0, "XYZ", "Follow scene orientation"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
-  RNA_def_enum(gzgt->srna, "axis_type", axis_type_items, 0, "Axis Type", "");
+  rna::StructBuilder srna = gzgt->srna;
+  srna.add_enum("axis_type").label("Axis Type").items(axis_type_items);
 }
 
 /** \} */

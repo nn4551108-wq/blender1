@@ -14,12 +14,12 @@ namespace blender::draw {
 
 static void extract_paint_overlay_flags(const MeshRenderData &mr, MutableSpan<int> flags)
 {
-  const bool use_face_select = (mr.mesh->editflag & ME_EDIT_PAINT_FACE_SEL) != 0;
+  const bool use_face_select = (mr.orig_editflag & ME_EDIT_PAINT_FACE_SEL) != 0;
   Span<bool> selection;
-  if (mr.mesh->editflag & ME_EDIT_PAINT_FACE_SEL) {
+  if (mr.orig_editflag & ME_EDIT_PAINT_FACE_SEL) {
     selection = mr.select_poly;
   }
-  else if (mr.mesh->editflag & ME_EDIT_PAINT_VERT_SEL) {
+  else if (mr.orig_editflag & ME_EDIT_PAINT_VERT_SEL) {
     selection = mr.select_vert;
   }
   const Span<bool> hide_poly = mr.hide_poly;
@@ -109,10 +109,16 @@ static void update_loose_flags(const MeshRenderData &mr,
   /* Default to zeroed attribute. The overlay shader should expect this and render engines should
    * never draw loose geometry. */
   const int default_value = 0;
+  Vector<gpu::VertBufUpdateRange> ranges;
+  ranges.reserve(vbo_size - loose_geom_start);
   for (const int i : IndexRange::from_begin_end(loose_geom_start, vbo_size)) {
     /* TODO(fclem): This has HORRENDOUS performance. Prefer clearing the buffer on device with
      * something like glClearBufferSubData. */
-    GPU_vertbuf_update_sub(&flags, i * sizeof(int), sizeof(int), &default_value);
+    ranges.append(gpu::VertBufUpdateRange{
+        .source_start = 0, .dest_start = uint(i * sizeof(int)), .size = uint(sizeof(int))});
+  }
+  if (!ranges.is_empty()) {
+    flags.update_sub(ranges, &default_value);
   }
 }
 
