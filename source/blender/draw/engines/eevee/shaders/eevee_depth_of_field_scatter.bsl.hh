@@ -77,20 +77,20 @@ void vert_main([[resource_table]] Resources &srt,
   if (srt.use_bokeh_lut) {
     /* Bias scale to avoid sampling at the texture's border. */
     v_out.distance_scale = (float(DOF_BOKEH_LUT_SIZE) / float(DOF_BOKEH_LUT_SIZE - 1));
-    float2 uv_div = 1.0f / (v_out.distance_scale * abs(rect.half_extent));
-    v_out.rect_uv1 = ((uv + quad_offsets[0]) * uv_div) * 0.5f + 0.5f;
-    v_out.rect_uv2 = ((uv + quad_offsets[1]) * uv_div) * 0.5f + 0.5f;
-    v_out.rect_uv3 = ((uv + quad_offsets[2]) * uv_div) * 0.5f + 0.5f;
-    v_out.rect_uv4 = ((uv + quad_offsets[3]) * uv_div) * 0.5f + 0.5f;
+    float2 uv_div = 1.0f / (v_out.distance_scale * rect.half_extent);
+    v_out.rect_uv1 = ((uv - quad_offsets[0]) * uv_div) * 0.5f + 0.5f;
+    v_out.rect_uv2 = ((uv - quad_offsets[1]) * uv_div) * 0.5f + 0.5f;
+    v_out.rect_uv3 = ((uv - quad_offsets[2]) * uv_div) * 0.5f + 0.5f;
+    v_out.rect_uv4 = ((uv - quad_offsets[3]) * uv_div) * 0.5f + 0.5f;
     /* Only for sampling. */
     v_out.distance_scale *= reduce_max(abs(rect.half_extent));
   }
   else {
     v_out.distance_scale = 1.0f;
-    v_out.rect_uv1 = uv + quad_offsets[0];
-    v_out.rect_uv2 = uv + quad_offsets[1];
-    v_out.rect_uv3 = uv + quad_offsets[2];
-    v_out.rect_uv4 = uv + quad_offsets[3];
+    v_out.rect_uv1 = uv - quad_offsets[0];
+    v_out.rect_uv2 = uv - quad_offsets[1];
+    v_out.rect_uv3 = uv - quad_offsets[2];
+    v_out.rect_uv4 = uv - quad_offsets[3];
   }
 }
 

@@ -710,19 +710,17 @@ void comp_main([[resource_table]] Resources &srt,
         rect_fg.offset = offset;
         /* Negate extent to flip the sprite. Mimics optical phenomenon. */
         rect_fg.half_extent = -half_extent;
-        /* NOTE: Since we flipped the quad along (1,-1) line, we need to also swap the (1,1) and
-         * (0,0) values so that quad_offsets is in the right order in the vertex shader. */
 
         /* Circle of Confusion absolute radius in half-resolution pixels. */
         rect_fg.color_and_coc[0].a = coc4_fg[0];
-        rect_fg.color_and_coc[1].a = coc4_fg[3];
+        rect_fg.color_and_coc[1].a = coc4_fg[1];
         rect_fg.color_and_coc[2].a = coc4_fg[2];
-        rect_fg.color_and_coc[3].a = coc4_fg[1];
+        rect_fg.color_and_coc[3].a = coc4_fg[3];
         /* Apply weights. */
         rect_fg.color_and_coc[0].rgb = color4_0 * fg_weights[0];
-        rect_fg.color_and_coc[1].rgb = color4_3 * fg_weights[3];
+        rect_fg.color_and_coc[1].rgb = color4_1 * fg_weights[1];
         rect_fg.color_and_coc[2].rgb = color4_2 * fg_weights[2];
-        rect_fg.color_and_coc[3].rgb = color4_1 * fg_weights[1];
+        rect_fg.color_and_coc[3].rgb = color4_3 * fg_weights[3];
 
         srt.scatter_fg_list_buf[rect_id] = rect_fg;
       }
