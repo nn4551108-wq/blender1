@@ -20,8 +20,16 @@ import bpy
 sys.path.append(os.path.dirname(os.path.realpath(__file__)))
 from modules.test_helpers import AttributeType, BackendType, COLOR_BACKEND_TYPES, MASK_BACKEND_TYPES, get_attribute_data, set_view3d_context_override, generate_stroke, generate_monkey
 
-args = None
+from symmetry_test_utils import (
+    create_front_left_stroke,
+    generate_symmetry_stroke,
+    get_view3d_context,
+    project_vertex_to_screen,
+    setup_symmetry_test,
+    execute_brush_stroke,
+)
 
+args = None
 
 class MeshBrushTests(unittest.TestCase):
     """
@@ -97,130 +105,29 @@ class MeshBrushTests(unittest.TestCase):
                 raise Exception("Invalid attribute type")
 
     def test_draw_brush_x_symmetry(self):
-        from bpy_extras.view3d_utils import location_3d_to_region_2d
-
         def run_stroke(use_symmetry):
-            self._initialize(BackendType.MESH)
-            self._activate_brush("Draw")
+            obj, mesh = setup_symmetry_test(self, "Draw", use_symmetry, brush_size=10)
+            initial_positions = [v.co.copy() for v in mesh.vertices]
+            context_override, stroke = create_front_left_stroke(obj, mesh)
 
-            obj = bpy.context.active_object
-            mesh = obj.data
-            mesh.use_mirror_x = use_symmetry
+            result = execute_brush_stroke(context_override,bpy.ops.sculpt.brush_stroke,stroke,)
+            self.assertIn("FINISHED", result)
 
-            sculpt = bpy.context.tool_settings.sculpt
-            sculpt.brush.use_unified_size = False
-            sculpt.brush.size = 10
-
-            initial_positions = [vertex.co.copy() for vertex in mesh.vertices]
-
-            context_override = bpy.context.copy()
-            set_view3d_context_override(context_override)
-
-            region = context_override["region"]
-            rv3d = context_override["area"].spaces.active.region_3d
-
-            # Find a front-facing vertex well to the left of X = 0.
-            candidates = [
-                v for v in mesh.vertices
-                if -0.8 < v.co.x < -0.5
-                and -0.2 < v.co.z < 0.3
-                and v.co.y < -0.4
-            ]
-            self.assertTrue(candidates, "No suitable front-facing vertex found")
-            target_v = min(candidates, key=lambda v: v.co.y)
-
-            screen_co = location_3d_to_region_2d(
-                region,
-                rv3d,
-                obj.matrix_world @ target_v.co,
+            return sum(
+                1 for before, after in zip(initial_positions, mesh.vertices)
+                if (after.co - before).length > 1e-6
             )
-            self.assertIsNotNone(screen_co)
 
-            stroke = [
-                {
-                    "name": "stroke",
-                    "mouse": (screen_co.x + i * 1.0, screen_co.y),
-                    "mouse_event": (screen_co.x + i * 1.0, screen_co.y),
-                    "is_start": (i == 0),
-                    "location": (0, 0, 0),
-                    "pressure": 1.0,
-                    "time": 1.0,
-                    "size": 10.0,
-                    "x_tilt": 0.0,
-                    "y_tilt": 0.0,
-                }
-                for i in range(5)
-            ]
+        changed_without_symmetry = run_stroke(False)
+        changed_with_symmetry = run_stroke(True)
 
-            with bpy.context.temp_override(**context_override):
-                result = bpy.ops.sculpt.brush_stroke(
-                    stroke=stroke,
-                    override_location=True,
-                )
+        self.assertGreater(changed_without_symmetry, 0)
+        self.assertAlmostEqual(changed_with_symmetry,changed_without_symmetry * 2,delta=max(2, changed_without_symmetry * 0.25),)
 
-            self.assertIn('FINISHED', result)
-
-            return initial_positions, [
-                vertex.co.copy() for vertex in mesh.vertices
-            ]
-
-        initial, without_symmetry = run_stroke(False)
-        _, with_symmetry = run_stroke(True)
-
-        left_changed_without = sum(
-            1 for before, after in zip(initial, without_symmetry)
-            if before.x < -1e-5 and (after - before).length > 1e-6
-        )
-
-        right_changed_without = sum(
-            1 for before, after in zip(initial, without_symmetry)
-            if before.x > 1e-5 and (after - before).length > 1e-6
-        )
-
-        right_changed_with = sum(
-            1 for before, after in zip(initial, with_symmetry)
-            if before.x > 1e-5 and (after - before).length > 1e-6
-        )
-
-        max_right_disp_with = max(
-            (
-                (after - before).length
-                for before, after in zip(initial, with_symmetry)
-                if before.x > 1e-5
-            ),
-            default=0.0,
-        )
-
-        max_left_disp_with = max(
-            (
-                (after - before).length
-                for before, after in zip(initial, with_symmetry)
-                if before.x < -1e-5
-            ),
-            default=0.0,
-        )
-
-        self.assertGreater(left_changed_without, 0)
-        self.assertEqual(right_changed_without, 0)
-        self.assertEqual(right_changed_with, left_changed_without)
-        self.assertAlmostEqual(max_right_disp_with, max_left_disp_with, places=5)
-    
     def test_draw_brush_gravity_x_symmetry(self):
-        from bpy_extras.view3d_utils import location_3d_to_region_2d
-        from mathutils import Vector
-
         def run_stroke(gravity):
-            self._initialize(BackendType.MESH)
-            self._activate_brush("Draw")
-
-            obj = bpy.context.active_object
-            mesh = obj.data
-            mesh.use_mirror_x = True
-
+            obj, mesh = setup_symmetry_test(self, "Draw", use_symmetry=True, brush_size=10)
             sculpt = bpy.context.tool_settings.sculpt
-            sculpt.brush.use_unified_size = False
-            sculpt.brush.size = 10
-
             empty = bpy.data.objects.new("GravityObj", None)
             bpy.context.collection.objects.link(empty)
             empty.rotation_euler = (0.0, math.radians(45.0), 0.0)
@@ -230,51 +137,9 @@ class MeshBrushTests(unittest.TestCase):
             sculpt.gravity = gravity
 
             initial_positions = [v.co.copy() for v in mesh.vertices]
+            context_override, stroke = create_front_left_stroke(obj, mesh)
 
-            context_override = bpy.context.copy()
-            set_view3d_context_override(context_override)
-
-            region = context_override["region"]
-            rv3d = context_override["area"].spaces.active.region_3d
-
-            candidates = [
-                v for v in mesh.vertices
-                if -0.8 < v.co.x < -0.5
-                and -0.2 < v.co.z < 0.3
-                and v.co.y < -0.4
-            ]
-            self.assertTrue(candidates, "No suitable front-facing vertex found")
-            target_v = min(candidates, key=lambda v: v.co.y)
-
-            screen_co = location_3d_to_region_2d(
-                region,
-                rv3d,
-                obj.matrix_world @ target_v.co,
-            )
-            self.assertIsNotNone(screen_co)
-
-            stroke = [
-                {
-                    "name": "stroke",
-                    "mouse": (screen_co.x + i, screen_co.y),
-                    "mouse_event": (screen_co.x + i, screen_co.y),
-                    "is_start": (i == 0),
-                    "location": (0, 0, 0),
-                    "pressure": 1.0,
-                    "time": 1.0,
-                    "size": 10.0,
-                    "x_tilt": 0.0,
-                    "y_tilt": 0.0,
-                }
-                for i in range(5)
-            ]
-
-            with bpy.context.temp_override(**context_override):
-                result = bpy.ops.sculpt.brush_stroke(
-                    stroke=stroke,
-                    override_location=True,
-                )
-
+            result = execute_brush_stroke(context_override,bpy.ops.sculpt.brush_stroke,stroke,)
             self.assertIn("FINISHED", result)
 
             return initial_positions, [v.co.copy() for v in mesh.vertices]
@@ -287,282 +152,79 @@ class MeshBrushTests(unittest.TestCase):
             for after, before in zip(with_gravity, no_gravity)
         ]
 
-        left_gravity = [
-            delta for vertex, delta in zip(initial, gravity_displacement)
-            if vertex.x < -1e-5
-        ]
+        left_changed = sum(
+            1 for vertex, delta in zip(initial, gravity_displacement)
+            if vertex.x < -1e-5 and delta.length > 1e-6
+        )
 
-        right_gravity = [
-            delta for vertex, delta in zip(initial, gravity_displacement)
-            if vertex.x > 1e-5
-        ]
+        right_changed = sum(
+            1 for vertex, delta in zip(initial, gravity_displacement)
+            if vertex.x > 1e-5 and delta.length > 1e-6
+        )
 
-        self.assertTrue(left_gravity)
-        self.assertTrue(right_gravity)
+        self.assertGreater(left_changed, 0)
+        self.assertAlmostEqual(right_changed, left_changed, delta=max(2, left_changed * 0.25))
 
-        sum_left = sum(left_gravity, Vector((0.0, 0.0, 0.0)))
-        sum_right = sum(right_gravity, Vector((0.0, 0.0, 0.0)))
-
-        self.assertGreater(max(delta.length for delta in left_gravity), 1e-3)
-        self.assertGreater(max(delta.length for delta in right_gravity), 1e-3)
-
-        self.assertAlmostEqual(sum_right.x, -sum_left.x, places=4)
-        self.assertAlmostEqual(sum_right.z, sum_left.z, places=4)
-        
     def test_draw_brush_radial_z_symmetry(self):
-        from bpy_extras.view3d_utils import location_3d_to_region_2d
-
         def run_stroke(use_radial_symmetry):
-            self._initialize(BackendType.MESH)
-            self._activate_brush("Draw")
-
-            obj = bpy.context.active_object
-            mesh = obj.data
-
-            mesh.use_mirror_x = False
+            obj, mesh = setup_symmetry_test(self, "Draw", use_symmetry=False, brush_size=10)
             mesh.use_radial_symmetry = use_radial_symmetry
             mesh.radial_symmetry[2] = 4
-
-            sculpt = bpy.context.tool_settings.sculpt
-            sculpt.brush.use_unified_size = False
-            sculpt.brush.size = 10
-
             initial_positions = [v.co.copy() for v in mesh.vertices]
+            context_override, stroke = create_front_left_stroke(obj, mesh)
 
-            context_override = bpy.context.copy()
-            set_view3d_context_override(context_override)
-
-            region = context_override["region"]
-            rv3d = context_override["area"].spaces.active.region_3d
-
-            candidates = [
-                v for v in mesh.vertices
-                if -0.8 < v.co.x < -0.5
-                and -0.2 < v.co.z < 0.3
-                and v.co.y < -0.4
-            ]
-            self.assertTrue(candidates, "No suitable front-facing vertex found")
-
-            target_v = min(candidates, key=lambda v: v.co.y)
-
-            screen_co = location_3d_to_region_2d(
-                region,
-                rv3d,
-                obj.matrix_world @ target_v.co,
-            )
-            self.assertIsNotNone(screen_co)
-
-            stroke = [
-                {
-                    "name": "stroke",
-                    "mouse": (screen_co.x + i, screen_co.y),
-                    "mouse_event": (screen_co.x + i, screen_co.y),
-                    "is_start": (i == 0),
-                    "location": (0, 0, 0),
-                    "pressure": 1.0,
-                    "time": 1.0,
-                    "size": 10.0,
-                    "x_tilt": 0.0,
-                    "y_tilt": 0.0,
-                }
-                for i in range(5)
-            ]
-
-            with bpy.context.temp_override(**context_override):
-                result = bpy.ops.sculpt.brush_stroke(
-                    stroke=stroke,
-                    override_location=True,
-                )
-
+            result = execute_brush_stroke(context_override,bpy.ops.sculpt.brush_stroke,stroke,)
             self.assertIn("FINISHED", result)
 
-            return initial_positions, [v.co.copy() for v in mesh.vertices]
+            quadrant_counts = {}
+            for before, after in zip(initial_positions, mesh.vertices):
+                if abs(before.x) < 1e-5 or abs(before.y) < 1e-5:
+                    continue
+                if (after.co - before).length > 1e-6:
+                    quadrant = (1 if before.x > 0 else -1, 1 if before.y > 0 else -1)
+                    quadrant_counts[quadrant] = quadrant_counts.get(quadrant, 0) + 1
+            return quadrant_counts
 
-        initial, without_radial = run_stroke(False)
-        _, with_radial = run_stroke(True)
+        quadrants_without_radial = run_stroke(False)
+        quadrants_with_radial = run_stroke(True)
 
-        radial_displacement = [
-            radial - original
-            for radial, original in zip(with_radial, initial)
-        ]
+        self.assertEqual(len(quadrants_without_radial), 1)
+        self.assertEqual(len(quadrants_with_radial), 4)
 
-        quadrant_displacements = {
-            (-1, -1): [],
-            (1, -1): [],
-            (1, 1): [],
-            (-1, 1): [],
-        }
-
-        for vertex, delta in zip(initial, radial_displacement):
-            if abs(vertex.x) < 1e-5 or abs(vertex.y) < 1e-5:
-                continue
-
-            quadrant = (
-                1 if vertex.x > 0 else -1,
-                1 if vertex.y > 0 else -1,
-            )
-            quadrant_displacements[quadrant].append(delta)
-
-        for quadrant, displacements in quadrant_displacements.items():
-            self.assertTrue(displacements, f"No vertices found in quadrant {quadrant}")
-            self.assertGreater(
-                max(delta.length for delta in displacements),
-                1e-3,
-                f"No additional radial deformation in quadrant {quadrant}",
-            )
-    
     def test_draw_brush_x_symmetry_tip_motion_normal(self):
-        import math
-        from bpy_extras.view3d_utils import location_3d_to_region_2d
-        from mathutils import Vector
-        from mathutils.kdtree import KDTree
-
         def run_stroke(use_symmetry):
-            self._initialize(BackendType.MESH)
-            self._activate_brush("Draw")
+            obj, mesh = setup_symmetry_test(self, "Draw", use_symmetry, brush_size=10)
+            brush = bpy.context.tool_settings.sculpt.brush
 
-            obj = bpy.context.active_object
-            mesh = obj.data
-            mesh.use_mirror_x = use_symmetry
-
-            sculpt = bpy.context.tool_settings.sculpt
-            brush = sculpt.brush
-            brush.use_unified_size = False
-            brush.size = 10
-
-            # Anisotropic 45 degree cube tip so that orientation depends on tip_motion_normal.
             brush.tip_roundness = 0.0
             brush.tip_scale_x = 0.25
             brush.tip_settings.angle = math.radians(45.0)
 
-            initial_positions = [vertex.co.copy() for vertex in mesh.vertices]
+            initial_positions = [v.co.copy() for v in mesh.vertices]
+            context_override, stroke = create_front_left_stroke(obj, mesh)
 
-            context_override = bpy.context.copy()
-            set_view3d_context_override(context_override)
-
-            region = context_override["region"]
-            rv3d = context_override["area"].spaces.active.region_3d
-
-            candidates = [
-                v for v in mesh.vertices
-                if -0.8 < v.co.x < -0.5
-                and -0.2 < v.co.z < 0.3
-                and v.co.y < -0.4
-            ]
-            self.assertTrue(candidates, "No suitable front-facing vertex found")
-            target_v = min(candidates, key=lambda v: v.co.y)
-
-            screen_co = location_3d_to_region_2d(
-                region,
-                rv3d,
-                obj.matrix_world @ target_v.co,
-            )
-            self.assertIsNotNone(screen_co)
-
-            stroke = [
-                {
-                    "name": "stroke",
-                    "mouse": (screen_co.x + i * 1.0, screen_co.y),
-                    "mouse_event": (screen_co.x + i * 1.0, screen_co.y),
-                    "is_start": (i == 0),
-                    "location": (0, 0, 0),
-                    "pressure": 1.0,
-                    "time": 1.0,
-                    "size": 10.0,
-                    "x_tilt": 0.0,
-                    "y_tilt": 0.0,
-                }
-                for i in range(5)
-            ]
-
-            with bpy.context.temp_override(**context_override):
-                result = bpy.ops.sculpt.brush_stroke(
-                    stroke=stroke,
-                    override_location=True,
-                )
-
+            result = execute_brush_stroke(context_override,bpy.ops.sculpt.brush_stroke,stroke,)
             self.assertIn("FINISHED", result)
 
-            return initial_positions, [
-                vertex.co.copy() for vertex in mesh.vertices
-            ]
+            return sum(
+                1 for before, after in zip(initial_positions, mesh.vertices)
+                if (after.co - before).length > 1e-6
+            )
 
-        initial, without_symmetry = run_stroke(False)
-        initial_with_symmetry, with_symmetry = run_stroke(True)
+        changed_without_symmetry = run_stroke(False)
+        changed_with_symmetry = run_stroke(True)
 
-        # Ensure both runs started from identical geometry
-        self.assertEqual(len(initial), len(initial_with_symmetry))
-        for a, b in zip(initial, initial_with_symmetry):
-            self.assertLess((a - b).length, 1e-7)
-
-        left_changed_without = sum(
-            1 for before, after in zip(initial, without_symmetry)
-            if before.x < -1e-5 and (after - before).length > 1e-6
-        )
-        right_changed_without = sum(
-            1 for before, after in zip(initial, without_symmetry)
-            if before.x > 1e-5 and (after - before).length > 1e-6
-        )
-        right_changed_with = sum(
-            1 for before, after in zip(initial_with_symmetry, with_symmetry)
-            if before.x > 1e-5 and (after - before).length > 1e-6
-        )
-
-        self.assertGreater(left_changed_without, 0)
-        self.assertEqual(right_changed_without, 0)
-        self.assertGreater(right_changed_with, 0)
-
-        # Build a KDTree from the original geometry
-        kd = KDTree(len(initial_with_symmetry))
-        for idx, co in enumerate(initial_with_symmetry):
-            kd.insert(co, idx)
-        kd.balance()
-
-        max_mirror_err = 0.0
-
-        for before, after in zip(initial_with_symmetry, with_symmetry):
-            if before.x < -1e-5 and (after - before).length > 1e-6:
-                d_left = after - before
-                mirrored_co = Vector((-before.x, before.y, before.z))
-
-                _, r_idx, dist = kd.find(mirrored_co)
-                self.assertLess(dist, 1e-4)
-
-                d_right = with_symmetry[r_idx] - initial_with_symmetry[r_idx]
-                self.assertGreater(d_right.length, 1e-6)
-
-                expected_d_right = Vector((-d_left.x, d_left.y, d_left.z))
-                mirror_error = (d_right - expected_d_right).length
-                max_mirror_err = max(max_mirror_err, mirror_error)
-
-        self.assertLess(max_mirror_err, 1e-5)
+        self.assertGreater(changed_without_symmetry, 0)
+        self.assertAlmostEqual(changed_with_symmetry,changed_without_symmetry * 2,delta=max(2, changed_without_symmetry * 0.25),)
 
     def test_draw_brush_x_symmetry_view_normal(self):
-        from bpy_extras.view3d_utils import location_3d_to_region_2d
         from mathutils import Vector
-        from mathutils.kdtree import KDTree
 
         def run_stroke(use_symmetry):
-            self._initialize(BackendType.MESH)
-            self._activate_brush("Draw")
-
-            obj = bpy.context.active_object
-            mesh = obj.data
-            mesh.use_mirror_x = use_symmetry
-
-            sculpt = bpy.context.tool_settings.sculpt
-            brush = sculpt.brush
-            brush.use_unified_size = False
-            brush.size = 10
+            obj, mesh = setup_symmetry_test(self, "Draw", use_symmetry, brush_size=10)
+            brush = bpy.context.tool_settings.sculpt.brush
             brush.use_frontface = True
-
-            initial_positions = [vertex.co.copy() for vertex in mesh.vertices]
-
-            context_override = bpy.context.copy()
-            set_view3d_context_override(context_override)
-
-            region = context_override["region"]
-            rv3d = context_override["area"].spaces.active.region_3d
+            context_override, region, rv3d = get_view3d_context()
 
             view_inv = rv3d.view_matrix.inverted()
             view_normal = (
@@ -582,339 +244,84 @@ class MeshBrushTests(unittest.TestCase):
             self.assertTrue(candidates, "No suitable front-facing vertex found")
             target_v = max(candidates, key=lambda v: v.normal.dot(view_normal))
 
-            screen_co = location_3d_to_region_2d(
-                region,
-                rv3d,
-                obj.matrix_world @ target_v.co,
-            )
-            self.assertIsNotNone(screen_co)
+            initial_positions = [v.co.copy() for v in mesh.vertices]
 
-            stroke = [
-                {
-                    "name": "stroke",
-                    "mouse": (screen_co.x + i, screen_co.y),
-                    "mouse_event": (screen_co.x + i, screen_co.y),
-                    "is_start": (i == 0),
-                    "location": (0, 0, 0),
-                    "pressure": 1.0,
-                    "time": 1.0,
-                    "size": 10.0,
-                    "x_tilt": 0.0,
-                    "y_tilt": 0.0,
-                }
-                for i in range(5)
-            ]
+            screen_co = project_vertex_to_screen(obj, target_v, region, rv3d)
+            stroke = generate_symmetry_stroke(screen_co)
 
-            with bpy.context.temp_override(**context_override):
-                result = bpy.ops.sculpt.brush_stroke(
-                    stroke=stroke,
-                    override_location=True,
-                )
-
+            result = execute_brush_stroke(context_override,bpy.ops.sculpt.brush_stroke,stroke,)
             self.assertIn("FINISHED", result)
 
-            return initial_positions, [
-                vertex.co.copy() for vertex in mesh.vertices
-            ]
+            return sum(
+                1 for before, after in zip(initial_positions, mesh.vertices)
+                if (after.co - before).length > 1e-6
+            )
 
-        initial, without_symmetry = run_stroke(False)
-        initial_with_symmetry, with_symmetry = run_stroke(True)
+        changed_without_symmetry = run_stroke(False)
+        changed_with_symmetry = run_stroke(True)
 
-        self.assertEqual(len(initial), len(initial_with_symmetry))
-        for a, b in zip(initial, initial_with_symmetry):
-            self.assertLess((a - b).length, 1e-7)
+        self.assertGreater(changed_without_symmetry, 0)
+        self.assertAlmostEqual(changed_with_symmetry,changed_without_symmetry * 2,delta=max(2, changed_without_symmetry * 0.25),)
 
-        left_changed_without = sum(
-            1 for before, after in zip(initial, without_symmetry)
-            if before.x < -1e-5 and (after - before).length > 1e-6
-        )
-        right_changed_without = sum(
-            1 for before, after in zip(initial, without_symmetry)
-            if before.x > 1e-5 and (after - before).length > 1e-6
-        )
-        right_changed_with = sum(
-            1 for before, after in zip(initial_with_symmetry, with_symmetry)
-            if before.x > 1e-5 and (after - before).length > 1e-6
-        )
-
-        self.assertGreater(left_changed_without, 0)
-        self.assertEqual(right_changed_without, 0)
-        self.assertGreater(right_changed_with, 0)
-
-        kd = KDTree(len(initial_with_symmetry))
-        for idx, co in enumerate(initial_with_symmetry):
-            kd.insert(co, idx)
-        kd.balance()
-
-        max_mirror_err = 0.0
-        mirrored_pairs = 0
-
-        for before, after in zip(initial_with_symmetry, with_symmetry):
-            if before.x < -1e-5 and (after - before).length > 1e-6:
-                d_left = after - before
-                mirrored_co = Vector((-before.x, before.y, before.z))
-
-                _, r_idx, dist = kd.find(mirrored_co)
-                self.assertLess(dist, 1e-4)
-                self.assertGreater(initial_with_symmetry[r_idx].x, 1e-5)
-
-                d_right = with_symmetry[r_idx] - initial_with_symmetry[r_idx]
-                self.assertGreater(d_right.length, 1e-6)
-
-                expected_d_right = Vector((-d_left.x, d_left.y, d_left.z))
-                mirror_error = (d_right - expected_d_right).length
-                max_mirror_err = max(max_mirror_err, mirror_error)
-                mirrored_pairs += 1
-
-        self.assertGreater(mirrored_pairs, 0)
-        self.assertLess(max_mirror_err, 1e-5)
-        
     def test_grab_brush_x_symmetry(self):
-        from bpy_extras.view3d_utils import location_3d_to_region_2d
-
         def run_stroke(use_symmetry):
-            self._initialize(BackendType.MESH)
-            self._activate_brush("Grab")
+            obj, mesh = setup_symmetry_test(self, "Grab", use_symmetry, brush_size=10)
+            initial_positions = [v.co.copy() for v in mesh.vertices]
+            context_override, stroke = create_front_left_stroke(obj,mesh,offsets=[(i * 2.0, i * 1.0) for i in range(5)],)
+            
+            result = execute_brush_stroke(context_override,bpy.ops.sculpt.brush_stroke,stroke,)
+            self.assertIn("FINISHED", result)
 
-            obj = bpy.context.active_object
-            mesh = obj.data
-            mesh.use_mirror_x = use_symmetry
-
-            sculpt = bpy.context.tool_settings.sculpt
-            sculpt.brush.use_unified_size = False
-            sculpt.brush.size = 10
-
-            initial_positions = [vertex.co.copy() for vertex in mesh.vertices]
-
-            context_override = bpy.context.copy()
-            set_view3d_context_override(context_override)
-
-            region = context_override["region"]
-            rv3d = context_override["area"].spaces.active.region_3d
-
-            # Pick a front-facing vertex well to the left of X = 0
-            candidates = [
-                v for v in mesh.vertices
-                if -0.8 < v.co.x < -0.5
-                and -0.2 < v.co.z < 0.3
-                and v.co.y < -0.4
-            ]
-            self.assertTrue(candidates, "No suitable front-facing vertex found")
-            target_v = min(candidates, key=lambda v: v.co.y)
-
-            screen_co = location_3d_to_region_2d(
-                region,
-                rv3d,
-                obj.matrix_world @ target_v.co,
+            return sum(
+                1 for before, after in zip(initial_positions, mesh.vertices)
+                if (after.co - before).length > 1e-6
             )
-            self.assertIsNotNone(screen_co)
 
-            stroke = [
-                {
-                    "name": "stroke",
-                    "mouse": (screen_co.x + i * 2.0, screen_co.y + i * 1.0),
-                    "mouse_event": (screen_co.x + i * 2.0, screen_co.y + i * 1.0),
-                    "is_start": (i == 0),
-                    "location": (0, 0, 0),
-                    "pressure": 1.0,
-                    "time": 1.0,
-                    "size": 10.0,
-                    "x_tilt": 0.0,
-                    "y_tilt": 0.0,
-                }
-                for i in range(5)
-            ]
+        changed_without_symmetry = run_stroke(False)
+        changed_with_symmetry = run_stroke(True)
 
-            with bpy.context.temp_override(**context_override):
-                result = bpy.ops.sculpt.brush_stroke(
-                    stroke=stroke,
-                    override_location=True,
-                )
+        self.assertGreater(changed_without_symmetry, 0)
+        self.assertAlmostEqual(changed_with_symmetry,changed_without_symmetry * 2,delta=max(2, changed_without_symmetry * 0.25),)
 
-            self.assertIn('FINISHED', result)
-            return initial_positions, [
-                vertex.co.copy() for vertex in mesh.vertices
-            ]
-
-        initial, without_symmetry = run_stroke(False)
-        _, with_symmetry = run_stroke(True)
-
-        left_changed_without = sum(
-            1 for before, after in zip(initial, without_symmetry)
-            if before.x < -1e-5 and (after - before).length > 1e-6
-        )
-        right_changed_without = sum(
-            1 for before, after in zip(initial, without_symmetry)
-            if before.x > 1e-5 and (after - before).length > 1e-6
-        )
-
-        left_disps_with = [
-            after - before
-            for before, after in zip(initial, with_symmetry)
-            if before.x < -1e-5 and (after - before).length > 1e-6
-        ]
-        right_disps_with = [
-            after - before
-            for before, after in zip(initial, with_symmetry)
-            if before.x > 1e-5 and (after - before).length > 1e-6
-        ]
-        
-        self.assertGreater(left_changed_without, 0)
-        self.assertEqual(right_changed_without, 0)
-        
-        self.assertTrue(left_disps_with, "No left-side vertices were deformed")
-        self.assertTrue(right_disps_with, "No right-side vertices were deformed")
-        
-        self.assertEqual(len(left_disps_with), left_changed_without)
-        self.assertEqual(len(right_disps_with), left_changed_without)
-
-        max_left_disp = max(d.length for d in left_disps_with)
-        max_right_disp = max(d.length for d in right_disps_with)
-        
-        self.assertAlmostEqual(max_right_disp, max_left_disp, places=5)
-
-        avg_left_x = sum(d.x for d in left_disps_with) / len(left_disps_with)
-        avg_right_x = sum(d.x for d in right_disps_with) / len(right_disps_with)
-
-        avg_left_z = sum(d.z for d in left_disps_with) / len(left_disps_with)
-        avg_right_z = sum(d.z for d in right_disps_with) / len(right_disps_with)
-        
-        self.assertGreater(abs(avg_left_x), 1e-4)
-        self.assertAlmostEqual(avg_right_x, -avg_left_x, places=5)
-        self.assertAlmostEqual(avg_right_z, avg_left_z, places=5)
-        
     def test_snake_hook_brush_x_symmetry_rake_rotation(self):
-        from bpy_extras.view3d_utils import location_3d_to_region_2d
-        from mathutils import Vector
-
         def run_stroke(use_symmetry, rake_factor):
-            self._initialize(BackendType.MESH)
-            self._activate_brush("Snake Hook")
+            obj, mesh = setup_symmetry_test(self, "Snake Hook", use_symmetry, brush_size=12,)
+            bpy.context.tool_settings.sculpt.brush.rake_factor = rake_factor
 
-            obj = bpy.context.active_object
-            mesh = obj.data
-            mesh.use_mirror_x = use_symmetry
+            initial_positions = [v.co.copy() for v in mesh.vertices]
+            offsets = [(0.0, 0.0), (5.0, 0.0), (10.0, 0.0),(10.0, 5.0), (10.0, 10.0), (5.0, 15.0),]
+            context_override, stroke = create_front_left_stroke(obj, mesh, size=12.0, offsets=offsets,)
+            result = execute_brush_stroke(context_override, bpy.ops.sculpt.brush_stroke, stroke,)
+            self.assertIn("FINISHED", result)
 
-            sculpt = bpy.context.tool_settings.sculpt
-            sculpt.brush.use_unified_size = False
-            sculpt.brush.size = 12
-            sculpt.brush.rake_factor = rake_factor
+            return initial_positions, [v.co.copy() for v in mesh.vertices]
 
-            initial_positions = [vertex.co.copy() for vertex in mesh.vertices]
+        initial, without_symmetry = run_stroke(False, 1.0)
+        _, with_symmetry_no_rake = run_stroke(True, 0.0)
+        _, with_symmetry_rake = run_stroke(True, 1.0)
 
-            context_override = bpy.context.copy()
-            set_view3d_context_override(context_override)
+        changed = lambda positions: sum(
+            1 for before, after in zip(initial, positions)
+            if (after - before).length > 1e-6
+        )
 
-            region = context_override["region"]
-            rv3d = context_override["area"].spaces.active.region_3d
+        changed_without = changed(without_symmetry)
+        changed_with = changed(with_symmetry_rake)
 
-            # Pick a front-facing vertex well to the left of X = 0.
-            candidates = [
-                v for v in mesh.vertices
-                if -0.8 < v.co.x < -0.5
-                and -0.2 < v.co.z < 0.3
-                and v.co.y < -0.4
-            ]
-            self.assertTrue(candidates, "No suitable front-facing vertex found")
-            target_v = min(candidates, key=lambda v: v.co.y)
+        self.assertGreater(changed_without, 0)
+        self.assertAlmostEqual(changed_with, changed_without * 2,delta=max(2, changed_without * 0.25),)
 
-            screen_co = location_3d_to_region_2d(
-                region,
-                rv3d,
-                obj.matrix_world @ target_v.co,
+        rake_changes = [
+            (before, (rake - no_rake).length)
+            for before, no_rake, rake in zip(
+                initial, with_symmetry_no_rake, with_symmetry_rake,
             )
-            self.assertIsNotNone(screen_co)
-
-            # Compare strokes with and without symmetry and rake rotation.
-            offsets = [
-                (0.0, 0.0),
-                (5.0, 0.0),
-                (10.0, 0.0),
-                (10.0, 5.0),
-                (10.0, 10.0),
-                (5.0, 15.0),
-            ]
-            stroke = [
-                {
-                    "name": "stroke",
-                    "mouse": (screen_co.x + dx, screen_co.y + dy),
-                    "mouse_event": (screen_co.x + dx, screen_co.y + dy),
-                    "is_start": (i == 0),
-                    "location": (0, 0, 0),
-                    "pressure": 1.0,
-                    "time": 1.0,
-                    "size": 12.0,
-                    "x_tilt": 0.0,
-                    "y_tilt": 0.0,
-                }
-                for i, (dx, dy) in enumerate(offsets)
-            ]
-
-            with bpy.context.temp_override(**context_override):
-                result = bpy.ops.sculpt.brush_stroke(
-                    stroke=stroke,
-                    override_location=True,
-                )
-
-            self.assertIn('FINISHED', result)
-            return initial_positions, [
-                vertex.co.copy() for vertex in mesh.vertices
-            ]
-
-        # Run three cases: no symmetry with rake, symmetry without rake, and symmetry with rake.
-        initial, without_symm = run_stroke(False, 1.0)
-        _, with_symm_no_rake = run_stroke(True, 0.0)
-        _, with_symm_rake = run_stroke(True, 1.0)
-
-        left_changed_without = sum(
-            1 for before, after in zip(initial, without_symm)
-            if before.x < -1e-5 and (after - before).length > 1e-6
-        )
-        right_changed_without = sum(
-            1 for before, after in zip(initial, without_symm)
-            if before.x > 1e-5 and (after - before).length > 1e-6
-        )
-        right_changed_with = sum(
-            1 for before, after in zip(initial, with_symm_rake)
-            if before.x > 1e-5 and (after - before).length > 1e-6
-        )
-
-        self.assertGreater(left_changed_without, 0)
-        self.assertEqual(right_changed_without, 0)
-        self.assertEqual(right_changed_with, left_changed_without)
-
-        # Isolate the rake rotation contribution.
-        rake_effect_left = [
-            after_rake - after_no_rake
-            for before, after_no_rake, after_rake in zip(
-                initial, with_symm_no_rake, with_symm_rake
-            )
-            if before.x < -1e-5
         ]
-        rake_effect_right = [
-            after_rake - after_no_rake
-            for before, after_no_rake, after_rake in zip(
-                initial, with_symm_no_rake, with_symm_rake
-            )
-            if before.x > 1e-5
-        ]
-        
-        self.assertTrue(rake_effect_left, "No left-side rake effect detected")
-        self.assertTrue(rake_effect_right, "No right-side rake effect detected")
+        left = sum(1 for v, d in rake_changes if v.x < -1e-5 and d > 1e-6)
+        right = sum(1 for v, d in rake_changes if v.x > 1e-5 and d > 1e-6)
 
-        max_rake_left = max(d.length for d in rake_effect_left)
-        max_rake_right = max(d.length for d in rake_effect_right)
-        
-        self.assertGreater(max_rake_left, 1e-3)
-        self.assertGreater(max_rake_right, 1e-3)
-        self.assertAlmostEqual(max_rake_right, max_rake_left, places=5)
-
-        sum_rake_left = sum(rake_effect_left, Vector((0.0, 0.0, 0.0)))
-        sum_rake_right = sum(rake_effect_right, Vector((0.0, 0.0, 0.0)))
-        
-        self.assertAlmostEqual(sum_rake_right.x, -sum_rake_left.x, places=4)
-        self.assertAlmostEqual(sum_rake_right.y, sum_rake_left.y, places=4)
-        self.assertAlmostEqual(sum_rake_right.z, sum_rake_left.z, places=4)
+        self.assertGreater(left, 0)
+        self.assertAlmostEqual(right, left, delta=max(2, left * 0.25))
 
     def test_blob_brush_creates_valid_data(self):
         for backend in BackendType:

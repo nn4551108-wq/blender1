@@ -16,10 +16,13 @@ import pathlib
 import unittest
 import sys
 
+import numpy as np
+
 import bpy
 
 sys.path.append(os.path.dirname(os.path.realpath(__file__)))
 from modules.test_helpers import set_view3d_context_override, generate_stroke, generate_monkey, BackendType
+from symmetry_test_utils import create_front_left_stroke, setup_symmetry_test, execute_brush_stroke
 
 args = None
 
@@ -113,6 +116,44 @@ class ExperimentalBrushTests(unittest.TestCase):
                 self._activate_brush("Mask")
                 self._check_paint_stroke(image_name="Mask")
 
+    @unittest.skipIf(bpy.app.version_cycle != 'alpha', "Experimental features are only testable in alpha")
+    def test_paint_hard_brush_x_symmetry(self):
+        def run_stroke(use_symmetry):
+            self._initialize(DataType.BYTE)
+            obj, mesh = setup_symmetry_test(self,"Paint Hard",use_symmetry,brush_size=10,paint_mode="TEXTURE_PAINT",)
+            brush = bpy.context.tool_settings.image_paint.brush
+            brush.use_unified_color = False
+            brush.color = (1.0, 0.0, 0.0)
+
+            initial_pixels = np.array(
+                bpy.data.images["Base_Color"].pixels[:], dtype=np.float32,
+            ).reshape(-1, 4)
+
+            context_override, stroke = create_front_left_stroke(obj, mesh)
+
+            result = execute_brush_stroke(context_override,bpy.ops.paint.image_paint,stroke,)
+            self.assertIn("FINISHED", result)
+
+            final_pixels = np.array(
+                bpy.data.images["Base_Color"].pixels[:], dtype=np.float32,
+            ).reshape(-1, 4)
+
+            changed_mask = np.linalg.norm(
+                final_pixels - initial_pixels, axis=1,
+            ) > 1e-5
+
+            return initial_pixels, changed_mask
+
+        initial_without, changed_without_mask = run_stroke(False)
+        initial_with, changed_with_mask = run_stroke(True)
+
+        np.testing.assert_allclose(initial_without, initial_with)
+
+        changed_without = int(np.sum(changed_without_mask))
+        changed_with = int(np.sum(changed_with_mask))
+
+        self.assertGreater(changed_without, 0)
+        self.assertAlmostEqual(changed_with,changed_without * 2,delta=max(2, changed_without * 0.25),)
 
 class BrushTests(unittest.TestCase):
     """
