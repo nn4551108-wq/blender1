@@ -167,11 +167,6 @@ static void fetch_image_buffers(ImageData &image_data,
         const int64_t tiles_y = (buffer->y + SCRATCH_TILE_SIZE - 1) >> SCRATCH_TILE_BITS;
         return StrokeTiles(tiles_x * tiles_y);
       });
-      image_data.seam_tile_modified.lookup_or_add_cb(tile.tile_number, [&]() {
-        const int tiles_x = (buffer->x + SEAM_TILE_SIZE - 1) >> SEAM_TILE_BITS;
-        const int tiles_y = (buffer->y + SEAM_TILE_SIZE - 1) >> SEAM_TILE_BITS;
-        return Array<bool>(int64_t(tiles_x) * tiles_y, 0);
-      });
       image_data.processors.lookup_or_add_cb(tile.tile_number, [&]() {
         const ColorSpace &buffer_colorspace = buffer->float_data() ? buffer->float_colorspace() :
                                                                      buffer->byte_colorspace();
@@ -892,34 +887,6 @@ static void activate_scratch_tiles(ImageData &image_data,
   }
 }
 
-/**
- * Mark the seam tiles covering the given pixel row as modified. Dilated by one tile so a
- * seam whose second source sits one pixel across a tile boundary is still handled.
- */
-static void mark_seam_tiles_modified(MutableSpan<bool> mask,
-                                     const int tiles_x,
-                                     const int tiles_y,
-                                     const int x_start,
-                                     const int x_end,
-                                     const int y)
-{
-  PRF_scope(ProfileCategory::Editor);
-  const int tile_y = y >> SEAM_TILE_BITS;
-  const int tile_y_min = (tile_y > 0) ? tile_y - 1 : 0;
-  const int tile_y_max = (tile_y + 1 < tiles_y) ? tile_y + 1 : tiles_y - 1;
-
-  const int tile_x_start = x_start >> SEAM_TILE_BITS;
-  const int tile_x_end = x_end >> SEAM_TILE_BITS;
-  const int tile_x_min = (tile_x_start > 0) ? tile_x_start - 1 : 0;
-  const int tile_x_max = (tile_x_end + 1 < tiles_x) ? tile_x_end + 1 : tiles_x - 1;
-
-  for (int dty = tile_y_min; dty <= tile_y_max; dty++) {
-    for (int dtx = tile_x_min; dtx <= tile_x_max; dtx++) {
-      mask[int64_t(dty) * tiles_x + dtx] = true;
-    }
-  }
-}
-
 template<typename PixelT>
 static void calc_stencil_mask_factors(const Span<PixelT> mask_buffer,
                                       const bool is_mask_inverted,
@@ -1096,9 +1063,23 @@ static void apply_automask_factors(const float3 &tri_automask_factors,
                                    const float3 &tri_v0,
                                    const float3 &tri_v1,
                                    const float3 &tri_v2,
+                                   const bool is_seam_margin,
                                    const Span<float3> row_positions,
                                    const MutableSpan<float> factors)
 {
+  if (is_seam_margin) {
+    /* Pixels can be far outside a small triangle, where extrapolated factors are meaningless.
+     * Use the closest point on the triangle instead. */
+    for (const int i : factors.index_range()) {
+      float3 position;
+      closest_on_tri_to_point_v3(position, row_positions[i], tri_v0, tri_v1, tri_v2);
+      float3 weights;
+      interp_weights_tri_v3(weights, tri_v0, tri_v1, tri_v2, position);
+      factors[i] *= std::clamp(math::dot(weights, tri_automask_factors), 0.0f, 1.0f);
+    }
+    return;
+  }
+
   /* Compute the barycentric weights only for the first and last position in the row. Since the
    * factors for a row will be a linear function, we can just compute the ends and then interpolate
    * linearly. */
@@ -1337,6 +1318,7 @@ static void foreach_run(const PaintStepContext &ctx,
                                          tri_v0,
                                          tri_v1,
                                          tri_v2,
+                                         !pixel_node.uv_primitives.original_tris[uv_prim_index],
                                          tri_positions,
                                          tri_opacities);
                 }
@@ -1410,20 +1392,10 @@ static void foreach_run(const PaintStepContext &ctx,
       }
     });
 
-    /* Mark the seam tiles modified and update dirty bounds. */
-    const MutableSpan<bool> seam_tile_modified = image_data.seam_tile_modified.lookup(
-        tile_data.tile_number);
-    const int seam_tiles_x = (image_buffer->x + SEAM_TILE_SIZE - 1) >> SEAM_TILE_BITS;
-    const int seam_tiles_y = (image_buffer->y + SEAM_TILE_SIZE - 1) >> SEAM_TILE_BITS;
+    /* Update dirty bounds. */
     Bounds<int2> dirty_bounds = negative_bounds();
     for (PaintLocalData &tls : all_factor_tls) {
       for (const PaintLocalData::ModifiedSpan span : tls.modified_spans) {
-        mark_seam_tiles_modified(seam_tile_modified,
-                                 seam_tiles_x,
-                                 seam_tiles_y,
-                                 span.x,
-                                 span.x + span.size - 1,
-                                 span.y);
         const int2 start(span.x, span.y);
         const int2 end = start + int2(span.size, 1);
         dirty_bounds = bounds::merge(dirty_bounds, Bounds<int2>(start, end));
@@ -1907,6 +1879,37 @@ static float distance_sq_to_bounds(const float3 &position, const Bounds<float3> 
   return math::distance_squared(position, math::clamp(position, bounds.min, bounds.max));
 }
 
+/** Find the pixel closest to a position, within a distance. */
+static const PixelSource *find_nearest_pixel(const Span<const SearchData *> nodes_data,
+                                             const float3 &position,
+                                             const float max_distance_sq)
+{
+  /* Search the closest nodes first so the others are more likely to be skipped. */
+  Vector<std::pair<float, const SearchData *>, 16> candidates;
+  for (const SearchData *search_data : nodes_data) {
+    const float distance_sq = distance_sq_to_bounds(position, search_data->bounds);
+    if (distance_sq < max_distance_sq) {
+      candidates.append({distance_sq, search_data});
+    }
+  }
+  std::ranges::sort(candidates, [](const auto &a, const auto &b) { return a.first < b.first; });
+
+  const PixelSource *nearest = nullptr;
+  float nearest_distance_sq = max_distance_sq;
+  for (const auto &[bounds_distance_sq, search_data] : candidates) {
+    if (bounds_distance_sq >= nearest_distance_sq) {
+      break;
+    }
+    float distance_sq;
+    const int index = search_data->tree.find_nearest(position, nearest_distance_sq, &distance_sq);
+    if (index != -1 && distance_sq < nearest_distance_sq) {
+      nearest = &search_data->sources[index];
+      nearest_distance_sq = distance_sq;
+    }
+  }
+  return nearest;
+}
+
 static void find_nearest_colors(ImageData &image_data,
                                 float3 delta,
                                 const Span<PixelNode> pixel_nodes,
@@ -1929,8 +1932,18 @@ static void find_nearest_colors(ImageData &image_data,
 
   SmearScratchTiles &scratch = image_data.scratch_tiles.lookup(tile_number);
 
-  const float delta_sq = math::length_squared(delta);
-  const float delta_length = math::sqrt(delta_sq);
+  /* Pixels on the surface always find a pixel within this distance, since that includes their own
+   * position. Slightly increased for numerical precision. */
+  const float max_distance = math::length(delta) * 1.001f;
+  const float max_distance_sq = math::square(max_distance);
+
+  Vector<const SearchData *> all_data;
+  search_nodes.foreach_index([&](const int node_i) {
+    const SearchData &search_data = *pixel_nodes[node_i].search_data;
+    if (!search_data.tree.is_empty()) {
+      all_data.append(&search_data);
+    }
+  });
 
   IndexMaskMemory memory;
   const IndexMask modified_tiles = IndexMask::from_predicate(
@@ -1965,54 +1978,32 @@ static void find_nearest_colors(ImageData &image_data,
           math::min_max(
               scratch_tile_positions[tile_pixel_i] + delta, sample_bounds.min, sample_bounds.max);
         });
-        sample_bounds.pad(delta_length);
+        sample_bounds.pad(max_distance);
 
         Vector<const SearchData *, 16> nearby_data;
-        search_nodes.foreach_index([&](const int node_i) {
-          const SearchData &search_data = *pixel_nodes[node_i].search_data;
-          if (!search_data.tree.is_empty() && search_data.bounds.intersects(sample_bounds)) {
-            nearby_data.append(&search_data);
+        for (const SearchData *search_data : all_data) {
+          if (search_data->bounds.intersects(sample_bounds)) {
+            nearby_data.append(search_data);
           }
-        });
+        }
 
         pixels_to_fill.foreach_index(
             [&](const int tile_pixel_i) {
               const float3 sample_position = scratch_tile_positions[tile_pixel_i] + delta;
 
-              /* Search the closest nodes first so the others are more likely to be skipped. */
-              Vector<std::pair<float, const SearchData *>, 16> candidates;
-              for (const SearchData *search_data : nearby_data) {
-                const float distance_sq = distance_sq_to_bounds(sample_position,
-                                                                search_data->bounds);
-                if (distance_sq < delta_sq) {
-                  candidates.append({distance_sq, search_data});
-                }
+              const PixelSource *source = find_nearest_pixel(
+                  nearby_data, sample_position, max_distance_sq);
+              if (!source) {
+                /* Margin pixels can be further away than this from the surface, next to a sharp
+                 * bend. Use the closest pixel on the surface so the margin still matches it. */
+                source = find_nearest_pixel(
+                    all_data, sample_position, std::numeric_limits<float>::max());
               }
-              std::ranges::sort(candidates,
-                                [](const auto &a, const auto &b) { return a.first < b.first; });
-
-              const SearchData *nearest_data = nullptr;
-              int nearest_index = -1;
-              float nearest_distance_sq = delta_sq;
-              for (const auto &[bounds_distance_sq, search_data] : candidates) {
-                if (bounds_distance_sq >= nearest_distance_sq) {
-                  break;
-                }
-                float point_distance_sq;
-                const int index = search_data->tree.find_nearest(
-                    sample_position, delta_sq, &point_distance_sq);
-                if (index != -1 && point_distance_sq < nearest_distance_sq) {
-                  nearest_data = search_data;
-                  nearest_index = index;
-                  nearest_distance_sq = point_distance_sq;
-                }
-              }
-              if (nearest_data) {
-                const PixelSource &source = nearest_data->sources[nearest_index];
+              if (source) {
                 scratch_tile_colors[tile_pixel_i] = scene_linear_pixel_get(image_data.processors,
                                                                            image_data.data_buffers,
-                                                                           source.tile_number,
-                                                                           source.img_index);
+                                                                           source->tile_number,
+                                                                           source->img_index);
                 return;
               }
 
@@ -2095,10 +2086,6 @@ static void do_apply_tile(const PaintBlendSettings &blend_settings,
 
 /** \} */
 
-/* -------------------------------------------------------------------- */
-/** \name Fix non-manifold edge bleeding.
- * \{ */
-
 static Vector<image::TileNumber> collect_dirty_tiles(MutableSpan<PixelNode> nodes,
                                                      const IndexMask &node_mask)
 {
@@ -2107,50 +2094,11 @@ static Vector<image::TileNumber> collect_dirty_tiles(MutableSpan<PixelNode> node
       [&](const int i) { bke::pbvh::pixels::collect_dirty_tiles(nodes[i], dirty_tiles); });
   return dirty_tiles;
 }
-static void fix_non_manifold_seam_bleeding(bke::pbvh::Tree &pbvh,
-                                           ImageData &image_data,
-                                           Span<TileNumber> tile_numbers_to_fix)
-{
-  PRF_scope(ProfileCategory::Editor);
-  for (image::TileNumber tile_number : tile_numbers_to_fix) {
-    ImBuf *image_buffer = image_data.image_buffers.lookup_default(tile_number, nullptr);
-    if (image_buffer == nullptr) {
-      continue;
-    }
-    const MutableSpan<uint32_t> undo_tile_pushed = image_data.undo_tile_pushed.lookup(tile_number);
-    StrokeTiles &stroke_tiles = image_data.stroke_tiles.lookup(tile_number);
-    const MutableSpan<bool> seam_tile_modified = image_data.seam_tile_modified.lookup(tile_number);
-
-    bke::pbvh::pixels::copy_pixels(pbvh,
-                                   image_data.image_buffers,
-                                   tile_number,
-                                   seam_tile_modified,
-                                   [&](const int x_start, const int x_end, const int y) {
-                                     push_undo_tiles(image_data,
-                                                     tile_number,
-                                                     *image_buffer,
-                                                     undo_tile_pushed,
-                                                     stroke_tiles,
-                                                     x_start,
-                                                     x_end,
-                                                     y);
-                                   });
-
-    seam_tile_modified.fill(0);
-  }
-}
-
-/** \} */
-
-static void finish_paint_step(Object &ob,
-                              ImageData &image_data,
+static void finish_paint_step(ImageData &image_data,
                               MutableSpan<bke::pbvh::MeshNode> nodes,
                               MutableSpan<PixelNode> pixel_nodes,
                               const IndexMask &node_mask)
 {
-  fix_non_manifold_seam_bleeding(
-      *bke::object::pbvh_get(ob), image_data, collect_dirty_tiles(pixel_nodes, node_mask));
-
   node_mask.foreach_index([&](const int i) {
     bke::pbvh::pixels::mark_image_dirty(nodes[i], pixel_nodes[i], image_data.image_buffers);
   });
@@ -2189,7 +2137,7 @@ static void paint_source_texture_color(const Depsgraph &depsgraph,
       },
       exec_mode::grain_size(1));
 
-  finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
+  finish_paint_step(image_data, nodes, pixel_nodes, node_mask);
 }
 
 static void paint_constant_color(const Depsgraph &depsgraph,
@@ -2223,7 +2171,7 @@ static void paint_constant_color(const Depsgraph &depsgraph,
       },
       exec_mode::grain_size(1));
 
-  finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
+  finish_paint_step(image_data, nodes, pixel_nodes, node_mask);
 }
 
 /* -------------------------------------------------------------------- */
@@ -2599,10 +2547,6 @@ void do_3d_image_smear_brush(const Depsgraph &depsgraph,
   }
   prepare_scratch_tiles(image_data);
 
-  for (Array<bool> &modified : image_data.seam_tile_modified.values()) {
-    modified.as_mutable_span().fill(0);
-  }
-
   const PaintStepContext ctx(depsgraph, paint_settings, brush, ob, mask_data, false);
 
   node_mask.foreach_index(
@@ -2641,7 +2585,7 @@ void do_3d_image_smear_brush(const Depsgraph &depsgraph,
     }
   });
 
-  finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
+  finish_paint_step(image_data, nodes, pixel_nodes, node_mask);
 }
 
 std::optional<SourceTexture> sample_clone_source(const Depsgraph &depsgraph,
@@ -2719,7 +2663,7 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
       },
       exec_mode::grain_size(1));
 
-  finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
+  finish_paint_step(image_data, nodes, pixel_nodes, node_mask);
 }
 }  // namespace ed::sculpt_paint::image
 }  // namespace blender

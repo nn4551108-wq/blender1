@@ -124,9 +124,6 @@ struct ImageData : NonCopyable {
   Map<bke::image::TileNumber, StrokeTiles> stroke_tiles = {};
   Mutex stroke_tiles_mutex;
 
-  /** Per seam tile modified state, to only do seam bleeding where needed. */
-  Map<bke::image::TileNumber, Array<bool>> seam_tile_modified = {};
-
   /** Intermediate storage helper to allow creating scratch tiles in parallel. */
   Mutex scratch_mutex;
   Map<bke::image::TileNumber, SmearScratchTiles> scratch_tiles = {};

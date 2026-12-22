@@ -10,7 +10,6 @@
 
 #include "BLI_array.hh"
 #include "BLI_bounds.hh"
-#include "BLI_function_ref.hh"
 #include "BLI_kdtree_new.hh"
 #include "BLI_map.hh"
 #include "BLI_math_matrix_types.hh"
@@ -189,98 +188,6 @@ struct PixelNode {
   }
 };
 
-/* -------------------------------------------------------------------- */
-/** \name Fix non-manifold edge bleeding.
- * \{ */
-
-/**
- * Each UDIM tile is split into smaller (64x64) seam tiles for which we can
- * do seam bleeding. These are tagged as modified during painting, and only
- * the modified subset will be processed.
- */
-constexpr int SEAM_TILE_BITS = 6;
-constexpr int SEAM_TILE_SIZE = 1 << SEAM_TILE_BITS;
-
-/**
- * Encoded form of \a CopyPixelCommand to save on memory.
- */
-struct CopyPixelCommandDelta {
-  /* Delta from previous `source_1` */
-  char2 delta_source_1;
-
-  /* Delta from current `source_1`*/
-  char2 delta_source_2;
-
-  /* TODO: Storing this as a uint8_t is a lossy conversion from the original data, this may need to
-   * be modified to store the original float instead. */
-  uint8_t mix_factor;
-
-  CopyPixelCommandDelta(char2 delta_source_1, char2 delta_source_2, uint8_t mix_factor)
-      : delta_source_1(delta_source_1), delta_source_2(delta_source_2), mix_factor(mix_factor)
-  {
-  }
-};
-
-/**
- * A contiguous group of \a CopyPixelCommandDelta elements.
- *
- * All elements are in a row in the destination image.
- */
-struct CopyPixelGroup {
-  int2 start_destination;
-  int2 start_source_1;
-
-  /* Index into `command_deltas` */
-  int64_t start_delta_index;
-  int num_deltas;
-};
-
-struct CopyPixelTile {
-  image::TileNumber tile_number;
-  Vector<CopyPixelGroup> groups;
-  Vector<CopyPixelCommandDelta> command_deltas;
-
-  /**
-   * The groups used by each seam tile, as an index range into #groups which is
-   * sorted by seam tile.
-   */
-  Map<int, IndexRange> seam_tile_to_groups;
-
-  CopyPixelTile(image::TileNumber tile_number) : tile_number(tile_number) {}
-
-  static int seam_tile_index(const int2 source, const int seam_tiles_x)
-  {
-    return (source.x >> SEAM_TILE_BITS) + (source.y >> SEAM_TILE_BITS) * seam_tiles_x;
-  }
-
-  void build_seam_tile_map(const int2 resolution);
-
-  void copy_pixels(ImBuf &tile_buffer, IndexRange group_range) const;
-
-  void print_compression_rate() const;
-};
-
-struct CopyPixelTiles {
-  Vector<CopyPixelTile> tiles;
-
-  std::optional<std::reference_wrapper<CopyPixelTile>> find_tile(image::TileNumber tile_number)
-  {
-    for (CopyPixelTile &tile : tiles) {
-      if (tile.tile_number == tile_number) {
-        return tile;
-      }
-    }
-    return std::nullopt;
-  }
-
-  void clear()
-  {
-    tiles.clear();
-  }
-};
-
-/** \} */
-
 /**
  * Storage for texture painting on bke::pbvh::Tree level.
  */
@@ -288,9 +195,6 @@ struct PixelData {
   struct {
     bool dirty : 1;
   } flags;
-
-  /** Per ImageTile the pixels to copy to fix non-manifold bleeding. */
-  CopyPixelTiles tiles_copy_pixels;
 
   Vector<PixelNode> nodes;
 };
@@ -300,11 +204,5 @@ void mark_image_dirty(bke::pbvh::Node &node,
                       Map<image::TileNumber, ImBuf *> &buffers);
 PixelData &data_get(bke::pbvh::Tree &pbvh);
 void collect_dirty_tiles(PixelNode &pixel_node, Vector<image::TileNumber> &r_dirty_tiles);
-
-void copy_pixels(bke::pbvh::Tree &pbvh,
-                 Map<image::TileNumber, ImBuf *> &buffers,
-                 image::TileNumber tile_number,
-                 Span<bool> seam_tiles_modified,
-                 FunctionRef<void(int x_start, int x_end, int y)> push_undo_tiles);
 
 }  // namespace blender::bke::pbvh::pixels

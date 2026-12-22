@@ -268,8 +268,7 @@ set(SRC
   intern/pbvh.cc
   intern/pbvh_bmesh.cc
   intern/pbvh_pixels.cc
-  intern/pbvh_pixels_copy.cc
-  intern/pbvh_uv_islands.cc
+  intern/pbvh_pixels_margin.cc
   intern/pointcache.cc
   intern/pointcloud.cc
   intern/pointcloud_attributes.cc
@@ -596,9 +595,8 @@ set(SRC
   intern/multires_unsubdivide.hh
   intern/ocean_intern.h
   intern/pbvh_intern.hh
-  intern/pbvh_pixels_copy.hh
+  intern/pbvh_pixels_margin.hh
   intern/pbvh_pixels_rasterize.hh
-  intern/pbvh_uv_islands.hh
   intern/sound_reader_cache.hh
   intern/subdiv_converter.hh
   intern/subdiv_inline.hh

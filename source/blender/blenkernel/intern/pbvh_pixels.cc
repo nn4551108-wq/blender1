@@ -17,10 +17,15 @@
 #include "DNA_image_types.h"
 #include "DNA_object_types.h"
 
+#include "BLI_array_utils.hh"
+#include "BLI_bit_vector.hh"
 #include "BLI_listbase.hh"
+#include "BLI_map.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix_types.hh"
-#include "BLI_math_vector_c.hh"
+#include "BLI_math_vector.hh"
+#include "BLI_offset_indices.hh"
+#include "BLI_task.hh"
 
 #include "BKE_image_wrappers.hh"
 #include "BKE_paint.hh"
@@ -30,24 +35,22 @@
 #include "PRF_profile.hh"
 
 #include "pbvh_intern.hh"
-#include "pbvh_pixels_copy.hh"
+#include "pbvh_pixels_margin.hh"
 #include "pbvh_pixels_rasterize.hh"
-#include "pbvh_uv_islands.hh"
 
 #include <algorithm>
+#include <limits>
+#include <optional>
 
 namespace blender {
 
 namespace bke::pbvh::pixels {
 
-/**
- * Compute affine map from image pixel coordinate to object space position:
- */
-static float3x3 calc_pixel_to_position_map(const uv_islands::MeshData &mesh_data,
-                                           const int tri,
-                                           const float2 uvs[3],
-                                           const float inv_w,
-                                           const float inv_h)
+float3x3 calc_pixel_to_position_map(const MeshData &mesh_data,
+                                    const int tri,
+                                    const float2 uvs[3],
+                                    const float inv_w,
+                                    const float inv_h)
 {
   const int3 &corner_tri = mesh_data.corner_tris[tri];
   const float3 v0 = mesh_data.vert_positions[mesh_data.corner_verts[corner_tri[0]]];
@@ -92,103 +95,27 @@ struct BuildPixelRow {
 };
 
 static void extract_barycentric_pixels(Vector<BuildPixelRow> &build_rows,
-                                       const ImBuf *image_buffer,
-                                       const uv_islands::UVIslandsMask::Tile &mask_tile,
-                                       const int uv_island_index,
+                                       const int2 resolution,
                                        const int uv_primitive_index,
                                        const float2 uvs[3])
 {
-  const float inv_w = 1.0f / image_buffer->x;
-  const float inv_h = 1.0f / image_buffer->y;
-
-  const int mask_resolution_x = mask_tile.mask_resolution.x;
-  const int mask_resolution_y = mask_tile.mask_resolution.y;
-  const float mask_scale_x = mask_resolution_x * inv_w;
-  const float mask_scale_y = mask_resolution_y * inv_h;
-
-  const int2 image_size(image_buffer->x, image_buffer->y);
-  const TriRasterizer rasterizer(uvs[0], uvs[1], uvs[2], image_size);
+  const TriRasterizer rasterizer(uvs[0], uvs[1], uvs[2], resolution);
   const Bounds<int2> bounds = rasterizer.bounds;
 
   for (int y = bounds.min.y; y < bounds.max.y; y++) {
-    bool start_detected = false;
-    BuildPixelRow pixel_row;
-    pixel_row.uv_primitive_index = uv_primitive_index;
-    pixel_row.num_pixels = 0;
-    int x;
-
-    const float fy = float(y) + 0.5f;
-    const int mask_y = std::clamp(int(fy * mask_scale_y), 0, mask_resolution_y - 1);
-
-    for (x = bounds.min.x; x < bounds.max.x; x++) {
-      const float fx = float(x) + 0.5f;
-
-      /* The mask UV is always in range, since loop pixels are inside the clamped bounding box. */
-      const int mask_x = std::clamp(int(fx * mask_scale_x), 0, mask_resolution_x - 1);
-      const bool is_masked = mask_tile.is_masked(uv_island_index, mask_x, mask_y);
-      const bool is_inside = rasterizer.inside(x, y);
-
-      if (!start_detected && is_inside && is_masked) {
-        start_detected = true;
-        pixel_row.start_image_coordinate = ushort2(x, y);
-      }
-      else if (start_detected && (!is_inside || !is_masked)) {
-        break;
-      }
+    int x_start = bounds.min.x;
+    while (x_start < bounds.max.x && !rasterizer.inside(x_start, y)) {
+      x_start++;
     }
-
-    if (!start_detected) {
+    int x_end = x_start;
+    while (x_end < bounds.max.x && rasterizer.inside(x_end, y)) {
+      x_end++;
+    }
+    if (x_start == x_end) {
       continue;
     }
-    pixel_row.num_pixels = x - pixel_row.start_image_coordinate.x;
-    build_rows.append(pixel_row);
+    build_rows.append({ushort2(x_start, y), ushort(x_end - x_start), ushort(uv_primitive_index)});
   }
-}
-
-/** Triangle added by border extension. */
-struct BorderTriangle {
-  float2 uvs[3];
-  int uv_island_index;
-};
-
-/**
- * Build a map from each original triangle to the border extension triangles that
- * duplicate it on the border of another island,
- */
-static GroupedSpan<BorderTriangle> build_border_triangles(
-    const uv_islands::MeshData &mesh_data,
-    const int64_t geom_primitive_len,
-    MutableSpan<uv_islands::UVIsland> uv_islands,
-    Array<int> &r_offsets,
-    Array<BorderTriangle> &r_data)
-{
-  /* Count border extension triangles per original triangle. */
-  r_offsets = Array<int>(geom_primitive_len + 1, 0);
-  for (const uv_islands::UVIsland &uv_island : uv_islands) {
-    for (int64_t i = uv_island.num_original_primitives; i < uv_island.uv_primitives.size(); i++) {
-      r_offsets[uv_island.uv_primitives[i].primitive_i]++;
-    }
-  }
-  const OffsetIndices<int> offsets = offset_indices::accumulate_counts_to_offsets(r_offsets);
-
-  /* Fill in the border triangles grouped by original triangle. */
-  r_data.reinitialize(offsets.total_size());
-  Array<int> current_offset(r_offsets.as_span().drop_back(1));
-  for (const int uv_island_index : uv_islands.index_range()) {
-    uv_islands::UVIsland &uv_island = uv_islands[uv_island_index];
-    for (int64_t i = uv_island.num_original_primitives; i < uv_island.uv_primitives.size(); i++) {
-      const uv_islands::UVPrimitive &uv_primitive = uv_island.uv_primitives[i];
-      BorderTriangle border_tri;
-      border_tri.uv_island_index = uv_island_index;
-      for (int k = 0; k < 3; k++) {
-        border_tri.uvs[k] =
-            uv_island.uv_verts[uv_primitive.get_uv_vert(uv_island, mesh_data, k)].uv;
-      }
-      r_data[current_offset[uv_primitive.primitive_i]++] = border_tri;
-    }
-  }
-
-  return GroupedSpan<BorderTriangle>(offsets, r_data);
 }
 
 static void build_pixel_row_runs(Vector<BuildPixelRow> &build_rows, UDIMTilePixels &tile_data)
@@ -230,32 +157,10 @@ static void build_pixel_row_runs(Vector<BuildPixelRow> &build_rows, UDIMTilePixe
   tile_data.pixel_row_run_starts.append(n);
 }
 
-/**
- * Iterate over all UV triangles, both original triangles and new ones added by border
- * extension. Provides UVs and island index.
- */
-template<typename Fn>
-inline void foreach_uv_triangle(const uv_islands::MeshData &mesh_data,
-                                const GroupedSpan<BorderTriangle> border_tris,
-                                const int tri,
-                                Fn &&fn)
-{
-  const int3 &corner_tri = mesh_data.corner_tris[tri];
-  const float2 uvs[3] = {mesh_data.uv_map[corner_tri[0]],
-                         mesh_data.uv_map[corner_tri[1]],
-                         mesh_data.uv_map[corner_tri[2]]};
-  fn(uvs, int(mesh_data.uv_island_ids[tri]), true);
-
-  for (const BorderTriangle &border_tri : border_tris[tri]) {
-    fn(border_tri.uvs, border_tri.uv_island_index, false);
-  }
-}
-
-static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
-                             const uv_islands::UVIslandsMask &uv_masks,
-                             const GroupedSpan<BorderTriangle> border_tris,
+static void do_encode_pixels(const MeshData &mesh_data,
+                             const BorderEdges &border_edges,
+                             const Map<image::TileNumber, TileMargin> &tile_margins,
                              Image &image,
-                             const ImageUser &image_user,
                              MeshNode &node,
                              PixelNode &pixel_node)
 {
@@ -285,89 +190,112 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
 
     for (const int face : node.faces()) {
       for (const int tri : bke::mesh::face_triangles_range(mesh_data.faces, face)) {
-        foreach_uv_triangle(
-            mesh_data,
-            border_tris,
-            tri,
-            [&](const float2 uvs[3], const int /*island_index*/, const bool /*is_original*/) {
-              float2 uv_min(FLT_MAX);
-              float2 uv_max(-FLT_MAX);
-              for (int i = 0; i < 3; i++) {
-                uv_min = math::min(uv_min, uvs[i]);
-                uv_max = math::max(uv_max, uvs[i]);
-              }
-              /* Bound by UDIM tiles to guard against very large UV coordinates. */
-              const int2 tile_min = math::clamp(int2(math::floor(uv_min)), tiles_min, tiles_max);
-              const int2 tile_max = math::clamp(int2(math::floor(uv_max)), tiles_min, tiles_max);
-              for (int ty = tile_min.y; ty <= tile_max.y; ty++) {
-                for (int tx = tile_min.x; tx <= tile_max.x; tx++) {
-                  node_tiles.append_non_duplicates(int2(tx, ty));
-                }
-              }
-            });
+        const auto add_tiles = [&](const int uv_tri) {
+          const int3 &corner_tri = mesh_data.corner_tris[uv_tri];
+          float2 uv_min(FLT_MAX);
+          float2 uv_max(-FLT_MAX);
+          for (const int i : IndexRange(3)) {
+            math::min_max(mesh_data.uv_map[corner_tri[i]], uv_min, uv_max);
+          }
+          /* Bound by UDIM tiles to guard against very large UV coordinates. */
+          const int2 tile_min = math::clamp(int2(math::floor(uv_min)), tiles_min, tiles_max);
+          const int2 tile_max = math::clamp(int2(math::floor(uv_max)), tiles_min, tiles_max);
+          for (int ty = tile_min.y; ty <= tile_max.y; ty++) {
+            for (int tx = tile_min.x; tx <= tile_max.x; tx++) {
+              node_tiles.append_non_duplicates(int2(tx, ty));
+            }
+          }
+        };
+        add_tiles(tri);
+
+        /* Margin on the other side of a seam can be in another tile. */
+        for (const int border_edge : border_edges.edges_of_tri(tri)) {
+          const int neighbor = border_edges.edges[border_edge].neighbor;
+          if (neighbor != -1) {
+            add_tiles(border_edges.edges[neighbor].tri);
+          }
+        }
       }
     }
   }
 
-  ImageUser tile_user = image_user;
   for (ImageTile &tile : image.tiles) {
     image::ImageTileWrapper image_tile(&tile);
-    const int2 tile_offset_i = image_tile.get_tile_offset();
-    const float2 tile_offset = float2(tile_offset_i);
 
     /* Skip UDIM tiles none of the node's primitives cover. */
-    if (multi_tile && !node_tiles.contains(tile_offset_i)) {
+    if (multi_tile && !node_tiles.contains(image_tile.get_tile_offset())) {
       continue;
     }
 
-    /* Skip UDIM tiles that have no mask. */
-    const uv_islands::UVIslandsMask::Tile *mask_tile = uv_masks.find_tile(tile_offset +
-                                                                          float2(0.5f, 0.5f));
-    if (mask_tile == nullptr) {
+    /* Skip UDIM tiles that have no image buffer. */
+    const TileMargin *tile_margin = tile_margins.lookup_ptr(image_tile.get_tile_number());
+    if (tile_margin == nullptr) {
       continue;
     }
-
-    tile_user.tile = image_tile.get_tile_number();
-    ImBuf *image_buffer = BKE_image_acquire_ibuf(&image, &tile_user, nullptr);
-    if (image_buffer == nullptr) {
-      continue;
-    }
-    const float inv_w = 1.0f / image_buffer->x;
-    const float inv_h = 1.0f / image_buffer->y;
+    const float2 tile_offset = tile_margin->udim_offset;
+    const int2 resolution = tile_margin->resolution;
 
     UDIMTilePixels tile_data;
     tile_data.tile_number = image_tile.get_tile_number();
     Vector<BuildPixelRow> build_rows;
 
+    /* Rows refer to primitives with 16 bits. */
+    const auto has_free_primitive = [&]() {
+      return tri_indices.size() <= std::numeric_limits<ushort>::max();
+    };
+
     for (const int face : node.faces()) {
       for (const int tri : bke::mesh::face_triangles_range(mesh_data.faces, face)) {
-        foreach_uv_triangle(
-            mesh_data,
-            border_tris,
-            tri,
-            [&](const float2 tri_uvs[3], const int island_index, const bool is_original) {
-              float2 uvs[3] = {
-                  tri_uvs[0] - tile_offset,
-                  tri_uvs[1] - tile_offset,
-                  tri_uvs[2] - tile_offset,
-              };
-              const int uv_prim_index = tri_indices.size();
-              const int64_t build_rows_num = build_rows.size();
-              extract_barycentric_pixels(
-                  build_rows, image_buffer, *mask_tile, island_index, uv_prim_index, uvs);
+        const int3 &corner_tri = mesh_data.corner_tris[tri];
+        const float2 uvs[3] = {
+            mesh_data.uv_map[corner_tri[0]] - tile_offset,
+            mesh_data.uv_map[corner_tri[1]] - tile_offset,
+            mesh_data.uv_map[corner_tri[2]] - tile_offset,
+        };
+        const int64_t build_rows_num = build_rows.size();
+        if (has_free_primitive()) {
+          extract_barycentric_pixels(build_rows, resolution, tri_indices.size(), uvs);
+        }
 
-              /* Don't append primitive if no pixels were written to this tile. */
-              if (build_rows.size() == build_rows_num) {
-                return;
+        /* Don't append primitive if no pixels were written to this tile. */
+        if (build_rows.size() != build_rows_num) {
+          tri_indices.append(tri);
+          pixel_to_position.append(calc_pixel_to_position_map(
+              mesh_data, tri, uvs, 1.0f / resolution.x, 1.0f / resolution.y));
+          original_tris.append(true);
+        }
+
+        /* Add a primitive for each part of a border edge that has margin pixels. */
+        const auto add_margin_rows = [&](const int edge_index, const bool use_neighbor) {
+          std::optional<EdgeRegion> last_region;
+          for (const MarginRow &row : tile_margin->rows_of_edge(edge_index)) {
+            if ((row.region == EdgeRegion::Neighbor) != use_neighbor) {
+              continue;
+            }
+            if (row.region != last_region) {
+              if (!has_free_primitive()) {
+                break;
               }
               tri_indices.append(tri);
               pixel_to_position.append(
-                  calc_pixel_to_position_map(mesh_data, tri, uvs, inv_w, inv_h));
-              original_tris.append(is_original);
-            });
+                  tile_margin->pixel_to_position(mesh_data, border_edges, edge_index, row.region));
+              original_tris.append(false);
+              last_region = row.region;
+            }
+            build_rows.append(
+                {row.start_image_coordinate, row.num_pixels, ushort(tri_indices.size() - 1)});
+          }
+        };
+        for (const int border_edge : border_edges.edges_of_tri(tri)) {
+          add_margin_rows(border_edge, false);
+          /* Pixels in the margin of the other side of the seam, that map to this triangle. */
+          const int neighbor = border_edges.edges[border_edge].neighbor;
+          if (neighbor != -1) {
+            add_margin_rows(neighbor, true);
+          }
+        }
       }
     }
-    BKE_image_release_ibuf(&image, image_buffer, nullptr);
 
     if (build_rows.is_empty()) {
       continue;
@@ -496,25 +424,16 @@ static bool update_pixels(const Depsgraph &depsgraph,
   const AttributeAccessor attributes = mesh.attributes();
   const VArraySpan uv_map = *attributes.lookup<float2>(active_uv_name, AttrDomain::Corner);
 
-  uv_islands::MeshData mesh_data(mesh.faces(),
-                                 mesh.corner_tris(),
-                                 mesh.corner_verts(),
-                                 mesh.corner_edges(),
-                                 mesh.edges(),
-                                 mesh.vert_to_face_map(),
-                                 uv_map,
-                                 bke::pbvh::vert_positions_eval(depsgraph, object));
+  const MeshData mesh_data{mesh.faces(),
+                           mesh.corner_tris(),
+                           mesh.corner_tri_faces(),
+                           mesh.corner_verts(),
+                           mesh.corner_edges(),
+                           mesh.edges(),
+                           uv_map,
+                           bke::pbvh::vert_positions_eval(depsgraph, object)};
 
-  /* Group primitives by island. */
-  Array<int> island_tri_offset_data;
-  Array<int> island_tri_index_data;
-  const GroupedSpan<int> tris_by_island = offset_indices::build_groups_from_indices(
-      mesh_data.uv_island_ids,
-      mesh_data.uv_island_len,
-      island_tri_offset_data,
-      island_tri_index_data);
-
-  uv_islands::UVIslandsMask uv_masks;
+  Map<image::TileNumber, TileMargin> tile_margins;
   ImageUser tile_user = image_user;
   for (ImageTile &tile_data : image.tiles) {
     image::ImageTileWrapper image_tile(&tile_data);
@@ -523,36 +442,32 @@ static bool update_pixels(const Depsgraph &depsgraph,
     if (tile_buffer == nullptr) {
       continue;
     }
-    uv_masks.add_tile(float2(image_tile.get_tile_x_offset(), image_tile.get_tile_y_offset()),
-                      ushort2(tile_buffer->x, tile_buffer->y));
+    TileMargin tile_margin;
+    tile_margin.udim_offset = float2(image_tile.get_tile_offset());
+    tile_margin.resolution = int2(tile_buffer->x, tile_buffer->y);
+    tile_margins.add(image_tile.get_tile_number(), std::move(tile_margin));
     BKE_image_release_ibuf(&image, tile_buffer, nullptr);
   }
-  uv_masks.add(mesh_data, tris_by_island);
-  uv_masks.dilate(image.seam_margin);
 
-  Array<uv_islands::UVIsland> islands = uv_islands::build_uv_islands(
-      mesh_data, tris_by_island, uv_masks);
-
-  Array<int> border_tri_offsets;
-  Array<BorderTriangle> border_tri_data;
-  const GroupedSpan<BorderTriangle> border_tris = build_border_triangles(
-      mesh_data, mesh_data.corner_tris.size(), islands, border_tri_offsets, border_tri_data);
+  /* Always include the pixels needed for bilinear filtering, which needs up to
+   * a distance of sqrt(2). For bicubic we assume the seam marging is used. */
+  const float margin = std::max(float(image.seam_margin), 1.5f);
+  const BorderEdges border_edges = find_border_edges(mesh_data);
+  for (TileMargin &tile_margin : tile_margins.values()) {
+    find_tile_margin(mesh_data, border_edges, margin, tile_margin);
+  }
 
   MutableSpan<MeshNode> nodes = pbvh.nodes<MeshNode>();
   MutableSpan<PixelNode> pixel_nodes = pbvh.pixels_->nodes;
 
   nodes_to_update.foreach_index(
       [&](const int i) {
-        do_encode_pixels(
-            mesh_data, uv_masks, border_tris, image, image_user, nodes[i], pixel_nodes[i]);
+        do_encode_pixels(mesh_data, border_edges, tile_margins, image, nodes[i], pixel_nodes[i]);
       },
       exec_mode::grain_size(1));
   if (USE_WATERTIGHT_CHECK) {
     apply_watertight_check(pbvh, image, image_user);
   }
-
-  /* Add solution for non-manifold parts of the model. */
-  copy_update(pbvh, image, image_user, mesh_data);
 
   /* Clear the UpdatePixels flag. */
   nodes_to_update.foreach_index([&](const int i) { pixel_nodes[i].flags.rebuild = false; });

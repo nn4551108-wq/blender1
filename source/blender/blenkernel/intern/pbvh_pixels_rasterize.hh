@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <utility>
 
 #include "BLI_bounds_types.hh"
@@ -42,8 +43,8 @@ struct TriRasterizer {
     const float2 f_image_size(image_size.x, image_size.y);
     const float2 p[3] = {uv0 * f_image_size, uv1 * f_image_size, uv2 * f_image_size};
 
-    if (isfinite(p[0].x) && isfinite(p[0].y) && isfinite(p[1].x) && isfinite(p[1].y) &&
-        isfinite(p[2].x) && isfinite(p[2].y))
+    if (std::isfinite(p[0].x) && std::isfinite(p[0].y) && std::isfinite(p[1].x) &&
+        std::isfinite(p[1].y) && std::isfinite(p[2].x) && std::isfinite(p[2].y))
     {
       Bounds<float2> f_bounds(math::min({p[0], p[1], p[2]}), math::max({p[0], p[1], p[2]}));
       bounds = Bounds<int2>(math::clamp(int2(math::floor(f_bounds.min)), int2(0), image_size),
