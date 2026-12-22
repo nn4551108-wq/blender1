@@ -145,6 +145,8 @@ static void calc_grids(const Depsgraph &depsgraph,
   const Span<int> grids = node.grids();
   const MutableSpan positions = gather_grids_positions(subdiv_ccg, grids, tls.positions);
 
+  tls.factors.resize(positions.size());
+  tls.distances.resize(positions.size());
   if (BKE_brush_has_cube_tip(&brush, PaintMode::Sculpt)) {
     tls.local_positions.resize(positions.size());
     const MutableSpan<float3> local_positions = tls.local_positions;
@@ -195,6 +197,8 @@ static void calc_bmesh(const Depsgraph &depsgraph,
 
   const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
 
+  tls.factors.resize(positions.size());
+  tls.distances.resize(positions.size());
   if (BKE_brush_has_cube_tip(&brush, PaintMode::Sculpt)) {
     tls.local_positions.resize(positions.size());
     const MutableSpan<float3> local_positions = tls.local_positions;
@@ -262,7 +266,7 @@ void do_pinch_brush(const Depsgraph &depsgraph,
   const std::array<float3, 2> stroke_xz{math::normalize(mat.x_axis()),
                                         math::normalize(mat.z_axis())};
 
-  const float4x4 local_mat = cube_tip_init(sd, object, brush);
+  const float4x4 local_mat = cube_tip_init(object, brush);
 
   threading::EnumerableThreadSpecific<LocalData> all_tls;
   switch (pbvh.type()) {

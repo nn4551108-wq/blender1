@@ -54,7 +54,7 @@ LANGUAGES = (
     (22, "Bulgarian - Български", "bg_BG"),
     (23, "Greek - Ελληνικά", "el_GR"),
     (24, "Korean - 한국어", "ko_KR"),
-    # 25 is free, used to be "Nepali - नेपाली", ("ne_NP").
+    (25, "Azerbaijani - Azərbaycan dili", "az"),
     # Using the utf8 flipped form of Persian (فارسی).
     (26, "Persian - ﯽﺳﺭﺎﻓ", "fa_IR"),
     (27, "Indonesian - Bahasa indonesia", "id_ID"),
@@ -69,7 +69,7 @@ LANGUAGES = (
     (35, "Esperanto - Esperanto", "eo"),
     # 36 is free, used to be "Spanish from Spain" ("es_ES").
     # 37 is free, used to be "Amharic - አማርኛ" ("am_ET").
-    # 38 is free, used to be "Uzbek (Latin) - Oʻzbek" ("uz_UZ@latin").
+    (38, "Uzbek - Özbek", "uz"),
     # 39 is free, used to be "Uzbek (Cyrillic) - Ўзбек" ("uz_UZ@cyrillic").
     (40, "Hindi - हिन्दी", "hi_IN"),
     (41, "Vietnamese - Tiếng Việt", "vi_VN"),

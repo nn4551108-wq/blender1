@@ -28,6 +28,7 @@
 namespace blender::bke::bake {
 
 static Vector<NodesModifierBakeFile> pack_files_from_directory(const StringRefNull directory,
+                                                               const StringRef required_suffix,
                                                                ReportList *reports)
 {
   if (!BLI_is_dir(directory.c_str())) {
@@ -44,7 +45,7 @@ static Vector<NodesModifierBakeFile> pack_files_from_directory(const StringRefNu
     const direntry &dir_entry = dir_entries[i];
     const StringRefNull dir_entry_path = dir_entry.path;
     const StringRefNull name = dir_entry.relname;
-    if (FILENAME_IS_CURRPAR(name.c_str())) {
+    if (FILENAME_IS_CURRPAR(name.c_str()) || !name.endswith(required_suffix)) {
       continue;
     }
     NodesModifierBakeFile bake_file;
@@ -60,14 +61,15 @@ static Vector<NodesModifierBakeFile> pack_files_from_directory(const StringRefNu
 
 NodesModifierPackedBake *pack_bake_from_disk(const BakePath &bake_path, ReportList *reports)
 {
+  /* Other files in this directory are not frames, see #find_sorted_meta_files. */
   const Vector<NodesModifierBakeFile> meta_bake_files = pack_files_from_directory(
-      bake_path.meta_dir, reports);
+      bake_path.meta_dir, ".json", reports);
   if (meta_bake_files.is_empty()) {
     return nullptr;
   }
 
   const Vector<NodesModifierBakeFile> blob_bake_files = pack_files_from_directory(
-      bake_path.blobs_dir, reports);
+      bake_path.blobs_dir, "", reports);
 
   NodesModifierPackedBake *packed_bake = MEM_new<NodesModifierPackedBake>(__func__);
   packed_bake->meta_files_num = meta_bake_files.size();
@@ -88,33 +90,54 @@ bool unpack_bake_to_disk(const NodesModifierPackedBake &packed_bake,
                          const BakePath &bake_path,
                          ReportList *reports)
 {
+  Vector<std::string> written_files;
+  auto cleanup_written_files = [&]() {
+    for (const std::string &path : written_files) {
+      BLI_delete(path.c_str(), false, false);
+    }
+  };
+
   auto unpack_file = [&](const StringRefNull directory, const NodesModifierBakeFile &bake_file) {
     char file_path[FILE_MAX];
-    BLI_path_join(file_path, sizeof(file_path), directory.c_str(), bake_file.name);
+    BLI_path_join(file_path, directory.c_str(), bake_file.name);
     if (!BLI_file_ensure_parent_dir_exists(file_path)) {
       BKE_reportf(reports, RPT_ERROR, "Cannot ensure directory: %s", directory.c_str());
       return false;
     }
     fstream fs(file_path, std::ios::out | std::ios::binary);
-    fs.write(static_cast<const char *>(bake_file.packed_file->data), bake_file.packed_file->size);
-    if (fs.bad()) {
+    if (!fs.is_open()) {
       BKE_reportf(reports, RPT_ERROR, "Cannot write file: %s", file_path);
       return false;
     }
+    if (bake_file.packed_file) {
+      fs.write(static_cast<const char *>(bake_file.packed_file->data),
+               bake_file.packed_file->size);
+    }
+    fs.close();
+    if (fs.fail()) {
+      BLI_delete(file_path, false, false);
+      BKE_reportf(reports, RPT_ERROR, "Cannot write file: %s", file_path);
+      return false;
+    }
+    written_files.append(file_path);
     return true;
   };
 
-  for (const NodesModifierBakeFile &bake_file :
-       Span{packed_bake.meta_files, packed_bake.meta_files_num})
-  {
-    if (!unpack_file(bake_path.meta_dir, bake_file)) {
-      return false;
-    }
-  }
+  /* Write blob files before meta files so a partial unpack cannot leave metadata that would be
+   * mistaken for a valid disk bake on retry. */
   for (const NodesModifierBakeFile &bake_file :
        Span{packed_bake.blob_files, packed_bake.blob_files_num})
   {
     if (!unpack_file(bake_path.blobs_dir, bake_file)) {
+      cleanup_written_files();
+      return false;
+    }
+  }
+  for (const NodesModifierBakeFile &bake_file :
+       Span{packed_bake.meta_files, packed_bake.meta_files_num})
+  {
+    if (!unpack_file(bake_path.meta_dir, bake_file)) {
+      cleanup_written_files();
       return false;
     }
   }
@@ -144,24 +167,9 @@ PackGeometryNodesBakeResult pack_geometry_nodes_bake(Main &bmain,
   return PackGeometryNodesBakeResult::Success;
 }
 
-static bool directory_is_empty(const StringRefNull path)
-{
-  direntry *entries = nullptr;
-  const int entries_num = BLI_filelist_dir_contents(path.c_str(), &entries);
-  BLI_SCOPED_DEFER([&]() { BLI_filelist_free(entries, entries_num); });
-  for (const int i : IndexRange(entries_num)) {
-    const direntry &entry = entries[i];
-    if (FILENAME_IS_CURRPAR(entry.relname)) {
-      continue;
-    }
-    return false;
-  }
-  return true;
-}
-
 static bool disk_bake_exists(const bke::bake::BakePath &path)
 {
-  return !directory_is_empty(path.meta_dir);
+  return !find_sorted_meta_files(path.meta_dir).is_empty();
 }
 
 UnpackGeometryNodesBakeResult unpack_geometry_nodes_bake(Main &bmain,

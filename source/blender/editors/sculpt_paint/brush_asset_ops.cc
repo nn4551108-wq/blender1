@@ -34,6 +34,7 @@
 #include "AS_asset_representation.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "ED_asset.hh"
@@ -90,8 +91,7 @@ static wmOperatorStatus brush_asset_activate_exec(bContext *C, wmOperator *op)
   AssetWeakReference brush_asset_reference = asset->make_weak_reference();
   Paint *paint = BKE_paint_get_active_from_context(C);
   std::optional<AssetWeakReference> asset_to_save;
-  if (use_toggle) {
-    BLI_assert(paint->brush_asset_reference);
+  if (use_toggle && paint->brush_asset_reference) {
     if (brush_asset_reference == *paint->brush_asset_reference) {
       if (paint->runtime->previous_active_brush_reference != nullptr) {
         brush_asset_reference = *paint->runtime->previous_active_brush_reference;
@@ -103,6 +103,12 @@ static wmOperatorStatus brush_asset_activate_exec(bContext *C, wmOperator *op)
   }
   Brush *brush = reinterpret_cast<Brush *>(
       bke::asset_edit_id_from_weak_reference(*bmain, ID_BR, brush_asset_reference));
+  if (!brush) {
+    /* The asset may have been removed or renamed externally (e.g. in another Blender session),
+     * leaving a stale reference behind. */
+    BKE_reportf(op->reports, RPT_ERROR, "Brush asset '%s' not found", asset->get_name().c_str());
+    return OPERATOR_CANCELLED;
+  }
 
   /* Activate brush through tool system rather than calling #BKE_paint_brush_set() directly, to let
    * the tool system switch tools if necessary, and update which brush was the last recently used
@@ -136,14 +142,13 @@ void BRUSH_OT_asset_activate(wmOperatorType *ot)
 
   ot->exec = brush_asset_activate_exec;
 
-  asset::operator_asset_reference_props_register(*ot->srna);
-  PropertyRNA *prop;
-  prop = RNA_def_boolean(ot->srna,
-                         "use_toggle",
-                         false,
-                         "Toggle",
-                         "Switch between the current and assigned brushes on consecutive uses.");
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
+  asset::operator_asset_reference_props_register(ot->srna);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_toggle")
+      .label("Toggle")
+      .description("Switch between the current and assigned brushes on consecutive uses.")
+      .hidden()
+      .skip_save();
 }
 
 static bool brush_asset_save_as_poll(bContext *C)
@@ -184,8 +189,8 @@ static wmOperatorStatus brush_asset_save_as_exec(bContext *C, wmOperator *op)
     STRNCPY_UTF8(name, brush->id.name + 2);
   }
 
-  const eAssetLibraryType enum_value = eAssetLibraryType(
-      RNA_enum_get(op->ptr, "asset_library_reference"));
+  const eAssetLibraryType enum_value = RNA_enum_get<eAssetLibraryType>(op->ptr,
+                                                                       "asset_library_reference");
   const bool is_local_library = enum_value == ASSET_LIBRARY_LOCAL;
 
   AssetLibraryReference library_reference;
@@ -255,6 +260,12 @@ static wmOperatorStatus brush_asset_save_as_exec(bContext *C, wmOperator *op)
 
     brush = reinterpret_cast<Brush *>(
         bke::asset_edit_id_from_weak_reference(*bmain, ID_BR, brush_asset_reference));
+    if (!brush) {
+      BKE_report(op->reports, RPT_ERROR, "Failed to load saved brush asset");
+      asset::refresh_asset_library(C, library_reference);
+      WM_main_add_notifier(NC_ASSET | ND_ASSET_LIST | NA_ADDED, nullptr);
+      return OPERATOR_FINISHED;
+    }
     brush->has_unsaved_changes = false;
   }
 
@@ -319,24 +330,18 @@ static wmOperatorStatus brush_asset_save_as_invoke(bContext *C,
   return WM_operator_props_dialog_popup(C, op, 400, std::nullopt, IFACE_("Save"));
 }
 
-static const EnumPropertyItem *rna_asset_library_reference_itemf(bContext * /*C*/,
-                                                                 PointerRNA * /*ptr*/,
-                                                                 PropertyRNA * /*prop*/,
-                                                                 bool *r_free)
+static Span<EnumPropertyItem> rna_asset_library_reference_itemf(bContext * /*C*/,
+                                                                PointerRNA * /*ptr*/,
+                                                                PropertyRNA * /*prop*/,
+                                                                Vector<EnumPropertyItem> &r_items)
 {
-  const EnumPropertyItem *items = asset::library_reference_to_rna_enum_itemf(
+  return asset::library_reference_to_rna_enum_itemf(
       /* Only get writable libraries. */
       /*include_readonly=*/false,
       /*include_current_file=*/true,
       /*include_remote_libraries=*/false,
-      /*include_separate_online_essentials=*/false);
-  if (!items) {
-    *r_free = false;
-    return nullptr;
-  }
-
-  *r_free = true;
-  return items;
+      /*include_separate_online_essentials=*/false,
+      r_items);
 }
 
 static void visit_library_prop_catalogs_catalog_for_search_fn(
@@ -363,17 +368,23 @@ void BRUSH_OT_asset_save_as(wmOperatorType *ot)
   ot->invoke = brush_asset_save_as_invoke;
   ot->poll = brush_asset_save_as_poll;
 
-  ot->prop = RNA_def_string(
-      ot->srna, "name", nullptr, MAX_NAME, "Name", "Name for the new brush asset");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_string("name")
+                 .label("Name")
+                 .description("Name for the new brush asset")
+                 .maxlength(MAX_NAME);
 
-  PropertyRNA *prop = RNA_def_property(ot->srna, "asset_library_reference", PROP_ENUM, PROP_NONE);
-  RNA_def_enum_funcs(prop, rna_asset_library_reference_itemf);
-  RNA_def_property_ui_text(prop, "Library", "Asset library used to store the new brush");
+  srna.add_enum("asset_library_reference")
+      .items_func(rna_asset_library_reference_itemf)
+      .label("Library")
+      .description("Asset library used to store the new brush");
 
-  prop = RNA_def_string(
-      ot->srna, "catalog_path", nullptr, MAX_NAME, "Catalog", "Catalog to use for the new asset");
-  RNA_def_property_string_search_func_runtime(
-      prop, visit_library_prop_catalogs_catalog_for_search_fn, PROP_STRING_SEARCH_SUGGESTION);
+  srna.add_string("catalog_path")
+      .label("Catalog")
+      .description("Catalog to use for the new asset")
+      .maxlength(MAX_NAME)
+      .search_func(visit_library_prop_catalogs_catalog_for_search_fn,
+                   PROP_STRING_SEARCH_SUGGESTION);
 }
 
 static wmOperatorStatus brush_asset_edit_metadata_exec(bContext *C, wmOperator *op)
@@ -395,9 +406,9 @@ static wmOperatorStatus brush_asset_edit_metadata_exec(bContext *C, wmOperator *
 
   AssetMetaData &meta_data = *brush->id.asset_data;
   MEM_SAFE_DELETE(meta_data.author);
-  meta_data.author = RNA_string_get_alloc(op->ptr, "author", nullptr, 0, nullptr);
+  meta_data.author = RNA_string_get_alloc(op->ptr, "author", std::nullopt, nullptr);
   MEM_SAFE_DELETE(meta_data.description);
-  meta_data.description = RNA_string_get_alloc(op->ptr, "description", nullptr, 0, nullptr);
+  meta_data.description = RNA_string_get_alloc(op->ptr, "description", std::nullopt, nullptr);
 
   if (catalog_path_c[0]) {
     const asset_system::AssetCatalogPath catalog_path =
@@ -520,12 +531,15 @@ void BRUSH_OT_asset_edit_metadata(wmOperatorType *ot)
   ot->invoke = brush_asset_edit_metadata_invoke;
   ot->poll = brush_asset_edit_metadata_poll;
 
-  PropertyRNA *prop = RNA_def_string(
-      ot->srna, "catalog_path", nullptr, MAX_NAME, "Catalog", "The asset's catalog path");
-  RNA_def_property_string_search_func_runtime(
-      prop, visit_active_library_catalogs_catalog_for_search_fn, PROP_STRING_SEARCH_SUGGESTION);
-  RNA_def_string(ot->srna, "author", nullptr, 0, "Author", "");
-  RNA_def_string(ot->srna, "description", nullptr, 0, "Description", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("catalog_path")
+      .label("Catalog")
+      .description("The asset's catalog path")
+      .maxlength(MAX_NAME)
+      .search_func(visit_active_library_catalogs_catalog_for_search_fn,
+                   PROP_STRING_SEARCH_SUGGESTION);
+  srna.add_string("author").label("Author");
+  srna.add_string("description").label("Description");
 }
 
 static wmOperatorStatus brush_asset_load_preview_exec(bContext *C, wmOperator *op)

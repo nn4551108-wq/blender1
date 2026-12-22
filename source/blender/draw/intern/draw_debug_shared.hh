@@ -23,7 +23,7 @@ using namespace blender::math;
 /** \name Debug draw shapes
  * \{ */
 
-struct [[host_shared]] DRWDebugVertPair {
+struct DRWDebugVertPair {
   /* This is a weird layout, but needed to be able to use DRWDebugVertPair as
    * a DrawCommand and avoid alignment issues. See drw_debug_lines_buf[] definition. */
   uint pos1_x;
@@ -64,10 +64,10 @@ inline uint debug_color_pack(float4 v_color)
 {
   v_color = clamp(v_color, 0.0f, 1.0f);
   uint result = 0;
-  result |= uint(v_color.x * 255.0) << 0u;
-  result |= uint(v_color.y * 255.0) << 8u;
-  result |= uint(v_color.z * 255.0) << 16u;
-  result |= uint(v_color.w * 255.0) << 24u;
+  result |= uint(v_color.x * 255.0f) << 0u;
+  result |= uint(v_color.y * 255.0f) << 8u;
+  result |= uint(v_color.z * 255.0f) << 16u;
+  result |= uint(v_color.w * 255.0f) << 24u;
   return result;
 }
 
@@ -76,9 +76,9 @@ inline uint debug_color_pack(float4 v_color)
 
 /* The debug draw buffer is laid-out as the following struct.
  * But we use plain array in shader code instead because of driver issues. */
-struct [[host_shared]] DRWDebugDrawBuffer {
-  struct DrawCommand command;
-  struct DRWDebugVertPair verts[DRW_DEBUG_DRAW_VERT_MAX];
+struct DRWDebugDrawBuffer {
+  DrawCommand command;
+  DRWDebugVertPair verts[DRW_DEBUG_DRAW_VERT_MAX];
 };
 
 /* Equivalent to `DRWDebugDrawBuffer.command.v_count`. */

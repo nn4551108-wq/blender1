@@ -35,6 +35,7 @@
 #include "BLT_translation.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 #include "RNA_types.hh"
@@ -63,10 +64,8 @@ static wmOperatorStatus preferences_reset_default_theme_exec(bContext *C, wmOper
 {
   Main *bmain = CTX_data_main(C);
   ui::theme::init_default();
-  ui::style_init_default();
   WM_reinit_gizmomap_all(bmain);
   WM_event_add_notifier(C, NC_WINDOW, nullptr);
-  WM_event_add_notifier(C, NC_UI | ND_UI_FONT, nullptr);
   U.runtime.is_dirty = true;
   return OPERATOR_FINISHED;
 }
@@ -137,7 +136,8 @@ static void PREFERENCES_OT_autoexec_path_remove(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL;
 
-  RNA_def_int(ot->srna, "index", 0, 0, INT_MAX, "Index", "", 0, 1000);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("index").label("Index").range(0, INT_MAX).soft_range(0, 1000);
 }
 
 /** \} */
@@ -148,8 +148,8 @@ static void PREFERENCES_OT_autoexec_path_remove(wmOperatorType *ot)
 
 static wmOperatorStatus preferences_asset_library_add_exec(bContext *C, wmOperator *op)
 {
-  const bUserAssetLibraryAddType library_type = bUserAssetLibraryAddType(
-      RNA_enum_get(op->ptr, "type"));
+  const bUserAssetLibraryAddType library_type = RNA_enum_get<bUserAssetLibraryAddType>(op->ptr,
+                                                                                       "type");
 
   char name[sizeof(bUserAssetLibrary::name)] = "";
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "name");
@@ -159,14 +159,14 @@ static wmOperatorStatus preferences_asset_library_add_exec(bContext *C, wmOperat
 
   switch (library_type) {
     case bUserAssetLibraryAddType::Local: {
-      char *dirpath = RNA_string_get_alloc(op->ptr, "directory", nullptr, 0, nullptr);
+      char *dirpath = RNA_string_get_alloc(op->ptr, "directory", std::nullopt, nullptr);
       ED_userpref_asset_library_new(C, name, dirpath, library_type, false, {}, {});
       MEM_delete(dirpath);
       break;
     }
     case bUserAssetLibraryAddType::Remote: {
-      char *remote_url = RNA_string_get_alloc(op->ptr, "remote_url", nullptr, 0, nullptr);
-      char *auth_token_str = RNA_string_get_alloc(op->ptr, "auth_token", nullptr, 0, nullptr);
+      char *remote_url = RNA_string_get_alloc(op->ptr, "remote_url", std::nullopt, nullptr);
+      char *auth_token_str = RNA_string_get_alloc(op->ptr, "auth_token", std::nullopt, nullptr);
       const bool use_auth_token = RNA_boolean_get(op->ptr, "use_auth_token");
       std::optional<char *> auth_token = {};
       if (use_auth_token) {
@@ -187,8 +187,8 @@ static wmOperatorStatus preferences_asset_library_add_invoke(bContext *C,
                                                              wmOperator *op,
                                                              const wmEvent *event)
 {
-  const bUserAssetLibraryAddType library_type = bUserAssetLibraryAddType(
-      RNA_enum_get(op->ptr, "type"));
+  const bUserAssetLibraryAddType library_type = RNA_enum_get<bUserAssetLibraryAddType>(op->ptr,
+                                                                                       "type");
 
   if ((library_type == bUserAssetLibraryAddType::Local) &&
       !RNA_struct_property_is_set(op->ptr, "directory"))
@@ -208,8 +208,8 @@ static void preferences_asset_library_add_ui(bContext * /*C*/, wmOperator *op)
   layout->use_property_decorate_set(false);
 
   PointerRNA *ptr = op->ptr;
-  const bUserAssetLibraryAddType library_type = bUserAssetLibraryAddType(
-      RNA_enum_get(ptr, "type"));
+  const bUserAssetLibraryAddType library_type = RNA_enum_get<bUserAssetLibraryAddType>(ptr,
+                                                                                       "type");
   switch (library_type) {
     case bUserAssetLibraryAddType::Remote: {
       layout->prop(op->ptr, "remote_url", ui::ITEM_R_IMMEDIATE, std::nullopt, ICON_NONE);
@@ -235,29 +235,11 @@ static void preferences_asset_library_add_ui(bContext * /*C*/, wmOperator *op)
   }
 }
 
-static constexpr EnumPropertyItem custom_library_type_items[] = {
-    {int(bUserAssetLibraryAddType::Remote),
-     "REMOTE",
-     ICON_INTERNET,
-     "Add Remote Asset Library",
-     "Add an asset library referencing a remote repository "
-     "with support for listing and updating asset libraries"},
-    {int(bUserAssetLibraryAddType::Local),
-     "LOCAL",
-     ICON_DISK_DRIVE,
-     "Add Local Asset Library",
-     "Add an asset library managed via the file system without referencing an external "
-     "repository"},
-    {0, nullptr, 0, nullptr, nullptr},
-};
-
-static const EnumPropertyItem *custom_library_type_itemf(bContext * /*C*/,
-                                                         PointerRNA * /*ptr*/,
-                                                         PropertyRNA * /*prop*/,
-                                                         bool *r_free)
+static Span<EnumPropertyItem> custom_library_type_itemf(bContext * /*C*/,
+                                                        PointerRNA * /*ptr*/,
+                                                        PropertyRNA * /*prop*/,
+                                                        Vector<EnumPropertyItem> & /*r_items*/)
 {
-  *r_free = false;
-
   if (USER_EXPERIMENTAL_TEST(&U, use_remote_asset_libraries)) {
     /* Experimental flag is enabled, just return all items. */
     return custom_library_type_items;
@@ -265,8 +247,8 @@ static const EnumPropertyItem *custom_library_type_itemf(bContext * /*C*/,
 
   /* Since the Remote item is the first in the list, we can just return a pointer to
    * the 2nd item in the list, when remote asset libraries should be hidden. */
-  static_assert(custom_library_type_items[0].value == int(bUserAssetLibraryAddType::Remote));
-  return custom_library_type_items + 1;
+  BLI_assert(custom_library_type_items[0].value == int(bUserAssetLibraryAddType::Remote));
+  return custom_library_type_items.drop_front(1);
 }
 
 static void PREFERENCES_OT_asset_library_add(wmOperatorType *ot)
@@ -292,60 +274,52 @@ static void PREFERENCES_OT_asset_library_add(wmOperatorType *ot)
   /* Copy the RNA values are copied into the operator to avoid repetition. */
   StructRNA *type_ref = RNA_UserAssetLibrary;
 
+  rna::StructBuilder srna = ot->srna;
   { /* Name. */
     const char *prop_id = "name";
     const PropertyRNA *prop_ref = RNA_struct_type_find_property(type_ref, prop_id);
-    PropertyRNA *prop = RNA_def_string(ot->srna,
-                                       prop_id,
-                                       nullptr,
-                                       sizeof(bUserExtensionRepo::name),
-                                       RNA_property_ui_name_raw(prop_ref),
-                                       RNA_property_ui_description_raw(prop_ref));
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+    srna.add_string(prop_id)
+        .label(RNA_property_ui_name_raw(prop_ref))
+        .description(RNA_property_ui_description_raw(prop_ref))
+        .maxlength(sizeof(bUserExtensionRepo::name))
+        .skip_save();
   }
 
   { /* Remote Path. */
     const char *prop_id = "remote_url";
     const PropertyRNA *prop_ref = RNA_struct_type_find_property(type_ref, prop_id);
-    PropertyRNA *prop = RNA_def_string(ot->srna,
-                                       prop_id,
-                                       nullptr,
-                                       sizeof(bUserAssetLibrary::remote_url),
-                                       RNA_property_ui_name_raw(prop_ref),
-                                       RNA_property_ui_description_raw(prop_ref));
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+    srna.add_string(prop_id)
+        .label(RNA_property_ui_name_raw(prop_ref))
+        .description(RNA_property_ui_description_raw(prop_ref))
+        .maxlength(sizeof(bUserAssetLibrary::remote_url))
+        .skip_save();
   }
   { /* Use Authentication Token. */
     const char *prop_id = "use_auth_token";
     const PropertyRNA *prop_ref = RNA_struct_type_find_property(type_ref, prop_id);
-    PropertyRNA *prop = RNA_def_boolean(ot->srna,
-                                        prop_id,
-                                        false,
-                                        RNA_property_ui_name_raw(prop_ref),
-                                        RNA_property_ui_description_raw(prop_ref));
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+    srna.add_bool(prop_id)
+        .label(RNA_property_ui_name_raw(prop_ref))
+        .description(RNA_property_ui_description_raw(prop_ref))
+        .skip_save();
   }
   { /* Authentication Token (dynamic length). */
     const char *prop_id = "auth_token";
     const PropertyRNA *prop_ref = RNA_struct_type_find_property(type_ref, prop_id);
-    PropertyRNA *prop = RNA_def_string(ot->srna,
-                                       prop_id,
-                                       nullptr,
-                                       0,
-                                       RNA_property_ui_name_raw(prop_ref),
-                                       RNA_property_ui_description_raw(prop_ref));
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-    RNA_def_property_subtype(prop, PROP_PASSWORD);
+    srna.add_string(prop_id)
+        .label(RNA_property_ui_name_raw(prop_ref))
+        .description(RNA_property_ui_description_raw(prop_ref))
+        .skip_save()
+        .subtype(PROP_PASSWORD);
   }
 
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          custom_library_type_items,
-                          int(bUserAssetLibraryAddType::Local),
-                          "Type",
-                          "The kind of asset library to add");
-  RNA_def_enum_funcs(ot->prop, custom_library_type_itemf);
-  RNA_def_property_flag(ot->prop, PROP_SKIP_SAVE | PROP_HIDDEN);
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .description("The kind of asset library to add")
+                 .items(custom_library_type_items)
+                 .default_value(int(bUserAssetLibraryAddType::Local))
+                 .items_func(custom_library_type_itemf)
+                 .hidden()
+                 .skip_save();
 }
 
 /** \} */
@@ -397,7 +371,8 @@ static void PREFERENCES_OT_asset_library_remove(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL;
 
-  RNA_def_int(ot->srna, "index", 0, 0, INT_MAX, "Index", "", 0, 1000);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("index").label("Index").range(0, INT_MAX).soft_range(0, 1000);
 }
 
 /** \} */
@@ -428,8 +403,8 @@ static const char *preferences_extension_repo_default_name_from_type(
 
 static wmOperatorStatus preferences_extension_repo_add_exec(bContext *C, wmOperator *op)
 {
-  const bUserExtensionRepoAddType repo_type = bUserExtensionRepoAddType(
-      RNA_enum_get(op->ptr, "type"));
+  const bUserExtensionRepoAddType repo_type = RNA_enum_get<bUserExtensionRepoAddType>(op->ptr,
+                                                                                      "type");
 
   Main *bmain = CTX_data_main(C);
   BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_PRE);
@@ -452,7 +427,7 @@ static wmOperatorStatus preferences_extension_repo_add_exec(bContext *C, wmOpera
 
     if (use_access_token) {
       if (RNA_string_length(op->ptr, "access_token")) {
-        access_token = RNA_string_get_alloc(op->ptr, "access_token", nullptr, 0, nullptr);
+        access_token = RNA_string_get_alloc(op->ptr, "access_token", std::nullopt, nullptr);
       }
     }
   }
@@ -562,8 +537,8 @@ static wmOperatorStatus preferences_extension_repo_add_invoke(bContext *C,
                                                               wmOperator *op,
                                                               const wmEvent *event)
 {
-  const bUserExtensionRepoAddType repo_type = bUserExtensionRepoAddType(
-      RNA_enum_get(op->ptr, "type"));
+  const bUserExtensionRepoAddType repo_type = RNA_enum_get<bUserExtensionRepoAddType>(op->ptr,
+                                                                                      "type");
   PropertyRNA *prop_name = RNA_struct_find_property(op->ptr, "name");
   if (!RNA_property_is_set(op->ptr, prop_name)) {
     const char *name_default = preferences_extension_repo_default_name_from_type(repo_type);
@@ -586,7 +561,7 @@ static void preferences_extension_repo_add_ui(bContext * /*C*/, wmOperator *op)
   layout.use_property_decorate_set(false);
 
   PointerRNA *ptr = op->ptr;
-  const bUserExtensionRepoAddType repo_type = bUserExtensionRepoAddType(RNA_enum_get(ptr, "type"));
+  const bUserExtensionRepoAddType repo_type = RNA_enum_get<bUserExtensionRepoAddType>(ptr, "type");
 
   switch (repo_type) {
     case bUserExtensionRepoAddType::Remote: {
@@ -648,7 +623,6 @@ static void PREFERENCES_OT_extension_repo_add(wmOperatorType *ot)
        ICON_DISK_DRIVE,
        "Add Local Repository",
        "Add a repository managed manually without referencing an external repository"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* After creating a new repository some settings can't be easily changed
@@ -664,91 +638,80 @@ static void PREFERENCES_OT_extension_repo_add(wmOperatorType *ot)
   /* Copy the RNA values are copied into the operator to avoid repetition. */
   StructRNA *type_ref = RNA_UserExtensionRepo;
 
+  rna::StructBuilder srna = ot->srna;
   { /* Name. */
     const char *prop_id = "name";
     const PropertyRNA *prop_ref = RNA_struct_type_find_property(type_ref, prop_id);
-    PropertyRNA *prop = RNA_def_string(ot->srna,
-                                       prop_id,
-                                       nullptr,
-                                       sizeof(bUserExtensionRepo::name),
-                                       RNA_property_ui_name_raw(prop_ref),
-                                       RNA_property_ui_description_raw(prop_ref));
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+    srna.add_string(prop_id)
+        .label(RNA_property_ui_name_raw(prop_ref))
+        .description(RNA_property_ui_description_raw(prop_ref))
+        .maxlength(sizeof(bUserExtensionRepo::name))
+        .skip_save();
   }
 
   { /* Remote Path. */
     const char *prop_id = "remote_url";
     const PropertyRNA *prop_ref = RNA_struct_type_find_property(type_ref, prop_id);
-    PropertyRNA *prop = RNA_def_string(ot->srna,
-                                       prop_id,
-                                       nullptr,
-                                       sizeof(bUserExtensionRepo::remote_url),
-                                       RNA_property_ui_name_raw(prop_ref),
-                                       RNA_property_ui_description_raw(prop_ref));
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+    srna.add_string(prop_id)
+        .label(RNA_property_ui_name_raw(prop_ref))
+        .description(RNA_property_ui_description_raw(prop_ref))
+        .maxlength(sizeof(bUserExtensionRepo::remote_url))
+        .skip_save();
   }
 
   { /* Use Access Token. */
     const char *prop_id = "use_access_token";
     const PropertyRNA *prop_ref = RNA_struct_type_find_property(type_ref, prop_id);
-    PropertyRNA *prop = RNA_def_boolean(ot->srna,
-                                        prop_id,
-                                        false,
-                                        RNA_property_ui_name_raw(prop_ref),
-                                        RNA_property_ui_description_raw(prop_ref));
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+    srna.add_bool(prop_id)
+        .label(RNA_property_ui_name_raw(prop_ref))
+        .description(RNA_property_ui_description_raw(prop_ref))
+        .skip_save();
   }
 
   { /* Access Token (dynamic length). */
     const char *prop_id = "access_token";
     const PropertyRNA *prop_ref = RNA_struct_type_find_property(type_ref, prop_id);
-    PropertyRNA *prop = RNA_def_string(ot->srna,
-                                       prop_id,
-                                       nullptr,
-                                       0,
-                                       RNA_property_ui_name_raw(prop_ref),
-                                       RNA_property_ui_description_raw(prop_ref));
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-    RNA_def_property_subtype(prop, PROP_PASSWORD);
+    srna.add_string(prop_id)
+        .label(RNA_property_ui_name_raw(prop_ref))
+        .description(RNA_property_ui_description_raw(prop_ref))
+        .skip_save()
+        .subtype(PROP_PASSWORD);
   }
 
   { /* Check for Updated on Startup. */
     const char *prop_id = "use_sync_on_startup";
     const PropertyRNA *prop_ref = RNA_struct_type_find_property(type_ref, prop_id);
-    PropertyRNA *prop = RNA_def_boolean(ot->srna,
-                                        prop_id,
-                                        false,
-                                        RNA_property_ui_name_raw(prop_ref),
-                                        RNA_property_ui_description_raw(prop_ref));
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+    srna.add_bool(prop_id)
+        .label(RNA_property_ui_name_raw(prop_ref))
+        .description(RNA_property_ui_description_raw(prop_ref))
+        .skip_save();
   }
 
   { /* Use Custom Directory. */
     const char *prop_id = "use_custom_directory";
     const PropertyRNA *prop_ref = RNA_struct_type_find_property(type_ref, prop_id);
-    PropertyRNA *prop = RNA_def_boolean(ot->srna,
-                                        prop_id,
-                                        false,
-                                        RNA_property_ui_name_raw(prop_ref),
-                                        RNA_property_ui_description_raw(prop_ref));
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+    srna.add_bool(prop_id)
+        .label(RNA_property_ui_name_raw(prop_ref))
+        .description(RNA_property_ui_description_raw(prop_ref))
+        .skip_save();
   }
 
   { /* Custom Directory. */
     const char *prop_id = "custom_directory";
     const PropertyRNA *prop_ref = RNA_struct_type_find_property(type_ref, prop_id);
-    PropertyRNA *prop = RNA_def_string_dir_path(ot->srna,
-                                                prop_id,
-                                                nullptr,
-                                                sizeof(bUserExtensionRepo::custom_dirpath),
-                                                RNA_property_ui_name_raw(prop_ref),
-                                                RNA_property_ui_description_raw(prop_ref));
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+    srna.add_string(prop_id, PROP_DIRPATH)
+        .label(RNA_property_ui_name_raw(prop_ref))
+        .description(RNA_property_ui_description_raw(prop_ref))
+        .maxlength(sizeof(bUserExtensionRepo::custom_dirpath))
+        .skip_save();
   }
 
-  ot->prop = RNA_def_enum(
-      ot->srna, "type", repo_type_items, 0, "Type", "The kind of repository to add");
-  RNA_def_property_flag(ot->prop, PROP_SKIP_SAVE | PROP_HIDDEN);
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .description("The kind of repository to add")
+                 .items(repo_type_items)
+                 .hidden()
+                 .skip_save();
 }
 
 /** \} */
@@ -791,8 +754,8 @@ static wmOperatorStatus preferences_extension_repo_remove_invoke(bContext *C,
   if (remove_files) {
     char dirpath[FILE_MAX];
     char user_dirpath[FILE_MAX];
-    BKE_preferences_extension_repo_dirpath_get(repo, dirpath, sizeof(dirpath));
-    BKE_preferences_extension_repo_user_dirpath_get(repo, user_dirpath, sizeof(user_dirpath));
+    BKE_preferences_extension_repo_dirpath_get(repo, dirpath);
+    BKE_preferences_extension_repo_user_dirpath_get(repo, user_dirpath);
 
     if (dirpath[0] || user_dirpath[0]) {
       message = IFACE_("Remove all files in:");
@@ -858,7 +821,7 @@ static wmOperatorStatus preferences_extension_repo_remove_exec(bContext *C, wmOp
 
   if (remove_files) {
     char dirpath[FILE_MAX];
-    BKE_preferences_extension_repo_dirpath_get(repo, dirpath, sizeof(dirpath));
+    BKE_preferences_extension_repo_dirpath_get(repo, dirpath);
     if (dirpath[0] && BLI_is_dir(dirpath)) {
 
       /* Removing custom directories has the potential to remove user data
@@ -884,7 +847,7 @@ static wmOperatorStatus preferences_extension_repo_remove_exec(bContext *C, wmOp
       }
     }
 
-    BKE_preferences_extension_repo_user_dirpath_get(repo, dirpath, sizeof(dirpath));
+    BKE_preferences_extension_repo_user_dirpath_get(repo, dirpath);
     if (dirpath[0] && BLI_is_dir(dirpath)) {
       if (BLI_delete(dirpath, true, true) != 0) {
         BKE_reportf(op->reports,
@@ -921,15 +884,12 @@ static void PREFERENCES_OT_extension_repo_remove(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL;
 
-  PropertyRNA *prop;
-  prop = RNA_def_int(ot->srna, "index", 0, 0, INT_MAX, "Index", "", 0, 1000);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna,
-                         "remove_files",
-                         false,
-                         "Remove Files",
-                         "Remove extension files when removing the repository");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("index").label("Index").range(0, INT_MAX).soft_range(0, 1000).skip_save();
+  srna.add_bool("remove_files")
+      .label("Remove Files")
+      .description("Remove extension files when removing the repository")
+      .skip_save();
 }
 
 /** \} */
@@ -987,7 +947,8 @@ static void PREFERENCES_OT_extension_url_drop(wmOperatorType *ot)
   /* API callbacks. */
   ot->invoke = preferences_extension_url_drop_invoke;
 
-  RNA_def_string(ot->srna, "url", nullptr, 0, "URL", "Location of the extension to install");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("url").label("URL").description("Location of the extension to install");
 }
 
 /** \} */
@@ -1253,7 +1214,7 @@ static wmOperatorStatus preferences_start_filter_exec(bContext *C, wmOperator * 
   SpaceUserPref *space = CTX_wm_space_userpref(C);
   ScrArea *area = CTX_wm_area(C);
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_UI);
-  ED_region_activate_rna_prop(C, region, space, "search_filter");
+  ED_region_activate_rna_prop(C, area, region, space, "search_filter");
   return OPERATOR_FINISHED;
 }
 

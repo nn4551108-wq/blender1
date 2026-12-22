@@ -42,28 +42,26 @@ namespace blender {
 /* The time in seconds strokes will take when the `delta_time` attribute does not exist. */
 constexpr float GP_BUILD_TIME_DEFAULT_STROKES = 1.0f;
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  auto *gpmd = reinterpret_cast<GreasePencilBuildModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(gpmd, modifier);
+  GreasePencilBuildModifierData *gpmd = MEM_new<GreasePencilBuildModifierData>(__func__);
   modifier::greasepencil::init_influence_data(&gpmd->influence, false);
+  return &gpmd->modifier;
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, int flags)
+static ModifierData *copy_data(const ModifierData *md, const int flags)
 {
   const auto *omd = reinterpret_cast<const GreasePencilBuildModifierData *>(md);
-  auto *tomd = reinterpret_cast<GreasePencilBuildModifierData *>(target);
-
-  modifier::greasepencil::free_influence_data(&tomd->influence);
-
-  BKE_modifier_copydata_generic(md, target, flags);
+  GreasePencilBuildModifierData *tomd = MEM_new<GreasePencilBuildModifierData>(__func__, *omd);
   modifier::greasepencil::copy_influence_data(&omd->influence, &tomd->influence, flags);
+  return &tomd->modifier;
 }
 
 static void free_data(ModifierData *md)
 {
   auto *omd = reinterpret_cast<GreasePencilBuildModifierData *>(md);
   modifier::greasepencil::free_influence_data(&omd->influence);
+  MEM_delete(omd);
 }
 
 static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
@@ -111,11 +109,13 @@ static Array<int> point_counts_to_keep_concurrent(
   const OffsetIndices<int> points_by_curve = curves.points_by_curve();
   const VArray<bool> cyclic = curves.cyclic();
 
-  curves.ensure_evaluated_lengths();
+  const OffsetIndices<int> evaluated_points_by_curve = curves.evaluated_points_by_curve();
+  const Span<float> evaluated_lengths = curves.evaluated_lengths();
   float max_length = 0;
   for (const int stroke : curves.curves_range()) {
     const bool stroke_cyclic = cyclic[stroke];
-    const float len = curves.evaluated_length_total_for_curve(stroke, stroke_cyclic);
+    const float len = bke::curves::evaluated_length_total_for_curve(
+        evaluated_lengths, evaluated_points_by_curve, stroke, stroke_cyclic);
     max_length = math::max(max_length, len);
   }
 
@@ -128,7 +128,8 @@ static Array<int> point_counts_to_keep_concurrent(
 
   auto get_stroke_factor = [&](const float factor, const int index) {
     const bool stroke_cyclic = cyclic[index];
-    const float total_length = curves.evaluated_length_total_for_curve(index, stroke_cyclic);
+    const float total_length = bke::curves::evaluated_length_total_for_curve(
+        evaluated_lengths, evaluated_points_by_curve, index, stroke_cyclic);
     if (total_length == 0) {
       return factor > 0.5f ? 1.0f : 0.0f;
     }
@@ -375,6 +376,9 @@ static bke::CurvesGeometry build_sequential(bke::greasepencil::Drawing &drawing,
     next_curve++;
   });
 
+  const int untouched_curves_num = next_curve - 1;
+  const int untouched_points_num = next_point;
+
   const int stroke_count = curves.curves_num();
   bool done_scanning = false;
   selection.foreach_index([&](const int i) {
@@ -414,10 +418,30 @@ static bke::CurvesGeometry build_sequential(bke::greasepencil::Drawing &drawing,
       }
     }
     dst_offsets[next_curve] = next_point;
-    dst_to_src_curve[next_curve - 1] = i;
+    dst_to_src_curve[next_curve - 1] = stroke;
     next_curve++;
   });
   weights.finish();
+
+  if (is_vanishing) {
+    /* The selected strokes were built last-to-first with reversed points (to pick which points
+     * to keep). Flip the built range back so the kept strokes keep their original order and
+     * point direction. */
+    MutableSpan<int> built_points = dst_to_src_point.as_mutable_span().drop_front(
+        untouched_points_num);
+    MutableSpan<int> built_curves = dst_to_src_curve.as_mutable_span().drop_front(
+        untouched_curves_num);
+    std::reverse(built_points.begin(), built_points.end());
+    std::reverse(built_curves.begin(), built_curves.end());
+    MutableSpan<int> built_offsets = dst_offsets.drop_front(untouched_curves_num);
+    Array<int> sizes(built_curves.size());
+    for (const int i : sizes.index_range()) {
+      sizes[i] = built_offsets[i + 1] - built_offsets[i];
+    }
+    std::reverse(sizes.begin(), sizes.end());
+    built_offsets.take_front(sizes.size()).copy_from(sizes);
+    offset_indices::accumulate_counts_to_offsets(built_offsets, untouched_points_num);
+  }
 
   BLI_assert(next_curve == (dst_curves_num + 1));
   BLI_assert(next_point == dst_points_num);
@@ -468,8 +492,9 @@ static bke::CurvesGeometry reorder_strokes(const bke::CurvesGeometry &curves,
     distances[stroke].selected = select[stroke];
   }
 
-  parallel_sort(
-      distances.begin(), distances.end(), [](Pair &a, Pair &b) { return a.value < b.value; });
+  parallel_sort(distances.begin(), distances.end(), [](const Pair &a, const Pair &b) {
+    return a.value < b.value;
+  });
 
   Array<int> new_order(curves.curves_num());
   for (const int i : curves.curves_range()) {
@@ -774,8 +799,8 @@ static void panel_draw(const bContext *C, Panel *panel)
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
 
-  const GreasePencilBuildMode mode = GreasePencilBuildMode(RNA_enum_get(ptr, "mode"));
-  GreasePencilBuildTimeMode time_mode = GreasePencilBuildTimeMode(RNA_enum_get(ptr, "time_mode"));
+  const GreasePencilBuildMode mode = RNA_enum_get<GreasePencilBuildMode>(ptr, "mode");
+  GreasePencilBuildTimeMode time_mode = RNA_enum_get<GreasePencilBuildTimeMode>(ptr, "time_mode");
 
   layout.use_property_split_set(true);
 
@@ -877,7 +902,9 @@ ModifierTypeInfo modifierType_GreasePencilBuild = {
         eModifierTypeFlag_SupportsEditmode,
     /*icon*/ ICON_MOD_LENGTH,
 
+    /*new_data*/ new_data,
     /*copy_data*/ copy_data,
+    /*free_data*/ free_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
@@ -886,9 +913,7 @@ ModifierTypeInfo modifierType_GreasePencilBuild = {
     /*modify_mesh*/ nullptr,
     /*modify_geometry_set*/ modify_geometry_set,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ nullptr,
-    /*free_data*/ free_data,
     /*is_disabled*/ nullptr,
     /*update_depsgraph*/ update_depsgraph,
     /*depends_on_time*/ nullptr,

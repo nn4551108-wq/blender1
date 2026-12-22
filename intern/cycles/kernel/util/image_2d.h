@@ -10,6 +10,7 @@
 #include "util/atomic.h"
 #include "util/defines.h"
 #include "util/math_fast.h"
+#include "util/types_float2.h"
 #include "util/types_image.h"
 
 CCL_NAMESPACE_BEGIN
@@ -45,23 +46,21 @@ ccl_device_forceinline int kernel_image_udim_map(KernelGlobals kg,
   return KERNEL_IMAGE_NONE;
 }
 
-ccl_device_forceinline bool kernel_image_tile_wrap(const ExtensionType extension,
-                                                   ccl_private float2 &uv)
+ccl_device_forceinline bool kernel_image_wrap(const ExtensionType extension, ccl_private float &x)
 {
-  /* Wrapping. */
   switch (extension) {
     case EXTENSION_REPEAT:
-      uv = uv - floor(uv);
+      x = x - floorf(x);
       return true;
     case EXTENSION_CLIP:
-      return (uv.x >= 0.0f && uv.x <= 1.0f && uv.y >= 0.0f && uv.y <= 1.0f);
+      return (x >= 0.0f && x <= 1.0f);
     case EXTENSION_EXTEND:
-      uv = clamp(uv, zero_float2(), one_float2());
+      x = clamp(x, 0.0f, 1.0f);
       return true;
     case EXTENSION_MIRROR: {
-      const float2 t = uv * 0.5f;
-      uv = 2.0f * (t - floor(t));
-      uv = select(uv >= one_float2(), 2.0f * one_float2() - uv, uv);
+      const float t = x * 0.5f;
+      x = 2.0f * (t - floorf(t));
+      x = (x >= 1.0f) ? 2.0f - x : x;
       return true;
     }
     default:
@@ -69,6 +68,17 @@ ccl_device_forceinline bool kernel_image_tile_wrap(const ExtensionType extension
   }
 
   return false;
+}
+
+ccl_device_forceinline bool kernel_image_tile_wrap(const ExtensionType extension_s,
+                                                   const ExtensionType extension_t,
+                                                   ccl_private float2 &uv)
+{
+  float u = uv.x;
+  float v = uv.y;
+  bool valid = kernel_image_wrap(extension_s, u) && kernel_image_wrap(extension_t, v);
+  uv = make_float2(u, v);
+  return valid;
 }
 
 /* From UV coordinates in 0..1 range, compute tile and pixel coordinates. */
@@ -113,8 +123,8 @@ kernel_image_tile_map(KernelGlobals kg,
   const int level = clamp(int(flevel), 0, tex.tile_levels - 1);
 
   /* Compute width of this mipmap level. */
-  const int width = max(1, tex.width >> level);
-  const int height = max(1, tex.height >> level);
+  const int width = image_dimension_at_mip_level(tex.width, level);
+  const int height = image_dimension_at_mip_level(tex.height, level);
 
   /* Convert coordinates to pixel space.
    * Flip Y convention for tiles to match tx files. */
@@ -141,17 +151,17 @@ kernel_image_tile_map(KernelGlobals kg,
 #ifdef __KERNEL_GPU__
     /* For GPU, mark load requested and cancel shader execution. */
     if (tile_descriptor == KERNEL_TILE_LOAD_NONE) {
-      tile_descriptor = KERNEL_TILE_LOAD_REQUEST;
-      /* Write load request for quick rejection of subsequent reads. */
-      kernel_data_write(image_texture_tile_descriptors,
-                        tex.tile_descriptor_offset + tile_offset,
-                        tile_descriptor);
       /* Set access state that will be read back to host. Using a byte
-       * instead of a bitmask avoids the need for atomics. */
+       * instead of a bitmask avoids the need for atomics.
+       *
+       * The tile descriptor is not written, as with unified memory a CPU thread
+       * may concurrently load the tile and set the descriptor. */
       kernel_data_array(
           image_texture_tile_access_state)[access_index] = KERNEL_TILE_ACCESS_REQUESTED;
+      sd->runtime_flag |= SR_CACHE_MISS;
     }
-    if (tile_descriptor == KERNEL_TILE_LOAD_REQUEST) {
+    else if (tile_descriptor == KERNEL_TILE_LOAD_IN_PROGRESS) {
+      /* For unified memory, CPU thread is loading and we have to wait. */
       sd->runtime_flag |= SR_CACHE_MISS;
     }
     return tile_descriptor;

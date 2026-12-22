@@ -224,17 +224,8 @@ struct SRT {
 )";
     string expect = R"(
 #define access_SRT_a() T_ctor_()
-#ifdef CREATE_INFO_RES_PASS_SRT
-CREATE_INFO_RES_PASS_SRT
-#endif
-#ifdef CREATE_INFO_RES_BATCH_SRT
-CREATE_INFO_RES_BATCH_SRT
-#endif
-#ifdef CREATE_INFO_RES_GEOMETRY_SRT
-CREATE_INFO_RES_GEOMETRY_SRT
-#endif
-#ifdef CREATE_INFO_RES_SHARED_VARS_SRT
-CREATE_INFO_RES_SHARED_VARS_SRT
+#ifdef CREATE_INFO_RES_SRT
+CREATE_INFO_RES_SRT
 #endif
 #line 2
 struct SRT {
@@ -288,6 +279,42 @@ struct B {
     auto [output, _, error] = process_test_string(input, shader::Language::BSL);
     EXPECT_EQ(error, "Redefinition of compilation constant 'a'");
   }
+  {
+    string input = R"(
+struct V {
+  [[compilation_constant]] const bool v;
+};
+struct SRT {
+  [[resource_table]] V vv;
+  enum E : int { A };
+
+  [[compilation_constant]] const E c;
+  [[push_constant]] [[condition(c == E::A)]] float test;
+  [[push_constant]] [[condition(c == A)]] float test2;
+};
+
+[[compute]]
+void entry([[resource_table]] [[condition(v)]] SRT &srt)
+{
+  if (srt.vv.v) [[static_branch]] {
+    if (srt.c == SRT::A) [[static_branch]] {
+      srt.test;
+    }
+    if (srt.c == SRT::E::A) [[static_branch]] {
+      srt.test2;
+    }
+  }
+}
+
+PipelineCompute test(entry, SRT{.c = SRT::A});
+PipelineCompute test_negative(entry, SRT{.c = -1});
+)";
+    auto [output, metadata, error] = process_test_string(input, shader::Language::BSL);
+    EXPECT_EQ(error, "");
+    const auto &infos = metadata.create_infos_declarations;
+    EXPECT_NE(infos[infos.size() - 2].find("COMPILATION_CONSTANT(int, c, 0)"), string::npos);
+    EXPECT_NE(infos[infos.size() - 1].find("COMPILATION_CONSTANT(int, c, -1)"), string::npos);
+  }
 }
 
 TEST(shader_tool, SrtTemplateWrapper)
@@ -300,17 +327,8 @@ struct SRT {
 )";
     string expect = R"(
 #define access_SRT_a() T_ctor_()
-#ifdef CREATE_INFO_RES_PASS_SRT
-CREATE_INFO_RES_PASS_SRT
-#endif
-#ifdef CREATE_INFO_RES_BATCH_SRT
-CREATE_INFO_RES_BATCH_SRT
-#endif
-#ifdef CREATE_INFO_RES_GEOMETRY_SRT
-CREATE_INFO_RES_GEOMETRY_SRT
-#endif
-#ifdef CREATE_INFO_RES_SHARED_VARS_SRT
-CREATE_INFO_RES_SHARED_VARS_SRT
+#ifdef CREATE_INFO_RES_SRT
+CREATE_INFO_RES_SRT
 #endif
 #line 2
 struct SRT {

@@ -728,6 +728,7 @@ IDTypeInfo IDType_ID_LS = {
     .init_data = linestyle_init_data,
     .copy_data = linestyle_copy_data,
     .free_data = linestyle_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = linestyle_foreach_id,
     .foreach_cache = nullptr,
@@ -735,6 +736,7 @@ IDTypeInfo IDType_ID_LS = {
     .foreach_working_space_color = linestyle_foreach_working_space_color,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = bke::node_tree_foreach_embedded_id,
 
     .blend_write = linestyle_blend_write,
     .blend_read_data = linestyle_blend_read_data,
@@ -920,7 +922,7 @@ LineStyleModifier *BKE_linestyle_color_modifier_copy(FreestyleLineStyle *linesty
               const_cast<LineStyleModifier *>(m));
       LineStyleColorModifier_AlongStroke *q =
           reinterpret_cast<LineStyleColorModifier_AlongStroke *>(new_m);
-      q->color_ramp = MEM_dupalloc(p->color_ramp);
+      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_CAMERA: {
@@ -929,7 +931,7 @@ LineStyleModifier *BKE_linestyle_color_modifier_copy(FreestyleLineStyle *linesty
               const_cast<LineStyleModifier *>(m));
       LineStyleColorModifier_DistanceFromCamera *q =
           reinterpret_cast<LineStyleColorModifier_DistanceFromCamera *>(new_m);
-      q->color_ramp = MEM_dupalloc(p->color_ramp);
+      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
       q->range_min = p->range_min;
       q->range_max = p->range_max;
       break;
@@ -944,7 +946,7 @@ LineStyleModifier *BKE_linestyle_color_modifier_copy(FreestyleLineStyle *linesty
       if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
         id_us_plus(id_cast<ID *>(q->target));
       }
-      q->color_ramp = MEM_dupalloc(p->color_ramp);
+      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
       q->range_min = p->range_min;
       q->range_max = p->range_max;
       break;
@@ -954,7 +956,7 @@ LineStyleModifier *BKE_linestyle_color_modifier_copy(FreestyleLineStyle *linesty
           const_cast<LineStyleModifier *>(m));
       LineStyleColorModifier_Material *q = reinterpret_cast<LineStyleColorModifier_Material *>(
           new_m);
-      q->color_ramp = MEM_dupalloc(p->color_ramp);
+      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
       q->flags = p->flags;
       q->mat_attr = p->mat_attr;
       break;
@@ -964,14 +966,14 @@ LineStyleModifier *BKE_linestyle_color_modifier_copy(FreestyleLineStyle *linesty
           const_cast<LineStyleModifier *>(m));
       LineStyleColorModifier_Tangent *q = reinterpret_cast<LineStyleColorModifier_Tangent *>(
           new_m);
-      q->color_ramp = MEM_dupalloc(p->color_ramp);
+      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
       break;
     }
     case LS_MODIFIER_NOISE: {
       LineStyleColorModifier_Noise *p = reinterpret_cast<LineStyleColorModifier_Noise *>(
           const_cast<LineStyleModifier *>(m));
       LineStyleColorModifier_Noise *q = reinterpret_cast<LineStyleColorModifier_Noise *>(new_m);
-      q->color_ramp = MEM_dupalloc(p->color_ramp);
+      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
       q->amplitude = p->amplitude;
       q->period = p->period;
       q->seed = p->seed;
@@ -983,7 +985,7 @@ LineStyleModifier *BKE_linestyle_color_modifier_copy(FreestyleLineStyle *linesty
               const_cast<LineStyleModifier *>(m));
       LineStyleColorModifier_CreaseAngle *q =
           reinterpret_cast<LineStyleColorModifier_CreaseAngle *>(new_m);
-      q->color_ramp = MEM_dupalloc(p->color_ramp);
+      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
       q->min_angle = p->min_angle;
       q->max_angle = p->max_angle;
       break;
@@ -994,7 +996,7 @@ LineStyleModifier *BKE_linestyle_color_modifier_copy(FreestyleLineStyle *linesty
               const_cast<LineStyleModifier *>(m));
       LineStyleColorModifier_Curvature_3D *q =
           reinterpret_cast<LineStyleColorModifier_Curvature_3D *>(new_m);
-      q->color_ramp = MEM_dupalloc(p->color_ramp);
+      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
       q->min_curvature = p->min_curvature;
       q->max_curvature = p->max_curvature;
       break;
@@ -2101,7 +2103,7 @@ std::optional<std::string> BKE_linestyle_path_to_color_ramp(FreestyleLineStyle *
 
     if (found) {
       char name_esc[sizeof(m.name) * 2];
-      BLI_str_escape(name_esc, m.name, sizeof(name_esc));
+      BLI_str_escape(name_esc, m.name);
       return fmt::format("color_modifiers[\"{}\"].color_ramp", name_esc);
     }
   }

@@ -10,15 +10,16 @@
 
 #pragma once
 
-#include "gpu_shader_codegen_lib.glsl"
+#include "gpu_shader_codegen_lib.bsl.hh"
 
 /* This file must replaced at runtime. The following content is only a possible implementation. */
 #pragma runtime_generated
 
 struct Closure {};
-#define CLOSURE_DEFAULT \
-  { \
-  }
+Closure closure_default()
+{
+  return {};
+}
 
 enum eObjectInfoFlag : uint32_t {
   OBJECT_SELECTED = (1u << 0u),
@@ -145,6 +146,10 @@ Closure closure_eval(KernelGlobals & /*kg*/, ShadingData & /*sd*/, ClosureDiffus
 {
   return {};
 }
+Closure closure_eval(KernelGlobals & /*kg*/, ShadingData & /*sd*/, ClosureOrenNayar /*oren_nayar*/)
+{
+  return {};
+}
 Closure closure_eval(KernelGlobals & /*kg*/, ShadingData & /*sd*/, ClosureSubsurface /*diffuse*/)
 {
   return {};
@@ -236,12 +241,7 @@ Closure closure_eval(KernelGlobals & /*kg*/,
 {
   return {};
 }
-Closure closure_eval(KernelGlobals & /*kg*/,
-                     ShadingData & /*sd*/,
-                     ClosureDiffuse /*diffuse*/,
-                     ClosureReflection /*reflection*/,
-                     ClosureReflection /*coat*/,
-                     ClosureRefraction /*refraction*/)
+Closure closure_eval(KernelGlobals & /*kg*/, ShadingData & /*sd*/, ClosureSheen /*sheen*/)
 {
   return {};
 }
@@ -303,6 +303,21 @@ float3 brdf_lut(KernelGlobals & /*kg*/,
   return float3(0.0f);
 }
 
+float3 oren_nayar_lut(const KernelGlobals & /*kg*/,
+                      const float3 /*color*/,
+                      const float /*cos_theta*/,
+                      const float /*roughness*/)
+{
+  return float3(0.0f);
+}
+
+float sheen_albedo(const KernelGlobals & /*kg*/,
+                   const float /*cos_theta*/,
+                   const float /*roughness*/)
+{
+  return 0.0f;
+}
+
 float f0_from_ior(float /*eta*/)
 {
   return 0.0f;
@@ -342,7 +357,7 @@ float ambient_occlusion_eval(const KernelGlobals & /*kg*/,
   return 0.0f;
 }
 
-/* Attribute node occlusion node. */
+/* Attribute node. */
 
 float4 attr_load_color_post(KernelGlobals & /*kg*/, float4 attr)
 {
@@ -478,12 +493,12 @@ void raycast_eval(KernelGlobals & /*kg*/,
 
 float texture_lod_bias_get(KernelGlobals & /*kg*/)
 {
-  return 0.0;
+  return 0.0f;
 }
 
 float derivative_scale_get(KernelGlobals & /*kg*/)
 {
-  return 1.0;
+  return 1.0f;
 }
 
 /* AOV Output. */

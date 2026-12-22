@@ -198,6 +198,7 @@ MetalDevice::MetalDevice(const DeviceInfo &info, Stats &stats, Profiler &profile
 
     image_bindings = [mtlDevice newBufferWithLength:8192 options:MTLResourceStorageModeShared];
     metal_mem_alloc(image_bindings);
+    create_sampler_table();
 
     launch_params_buffer = [mtlDevice newBufferWithLength:sizeof(KernelParamsMetal)
                                                   options:MTLResourceStorageModeShared];
@@ -227,6 +228,7 @@ MetalDevice::~MetalDevice()
   free_bvh();
   metal_mem_free(launch_params_buffer);
   metal_mem_free(image_bindings);
+  free_sampler_table();
   image_info.free();
   flush_delayed_free_list();
 
@@ -660,7 +662,7 @@ bool MetalDevice::max_working_set_exceeded(const size_t safety_margin) const
   /* We're allowed to allocate beyond the safe working set size, but then if all resources are made
    * resident we will get command buffer failures at render time. */
   size_t available = [mtlDevice recommendedMaxWorkingSetSize] - safety_margin;
-  return (stats.mem_used > available);
+  return (stats.mem_used.load() > available);
 }
 
 MetalDevice::MetalMem *MetalDevice::generic_alloc(device_memory &mem)
@@ -751,8 +753,9 @@ void MetalDevice::generic_free(device_memory &mem)
   }
 
   /* Host pointer should already have been freed at this point. If not we might
-   * end up freeing shared memory and can't recover original host memory. */
-  assert(mem.host_pointer == nullptr);
+   * end up freeing shared memory and can't recover original host memory.
+   * A separate host pointer remains after host_only_resize(). */
+  assert(mem.host_pointer == nullptr || mem.host_pointer != mem.shared_pointer);
 
   std::lock_guard<std::recursive_mutex> lock(metal_mem_map_mutex);
   MetalMem &mmem = *metal_mem_map.at(&mem);
@@ -1058,6 +1061,61 @@ void MetalDevice::global_free(device_memory &mem)
   }
 }
 
+void MetalDevice::create_sampler_table()
+{
+  if (sampler_bindings) {
+    return;
+  }
+
+  /* Must match ExtensionType order -> repeat, extend, clip, mirror. */
+  static const MTLSamplerAddressMode modes[4] = {MTLSamplerAddressModeRepeat,
+                                                 MTLSamplerAddressModeClampToEdge,
+                                                 MTLSamplerAddressModeClampToZero,
+                                                 MTLSamplerAddressModeMirrorRepeat};
+
+  for (int filter = 0; filter < 2; filter++) {
+    for (int ext_t = 0; ext_t < 4; ext_t++) {
+      for (int ext_s = 0; ext_s < 4; ext_s++) {
+        MTLSamplerDescriptor *desc = [[MTLSamplerDescriptor alloc] init];
+        desc.supportArgumentBuffers = true;
+        desc.minFilter = desc.magFilter = filter ? MTLSamplerMinMagFilterLinear :
+                                                   MTLSamplerMinMagFilterNearest;
+        desc.sAddressMode = modes[ext_s];
+        desc.tAddressMode = modes[ext_t];
+        desc.rAddressMode = modes[ext_s];
+        /* Index = filter * 16 + extension T * 4 + extension S */
+        sampler_states[filter * 16 + ext_t * 4 + ext_s] = [mtlDevice
+            newSamplerStateWithDescriptor:desc];
+        [desc release];
+      }
+    }
+  }
+
+  sampler_bindings = [mtlDevice newBufferWithLength:sizeof(uint64_t) * 32
+                                            options:MTLResourceStorageModeShared];
+  metal_mem_alloc(sampler_bindings);
+
+  uint64_t *table = (uint64_t *)sampler_bindings.contents;
+  /* 32 indices = 2 filters (nearest, linear) * 4 S address modes * 4 T address modes */
+  for (int i = 0; i < 32; i++) {
+    MTLResourceID resource_id = sampler_states[i].gpuResourceID;
+    table[i] = (uint64_t &)resource_id;
+  }
+}
+
+void MetalDevice::free_sampler_table()
+{
+  if (sampler_bindings) {
+    metal_mem_free(sampler_bindings);
+
+    sampler_bindings = nil;
+  }
+  for (int i = 0; i < 32; i++) {
+    [sampler_states[i] release];
+    sampler_states[i] = nil;
+  }
+}
+
 void MetalDevice::image_alloc_as_buffer(device_image &mem)
 {
   MetalDevice::MetalMem *mmem = generic_alloc(mem);
@@ -1065,12 +1123,13 @@ void MetalDevice::image_alloc_as_buffer(device_image &mem)
 
   std::lock_guard<std::recursive_mutex> lock(metal_mem_map_mutex);
 
-  /* Resize once */
+  /* Resize once. Only on the host, kernels may be executing. The device buffer is reallocated
+   * in MetalDeviceQueue::load_image_info(). */
   const uint image_info_id = mem.image_info_id;
   if (image_info_id >= image_info.size()) {
     /* Geometric growth to amortize reallocation cost. */
     const size_t new_size = max(size_t(image_info_id) + 128, image_info.size() * 2);
-    image_info.resize(new_size);
+    image_info.host_only_resize(new_size);
     image_info_id_map.resize(new_size);
   }
 
@@ -1101,10 +1160,10 @@ void MetalDevice::image_alloc(device_image &mem)
     /* General variables for both architectures */
     size_t size = mem.memory_size();
 
-    /* sampler_index maps into the GPU's constant 'metal_samplers' array */
-    uint64_t sampler_index = mem.info.extension;
+    /* sampler_index maps into the GPU's 'sampler_states' array */
+    uint64_t sampler_index = mem.info.extension_s + mem.info.extension_t * 4;
     if (mem.info.interpolation != INTERPOLATION_CLOSEST) {
-      sampler_index += 4;
+      sampler_index += 16;
     }
 
     /* Image Texture Storage */
@@ -1210,24 +1269,14 @@ void MetalDevice::image_alloc(device_image &mem)
     mmem->mtlTexture = mtlTexture;
     metal_mem_map[&mem] = std::move(mmem);
 
-    /* Resize once */
+    /* Resize once. Only on the host, kernels may be executing. The device buffers are
+     * reallocated in MetalDeviceQueue::load_image_info(). */
     const uint image_info_id = mem.image_info_id;
     if (image_info_id >= image_info.size()) {
       /* Geometric growth to amortize reallocation cost. */
       const size_t new_size = max(size_t(image_info_id) + 128, image_info.size() * 2);
-      image_info.resize(new_size);
+      image_info.host_only_resize(new_size);
       image_info_id_map.resize(new_size);
-
-      ssize_t min_buffer_length = sizeof(void *) * image_info.size();
-      if (!image_bindings || (image_bindings.length < min_buffer_length)) {
-        if (image_bindings) {
-          metal_mem_free(image_bindings);
-        }
-        image_bindings = [mtlDevice newBufferWithLength:min_buffer_length
-                                                options:MTLResourceStorageModeShared];
-
-        metal_mem_alloc(image_bindings);
-      }
     }
 
     /* Set Mapping. */
@@ -1279,11 +1328,6 @@ void MetalDevice::image_free(device_image &mem)
     erase_allocation(mem);
   }
   image_info_id_map[image_info_id] = nil;
-}
-
-bool MetalDevice::has_unified_memory_any() const
-{
-  return true;
 }
 
 unique_ptr<DeviceQueue> MetalDevice::gpu_queue_create()

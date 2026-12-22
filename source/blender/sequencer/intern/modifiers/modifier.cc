@@ -403,6 +403,7 @@ static void modifier_types_init(StripModifierTypeInfo *types[])
   INIT_TYPE(SoundEqualizer);
   INIT_TYPE(Pitch);
   INIT_TYPE(Echo);
+  INIT_TYPE(Compressor);
   INIT_TYPE(Tonemap);
   INIT_TYPE(WhiteBalance);
 #undef INIT_TYPE
@@ -426,7 +427,7 @@ StripModifierData *modifier_new(Strip *strip, const char *name, eStripModifierTy
   StripModifierData *smd;
   const StripModifierTypeInfo *smti = modifier_type_info_get(type);
 
-  smd = static_cast<StripModifierData *>(MEM_new_zeroed(smti->struct_size, "sequence modifier"));
+  smd = smti->new_data();
 
   smd->type = type;
   smd->flag |= STRIP_MODIFIER_FLAG_EXPANDED | STRIP_MODIFIER_FLAG_SHOW_PREVIEW;
@@ -447,10 +448,6 @@ StripModifierData *modifier_new(Strip *strip, const char *name, eStripModifierTy
   }
 
   modifier_unique_name(strip, smd);
-
-  if (smti->init_data) {
-    smti->init_data(smd);
-  }
 
   modifier_set_active(strip, smd);
 
@@ -481,11 +478,8 @@ bool modifier_remove(Strip *strip, StripModifierData *smd)
 
 void modifier_clear(Strip *strip)
 {
-  StripModifierData *smd, *smd_next;
-
-  for (smd = strip->modifiers.first(); smd; smd = smd_next) {
-    smd_next = smd->next;
-    modifier_free(smd);
+  for (StripModifierData &smd : strip->modifiers.items_mutable()) {
+    modifier_free(&smd);
   }
 
   strip->modifiers.clear_no_delete();
@@ -577,7 +571,9 @@ void modifier_apply_stack(ModifierApplyContext &context)
 StripModifierData *modifier_copy(Strip &strip_dst, StripModifierData *mod_src, const int flag)
 {
   const StripModifierTypeInfo *smti = modifier_type_info_get(mod_src->type);
-  StripModifierData *mod_new = MEM_dupalloc(mod_src);
+  /* Unknown types are read from files with the size of the base struct. */
+  StripModifierData *mod_new = smti ? smti->copy_data(mod_src) :
+                                      MEM_new<StripModifierData>(__func__, *mod_src);
 
   mod_new->system_properties = nullptr;
   if (mod_src->system_properties) {
@@ -585,10 +581,6 @@ StripModifierData *modifier_copy(Strip &strip_dst, StripModifierData *mod_src, c
   }
 
   mod_new->runtime = MEM_new<StripModifierDataRuntime>(__func__);
-
-  if (smti && smti->copy_data) {
-    smti->copy_data(mod_new, mod_src);
-  }
 
   BLI_addtail(&strip_dst.modifiers, mod_new);
   BLI_uniquename(&strip_dst.modifiers,
@@ -655,8 +647,9 @@ void modifier_set_active(Strip *strip, StripModifierData *smd)
 void modifier_type_panel_id(eStripModifierType type, char *r_idname)
 {
   const StripModifierTypeInfo *mti = modifier_type_info_get(type);
-  BLI_string_join(
-      r_idname, sizeof(PanelType::idname), STRIP_MODIFIER_TYPE_PANEL_PREFIX, mti->idname);
+  BLI_string_join(MutableCStr(r_idname, sizeof(PanelType::idname)),
+                  STRIP_MODIFIER_TYPE_PANEL_PREFIX,
+                  mti->idname);
 }
 
 void foreach_strip_modifier_id(Strip *strip, const FunctionRef<void(ID *)> fn)
@@ -719,7 +712,7 @@ void modifier_blend_read_data(BlendDataReader *reader, ListBaseT<StripModifierDa
     IDP_BlendDataRead(reader, &smd.system_properties);
 
     if (smd.mask_strip) {
-      BLO_read_struct(reader, Strip, &smd.mask_strip);
+      BLO_read_struct_multi_users(reader, Strip, &smd.mask_strip);
     }
 
     const StripModifierTypeInfo *smti = modifier_type_info_get(smd.type);

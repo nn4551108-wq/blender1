@@ -229,7 +229,7 @@ TEST(shader_tool, Reference)
     string input = R"(
 int b[1]; const int i = 0; auto &a = b[i]; a = 0;)";
     string expect = R"(
-int b[1]; const int i = 0;                 b[i]= 0;)";
+int b[1]; const int i = 0;                 b[i] = 0;)";
     auto [output, _, error] = process_test_local(input, Language::BSL);
     EXPECT_EQ(output, expect);
     EXPECT_EQ(error, "");
@@ -295,6 +295,169 @@ int b; int &a = ++b;)";
   }
 }
 
+TEST(shader_tool, Pointer)
+{
+  {
+    string input = R"(
+struct A { [[storage(0, read)]] const float3 *(&nor)[]; };
+
+void f(const A &srt)
+{
+  const float3 *&buf_ref = srt.nor[0];
+  const float3 *(&buf_ref2) = srt.nor[0];
+  const float3 *(&buf_ref3)[] = srt.nor;
+  const float3 *buf = srt.nor[0];
+  const float3 *b = buf, *c = buf;
+  const float3 &test = *buf;
+  float3 A = buf_ref[0];
+  float3 B = buf_ref2[1] + 1;
+  float3 C = buf_ref3[1][0] + 3;
+  float3 D = buf[1] + 4;
+  float3 E = test;
+  const float3 *F = srt.nor[0];
+  float3 G = srt.nor[0][0];
+  float H = srt.nor[0][0][0];
+  const float3 *I = *srt.nor;
+  float3 J = **srt.nor;
+  float K = (**srt.nor)[0];
+}
+)";
+    string expect = R"(
+
+#define access_A_nor() nor
+
+
+#ifdef CREATE_INFO_RES_A
+CREATE_INFO_RES_A
+#endif
+#line 2
+struct A {                                              int _pad;
+#line 2
+                                                        };
+#line 2
+A A_ctor_() {A r;r._pad=0;return r;}
+#if defined(CREATE_INFO_A)
+void f(const A  srt)
+{
+#line 9
+  const float3_ptr_ buf =     nor[0];
+  const float3_ptr_ b = buf, c = buf;
+
+  float3 A =     nor[0]._ptr[0];
+  float3 B =     nor[0]._ptr[1] + 1;
+  float3 C =     nor[1]._ptr[0] + 3;
+  float3 D = buf._ptr[1] + 4;
+  float3 E = buf._ptr[0];
+  const float3_ptr_ F =     nor[0];
+  float3 G =     nor[0]._ptr[0];
+  float H =     nor[0]._ptr[0][0];
+  const float3_ptr_ I =     nor[0];
+  float3 J =     nor[0]._ptr[0];
+  float K = (    nor[0]._ptr[0])[0];
+}
+
+#endif
+#line 25
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(output, expect);
+    EXPECT_EQ(error, "");
+  }
+  {
+    string input = R"(
+struct A { [[storage(0, read)]] const float3 *(&nor)[]; };
+
+void f(const A &srt)
+{
+  int i = 0;
+  const float3 *&r = srt.nor[i];
+}
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "Reference cannot bind to expression of non-const subscript index");
+  }
+  {
+    string input = R"(
+struct A { [[storage(0, read)]] const float3 *(&nor)[]; };
+
+void f(const A &srt)
+{
+  const float3 *&r = *srt.nor;
+  const float3 &v = **srt.nor;
+}
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "");
+  }
+  {
+    string input = R"(
+float a;
+float *b = &a;
+)";
+    auto [output, _, error] = process_test_local(input, Language::BSL);
+    EXPECT_EQ(error, "Unary operator address-of '&' is not supported");
+  }
+  {
+    string input = R"(
+struct A { [[storage(0, read)]] const float3 **(&nor)[]; };
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "Syntax Error: Expected token \"Word\" but got \"const\"");
+  }
+  {
+    string input = R"(
+struct A { [[storage(0, read)]] const float3 *(&nor)[]; };
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "");
+  }
+  {
+    string input = R"(struct S { float3 *nor; };)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "Pointer types are only allowed on 'storage' resource declaration");
+  }
+  {
+    string input = R"(struct S { [[uniform(0)]] const float4 *(&nor)[]; };)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "Pointer types are only allowed on 'storage' resource declaration");
+  }
+  {
+    string input = R"(struct S { [[push_constant]] const float4 *nor; };)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "Pointer types are only allowed on 'storage' resource declaration");
+  }
+  {
+    string input = R"(float *e, d = 0;)";
+    auto [output, _, error] = process_test_local(input, Language::BSL);
+    EXPECT_EQ(error, "Variable declaration must declare either no pointer or only pointer");
+  }
+  {
+    string input = R"(
+struct A { [[storage(0, read)]] const float3 *(&nor)[]; };
+
+void f(const A &srt)
+{
+  srt.nor + 1;
+}
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "Pointer arithmetic is not supported");
+  }
+  {
+    string input = R"(
+void f(const float *srt) {}
+)";
+    string expect = R"(
+void f(const float_ptr_ srt) {
+#line 2
+                          }
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(output, expect);
+    EXPECT_EQ(error, "");
+  }
+}
+
 TEST(shader_tool, Constexpr)
 {
   {
@@ -307,17 +470,11 @@ static constexpr int e = {{4}};
 static constexpr int f = (a + b / 2) * d - e;
 static constexpr int g = floatBitsToInt(24);
 static constexpr float h = intBitsToFloat(floatBitsToInt(24));
-int func() { return f; })";
-    string expect = R"(
-static constexpr int a= 1;
-static constexpr int b = 3;
-static constexpr int c = 3;
-static constexpr int d = 4;
-static constexpr int e = 4;
-static constexpr int f = 4;
-static constexpr int g = 1103101952;
-static constexpr float h = 24.0f;
-int func() { return 4; })";
+int func() { h; return g + f + e + d + c + b + a; })";
+    string expect = R"(#line 10
+int func() { 24.0f; return 1103101952 + 4 + 4 + 4 + 3 + 3 + 1;
+#line 10
+                                                  })";
     auto [output, _, error] = process_test_string(input, Language::BSL);
     EXPECT_EQ(output, expect);
     EXPECT_EQ(error, "");
@@ -331,11 +488,12 @@ TEST(shader_tool, ConstexprVector)
 static constexpr float3 i = float3(0, 1.5f, 2u);
 static constexpr int3 j = int3(i + int3(0, 1, 2)) + 1;
 static constexpr float3 k = i + int3(0, 1, 2);
+float3 func() { return i + j + k; }
 )";
-    string expect = R"(
-static constexpr float3 i = float3(0.0f, 1.5f, 2.0f);
-static constexpr int3 j = int3(1, 3, 5);
-static constexpr float3 k = float3(0.0f, 2.5f, 4.0f);
+    string expect = R"(#line 5
+float3 func() { return float3(0.0f, 1.5f, 2.0f) + int3(1, 3, 5) + float3(0.0f, 2.5f, 4.0f);
+#line 5
+                                  }
 )";
     auto [output, _, error] = process_test_string(input, Language::BSL);
     EXPECT_EQ(output, expect);
@@ -376,10 +534,12 @@ static constexpr int3 j = int2(0);
     string input = R"(
 static constexpr float3 a = float3(2.5f);
 static constexpr int4 b = int4(-1);
+const float3 aa = a;
+const int4 bb = b;
 )";
-    string expect = R"(
-static constexpr float3 a = float3(2.5f, 2.5f, 2.5f);
-static constexpr int4 b = int4(-1, -1, -1, -1);
+    string expect = R"(#line 4
+const float3 aa = float3(2.5f, 2.5f, 2.5f);
+const int4 bb = int4(-1, -1, -1, -1);
 )";
     auto [output, _, error] = process_test_string(input, Language::BSL);
     EXPECT_EQ(output, expect);
@@ -393,13 +553,18 @@ static constexpr float3 mul_right = v * 2.0f;
 static constexpr float3 mul_left = 2.0f * v;
 static constexpr float3 sub_scalar = 10.0f - v;
 static constexpr float3 div_scalar = v / 2.0f;
+const float3 v_ = v;
+const float3 mul_right_ = mul_right;
+const float3 mul_left_ = mul_left;
+const float3 sub_scalar_ = sub_scalar;
+const float3 div_scalar_ = div_scalar;
 )";
-    string expect = R"(
-static constexpr float3 v = float3(1.0f, 2.0f, 3.0f);
-static constexpr float3 mul_right = float3(2.0f, 4.0f, 6.0f);
-static constexpr float3 mul_left = float3(2.0f, 4.0f, 6.0f);
-static constexpr float3 sub_scalar = float3(9.0f, 8.0f, 7.0f);
-static constexpr float3 div_scalar = float3(0.5f, 1.0f, 1.5f);
+    string expect = R"(#line 7
+const float3 v_ = float3(1.0f, 2.0f, 3.0f);
+const float3 mul_right_ = float3(2.0f, 4.0f, 6.0f);
+const float3 mul_left_ = float3(2.0f, 4.0f, 6.0f);
+const float3 sub_scalar_ = float3(9.0f, 8.0f, 7.0f);
+const float3 div_scalar_ = float3(0.5f, 1.0f, 1.5f);
 )";
     auto [output, _, error] = process_test_string(input, Language::BSL);
     EXPECT_EQ(output, expect);
@@ -413,13 +578,18 @@ static constexpr int3 neg = -a;
 static constexpr int3 bit_and = int3(7, 3, 1) & int3(3, 2, 1);
 static constexpr int3 bit_or = int3(4, 2, 0) | int3(1, 1, 0);
 static constexpr int3 shift = int3(1, 2, 4) << int3(1, 2, 0);
+const int3 a_ = a;
+const int3 neg_ = neg;
+const int3 bit_and_ = bit_and;
+const int3 bit_or_ = bit_or;
+const int3 shift_ = shift;
 )";
-    string expect = R"(
-static constexpr int3 a = int3(1, -2, 3);
-static constexpr int3 neg = int3(-1, 2, -3);
-static constexpr int3 bit_and = int3(3, 2, 1);
-static constexpr int3 bit_or = int3(5, 3, 0);
-static constexpr int3 shift = int3(2, 8, 4);
+    string expect = R"(#line 7
+const int3 a_ = int3(1, -2, 3);
+const int3 neg_ = int3(-1, 2, -3);
+const int3 bit_and_ = int3(3, 2, 1);
+const int3 bit_or_ = int3(5, 3, 0);
+const int3 shift_ = int3(2, 8, 4);
 )";
     auto [output, _, error] = process_test_string(input, Language::BSL);
     EXPECT_EQ(output, expect);
@@ -433,13 +603,18 @@ static constexpr float3 v2 = float3(2.0f, 2.0f, 1.0f);
 static constexpr bool3 eq = equal(v1, v2);
 static constexpr bool3 lt = lessThan(v1, v2);
 static constexpr bool3 gte = greaterThanEqual(v1, v2);
+const float3 v1_ = v1;
+const float3 v2_ = v2;
+const bool3 eq_ = eq;
+const bool3 lt_ = lt;
+const bool3 gte_ = gte;
 )";
-    string expect = R"(
-static constexpr float3 v1 = float3(1.0f, 2.0f, 3.0f);
-static constexpr float3 v2 = float3(2.0f, 2.0f, 1.0f);
-static constexpr bool3 eq = bool3(false, true, false);
-static constexpr bool3 lt = bool3(true, false, false);
-static constexpr bool3 gte = bool3(false, true, true);
+    string expect = R"(#line 7
+const float3 v1_ = float3(1.0f, 2.0f, 3.0f);
+const float3 v2_ = float3(2.0f, 2.0f, 1.0f);
+const bool3 eq_ = bool3(false, true, false);
+const bool3 lt_ = bool3(true, false, false);
+const bool3 gte_ = bool3(false, true, true);
 )";
     auto [output, _, error] = process_test_string(input, Language::BSL);
     EXPECT_EQ(output, expect);
@@ -617,6 +792,20 @@ struct A {
 struct A {
   int a;
   int f(A a){
+    return *(this);
+  }
+};
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error, "");
+    /* Dereferencing `this` is a noop, not a buffer device address access. */
+    EXPECT_EQ(output.find(")[0]"), string::npos);
+  }
+  {
+    string input = R"(
+struct A {
+  int a;
+  int f(A a){
     return (*this)->a;
   }
 };
@@ -635,6 +824,59 @@ struct A {
 )";
     auto [output, _, error] = process_test_string(input, Language::BSL);
     EXPECT_EQ(error, "Indirection requires pointer operand ('A' invalid)");
+  }
+}
+
+TEST(shader_tool, Decltype)
+{
+  {
+    string input = R"(
+struct A {
+  float2 i;
+};
+
+int f(decltype(1 + 2.0) i, A j)
+{
+  using F = decltype(j);
+  decltype(1 + 2.0f) a = 2;
+  decltype(f(i, j)) b = 2;
+  decltype(A::i) c;
+  F d = j;
+  return 0;
+}
+)";
+    string expect = R"(
+struct A {
+  float2 i;
+};
+#line 2
+A A_ctor_() {A r;r.i=float2(0);return r;}
+#line 6
+int f(float i, A j)
+{
+
+  float a = 2;
+  int b = 2;
+  float2 c;
+  A d = j;
+  return 0;
+}
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(output, expect);
+    EXPECT_EQ(error, "");
+  }
+  {
+    string input = R"(
+int f(int i)
+{
+  auto c = decltype(i)(0);
+}
+)";
+    auto [output, _, error] = process_test_string(input, Language::BSL);
+    EXPECT_EQ(error,
+              "'decltype' is not supported inside expression, use 'using' to create an alias "
+              "instead");
   }
 }
 

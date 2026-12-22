@@ -1,4 +1,5 @@
 /* SPDX-FileCopyrightText: 2001-2002 NaN Holding BV. All rights reserved.
+ * SPDX-FileCopyrightText: 2003-2026 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
@@ -19,9 +20,12 @@
 
 #include "MOV_util.hh"
 
+#include "BKE_blender_project.hh"
 #include "BKE_colortools.hh"
 #include "BKE_image_format.hh"
+#include "BKE_main.hh"
 #include "BKE_path_templates.hh"
+#include "BKE_report.hh"
 
 #include "BLT_translation.hh"
 
@@ -40,6 +44,15 @@ void BKE_image_format_init(ImageFormatData *imf)
   BKE_color_managed_view_settings_init(&imf->view_settings, &imf->display_settings, "AgX");
 
   BKE_color_managed_colorspace_settings_init(&imf->linear_colorspace_settings);
+}
+
+void BKE_image_format_init_for_render_cache(ImageFormatData *imf)
+{
+  BKE_image_format_init(imf);
+  imf->imtype = R_IMF_IMTYPE_MULTILAYER;
+  imf->depth = R_IMF_CHAN_DEPTH_32;
+  imf->exr_codec = R_IMF_EXR_CODEC_ZIP;
+  imf->views_format = R_IMF_VIEWS_MULTIVIEW;
 }
 
 void BKE_image_format_copy(ImageFormatData *imf_dst, const ImageFormatData *imf_src)
@@ -144,6 +157,11 @@ void BKE_image_format_set(ImageFormatData *imf, ID *owner_id, const char imtype)
   /* ensure depth and color settings match */
   if ((imf->color_mode == ImColorMode::BW) && !(chan_flag & IMA_CHAN_FLAG_BW)) {
     imf->color_mode = ImColorMode::RGBA;
+  }
+  if ((imf->color_mode == ImColorMode::BW_A) && !(chan_flag & IMA_CHAN_FLAG_BW_A)) {
+    imf->color_mode = (chan_flag & IMA_CHAN_FLAG_RGBA) ? ImColorMode::RGBA :
+                      (chan_flag & IMA_CHAN_FLAG_BW)   ? ImColorMode::BW :
+                                                         ImColorMode::RGB;
   }
   if ((imf->color_mode == ImColorMode::RGBA) && !(chan_flag & IMA_CHAN_FLAG_RGBA)) {
     imf->color_mode = ImColorMode::RGB;
@@ -385,6 +403,18 @@ char BKE_imtype_valid_channels(const char imtype)
       break;
   }
 
+  /* BW + Alpha. */
+  switch (imtype) {
+    case R_IMF_IMTYPE_PNG:
+    case R_IMF_IMTYPE_TARGA:
+    case R_IMF_IMTYPE_RAWTGA:
+    case R_IMF_IMTYPE_TIFF:
+    case R_IMF_IMTYPE_IRIS:
+    case R_IMF_IMTYPE_JP2:
+      chan_flag |= IMA_CHAN_FLAG_BW_A;
+      break;
+  }
+
   return chan_flag;
 }
 
@@ -609,43 +639,33 @@ int BKE_image_path_ext_from_imformat(const ImageFormatData *im_format,
   return image_path_ext_from_imformat_impl(im_format->imtype, im_format, r_ext);
 }
 
-int BKE_image_path_ext_from_imtype(const char imtype, const char *r_ext[BKE_IMAGE_PATH_EXT_MAX])
-{
-  return image_path_ext_from_imformat_impl(imtype, nullptr, r_ext);
-}
-
-static bool do_ensure_image_extension(char *filepath,
-                                      const size_t filepath_maxncpy,
+static bool do_ensure_image_extension(MutableCStr filepath,
                                       const char imtype,
                                       const ImageFormatData *im_format)
 {
   const char *ext_array[BKE_IMAGE_PATH_EXT_MAX];
   int ext_array_num = image_path_ext_from_imformat_impl(imtype, im_format, ext_array);
-  if (ext_array_num && !BLI_path_extension_check_array(filepath, ext_array)) {
+  if (ext_array_num && !BLI_path_extension_check_array(filepath.data(), ext_array)) {
     /* Removing *any* extension may remove part of the user defined name (if they include '.')
      * however in the case there is already a known image extension,
      * remove it to avoid`.png.tga`, for example. */
-    if (BLI_path_extension_check_array(filepath, imb_ext_image)) {
-      return BLI_path_extension_replace(filepath, filepath_maxncpy, ext_array[0]);
+    if (BLI_path_extension_check_array(filepath.data(), imb_ext_image)) {
+      return BLI_path_extension_replace(filepath, ext_array[0]);
     }
-    return BLI_path_extension_ensure(filepath, filepath_maxncpy, ext_array[0]);
+    return BLI_path_extension_ensure(filepath, ext_array[0]);
   }
 
   return false;
 }
 
-int BKE_image_path_ext_from_imformat_ensure(char *filepath,
-                                            const size_t filepath_maxncpy,
-                                            const ImageFormatData *im_format)
+int BKE_image_path_ext_from_imformat_ensure(MutableCStr filepath, const ImageFormatData *im_format)
 {
-  return do_ensure_image_extension(filepath, filepath_maxncpy, im_format->imtype, im_format);
+  return do_ensure_image_extension(filepath, im_format->imtype, im_format);
 }
 
-int BKE_image_path_ext_from_imtype_ensure(char *filepath,
-                                          const size_t filepath_maxncpy,
-                                          const char imtype)
+int BKE_image_path_ext_from_imtype_ensure(MutableCStr filepath, const char imtype)
 {
-  return do_ensure_image_extension(filepath, filepath_maxncpy, imtype, nullptr);
+  return do_ensure_image_extension(filepath, imtype, nullptr);
 }
 
 static Vector<path_templates::Error> do_makepicstring(
@@ -667,7 +687,7 @@ static Vector<path_templates::Error> do_makepicstring(
 
   if (template_variables) {
     const Vector<path_templates::Error> variable_errors = BKE_path_apply_template(
-        filepath, FILE_MAX, *template_variables);
+        MutableCStr(filepath, FILE_MAX), *template_variables);
     if (!variable_errors.is_empty()) {
       return variable_errors;
     }
@@ -676,22 +696,22 @@ static Vector<path_templates::Error> do_makepicstring(
   BLI_path_abs(filepath, relbase);
 
   if (use_frames) {
-    BLI_path_frame(filepath, FILE_MAX, frame, 4);
+    BLI_path_frame(MutableCStr(filepath, FILE_MAX), frame, 4);
   }
   else {
     /* Avoid empty filename if there is no frame and only a directory was specified. */
     const size_t len = strlen(filepath);
     if (len && BLI_path_slash_is_native_compat(filepath[len - 1])) {
-      BLI_path_suffix(filepath, FILE_MAX, DATA_("Untitled"), "");
+      BLI_path_suffix(MutableCStr(filepath, FILE_MAX), DATA_("Untitled"), "");
     }
   }
 
   if (suffix) {
-    BLI_path_suffix(filepath, FILE_MAX, suffix, "");
+    BLI_path_suffix(MutableCStr(filepath, FILE_MAX), suffix, "");
   }
 
   if (use_ext) {
-    do_ensure_image_extension(filepath, FILE_MAX, imtype, im_format);
+    do_ensure_image_extension(MutableCStr(filepath, FILE_MAX), imtype, im_format);
   }
 
   return {};
@@ -741,6 +761,54 @@ Vector<path_templates::Error> BKE_image_path_from_imtype(
                           use_ext,
                           use_frames,
                           suffix);
+}
+
+bool BKE_image_path_from_render_output(const Main *bmain,
+                                       const Scene *scene,
+                                       const RenderData *rd,
+                                       const int frame,
+                                       const ImageFormatData *format,
+                                       const bool use_frames,
+                                       const char *suffix,
+                                       ReportList *reports,
+                                       char *r_filepath)
+{
+  return BKE_blender_project_read_callback(bmain, [&](const bke::BlenderProject *project) {
+    return BKE_image_path_from_render_output_ex(
+        bmain, project, scene, rd, frame, format, use_frames, suffix, reports, r_filepath);
+  });
+}
+
+bool BKE_image_path_from_render_output_ex(const Main *bmain,
+                                          const bke::BlenderProject *project,
+                                          const Scene *scene,
+                                          const RenderData *rd,
+                                          const int frame,
+                                          const ImageFormatData *format,
+                                          const bool use_frames,
+                                          const char *suffix,
+                                          ReportList *reports,
+                                          char *r_filepath)
+{
+  path_templates::VariableMap template_variables;
+  BKE_add_template_variables_general(template_variables, &scene->id, project);
+  BKE_add_template_variables_for_render_path(template_variables, *scene);
+
+  const Vector<path_templates::Error> errors = BKE_image_path_from_imformat(
+      r_filepath,
+      rd->pic,
+      BKE_main_blendfile_path(bmain),
+      &template_variables,
+      frame,
+      format,
+      (rd->scemode & R_EXTENSION) != 0,
+      use_frames,
+      suffix);
+  if (!errors.is_empty()) {
+    BKE_report_path_template_errors(reports, RPT_ERROR, rd->pic, errors);
+    return false;
+  }
+  return true;
 }
 
 /* ImBuf Conversion */
@@ -1108,16 +1176,6 @@ bool BKE_image_format_is_byte(const ImageFormatData *imf)
 }
 
 /* Color Management */
-
-void BKE_image_format_color_management_copy(ImageFormatData *imf, const ImageFormatData *imf_src)
-{
-  BKE_color_managed_view_settings_free(&imf->view_settings);
-
-  BKE_color_managed_display_settings_copy(&imf->display_settings, &imf_src->display_settings);
-  BKE_color_managed_view_settings_copy(&imf->view_settings, &imf_src->view_settings);
-  BKE_color_managed_colorspace_settings_copy(&imf->linear_colorspace_settings,
-                                             &imf_src->linear_colorspace_settings);
-}
 
 void BKE_image_format_color_management_copy_from_scene(ImageFormatData *imf, const Scene *scene)
 {

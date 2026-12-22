@@ -26,7 +26,7 @@ namespace nodes::node_shader_tex_sky_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Vector>("Vector"_ustr).hide_value();
+  b.add_input<decl::Vector>("Vector"_ustr).default_input_type(NODE_DEFAULT_INPUT_GENERATED);
   b.add_output<decl::Color>("Color"_ustr).no_muted_links();
 }
 
@@ -391,8 +391,10 @@ void register_node_type_sh_tex_sky()
   ntype.draw_buttons = file_ns::node_shader_buts_tex_sky;
   ntype.default_width = bke::NodeWidth::_160;
   ntype.initfunc = file_ns::node_shader_init_tex_sky;
-  bke::node_type_storage(
-      ntype, "NodeTexSky", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeTexSky",
+                         node_free_standard_storage<NodeTexSky>,
+                         node_copy_standard_storage<NodeTexSky>);
   ntype.gpu_fn = file_ns::node_shader_gpu_tex_sky;
   ntype.updatefunc = file_ns::node_shader_update_sky;
   ntype.gather_link_search_ops = file_ns::node_gather_link_searches;

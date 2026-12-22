@@ -31,6 +31,7 @@ struct TransformOrientation;
 struct TransformOrientationSlot;
 struct UnitSettings;
 struct ViewLayer;
+struct ImBufMetadata;
 
 enum eSceneCopyMethod {
   SCE_COPY_NEW = 0,
@@ -214,6 +215,9 @@ struct ScenePlaybackRange {
 ScenePlaybackRange BKE_scene_get_playback_range(const Scene *scene);
 /**
  * Clamps the current frame to be between the playback bounds which can be the preview range.
+ *
+ * Use #ED_scene_frame_clamp_for_playback to get playback bounds that depend on whether the scene
+ * is instantiated in an existing sequencer editor in the workspace or not.
  */
 void BKE_scene_frame_clamp_for_playback(Scene *scene, bool is_playing_forward);
 
@@ -334,6 +338,10 @@ int BKE_scene_multiview_num_videos_get(const RenderData *rd, const ImageFormatDa
  * Calculate the final pixels-per-meter, from the scenes PPM & aspect data.
  */
 void BKE_scene_ppm_get(const RenderData *rd, double r_ppm[2]);
+void BKE_scene_image_metadata_get(const RenderData *rd, ImBufMetadata *meta);
+
+/** Swap the runtime render slots, Render Result and Viewer images, and adjust image owners. */
+void BKE_scene_render_images_swap(Scene &scene_a, Scene &scene_b);
 
 /* depsgraph */
 void BKE_scene_allocate_depsgraph_hash(Scene *scene);

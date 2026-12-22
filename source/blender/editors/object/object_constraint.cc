@@ -53,6 +53,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_path.hh"
@@ -567,7 +568,6 @@ static const EnumPropertyItem constraint_owner_items[] = {
      "Object",
      "Edit a constraint on the active object"},
     {EDIT_CONSTRAINT_OWNER_BONE, "BONE", 0, "Bone", "Edit a constraint on the active bone"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static bool edit_constraint_poll_generic(bContext *C,
@@ -610,20 +610,27 @@ static bool edit_constraint_liboverride_allowed_poll(bContext *C)
 
 static void edit_constraint_properties(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-  prop = RNA_def_string(
-      ot->srna, "constraint", nullptr, MAX_NAME, "Constraint", "Name of the constraint to edit");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_enum(
-      ot->srna, "owner", constraint_owner_items, 0, "Owner", "The owner of this constraint");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("constraint")
+      .label("Constraint")
+      .description("Name of the constraint to edit")
+      .maxlength(MAX_NAME)
+      .hidden();
+  srna.add_enum("owner")
+      .label("Owner")
+      .description("The owner of this constraint")
+      .items(constraint_owner_items)
+      .hidden();
 }
 
 static void edit_constraint_report_property(wmOperatorType *ot)
 {
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "report", false, "Report", "Create a notification after the operation");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("report")
+      .label("Report")
+      .description("Create a notification after the operation")
+      .hidden()
+      .skip_save();
 }
 
 static bool edit_constraint_invoke_properties(bContext *C,
@@ -1122,24 +1129,17 @@ void CONSTRAINT_OT_followpath_path_animate(wmOperatorType *ot)
 
   /* props */
   edit_constraint_properties(ot);
-  RNA_def_int(ot->srna,
-              "frame_start",
-              1,
-              MINAFRAME,
-              MAXFRAME,
-              "Start Frame",
-              "First frame of path animation",
-              MINAFRAME,
-              MAXFRAME);
-  RNA_def_int(ot->srna,
-              "length",
-              100,
-              0,
-              MAXFRAME,
-              "Length",
-              "Number of frames that path animation should take",
-              0,
-              MAXFRAME);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("frame_start")
+      .label("Start Frame")
+      .description("First frame of path animation")
+      .default_value(1)
+      .range(MINAFRAME, MAXFRAME);
+  srna.add_int("length")
+      .label("Length")
+      .description("Number of frames that path animation should take")
+      .default_value(100)
+      .range(0, MAXFRAME);
 }
 
 /** \} */
@@ -1411,6 +1411,74 @@ void constraint_copy_for_pose(Main *bmain, Object *ob_dst, bPoseChannel *pchan, 
 
   constraint_dependency_tag_update(bmain, ob_dst, con);
   WM_main_add_notifier(NC_OBJECT | ND_CONSTRAINT | NA_ADDED, ob_dst);
+}
+
+void constraint_remove_all(Main *bmain, Object *ob, ListBaseT<bConstraint> *constraints)
+{
+  bool is_any_ik = false;
+
+  for (bConstraint &con : constraints->items_mutable()) {
+    is_any_ik |= ELEM(con.type, CONSTRAINT_TYPE_KINEMATIC, CONSTRAINT_TYPE_SPLINEIK);
+    BKE_constraint_remove_ex(constraints, ob, &con);
+  }
+
+  if (is_any_ik) {
+    /* This is only relevant when handling bone constraints. */
+    BIK_clear_data(ob->pose);
+  }
+
+  constraint_update(bmain, ob);
+  DEG_relations_tag_update(bmain);
+
+  WM_main_add_notifier(NC_OBJECT | ND_CONSTRAINT | NA_REMOVED, ob);
+}
+
+void constraint_remove(Main *bmain,
+                       Object *ob,
+                       ListBaseT<bConstraint> *constraints,
+                       ReportList *reports,
+                       Span<int> indices)
+{
+  bool is_any_ik = false;
+
+  blender::Vector<int> sorted(indices);
+  std::sort(sorted.begin(), sorted.end());
+  /* Make all indices unique, and resize the vector to the new index count. */
+  sorted.resize(std::unique(sorted.begin(), sorted.end()) - sorted.begin());
+
+  indices = sorted.as_span();
+
+  if (indices.first() < 0 || indices.last() >= constraints->count()) {
+    BKE_report(reports, RPT_ERROR_INVALID_INPUT, "Indices must be in range");
+    return;
+  }
+
+  /* Construct a list of constraints to remove, visiting each constraint only once. */
+  Vector<bConstraint *> to_be_removed;
+  for (const auto &[index, constraint] : constraints->enumerate()) {
+    if (indices.is_empty()) {
+      break;
+    }
+    if (index != indices[0]) {
+      continue;
+    }
+    to_be_removed.append(&constraint);
+    indices = indices.drop_front(1);
+  }
+  /* Remove the listed constraints. */
+  for (bConstraint *constraint : to_be_removed) {
+    is_any_ik |= ELEM(constraint->type, CONSTRAINT_TYPE_KINEMATIC, CONSTRAINT_TYPE_SPLINEIK);
+    BKE_constraint_remove_ex(constraints, ob, constraint);
+  }
+
+  if (is_any_ik) {
+    BIK_clear_data(ob->pose);
+  }
+
+  constraint_update(bmain, ob);
+  DEG_relations_tag_update(bmain);
+
+  WM_main_add_notifier(NC_OBJECT | ND_CONSTRAINT | NA_REMOVED, ob);
 }
 
 /** \} */
@@ -1988,15 +2056,11 @@ void CONSTRAINT_OT_move_to_index(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
   edit_constraint_properties(ot);
-  RNA_def_int(ot->srna,
-              "index",
-              0,
-              0,
-              INT_MAX,
-              "Index",
-              "The index to move the constraint to",
-              0,
-              INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("index")
+      .label("Index")
+      .description("The index to move the constraint to")
+      .range(0, INT_MAX);
 }
 
 /** \} */
@@ -2451,7 +2515,7 @@ static wmOperatorStatus constraint_add_exec(bContext *C,
 static wmOperatorStatus object_constraint_add_exec(bContext *C, wmOperator *op)
 {
   Object *ob = context_active_object(C);
-  eBConstraint_Types type = eBConstraint_Types(RNA_enum_get(op->ptr, "type"));
+  eBConstraint_Types type = RNA_enum_get<eBConstraint_Types>(op->ptr, "type");
   short with_targets = 0;
 
   if (!ob) {
@@ -2473,7 +2537,7 @@ static wmOperatorStatus object_constraint_add_exec(bContext *C, wmOperator *op)
 static wmOperatorStatus pose_constraint_add_exec(bContext *C, wmOperator *op)
 {
   Object *ob = BKE_object_pose_armature_get(context_active_object(C));
-  eBConstraint_Types type = eBConstraint_Types(RNA_enum_get(op->ptr, "type"));
+  eBConstraint_Types type = RNA_enum_get<eBConstraint_Types>(op->ptr, "type");
   short with_targets = 0;
 
   if (!ob) {
@@ -2494,26 +2558,18 @@ static wmOperatorStatus pose_constraint_add_exec(bContext *C, wmOperator *op)
 /* ------------------ */
 
 /* Filters constraints that are only compatible with bones */
-static const EnumPropertyItem *object_constraint_add_itemf(bContext * /*C*/,
-                                                           PointerRNA * /*ptr*/,
-                                                           PropertyRNA * /*prop*/,
-                                                           bool *r_free)
+static Span<EnumPropertyItem> object_constraint_add_itemf(bContext * /*C*/,
+                                                          PointerRNA * /*ptr*/,
+                                                          PropertyRNA * /*prop*/,
+                                                          Vector<EnumPropertyItem> &r_items)
 {
-  const EnumPropertyItem *item = rna_enum_constraint_type_items;
-  EnumPropertyItem *object_constraint_items = nullptr;
-  int totitem = 0;
-
-  while (item->identifier) {
-    if (!ELEM(item->value, CONSTRAINT_TYPE_KINEMATIC, CONSTRAINT_TYPE_SPLINEIK)) {
-      RNA_enum_item_add(&object_constraint_items, &totitem, item);
+  for (const EnumPropertyItem &item : rna_enum_constraint_type_items) {
+    if (!ELEM(item.value, CONSTRAINT_TYPE_KINEMATIC, CONSTRAINT_TYPE_SPLINEIK)) {
+      r_items.append(item);
     }
-    item++;
   }
 
-  RNA_enum_item_end(&object_constraint_items, &totitem);
-  *r_free = true;
-
-  return object_constraint_items;
+  return r_items;
 }
 
 void OBJECT_OT_constraint_add(wmOperatorType *ot)
@@ -2534,8 +2590,11 @@ void OBJECT_OT_constraint_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(ot->srna, "type", rna_enum_dummy_NULL_items, 0, "Type", "");
-  RNA_def_enum_funcs(prop, object_constraint_add_itemf);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("type")
+             .label("Type")
+             .items(rna_enum_dummy_NULL_items)
+             .items_func(object_constraint_add_itemf);
   ot->prop = prop;
 }
 
@@ -2565,8 +2624,11 @@ void OBJECT_OT_constraint_add_with_targets(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(ot->srna, "type", rna_enum_dummy_NULL_items, 0, "Type", "");
-  RNA_def_enum_funcs(prop, object_constraint_add_itemf);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("type")
+             .label("Type")
+             .items(rna_enum_dummy_NULL_items)
+             .items_func(object_constraint_add_itemf);
   ot->prop = prop;
 }
 
@@ -2586,7 +2648,9 @@ void POSE_OT_constraint_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", rna_enum_constraint_type_items, 1, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop =
+      srna.add_enum("type").label("Type").items(rna_enum_constraint_type_items).default_value(1);
 }
 
 void POSE_OT_constraint_add_with_targets(wmOperatorType *ot)
@@ -2607,7 +2671,9 @@ void POSE_OT_constraint_add_with_targets(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", rna_enum_constraint_type_items, 1, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop =
+      srna.add_enum("type").label("Type").items(rna_enum_constraint_type_items).default_value(1);
 }
 
 /** \} */
@@ -2708,11 +2774,11 @@ void POSE_OT_ik_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(ot->srna,
-                  "with_targets",
-                  true,
-                  "With Targets",
-                  "Assign IK Constraint with targets derived from the select bones/objects");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("with_targets")
+      .label("With Targets")
+      .description("Assign IK Constraint with targets derived from the select bones/objects")
+      .default_value(true);
 }
 
 /** \} */

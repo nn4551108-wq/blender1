@@ -7,6 +7,7 @@
  */
 
 #include "BLI_listbase.hh"
+#include "BLI_math_color_c.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_math_matrix_types.hh"
@@ -150,7 +151,7 @@ struct RulerInfo {
 /* Ruler Item (two or three points) */
 
 struct RulerItem {
-  wmGizmo gz;
+  wmGizmo gizmo;
 
   /** World-space coords, middle being optional. */
   float3x3 co;
@@ -176,7 +177,7 @@ static RulerItem *ruler_item_add(wmGizmoGroup *gzgroup)
   const wmGizmoType *gzt_ruler = WM_gizmotype_find("VIEW3D_GT_ruler_item", true);
   RulerItem *ruler_item = reinterpret_cast<RulerItem *>(
       WM_gizmo_new_ptr(gzt_ruler, gzgroup, nullptr));
-  WM_gizmo_set_flag(&ruler_item->gz, WM_GIZMO_DRAW_MODAL, true);
+  WM_gizmo_set_flag(&ruler_item->gizmo, WM_GIZMO_DRAW_MODAL, true);
   return ruler_item;
 }
 
@@ -186,34 +187,34 @@ static void ruler_item_remove(bContext *C, wmGizmoGroup *gzgroup, RulerItem *rul
   if (ruler_info->item_active == ruler_item) {
     ruler_info->item_active = nullptr;
   }
-  WM_gizmo_unlink(&gzgroup->gizmos, gzgroup->parent_gzmap, &ruler_item->gz, C);
+  WM_gizmo_unlink(&gzgroup->gizmos, gzgroup->parent_gzmap, &ruler_item->gizmo, C);
 }
 
-static void ruler_item_as_string(
-    RulerItem *ruler_item, const UnitSettings &unit, char *numstr, size_t numstr_maxncpy, int prec)
+static void ruler_item_as_string(RulerItem *ruler_item,
+                                 const UnitSettings &unit,
+                                 MutableCStr numstr,
+                                 int prec)
 {
   if (ruler_item->flag & RULERITEM_USE_ANGLE) {
     const float ruler_angle = angle_v3v3v3(
         ruler_item->co[0], ruler_item->co[1], ruler_item->co[2]);
 
     if (unit.system == USER_UNIT_NONE) {
-      BLI_snprintf_utf8(
-          numstr, numstr_maxncpy, "%.*f" BLI_STR_UTF8_DEGREE_SIGN, prec, RAD2DEGF(ruler_angle));
+      SNPRINTF_UTF8(numstr, "%.*f" BLI_STR_UTF8_DEGREE_SIGN, prec, RAD2DEGF(ruler_angle));
     }
     else {
       BKE_unit_value_as_string(
-          numstr, numstr_maxncpy, double(ruler_angle), prec, B_UNIT_ROTATION, unit, false, true);
+          numstr, double(ruler_angle), prec, B_UNIT_ROTATION, unit, false, true);
     }
   }
   else {
     const float ruler_len = len_v3v3(ruler_item->co[0], ruler_item->co[2]);
 
     if (unit.system == USER_UNIT_NONE) {
-      BLI_snprintf_utf8(numstr, numstr_maxncpy, "%.*f", prec, ruler_len);
+      SNPRINTF_UTF8(numstr, "%.*f", prec, ruler_len);
     }
     else {
-      BKE_unit_value_as_string_scaled(
-          numstr, numstr_maxncpy, ruler_len, prec, B_UNIT_LENGTH, unit, false, true);
+      BKE_unit_value_as_string_scaled(numstr, ruler_len, prec, B_UNIT_LENGTH, unit, false, true);
     }
   }
 }
@@ -339,7 +340,7 @@ static bool view3d_ruler_item_mousemove(const bContext *C,
   float dist_px = MVAL_MAX_PX_DIST * U.pixelsize; /* snap dist */
 
   if (ruler_item) {
-    RulerInteraction *inter = static_cast<RulerInteraction *>(ruler_item->gz.interaction_data);
+    RulerInteraction *inter = static_cast<RulerInteraction *>(ruler_item->gizmo.interaction_data);
     float3 &co = ruler_item->co[inter->co_index];
     eSnapMode *snap_source_type = &ruler_item->snap_type[inter->co_index];
     /* restore the initial depth */
@@ -551,7 +552,7 @@ static bool view3d_ruler_to_gpencil(bContext *C, wmGizmoGroup *gzgroup)
   BKE_annotations_free_strokes(gpf);
 
   for (ruler_item = gzgroup_ruler_item_first_get(gzgroup); ruler_item;
-       ruler_item = reinterpret_cast<RulerItem *>(ruler_item->gz.next))
+       ruler_item = reinterpret_cast<RulerItem *>(ruler_item->gizmo.next))
   {
     bGPDspoint *pt;
     int j;
@@ -708,9 +709,8 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
   GPU_line_smooth(true);
   GPU_line_width(1.0f);
 
-  BLF_enable(blf_mono_font, BLF_ROTATION);
-  BLF_size(blf_mono_font, 14.0f * UI_SCALE_FAC);
-  BLF_rotation(blf_mono_font, 0.0f);
+  BLFStyle font_style = BLF_default_mono_style();
+  font_style.size = 14.0f * UI_SCALE_FAC;
 
   ui::theme::get_color_3ubv(TH_TEXT, color_text);
   ui::theme::get_color_3ubv(TH_WIRE, color_wire);
@@ -910,9 +910,9 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
     float posit[2];
     const int prec = 2; /* XXX, todo, make optional */
 
-    ruler_item_as_string(ruler_item, unit, numstr, sizeof(numstr), prec);
+    ruler_item_as_string(ruler_item, unit, numstr, prec);
 
-    BLF_width_and_height(blf_mono_font, numstr, sizeof(numstr), &numstr_size[0], &numstr_size[1]);
+    BLF_width_and_height(font_style, numstr, &numstr_size[0], &numstr_size[1]);
 
     /* Center text. */
     posit[0] = co_ss[1][0] - (numstr_size[0] / 2.0f);
@@ -941,10 +941,10 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
 
     /* draw text */
     if (proj_ok[1]) {
-      BLF_color3ubv(blf_mono_font, color_text);
-      BLF_position(blf_mono_font, posit[0], posit[1], 0.0f);
-      BLF_rotation(blf_mono_font, 0.0f);
-      BLF_draw(blf_mono_font, numstr, sizeof(numstr));
+      BLFDrawParams params;
+      rgb_uchar_to_float(params.color, color_text);
+      params.position = float3(posit[0], posit[1], 0.0f);
+      BLF_draw(font_style, params, numstr);
     }
   }
   else {
@@ -990,9 +990,9 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
     const int prec = 6; /* XXX, todo, make optional */
     float2 posit;
 
-    ruler_item_as_string(ruler_item, unit, numstr, sizeof(numstr), prec);
+    ruler_item_as_string(ruler_item, unit, numstr, prec);
 
-    BLF_width_and_height(blf_mono_font, numstr, sizeof(numstr), &numstr_size[0], &numstr_size[1]);
+    BLF_width_and_height(font_style, numstr, &numstr_size[0], &numstr_size[1]);
 
     posit = (co_ss[0] + co_ss[2]) / 2.0f;
 
@@ -1030,15 +1030,14 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
 
     /* draw text */
     if (proj_ok[0] && proj_ok[2]) {
-      BLF_color3ubv(blf_mono_font, color_text);
-      BLF_position(blf_mono_font, posit[0], posit[1], 0.0f);
-      BLF_draw(blf_mono_font, numstr, sizeof(numstr));
+      BLFDrawParams params;
+      rgb_uchar_to_float(params.color, color_text);
+      params.position = float3(posit[0], posit[1], 0.0f);
+      BLF_draw(font_style, params, numstr);
     }
   }
 
   GPU_line_smooth(false);
-
-  BLF_disable(blf_mono_font, BLF_ROTATION);
 
   GPU_matrix_pop();
   GPU_matrix_pop_projection();
@@ -1286,7 +1285,7 @@ void VIEW3D_GT_ruler_item(wmGizmoType *gzt)
   gzt->exit = gizmo_ruler_exit;
   gzt->cursor_get = gizmo_ruler_cursor_get;
 
-  gzt->struct_size = sizeof(RulerItem);
+  gzt->set_struct_type<RulerItem>();
 }
 
 /** \} */
@@ -1390,12 +1389,12 @@ static wmOperatorStatus view3d_ruler_add_invoke(bContext *C, wmOperator *op, con
   ruler_item = ruler_item_add(gzgroup);
 
   /* This is a little weak, but there is no real good way to tweak directly. */
-  WM_gizmo_highlight_set(gzmap, &ruler_item->gz);
+  WM_gizmo_highlight_set(gzmap, &ruler_item->gizmo);
   const wmOperatorStatus status = WM_operator_name_call(
       C, "GIZMOGROUP_OT_gizmo_tweak", wm::OpCallContext::InvokeRegionWin, nullptr, event);
   if (status == OPERATOR_RUNNING_MODAL) {
     RulerInfo *ruler_info = static_cast<RulerInfo *>(gzgroup->customdata);
-    RulerInteraction *inter = static_cast<RulerInteraction *>(ruler_item->gz.interaction_data);
+    RulerInteraction *inter = static_cast<RulerInteraction *>(ruler_item->gizmo.interaction_data);
     Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
     inter->co_index = 0;
 
@@ -1416,7 +1415,7 @@ static wmOperatorStatus view3d_ruler_add_invoke(bContext *C, wmOperator *op, con
                           ruler_item->snap_type[inter->co_index]);
 
     copy_v3_v3(ruler_item->co[2], ruler_item->co[0]);
-    ruler_item->gz.highlight_part = inter->co_index = 2;
+    ruler_item->gizmo.highlight_part = inter->co_index = 2;
   }
   return OPERATOR_FINISHED;
 }

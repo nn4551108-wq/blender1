@@ -9,12 +9,10 @@
 #include "COM_domain.hh"
 #include "COM_implicit_input_operation.hh"
 #include "COM_input_descriptor.hh"
-#include "COM_operation.hh"
+#include "COM_input_operation.hh"
 #include "COM_result.hh"
 
 namespace blender::compositor {
-
-const StringRef ImplicitInputOperation::output_identifier_ = StringRef("Output");
 
 static ResultType get_implicit_input_result_type(const ImplicitInputType implicit_input)
 {
@@ -31,9 +29,9 @@ static ResultType get_implicit_input_result_type(const ImplicitInputType implici
 
 ImplicitInputOperation::ImplicitInputOperation(Context &context,
                                                const ImplicitInputType implicit_input)
-    : Operation(context), implicit_input_(implicit_input)
+    : InputOperation(context), implicit_input_(implicit_input)
 {
-  this->populate_result(output_identifier_, get_implicit_input_result_type(implicit_input));
+  this->populate_result(get_implicit_input_result_type(implicit_input));
 }
 
 void ImplicitInputOperation::execute()
@@ -42,7 +40,8 @@ void ImplicitInputOperation::execute()
 
   switch (implicit_input_) {
     case ImplicitInputType::UniformImageCoordinates: {
-      const Domain domain = this->context().get_compositing_domain();
+      const Domain domain =
+          ImplicitInputOperation::get_domain(this->context(), implicit_input_).value();
       const Result &uniform_coordinates = this->context().cache_manager().image_coordinates.get(
           this->context(), domain, CoordinatesType::Uniform);
       result.share_data(uniform_coordinates);
@@ -56,17 +55,12 @@ void ImplicitInputOperation::execute()
   }
 }
 
-Result &ImplicitInputOperation::get_result()
-{
-  return Operation::get_result(output_identifier_);
-}
-
 std::optional<Domain> ImplicitInputOperation::get_domain(const Context &context,
                                                          const ImplicitInputType implicit_input)
 {
   switch (implicit_input) {
     case ImplicitInputType::UniformImageCoordinates:
-      return context.get_compositing_domain();
+      return context.get_compositing_domain().realize_transformation();
     case ImplicitInputType::SceneFrame:
       return std::nullopt;
   }

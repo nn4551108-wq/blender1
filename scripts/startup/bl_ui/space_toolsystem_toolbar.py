@@ -160,6 +160,11 @@ class _defs_view3d_generic:
                 kmi_to_string_or_none(kmi_add),
                 kmi_to_string_or_none(kmi_remove),
             )
+
+        def draw_settings(context, layout, _tool):
+            tool_settings = context.tool_settings
+            layout.prop(tool_settings, "snap_elements_tool")
+
         return dict(
             idname="builtin.measure",
             label="Measure",
@@ -167,6 +172,7 @@ class _defs_view3d_generic:
             icon="ops.view3d.ruler",
             widget="VIEW3D_GGT_ruler",
             keymap="3D View Tool: Measure",
+            draw_settings=draw_settings,
         )
 
 
@@ -606,6 +612,12 @@ class _defs_view3d_add:
     def cube_add():
         def draw_settings(context, layout, tool, *, extra=False):
             show_extra = _defs_view3d_add.draw_settings_interactive_add(layout, context.tool_settings, tool, extra)
+            if extra:
+                return
+
+            props = tool.operator_properties("mesh.primitive_cube_add")
+            layout.prop(props, "subdivisions")
+
             if show_extra:
                 layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
 
@@ -631,8 +643,20 @@ class _defs_view3d_add:
                 return
 
             props = tool.operator_properties("mesh.primitive_cone_add")
+
+            # Use triangle fans in Sculpt Mode so the caps can be subdivided for sculpting.
+            # Keep the standard n-gon default in other modes, unless explicitly set by the user.
+            if not props.is_property_set("end_fill_type"):
+                if context.mode == 'SCULPT':
+                    props.end_fill_type = 'TRIFAN'
+                else:
+                    props.end_fill_type = 'NGON'
+
             layout.prop(props, "vertices")
             layout.prop(props, "end_fill_type")
+
+            layout.prop(props, "rings")
+            layout.prop(props, "fill_segments")
 
             if show_extra:
                 layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
@@ -659,8 +683,20 @@ class _defs_view3d_add:
                 return
 
             props = tool.operator_properties("mesh.primitive_cylinder_add")
+
+            # Use triangle fans in Sculpt Mode so the caps can be subdivided for sculpting.
+            # Keep the standard n-gon default in other modes, unless explicitly set by the user.
+            if not props.is_property_set("end_fill_type"):
+                if context.mode == 'SCULPT':
+                    props.end_fill_type = 'TRIFAN'
+                else:
+                    props.end_fill_type = 'NGON'
+
             layout.prop(props, "vertices")
             layout.prop(props, "end_fill_type")
+
+            layout.prop(props, "rings")
+            layout.prop(props, "fill_segments")
 
             if show_extra:
                 layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
@@ -2393,6 +2429,9 @@ class _defs_grease_pencil_paint:
 
     @staticmethod
     def grease_pencil_primitive_toolbar(context, layout, _tool, props):
+        if context.region.type != 'TOOL_HEADER':
+            return False
+
         paint = context.tool_settings.gpencil_paint
         brush = paint.brush
 
@@ -3379,7 +3418,7 @@ class _defs_sequencer_generic:
                 panel.prop(props, "all_channels")
                 panel.prop(props, "only_selected")
                 row = panel.row()
-                row.active = not (props.all_channels or props.only_selected)
+                row.active = not props.all_channels
                 row.prop(props, "ignore_connections")
 
             # Box Blade properties.
@@ -3390,9 +3429,7 @@ class _defs_sequencer_generic:
                 panel.row().prop(props, "type", expand=True)
                 panel.prop(props, "remove_gaps")
                 panel.prop(props, "only_selected")
-                row = panel.row()
-                row.active = not props.only_selected
-                row.prop(props, "ignore_connections")
+                panel.prop(props, "ignore_connections")
         return dict(
             idname="builtin.blade",
             label="Blade",
@@ -3898,12 +3935,13 @@ class VIEW3D_PT_tools_active(ToolSelectPanelHelper, Panel):
         ),
     )
 
+    # Keep the tool order in sync with `_tools_select`.
     _tools_grease_pencil_select = (
         (
             _defs_grease_pencil_paint.select,
-            _defs_grease_pencil_paint.lasso_select,
             _defs_grease_pencil_paint.box_select,
             _defs_grease_pencil_paint.circle_select,
+            _defs_grease_pencil_paint.lasso_select,
         ),
     )
 

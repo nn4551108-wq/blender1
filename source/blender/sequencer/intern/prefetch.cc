@@ -7,9 +7,9 @@
  */
 
 #include <algorithm>
-#include <cstdlib>
-#include <cstring>
+#include <condition_variable>
 #include <limits>
+#include <mutex>
 
 #include "MEM_guardedalloc.h"
 
@@ -18,7 +18,7 @@
 #include "DNA_sequence_types.h"
 #include "DNA_space_types.h"
 
-#include "BLI_threads.hh"
+#include "BLI_task_c.hh"
 
 #include "IMB_imbuf.hh"
 
@@ -42,6 +42,7 @@
 #include "SEQ_prefetch.hh"
 #include "SEQ_relations.hh"
 #include "SEQ_render.hh"
+#include "SEQ_scene_strip.hh"
 #include "SEQ_sequencer.hh"
 #include "SEQ_time.hh"
 
@@ -52,7 +53,6 @@ namespace blender {
 
 struct RenderResult;
 struct Scene;
-struct ThreadSlot;
 
 namespace seq {
 
@@ -69,10 +69,10 @@ struct PrefetchJob {
   Scene *scene_eval = nullptr;
   Depsgraph *depsgraph = nullptr;
 
-  ThreadMutex prefetch_suspend_mutex = {};
-  ThreadCondition prefetch_suspend_cond = {};
+  std::mutex prefetch_suspend_mutex;
+  std::condition_variable prefetch_suspend_cond;
 
-  ListBaseT<ThreadSlot> threads = {};
+  TaskPool *task_pool = nullptr;
 
   /* context */
   RenderData context = {};
@@ -203,10 +203,15 @@ static bool seq_prefetch_is_cache_full(Scene *scene)
   return evict_caches_if_full(scene);
 }
 
+static ScenePlaybackRange prefetch_playback_range_get(const PrefetchJob *pfjob)
+{
+  return scene_playback_range_get(pfjob->scene);
+}
+
 static int seq_prefetch_cfra(PrefetchJob *pfjob)
 {
   int new_frame = pfjob->cfra + pfjob->num_frames_prefetched;
-  const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(pfjob->scene);
+  const ScenePlaybackRange playback_range = prefetch_playback_range_get(pfjob);
   if (new_frame >= playback_range.end_frame) {
     /* Wrap around to where we will jump when we reach the end frame. */
     new_frame = playback_range.start_frame + new_frame - playback_range.end_frame;
@@ -303,7 +308,7 @@ static void seq_prefetch_update_area(PrefetchJob *pfjob)
   }
 
   /* timeline span changes */
-  const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(pfjob->scene);
+  const ScenePlaybackRange playback_range = prefetch_playback_range_get(pfjob);
   if (pfjob->timeline_start != playback_range.start_frame ||
       pfjob->timeline_end != playback_range.end_frame)
   {
@@ -344,7 +349,7 @@ void prefetch_stop(Scene *scene)
   pfjob->stop = true;
 
   while (pfjob->running) {
-    BLI_condition_notify_one(&pfjob->prefetch_suspend_cond);
+    pfjob->prefetch_suspend_cond.notify_one();
   }
 }
 
@@ -361,6 +366,7 @@ static void seq_prefetch_update_context(const RenderData *context)
                          nullptr,
                          &pfjob->context_cpy);
   pfjob->context_cpy.is_prefetch_render = true;
+  pfjob->context_cpy.use_proxies = context->use_proxies;
 
   render_new_render_data(pfjob->bmain,
                          pfjob->depsgraph,
@@ -405,7 +411,7 @@ static void seq_prefetch_resume(Scene *scene)
   PrefetchJob *pfjob = seq_prefetch_job_get(scene);
 
   if (pfjob && pfjob->waiting) {
-    BLI_condition_notify_one(&pfjob->prefetch_suspend_cond);
+    pfjob->prefetch_suspend_cond.notify_one();
   }
 }
 
@@ -418,10 +424,7 @@ void seq_prefetch_free(Scene *scene)
 
   prefetch_stop(scene);
 
-  BLI_threadpool_remove(&pfjob->threads, pfjob);
-  BLI_threadpool_end(&pfjob->threads);
-  BLI_mutex_end(&pfjob->prefetch_suspend_mutex);
-  BLI_condition_end(&pfjob->prefetch_suspend_cond);
+  BLI_task_pool_free(pfjob->task_pool);
   pfjob->free_depsgraph();
   pfjob->free_gpu();
   BKE_main_free(pfjob->bmain_eval);
@@ -566,19 +569,18 @@ static bool seq_prefetch_need_suspend(PrefetchJob *pfjob)
 
 static void seq_prefetch_do_suspend(PrefetchJob *pfjob)
 {
-  BLI_mutex_lock(&pfjob->prefetch_suspend_mutex);
+  std::unique_lock lock(pfjob->prefetch_suspend_mutex);
   while (seq_prefetch_need_suspend(pfjob) &&
          (pfjob->scene->ed->cache_flag & SEQ_CACHE_PREFETCH_ENABLE) && !pfjob->stop)
   {
     pfjob->waiting = true;
-    BLI_condition_wait(&pfjob->prefetch_suspend_cond, &pfjob->prefetch_suspend_mutex);
+    pfjob->prefetch_suspend_cond.wait(lock);
     seq_prefetch_update_area(pfjob);
   }
   pfjob->waiting = false;
-  BLI_mutex_unlock(&pfjob->prefetch_suspend_mutex);
 }
 
-static void *seq_prefetch_frames(void *job)
+static void seq_prefetch_frames(TaskPool *__restrict /*task_pool*/, void *job)
 {
   PrefetchJob *pfjob = static_cast<PrefetchJob *>(job);
 
@@ -632,8 +634,6 @@ static void *seq_prefetch_frames(void *job)
 
   pfjob->running = false;
   pfjob->scene_eval->ed->runtime->prefetch_job = nullptr;
-
-  return nullptr;
 }
 
 static PrefetchJob *seq_prefetch_start_ex(const RenderData *context, float cfra)
@@ -647,9 +647,7 @@ static PrefetchJob *seq_prefetch_start_ex(const RenderData *context, float cfra)
     pfjob = MEM_new<PrefetchJob>("PrefetchJob");
     context->scene->ed->runtime->prefetch_job = pfjob;
 
-    BLI_threadpool_init(&pfjob->threads, seq_prefetch_frames, 1);
-    BLI_mutex_init(&pfjob->prefetch_suspend_mutex);
-    BLI_condition_init(&pfjob->prefetch_suspend_cond);
+    pfjob->task_pool = BLI_task_pool_create_background_serial(nullptr, TASK_PRIORITY_LOW);
 
     pfjob->bmain_eval = BKE_main_new();
     pfjob->scene = context->scene;
@@ -659,7 +657,7 @@ static PrefetchJob *seq_prefetch_start_ex(const RenderData *context, float cfra)
   pfjob->bmain = context->bmain;
 
   Scene *scene = pfjob->scene;
-  const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(pfjob->scene);
+  const ScenePlaybackRange playback_range = prefetch_playback_range_get(pfjob);
   pfjob->timeline_start = playback_range.start_frame;
   pfjob->timeline_end = playback_range.end_frame;
   pfjob->timeline_length = playback_range.end_frame - playback_range.start_frame;
@@ -677,8 +675,8 @@ static PrefetchJob *seq_prefetch_start_ex(const RenderData *context, float cfra)
   seq_prefetch_update_context(context);
   seq_prefetch_update_active_seqbase(pfjob);
 
-  BLI_threadpool_remove(&pfjob->threads, pfjob);
-  BLI_threadpool_insert(&pfjob->threads, pfjob);
+  BLI_task_pool_work_and_wait(pfjob->task_pool);
+  BLI_task_pool_push(pfjob->task_pool, seq_prefetch_frames, pfjob, false, nullptr);
 
   return pfjob;
 }

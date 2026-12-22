@@ -21,6 +21,7 @@
 #include "gpu_shader_math_vector.bsl.hh"
 #include "gpu_shader_math_vector_compare.bsl.hh"
 #include "gpu_shader_math_vector_safe.bsl.hh"
+#include "gpu_shader_sampling.bsl.hh"
 #include "gpu_shader_utildefines.bsl.hh"
 
 namespace eevee::film {
@@ -536,7 +537,8 @@ struct Film {
       }
     }
 
-    float4 vector = camera.resolve(views, vector_tx, nearest_texel, min_depth);
+    /* Only ever called through use_reprojection, which implies a non-panoramic camera. */
+    float4 vector = camera.resolve_local(views, vector_tx, nearest_texel, min_depth);
 
     /* Transform to pixel space. */
     vector.xy *= float2(uniforms.uniform_buf.film.extent);
@@ -563,7 +565,7 @@ struct Film {
   }
 
   /* Load color using a special filter to avoid losing detail.
-   * \a texel is sample position with subpixel accuracy. */
+   * \a texel is sample position with sub-pixel accuracy. */
   float4 sample_catmull_rom(sampler2D color_tx, float2 input_texel)
   {
 
@@ -1069,7 +1071,13 @@ struct Film {
         }
         else {
           float depth = reverse_z::read(texelFetch(depth_tx, film_sample.texel, 0).x);
-          float4 vector = camera.resolve(views, vector_tx, film_sample.texel, depth);
+          float4 vector;
+          if (constants.use_panoramic) [[static_branch]] {
+            vector = camera.resolve_panoramic(views, vector_tx, film_sample.texel, depth);
+          }
+          else {
+            vector = camera.resolve_local(views, vector_tx, film_sample.texel, depth);
+          }
           /* Transform to pixel space, matching Cycles format. */
           vector *= float4(float2(uni.film.render_extent), float2(uni.film.render_extent));
 
@@ -1105,8 +1113,10 @@ struct Film {
     if (flag_test(enabled_categories, PASS_CATEGORY_COLOR_1)) {
       float4 diffuse_color_accum = float4(0.0f);
       float4 specular_color_accum = float4(0.0f);
+      float4 transmission_color_accum = float4(0.0f);
       float4 diffuse_light_accum = float4(0.0f);
       float4 specular_light_accum = float4(0.0f);
+      float4 transmission_light_accum = float4(0.0f);
 
       for (int i = 0; i < samples_len; i++) {
         FilmSample src = sample_get(i, texel_film, panoramic_samples);
@@ -1130,6 +1140,16 @@ struct Film {
                      uni.render_pass.specular_light_id,
                      rp_color_tx,
                      specular_light_accum);
+        sample_accum(src,
+                     uni.film.transmission_color_id,
+                     uni.render_pass.transmission_color_id,
+                     rp_color_tx,
+                     transmission_color_accum);
+        sample_accum(src,
+                     uni.film.transmission_light_id,
+                     uni.render_pass.transmission_light_id,
+                     rp_color_tx,
+                     transmission_light_accum);
       }
 
       store_color_and_light(dst,
@@ -1143,6 +1163,12 @@ struct Film {
                             uni.film.specular_light_id,
                             specular_color_accum,
                             specular_light_accum,
+                            out_color);
+      store_color_and_light(dst,
+                            uni.film.transmission_color_id,
+                            uni.film.transmission_light_id,
+                            transmission_color_accum,
+                            transmission_light_accum,
                             out_color);
     }
 

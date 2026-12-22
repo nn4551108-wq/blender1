@@ -93,9 +93,9 @@ def _template_items_object_subdivision_set():
 def _template_items_animation():
     return [
         ("screen.frame_offset", {"type": 'LEFT_ARROW', "value": 'PRESS'},
-         {"properties": [("delta", -1)]}),
+         {"properties": [("delta", -1), ("stop_playback", True)]}),
         ("screen.frame_offset", {"type": 'RIGHT_ARROW', "value": 'PRESS'},
-         {"properties": [("delta", 1)]}),
+         {"properties": [("delta", 1), ("stop_playback", True)]}),
         ("screen.frame_jump", {"type": 'RIGHT_ARROW', "value": 'PRESS', "ctrl": True},
          {"properties": [("end", True)]}),
         ("screen.frame_jump", {"type": 'LEFT_ARROW', "value": 'PRESS', "ctrl": True},
@@ -1168,6 +1168,8 @@ def km_node_editor(params):
         ("node.select_link_viewer", {"type": 'LEFTMOUSE', "value": 'PRESS', "shift": True, "ctrl": True}, None),
         ("node.backimage_fit", {"type": 'A', "value": 'PRESS', "alt": True}, None),
         ("node.backimage_sample", {"type": 'LEFTMOUSE', "value": 'PRESS', "alt": True}, None),
+        ("node.select", {"type": 'RIGHTMOUSE', "value": 'PRESS'},
+         {"properties": [("select_passthrough", True)]}),
         *_template_items_context_menu("NODE_MT_context_menu", {"type": 'RIGHTMOUSE', "value": 'PRESS'}),
         ("node.link_make", {"type": 'L', "value": 'PRESS'},
          {"properties": [("replace", False)]}),
@@ -2709,7 +2711,7 @@ def km_curve(params):
 def radial_control_properties(paint, prop, secondary_prop, secondary_rotation=False, color=False, zoom=False):
     brush_path = "tool_settings." + paint + ".brush"
     unified_path = "tool_settings." + paint + ".unified_paint_settings"
-    rotation = "mask_texture_slot.angle" if secondary_rotation else "texture_slot.angle"
+    rotation = "tip_settings.angle"
     return {
         "properties": [
             ("data_path_primary", brush_path + "." + prop),
@@ -2751,14 +2753,14 @@ def _template_paint_radial_control(
     if rotation:
         items.extend([
             ("wm.radial_control", {"type": 'F', "value": 'PRESS', "ctrl": True},
-             radial_control_properties(paint, "texture_slot.angle", None, color=color)),
+             radial_control_properties(paint, "tip_settings.angle", None, color=color)),
         ])
 
     if secondary_rotation:
         items.extend([
             ("wm.radial_control", {"type": 'F', "value": 'PRESS', "ctrl": True, "alt": True},
              radial_control_properties(
-                 paint, "mask_texture_slot.angle", None, secondary_rotation=secondary_rotation, color=color,
+                 paint, "tip_settings.angle", None, secondary_rotation=secondary_rotation, color=color,
             )),
         ])
 
@@ -2766,7 +2768,7 @@ def _template_paint_radial_control(
         items.extend([
             ("wm.radial_control", {"type": 'F', "value": 'PRESS', "ctrl": True, "alt": True},
              radial_control_properties(
-                 paint, "mask_texture_slot.angle", None, secondary_rotation=secondary_rotation, color=color,
+                 paint, "tip_settings.angle", None, secondary_rotation=secondary_rotation, color=color,
             )),
             ("wm.radial_control", {"type": 'F', "value": 'PRESS', "ctrl": True},
              radial_control_properties(
@@ -2796,6 +2798,7 @@ def km_image_paint(params):
         ("paint.brush_colors_flip", {"type": 'X', "value": 'PRESS'}, None),
         # Clone
         ("paint.grab_clone", {"type": 'MIDDLEMOUSE', "value": 'PRESS'}, None),
+        ("paint.clone_source_set", {"type": 'I', "value": 'PRESS', "shift": True}, None),
         # Brush properties
         ("brush.scale_size", {"type": 'LEFT_BRACKET', "value": 'PRESS', "repeat": True},
          {"properties": [("scalar", 0.9)]}),
@@ -3778,16 +3781,6 @@ def km_3d_view_tool_interactive_add(params):
 # Fallback for gizmos that don't have custom a custom key-map.
 
 
-def km_generic_gizmo_drag(_params):
-    keymap = (
-        "Generic Gizmo Drag",
-        {"space_type": 'EMPTY', "region_type": 'WINDOW'},
-        {"items": _template_items_gizmo_tweak_value_drag()},
-    )
-
-    return keymap
-
-
 def km_generic_gizmo_maybe_drag(params):
     keymap = (
         "Generic Gizmo Maybe Drag",
@@ -3886,7 +3879,6 @@ def generate_keymaps_impl(params=None):
         km_transform_modal_map(params),
 
         # Gizmos.
-        km_generic_gizmo_drag(params),
         km_generic_gizmo_maybe_drag(params),
 
         # Tool System.

@@ -380,7 +380,7 @@ template<typename T> class TreeBuilder {
 
     int middle = split_blocks ? this->partition_points_in_blocks(start, end, dim, split_value) :
                                 partition_points(build_points_, start, end, dim, split_value);
-    if (middle == start || middle == end) {
+    if (ELEM(middle, start, end)) {
       /* Everything ended up on one side, which means the coordinates of the points are within
        * rounding distance of each other in every dimension. Split them in the middle so that the
        * recursion still terminates. */
@@ -694,6 +694,7 @@ void KDTree<T>::build(const Span<T> points,
                       const int leaf_size,
                       LinearAllocator<> &allocator)
 {
+  PRF_scope(ProfileCategory::Core);
   const Span<VecT> vectors(reinterpret_cast<const VecT *>(points.data()), points.size());
   points_ = vectors.data();
   if (size == 0) {
@@ -720,6 +721,9 @@ void KDTree<T>::build(const Span<T> points,
    * number later. Everything the tree can return comes from here. */
   for (const int index : tree_indices) {
     BLI_assert(index >= 0 && index < points.size());
+  }
+  for (const int dim_i : IndexRange(dimensions)) {
+    BLI_assert(!std::isnan(bounds_.min[dim_i]) && !std::isnan(bounds_.max[dim_i]));
   }
 #endif
 }
@@ -841,13 +845,16 @@ static int calc_duplicates_impl(const KDTree<T> &tree,
                                 const ForeachFn foreach_index)
 {
   using value_type = typename KDTree<T>::value_type;
+  if (range < 0) {
+    return 0;
+  }
   const T *points = tree.points();
   int found = 0;
   foreach_index([&](const int index) {
     BLI_assert(index < duplicates.size());
     /* Skip points that are already merged into another point. Points that were preset to their
      * own index are not merged themselves, but can still be merged into. */
-    if (duplicates[index] != -1 && duplicates[index] != index) {
+    if (!ELEM(duplicates[index], -1, index)) {
       return;
     }
     const int found_before = found;

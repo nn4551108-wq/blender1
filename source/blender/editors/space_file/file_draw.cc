@@ -183,7 +183,7 @@ static void file_draw_tooltip_custom_func(bContext & /*C*/,
 
     if (params->recursion_level > 0) {
       char root[FILE_MAX];
-      BLI_path_split_dir_part(full_path, root, FILE_MAX);
+      BLI_path_split_dir_part(full_path, root);
       tooltip_text_field_add(tip, root, {}, ui::TIP_STYLE_NORMAL, ui::TIP_LC_NORMAL);
     }
 
@@ -219,8 +219,7 @@ static void file_draw_tooltip_custom_func(bContext & /*C*/,
       }
       if (thumb) {
         /* Look for version in existing thumbnail if available. */
-        IMB_metadata_get_field(
-            thumb->metadata(), "Thumb::Blender::Version", version_str, sizeof(version_str));
+        IMB_metadata_get_field(thumb->metadata(), "Thumb::Blender::Version", version_str);
       }
 
       if (!version_str[0] && !(file->attributes & FILE_ATTR_OFFLINE)) {
@@ -248,10 +247,8 @@ static void file_draw_tooltip_custom_func(bContext & /*C*/,
       if (thumb) {
         char value1[128];
         char value2[128];
-        if (IMB_metadata_get_field(
-                thumb->metadata(), "Thumb::Image::Width", value1, sizeof(value1)) &&
-            IMB_metadata_get_field(
-                thumb->metadata(), "Thumb::Image::Height", value2, sizeof(value2)))
+        if (IMB_metadata_get_field(thumb->metadata(), "Thumb::Image::Width", value1) &&
+            IMB_metadata_get_field(thumb->metadata(), "Thumb::Image::Height", value2))
         {
           tooltip_text_field_add(tip,
                                  fmt::format("{} \u00D7 {}", value1, value2),
@@ -271,10 +268,8 @@ static void file_draw_tooltip_custom_func(bContext & /*C*/,
         char value1[128];
         char value2[128];
         char value3[128];
-        if (IMB_metadata_get_field(
-                thumb->metadata(), "Thumb::Video::Width", value1, sizeof(value1)) &&
-            IMB_metadata_get_field(
-                thumb->metadata(), "Thumb::Video::Height", value2, sizeof(value2)))
+        if (IMB_metadata_get_field(thumb->metadata(), "Thumb::Video::Width", value1) &&
+            IMB_metadata_get_field(thumb->metadata(), "Thumb::Video::Height", value2))
         {
           tooltip_text_field_add(tip,
                                  fmt::format("{} \u00D7 {}", value1, value2),
@@ -282,12 +277,9 @@ static void file_draw_tooltip_custom_func(bContext & /*C*/,
                                  ui::TIP_STYLE_NORMAL,
                                  ui::TIP_LC_NORMAL);
         }
-        if (IMB_metadata_get_field(
-                thumb->metadata(), "Thumb::Video::Frames", value1, sizeof(value1)) &&
-            IMB_metadata_get_field(
-                thumb->metadata(), "Thumb::Video::FPS", value2, sizeof(value2)) &&
-            IMB_metadata_get_field(
-                thumb->metadata(), "Thumb::Video::Duration", value3, sizeof(value3)))
+        if (IMB_metadata_get_field(thumb->metadata(), "Thumb::Video::Frames", value1) &&
+            IMB_metadata_get_field(thumb->metadata(), "Thumb::Video::FPS", value2) &&
+            IMB_metadata_get_field(thumb->metadata(), "Thumb::Video::Duration", value3))
         {
           tooltip_text_field_add(
               tip,
@@ -592,8 +584,8 @@ static void file_draw_string(int sx,
   const uiStyle *style = ui::style_get();
   fs = style->widget;
 
-  STRNCPY(filename, string);
-  ui::text_clip_middle_ex(&fs, filename, width, UI_ICON_SIZE, sizeof(filename), '\0');
+  STRNCPY_UTF8(filename, string);
+  ui::text_clip_middle_ex(&fs, filename, width, UI_ICON_SIZE, '\0');
 
   /* no text clipping needed, fontstyle_draw does it but is a bit too strict
    * (for buttons it works) */
@@ -633,15 +625,13 @@ static rcti file_measure_string_multiline(const StringRef string, const int wrap
   }
 
   const uiStyle *style = ui::style_get();
-  const int font_id = style->widget.uifont_id;
+  BLFStyle font_style = ui::fontstyle_blf(&style->widget);
 
   rcti textbox;
-  BLF_wordwrap(font_id,
-               wrap_width,
-               BLFWrapMode::Typographical | BLFWrapMode::Path | BLFWrapMode::HardLimit);
-  BLF_enable(font_id, BLF_WORD_WRAP);
-  BLF_boundbox(font_id, string.data(), string.size(), &textbox);
-  BLF_disable(font_id, BLF_WORD_WRAP);
+  font_style.wrap_width = wrap_width;
+  font_style.wrap_mode = BLFWrapMode::Typographical | BLFWrapMode::Path | BLFWrapMode::HardLimit;
+  font_style.flags |= BLF_WORD_WRAP;
+  BLF_boundbox(font_style, string, &textbox);
 
   return textbox;
 }
@@ -681,6 +671,9 @@ static void file_draw_string_multiline(int sx,
   ui::FontStyleDrawParams font_style_params{};
   font_style_params.align = ui::UI_STYLE_TEXT_LEFT;
   font_style_params.word_wrap = true;
+  font_style_params.wrap_width = wrap_width;
+  font_style_params.wrap_mode = BLFWrapMode::Typographical | BLFWrapMode::Path |
+                                BLFWrapMode::HardLimit;
 
   ResultBLF result;
   fontstyle_draw_ex(&style->widget,
@@ -788,6 +781,12 @@ static void file_add_asset_download_but(ui::Block *block,
                                   std::nullopt);
   PointerRNA *opptr = ui::button_operator_ptr_ensure(but);
   ed::asset::operator_asset_reference_props_set(*file->asset, *opptr);
+  /* Pass the asset via context too. The operator would otherwise look it up in the global asset
+   * list, which may not contain it (e.g. it filters online assets based on the Preferences, while
+   * the Asset Browser has its own setting for this). */
+  PointerRNA asset_ptr = RNA_pointer_create_discrete(
+      nullptr, RNA_AssetRepresentation, file->asset);
+  ui::button_context_ptr_set(block, but, "asset", &asset_ptr);
   ui::button_icon_scale_set(but, 1.5f);
   ui::button_pushbutton_draw_as_overlay_set(but, true);
 }
@@ -1100,10 +1099,10 @@ static void renamebutton_cb(bContext &C, StringRefNull oldname)
   ARegion *region = CTX_wm_region(&C);
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
 
-  BLI_path_join(orgname, sizeof(orgname), params->dir, oldname.c_str());
+  BLI_path_join(orgname, params->dir, oldname.c_str());
   STRNCPY(filename, params->renamefile);
   BLI_path_make_safe_filename(filename);
-  BLI_path_join(newname, sizeof(newname), params->dir, filename);
+  BLI_path_join(newname, params->dir, filename);
 
   if (!STREQ(orgname, newname)) {
     errno = 0;
@@ -1817,7 +1816,7 @@ static void file_draw_invalid_asset_library_hint(const bContext *C,
                                                  bool is_project_library)
 {
   char library_ui_path[FILE_MAX_LIBEXTRA];
-  file_path_to_ui_path(asset_params->base_params.dir, library_ui_path, sizeof(library_ui_path));
+  file_path_to_ui_path(asset_params->base_params.dir, library_ui_path);
 
   uchar text_col[4];
   ui::theme::get_color_4ubv(TH_TEXT, text_col);

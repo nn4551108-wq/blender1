@@ -40,6 +40,7 @@
 #include "MEM_guardedalloc.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "UI_view2d.hh"
@@ -206,12 +207,12 @@ static FileSelect file_select_do(bContext *C, int selected_idx, bool do_diropen)
         else if (file->redirection_path) {
           STRNCPY(params->dir, file->redirection_path);
           BLI_path_abs(params->dir, BKE_main_blendfile_path(bmain));
-          BLI_path_normalize_dir(params->dir, sizeof(params->dir));
+          BLI_path_normalize_dir(params->dir);
         }
         else {
           BLI_path_abs(params->dir, BKE_main_blendfile_path(bmain));
-          BLI_path_normalize_dir(params->dir, sizeof(params->dir));
-          BLI_path_append_dir(params->dir, sizeof(params->dir), file->relpath);
+          BLI_path_normalize_dir(params->dir);
+          BLI_path_append_dir(params->dir, file->relpath);
         }
 
         ED_file_change_dir(C);
@@ -396,7 +397,7 @@ static bool fsmenu_write_file_and_refresh_or_report_error(FSMenu *fsmenu,
   }
 
   char filepath[FILE_MAX];
-  BLI_path_join(filepath, sizeof(filepath), cfgdir->c_str(), BLENDER_BOOKMARK_FILE);
+  BLI_path_join(filepath, cfgdir->c_str(), BLENDER_BOOKMARK_FILE);
   if (!fsmenu_write_file(fsmenu, filepath)) {
     BKE_reportf(reports, RPT_ERROR, "Unable to open or write bookmark file \"%s\"", filepath);
     return false;
@@ -516,7 +517,7 @@ static wmOperatorStatus file_box_select_exec(bContext *C, wmOperator *op)
 
   WM_operator_properties_border_to_rcti(op, &rect);
 
-  const eSelectOp sel_op = eSelectOp(RNA_enum_get(op->ptr, "mode"));
+  const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const bool select = (sel_op != SEL_OP_SUB);
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     file_select_deselect_all(sfile, FILE_SEL_SELECTED);
@@ -658,8 +659,6 @@ static wmOperatorStatus file_select_exec(bContext *C, wmOperator *op)
 
 void FILE_OT_select(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Select";
   ot->idname = "FILE_OT_select";
@@ -674,38 +673,38 @@ void FILE_OT_select(wmOperatorType *ot)
 
   /* properties */
   WM_operator_properties_generic_select(ot);
-  prop = RNA_def_boolean(ot->srna,
-                         "extend",
-                         false,
-                         "Extend",
-                         "Extend selection instead of deselecting everything first");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(
-      ot->srna, "fill", false, "Fill", "Select everything beginning with the last selection");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna, "open", true, "Open", "Open a directory when selecting it");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna,
-                         "deselect_all",
-                         false,
-                         "Deselect On Nothing",
-                         "Deselect all when nothing under the cursor");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna,
-                         "only_activate_if_selected",
-                         false,
-                         "Only Activate if Selected",
-                         "Do not change selection if the item under the cursor is already "
-                         "selected, only activate it");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna,
-                         "pass_through",
-                         false,
-                         "Pass Through",
-                         "Even on successful execution, pass the event on so other operators can "
-                         "execute on it as well");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("extend")
+      .label("Extend")
+      .description("Extend selection instead of deselecting everything first")
+      .skip_save();
+  srna.add_bool("fill")
+      .label("Fill")
+      .description("Select everything beginning with the last selection")
+      .translation_context(BLT_I18NCONTEXT_EDITOR_FILEBROWSER)
+      .skip_save();
+  srna.add_bool("open")
+      .label("Open")
+      .description("Open a directory when selecting it")
+      .default_value(true)
+      .skip_save();
+  srna.add_bool("deselect_all")
+      .label("Deselect On Nothing")
+      .description("Deselect all when nothing under the cursor")
+      .skip_save();
+  srna.add_bool("only_activate_if_selected")
+      .label("Only Activate if Selected")
+      .description(
+          "Do not change selection if the item under the cursor is already "
+          "selected, only activate it")
+      .skip_save();
+  srna.add_bool("pass_through")
+      .label("Pass Through")
+      .description(
+          "Even on successful execution, pass the event on so other operators can "
+          "execute on it as well")
+      .hidden()
+      .skip_save();
 }
 
 /** \} */
@@ -944,8 +943,6 @@ static wmOperatorStatus file_walk_select_invoke(bContext *C,
 
 void FILE_OT_select_walk(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Walk Select/Deselect File";
   ot->description = "Select/Deselect files by walking through them";
@@ -958,16 +955,16 @@ void FILE_OT_select_walk(wmOperatorType *ot)
 
   /* properties */
   WM_operator_properties_select_walk_direction(ot);
-  prop = RNA_def_boolean(ot->srna,
-                         "extend",
-                         false,
-                         "Extend",
-                         "Extend selection instead of deselecting everything first");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(
-      ot->srna, "fill", false, "Fill", "Select everything beginning with the last selection");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("extend")
+      .label("Extend")
+      .description("Extend selection instead of deselecting everything first")
+      .skip_save();
+  srna.add_bool("fill")
+      .label("Fill")
+      .description("Select everything beginning with the last selection")
+      .translation_context(BLT_I18NCONTEXT_EDITOR_FILEBROWSER)
+      .skip_save();
 }
 
 /** \} */
@@ -1130,12 +1127,9 @@ static wmOperatorStatus bookmark_select_exec(bContext *C, wmOperator *op)
   if (params == nullptr) [[unlikely]] {
     return OPERATOR_CANCELLED;
   }
-  char entry[256];
-
-  RNA_property_string_get(op->ptr, prop, entry);
-  STRNCPY(params->dir, entry);
+  RNA_property_string_get(op->ptr, prop, params->dir);
   BLI_path_abs(params->dir, BKE_main_blendfile_path(bmain));
-  BLI_path_normalize_dir(params->dir, sizeof(params->dir));
+  BLI_path_normalize_dir(params->dir);
   ED_file_change_dir(C);
 
   WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
@@ -1145,8 +1139,6 @@ static wmOperatorStatus bookmark_select_exec(bContext *C, wmOperator *op)
 
 void FILE_OT_select_bookmark(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Select Directory";
   ot->description = "Select a bookmarked directory";
@@ -1158,8 +1150,8 @@ void FILE_OT_select_bookmark(wmOperatorType *ot)
   ot->poll = ED_operator_file_browsing_active;
 
   /* properties */
-  prop = RNA_def_string(ot->srna, "dir", nullptr, FILE_MAXDIR, "Directory", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("dir").label("Directory").maxlength(FILE_MAXDIR).skip_save();
 }
 
 /** \} */
@@ -1179,9 +1171,12 @@ static wmOperatorStatus bookmark_add_exec(bContext *C, wmOperator *op)
   }
 
   if (params->dir[0] != '\0') {
-
-    fsmenu_insert_entry(
-        fsmenu, FS_CATEGORY_BOOKMARKS, params->dir, nullptr, ICON_FILE_FOLDER, FS_INSERT_SAVE);
+    if (!fsmenu_insert_entry(
+            fsmenu, FS_CATEGORY_BOOKMARKS, params->dir, nullptr, ICON_FILE_FOLDER, FS_INSERT_SAVE))
+    {
+      BKE_reportf(op->reports, RPT_INFO, "Already bookmarked: \"%s\"", params->dir);
+      return OPERATOR_CANCELLED;
+    }
     fsmenu_write_file_and_refresh_or_report_error(fsmenu, area, op->reports);
   }
   return OPERATOR_FINISHED;
@@ -1226,8 +1221,6 @@ static wmOperatorStatus bookmark_delete_exec(bContext *C, wmOperator *op)
 
 void FILE_OT_bookmark_delete(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Delete Bookmark";
   ot->description = "Delete selected bookmark";
@@ -1239,8 +1232,8 @@ void FILE_OT_bookmark_delete(wmOperatorType *ot)
   ot->poll = ED_operator_file_browsing_active;
 
   /* properties */
-  prop = RNA_def_int(ot->srna, "index", -1, -1, 20000, "Index", "", -1, 20000);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("index").label("Index").default_value(-1).range(-1, 20000).skip_save();
 }
 
 /** \} */
@@ -1370,8 +1363,7 @@ void FILE_OT_bookmark_move(wmOperatorType *ot)
       {FILE_BOOKMARK_MOVE_TOP, "TOP", 0, "Top", "Top of the list"},
       {FILE_BOOKMARK_MOVE_UP, "UP", 0, "Up", ""},
       {FILE_BOOKMARK_MOVE_DOWN, "DOWN", 0, "Down", ""},
-      {FILE_BOOKMARK_MOVE_BOTTOM, "BOTTOM", 0, "Bottom", "Bottom of the list"},
-      {0, nullptr, 0, nullptr, nullptr}};
+      {FILE_BOOKMARK_MOVE_BOTTOM, "BOTTOM", 0, "Bottom", "Bottom of the list"}};
 
   /* identifiers */
   ot->name = "Move Bookmark";
@@ -1385,12 +1377,11 @@ void FILE_OT_bookmark_move(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER; /* No undo! */
 
-  RNA_def_enum(ot->srna,
-               "direction",
-               slot_move,
-               0,
-               "Direction",
-               "Direction to move the active bookmark towards");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .description("Direction to move the active bookmark towards")
+      .items(slot_move);
 }
 
 /** \} */
@@ -1621,11 +1612,11 @@ void file_sfile_to_operator_ex(
   char dir[FILE_MAX];
 
   STRNCPY(dir, params->dir);
-  BLI_path_slash_ensure(dir, FILE_MAX);
+  BLI_path_slash_ensure(dir);
 
   /* XXX, not real length */
   if (params->file[0]) {
-    BLI_path_join(filepath, FILE_MAX, params->dir, params->file);
+    BLI_path_join(MutableCStr(filepath, FILE_MAX), params->dir, params->file);
   }
   else {
     BLI_strncpy(filepath, dir, FILE_MAX);
@@ -1728,8 +1719,7 @@ void file_operator_to_sfile(Main *bmain, SpaceFile *sfile, wmOperator *op)
   if ((prop = RNA_struct_find_property(op->ptr, "filepath"))) {
     char filepath[FILE_MAX];
     RNA_property_string_get(op->ptr, prop, filepath);
-    BLI_path_split_dir_file(
-        filepath, params->dir, sizeof(params->dir), params->file, sizeof(params->file));
+    BLI_path_split_dir_file(filepath, params->dir, params->file);
   }
   else {
     if ((prop = RNA_struct_find_property(op->ptr, "filename"))) {
@@ -1757,11 +1747,10 @@ void file_sfile_filepath_set(SpaceFile *sfile, const char *filepath)
   }
   else {
     if ((params->flag & FILE_DIRSEL_ONLY) == 0) {
-      BLI_path_split_dir_file(
-          filepath, params->dir, sizeof(params->dir), params->file, sizeof(params->file));
+      BLI_path_split_dir_file(filepath, params->dir, params->file);
     }
     else {
-      BLI_path_split_dir_part(filepath, params->dir, sizeof(params->dir));
+      BLI_path_split_dir_part(filepath, params->dir);
     }
   }
 }
@@ -1807,7 +1796,7 @@ bool file_draw_check_exists(SpaceFile *sfile)
     const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
     if (params && (params->flag & FILE_CHECK_EXISTING)) {
       char filepath[FILE_MAX];
-      BLI_path_join(filepath, sizeof(filepath), params->dir, params->file);
+      BLI_path_join(filepath, params->dir, params->file);
       if (BLI_is_file(filepath)) {
         return true;
       }
@@ -1850,8 +1839,7 @@ static const EnumPropertyItem file_external_operation[] = {
      "CMD",
      0,
      "Command Prompt Here",
-     "Open a command prompt here"},
-    {0, nullptr, 0, nullptr, nullptr}};
+     "Open a command prompt here"}};
 
 static wmOperatorStatus file_external_operation_exec(bContext *C, wmOperator *op)
 {
@@ -1882,7 +1870,7 @@ static wmOperatorStatus file_external_operation_exec(bContext *C, wmOperator *op
     return OPERATOR_CANCELLED;
   }
 
-  const FileExternalOperation operation = (FileExternalOperation)RNA_enum_get(op->ptr,
+  const FileExternalOperation operation = RNA_enum_get<FileExternalOperation>(op->ptr,
                                                                               "operation");
 
   char filepath[FILE_MAX_LIBEXTRA];
@@ -1956,12 +1944,12 @@ void FILE_OT_external_operation(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER; /* No undo! */
 
   /* properties */
-  RNA_def_enum(ot->srna,
-               "operation",
-               file_external_operation,
-               FILE_EXTERNAL_OPERATION_OPEN,
-               "Operation",
-               "Operation to perform on the selected file or path");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("operation")
+      .label("Operation")
+      .description("Operation to perform on the selected file or path")
+      .items(file_external_operation)
+      .default_value(FILE_EXTERNAL_OPERATION_OPEN);
 }
 
 static void file_os_operations_menu_item(ui::Layout &layout,
@@ -2128,11 +2116,7 @@ static bool file_execute(bContext *C, SpaceFile *sfile)
   if (file && file->redirection_path) {
     /* redirection_path is an absolute path that takes precedence
      * over using params->dir + params->file. */
-    BLI_path_split_dir_file(file->redirection_path,
-                            params->dir,
-                            sizeof(params->dir),
-                            params->file,
-                            sizeof(params->file));
+    BLI_path_split_dir_file(file->redirection_path, params->dir, params->file);
     /* Update relpath with redirected filename as well so that the alternative
      * combination of params->dir + relpath remains valid as well. */
     MEM_delete(file->relpath);
@@ -2151,7 +2135,7 @@ static bool file_execute(bContext *C, SpaceFile *sfile)
     else {
       BLI_path_abs(params->dir, BKE_main_blendfile_path(bmain));
       BLI_path_normalize_native(params->dir);
-      BLI_path_append_dir(params->dir, sizeof(params->dir), file->relpath);
+      BLI_path_append_dir(params->dir, file->relpath);
     }
     ED_file_change_dir(C);
   }
@@ -2329,7 +2313,7 @@ static wmOperatorStatus file_parent_exec(bContext *C, wmOperator * /*unused*/)
   if (params) {
     if (BLI_path_parent_dir(params->dir)) {
       BLI_path_abs(params->dir, BKE_main_blendfile_path(bmain));
-      BLI_path_normalize_dir(params->dir, sizeof(params->dir));
+      BLI_path_normalize_dir(params->dir);
       ED_file_change_dir(C);
       if (params->recursion_level > 1) {
         /* Disable `dirtree` recursion when going up in tree. */
@@ -2667,7 +2651,8 @@ void FILE_OT_filepath_drop(wmOperatorType *ot)
   /* File browsing only operator (not asset browsing). */
   ot->poll = ED_operator_file_browsing_active;
 
-  RNA_def_string_file_path(ot->srna, "filepath", "Path", FILE_MAX, "", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("filepath", PROP_FILEPATH).label("").maxlength(FILE_MAX).default_value("Path");
 }
 
 /** \} */
@@ -2690,13 +2675,13 @@ static bool new_folder_path(const char *parent,
   int len = 0;
 
   BLI_strncpy(r_dirname, "New Folder", FILE_MAXFILE);
-  BLI_path_join(r_dirpath_full, FILE_MAX, parent, r_dirname);
+  BLI_path_join(MutableCStr(r_dirpath_full, FILE_MAX), parent, r_dirname);
   /* check whether r_dirpath_full with the name already exists, in this case
    * add number to the name. Check length of generated name to avoid
    * crazy case of huge number of folders each named 'New Folder (x)' */
   while (BLI_exists(r_dirpath_full) && (len < FILE_MAXFILE)) {
     len = BLI_snprintf_utf8(r_dirname, FILE_MAXFILE, "New Folder(%d)", i);
-    BLI_path_join(r_dirpath_full, FILE_MAX, parent, r_dirname);
+    BLI_path_join(MutableCStr(r_dirpath_full, FILE_MAX), parent, r_dirname);
     i++;
   }
 
@@ -2811,8 +2796,6 @@ static wmOperatorStatus file_directory_new_invoke(bContext *C,
 
 void FILE_OT_directory_new(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Create New Directory";
   ot->description = "Create a new directory";
@@ -2824,11 +2807,13 @@ void FILE_OT_directory_new(wmOperatorType *ot)
   /* File browsing only operator (not asset browsing). */
   ot->poll = ED_operator_file_browsing_active; /* <- important, handler is on window level */
 
-  prop = RNA_def_string_dir_path(
-      ot->srna, "directory", nullptr, FILE_MAX, "Directory", "Name of new directory");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna, "open", false, "Open", "Open new directory");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("directory", PROP_DIRPATH)
+      .label("Directory")
+      .description("Name of new directory")
+      .maxlength(FILE_MAX)
+      .skip_save();
+  srna.add_bool("open").label("Open").description("Open new directory").skip_save();
   WM_operator_properties_confirm_or_exec(ot);
 }
 
@@ -2869,7 +2854,7 @@ static void file_expand_directory(const Main *bmain, FileSelectParams *params)
     if (const char *home_dir = BLI_dir_home()) {
       char tmpstr[sizeof(params->dir) - 1];
       STRNCPY(tmpstr, params->dir + 1);
-      BLI_path_join(params->dir, sizeof(params->dir), home_dir, tmpstr);
+      BLI_path_join(params->dir, home_dir, tmpstr);
     }
     else {
       do_reset = true;
@@ -2882,7 +2867,7 @@ static void file_expand_directory(const Main *bmain, FileSelectParams *params)
     params->dir[3] = '\0';
   }
   else if (BLI_path_is_unc(params->dir)) {
-    BLI_path_normalize_unc(params->dir, sizeof(params->dir));
+    BLI_path_normalize_unc(params->dir);
   }
 #endif /* WIN32 */
 
@@ -2974,12 +2959,11 @@ void file_directory_enter_handle(bContext *C, void * /*arg_unused*/, void * /*ar
     if (BLI_is_file(params->dir)) {
       char dirpath[sizeof(params->dir)];
       STRNCPY(dirpath, params->dir);
-      BLI_path_split_dir_file(
-          dirpath, params->dir, sizeof(params->dir), params->file, sizeof(params->file));
+      BLI_path_split_dir_file(dirpath, params->dir, params->file);
     }
     else if (BKE_blendfile_library_path_explode(params->dir, tdir, &group, &name)) {
       if (group) {
-        BLI_path_append(tdir, sizeof(tdir), group);
+        BLI_path_append(tdir, group);
       }
       STRNCPY(params->dir, tdir);
       if (name) {
@@ -2993,7 +2977,7 @@ void file_directory_enter_handle(bContext *C, void * /*arg_unused*/, void * /*ar
 
   /* #file_expand_directory will have made absolute. */
   BLI_assert(!BLI_path_is_rel(params->dir));
-  BLI_path_normalize_dir(params->dir, sizeof(params->dir));
+  BLI_path_normalize_dir(params->dir);
 
   if (filelist_is_dir(sfile->files, params->dir)) {
     /* Avoids flickering when nothing's changed. */
@@ -3067,12 +3051,12 @@ void file_filename_enter_handle(bContext *C, void * /*arg_unused*/, void *arg_bu
 
     if (matches == 1) {
       char filepath[sizeof(params->dir)];
-      BLI_path_join(filepath, sizeof(params->dir), params->dir, params->file);
+      BLI_path_join(filepath, params->dir, params->file);
 
       /* If directory, open it and empty filename field. */
       if (filelist_is_dir(sfile->files, filepath)) {
         BLI_path_abs(filepath, BKE_main_blendfile_path(bmain));
-        BLI_path_normalize_dir(filepath, sizeof(filepath));
+        BLI_path_normalize_dir(filepath);
         STRNCPY(params->dir, filepath);
         params->file[0] = '\0';
         ED_file_change_dir(C);
@@ -3144,13 +3128,13 @@ static bool file_filenum_poll(bContext *C)
  * Looks for a string of digits within filename (using BLI_path_sequence_decode) and adjusts it by
  * add.
  */
-static void filenum_newname(char *filename, size_t filename_maxncpy, int add)
+static void filenum_newname(MutableCStr filename, int add)
 {
   char head[FILE_MAXFILE], tail[FILE_MAXFILE];
   int pic;
   ushort digits;
 
-  pic = BLI_path_sequence_decode(filename, head, sizeof(head), tail, sizeof(tail), &digits);
+  pic = BLI_path_sequence_decode(filename.data(), head, tail, &digits);
 
   /* are we going from 100 -> 99 or from 10 -> 9 */
   if (add < 0 && digits > 0) {
@@ -3166,7 +3150,7 @@ static void filenum_newname(char *filename, size_t filename_maxncpy, int add)
 
   pic += add;
   pic = std::max(pic, 0);
-  BLI_path_sequence_encode(filename, filename_maxncpy, head, tail, digits, pic);
+  BLI_path_sequence_encode(filename, head, tail, digits, pic);
 }
 
 static wmOperatorStatus file_filenum_exec(bContext *C, wmOperator *op)
@@ -3177,7 +3161,7 @@ static wmOperatorStatus file_filenum_exec(bContext *C, wmOperator *op)
 
   int inc = RNA_int_get(op->ptr, "increment");
   if (params && (inc != 0)) {
-    filenum_newname(params->file, sizeof(params->file), inc);
+    filenum_newname(params->file, inc);
     ED_area_tag_redraw(area);
     file_draw_check(C);
     // WM_event_add_notifier(C, NC_WINDOW, nullptr);
@@ -3198,7 +3182,8 @@ void FILE_OT_filenum(wmOperatorType *ot)
   ot->poll = file_filenum_poll;
 
   /* props */
-  RNA_def_int(ot->srna, "increment", 1, -100, 100, "Increment", "", -100, 100);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("increment").label("Increment").default_value(1).range(-100, 100);
 }
 
 /** \} */
@@ -3370,7 +3355,7 @@ void FILE_OT_delete(wmOperatorType *ot)
 
 static wmOperatorStatus file_start_filter_exec(bContext *C, wmOperator * /*op*/)
 {
-  const ScrArea *area = CTX_wm_area(C);
+  ScrArea *area = CTX_wm_area(C);
   const SpaceFile *sfile = CTX_wm_space_file(C);
   const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
 
@@ -3378,7 +3363,7 @@ static wmOperatorStatus file_start_filter_exec(bContext *C, wmOperator * /*op*/)
     int regiontype = sfile->browse_mode == FILE_BROWSE_MODE_FILES ? RGN_TYPE_UI : RGN_TYPE_HEADER;
     ARegion *region = BKE_region_find_in_listbase_by_type(&area->regionbase, regiontype);
     if (region) {
-      ED_region_activate_rna_prop(C, region, params, "filter_search");
+      ED_region_activate_rna_prop(C, area, region, params, "filter_search");
     }
   }
 

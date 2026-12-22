@@ -7,6 +7,7 @@
  */
 
 #include <algorithm>
+#include <climits>
 #include <cstring>
 #include <optional>
 #include <utility>
@@ -980,6 +981,11 @@ static bool outliner_element_visible_get(const Main &bmain,
       if (exclude_filter & SO_FILTER_NO_CHILDREN) {
         return false;
       }
+      if (exclude_filter & SO_FILTER_NO_INDIRECT_OBJECT_CHILDREN) {
+        if (te->flag & TE_CHILD_NOT_IN_COLLECTION) {
+          return false;
+        }
+      }
     }
   }
   else if ((te->idcode == ID_MA) && (exclude_filter & SO_FILTER_NO_OB_MATERIAL)) {
@@ -1174,7 +1180,7 @@ static void outliner_filter_tree(const Main &bmain,
   }
   else {
     /* Implicitly add heading/trailing wildcards if needed. */
-    BLI_strncpy_ensure_pad(search_buff, space_outliner->search_string, '*', sizeof(search_buff));
+    BLI_strncpy_ensure_pad(search_buff, space_outliner->search_string, '*');
     search_string = search_buff;
   }
 

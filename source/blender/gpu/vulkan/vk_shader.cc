@@ -15,6 +15,7 @@
 #include "vk_shader_interface.hh"
 #include "vk_shader_log.hh"
 #include "vk_state_manager.hh"
+#include "vk_to_string.hh"
 #include "vk_vertex_attribute_object.hh"
 
 #include "BLI_vector.hh"
@@ -47,44 +48,6 @@ static const char *to_string(const Interpolation &interp)
       return "flat";
     case Interpolation::NO_PERSPECTIVE:
       return "noperspective";
-    default:
-      return "unknown";
-  }
-}
-
-static const char *to_string(const Type &type)
-{
-  switch (type) {
-    case Type::float_t:
-      return "float";
-    case Type::float2_t:
-      return "vec2";
-    case Type::float3_t:
-      return "vec3";
-    case Type::float4_t:
-      return "vec4";
-    case Type::float3x3_t:
-      return "mat3";
-    case Type::float4x4_t:
-      return "mat4";
-    case Type::uint_t:
-      return "uint";
-    case Type::uint2_t:
-      return "uvec2";
-    case Type::uint3_t:
-      return "uvec3";
-    case Type::uint4_t:
-      return "uvec4";
-    case Type::int_t:
-      return "int";
-    case Type::int2_t:
-      return "ivec2";
-    case Type::int3_t:
-      return "ivec3";
-    case Type::int4_t:
-      return "ivec4";
-    case Type::bool_t:
-      return "bool";
     default:
       return "unknown";
   }
@@ -348,6 +311,9 @@ static std::ostream &print_qualifier(std::ostream &os, const Qualifier &qualifie
   if (!flag_is_set(qualifiers, Qualifier::write)) {
     os << "readonly ";
   }
+  if (flag_is_set(qualifiers, Qualifier::coherent)) {
+    os << "coherent ";
+  }
   return os;
 }
 
@@ -356,6 +322,15 @@ static void print_resource(std::ostream &os,
                            const ShaderCreateInfo::Resource &res,
                            const ShaderCreateInfo & /*info*/)
 {
+  if (res.bind_type == ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY) {
+    /* Declare the reference type.
+     * Declared as name_ref_t instead of type_ref_t to avoid redefinitions. */
+    os << "layout(buffer_reference, scalar) ";
+    print_qualifier(os, res.buffer_binding_array.qualifiers);
+    os << "buffer " << res.buffer_binding_array.name << "_ref_t { "
+       << res.buffer_binding_array.type_name << " _ptr[]; }; ";
+  }
+
   os << "layout(binding = " << uint32_t(location);
   if (res.bind_type == ShaderCreateInfo::Resource::BindType::IMAGE) {
     os << ", " << to_string(res.image.format);
@@ -363,7 +338,10 @@ static void print_resource(std::ostream &os,
   else if (res.bind_type == ShaderCreateInfo::Resource::BindType::UNIFORM_BUFFER) {
     os << ", std140";
   }
-  else if (res.bind_type == ShaderCreateInfo::Resource::BindType::STORAGE_BUFFER) {
+  else if (ELEM(res.bind_type,
+                ShaderCreateInfo::Resource::BindType::STORAGE_BUFFER,
+                ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY))
+  {
     os << ", std430";
   }
   os << ") ";
@@ -392,6 +370,11 @@ static void print_resource(std::ostream &os,
     case ShaderCreateInfo::Resource::BindType::ACCELERATION_STRUCTURE:
       os << "uniform accelerationStructureEXT " << res.acceleration_structure.name << ";";
       break;
+    case ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY:
+      os << "restrict readonly buffer _" << res.buffer_binding_array.name << " { "
+         << res.buffer_binding_array.name << "_ref_t " << res.buffer_binding_array.name
+         << "[]; };";
+      break;
   }
 }
 
@@ -402,20 +385,6 @@ static void print_resource(std::ostream &os,
 {
   const VKDescriptorSet::Location location = shader_interface.descriptor_set_location(res);
   print_resource(os, location, res, info);
-}
-
-static void print_resource(std::ostream &os,
-                           const VKShaderInterface &shader_interface,
-                           const ShaderCreateInfo::Resource &res,
-                           const ShaderCreateInfo &info,
-                           StringRefNull res_frequency,
-                           StringRefNull &active_info_name)
-{
-  if (assign_if_different(active_info_name, res.info_name)) {
-    os << "\n#define CREATE_INFO_RES_" << res_frequency << "_" << res.info_name << " \\\n";
-  }
-  print_resource(os, shader_interface, res, info);
-  os << " \\\n";
 }
 
 inline int get_location_count(const Type &type)
@@ -514,10 +483,6 @@ void VKShader::init(const shader::ShaderCreateInfo &info, bool /*is_codegen_only
   interface = vk_interface;
   is_static_shader_ = info.do_static_compilation_;
   is_compute_shader_ = !info.compute_source_.is_empty() || !info.compute_source_generated.empty();
-  max_input_attachment_index_ = 0;
-  for (const ShaderCreateInfo::SubpassIn &input : info.subpass_inputs_) {
-    max_input_attachment_index_ = max_uu(max_input_attachment_index_, uint32_t(input.index));
-  }
   use_ray_query_ = bool(info.builtins_combined() & BuiltinBits::RAY_QUERY);
 }
 
@@ -689,9 +654,9 @@ bool VKShader::finalize_pipeline_layout(VKDevice &device,
   /* Setup push constants. */
   const VKPushConstants::Layout &push_constants_layout =
       shader_interface.push_constants_layout_get();
-  if (push_constants_layout.storage_type_get() == VKPushConstants::StorageType::PUSH_CONSTANTS) {
+  if (push_constants_layout.has_regular_push_constants()) {
     push_constant_range.offset = 0;
-    push_constant_range.size = push_constants_layout.size_in_bytes();
+    push_constant_range.size = push_constants_layout.size_in_bytes_push_constants();
     push_constant_range.stageFlags = is_compute_shader_ ? VK_SHADER_STAGE_COMPUTE_BIT :
                                                           VK_SHADER_STAGE_ALL_GRAPHICS;
     pipeline_info.pushConstantRangeCount = 1;
@@ -801,61 +766,71 @@ std::string VKShader::resources_declare(const shader::ShaderCreateInfo &info) co
     }
   }
 
+  /* Group resources by info name so that each info name outputs a single #define
+   * directive holding all of its resources, whatever their frequency. */
   {
-    StringRefNull active_info = "";
+    /* Legacy shared variables carry no info name. No placeholder references them,
+     * so declare them directly in the global scope. */
     for (const ShaderCreateInfo::SharedVariable &sv : info.shared_variables_) {
-      if (assign_if_different(active_info, sv.info_name)) {
-        ss << "\n#define CREATE_INFO_RES_SHARED_VARS_" << sv.info_name << " \\\n";
+      if (sv.info_name.is_empty()) {
+        ss << "\nshared " << to_string(sv.type) << " " << sv.name << ";\n";
       }
-      ss << "shared " << to_string(sv.type) << " " << sv.name << ";";
-      ss << " \\\n";
     }
-    ss << "\n";
-  }
-  {
-    StringRefNull active_info = "";
+
+    Vector<StringRefNull> info_names;
+
+    const auto add_info_name = [&info_names](StringRefNull info_name) {
+      if (!info_names.contains(info_name)) {
+        info_names.append(info_name);
+      }
+    };
+
+    for (const ShaderCreateInfo::SharedVariable &sv : info.shared_variables_) {
+      if (!sv.info_name.is_empty()) {
+        add_info_name(sv.info_name);
+      }
+    }
     for (const ShaderCreateInfo::Resource &res : info.pass_resources_) {
-      print_resource(ss, vk_interface, res, info, "PASS", active_info);
+      add_info_name(res.info_name);
     }
-    ss << "\n";
-  }
-  {
-    StringRefNull active_info = "";
     for (const ShaderCreateInfo::Resource &res : info.batch_resources_) {
-      print_resource(ss, vk_interface, res, info, "BATCH", active_info);
+      add_info_name(res.info_name);
     }
-    ss << "\n";
-  }
-  {
-    StringRefNull active_info = "";
     for (const ShaderCreateInfo::Resource &res : info.geometry_resources_) {
-      print_resource(ss, vk_interface, res, info, "GEOMETRY", active_info);
+      add_info_name(res.info_name);
+    }
+
+    for (const StringRefNull info_name : info_names) {
+      ss << "\n#define CREATE_INFO_RES_" << info_name << " \\\n";
+      for (const ShaderCreateInfo::SharedVariable &sv : info.shared_variables_) {
+        if (sv.info_name == info_name) {
+          ss << "shared " << to_string(sv.type) << " " << sv.name << ";";
+          ss << " \\\n";
+        }
+      }
+      for (const ShaderCreateInfo::Resource &res : info.pass_resources_) {
+        if (res.info_name == info_name) {
+          print_resource(ss, vk_interface, res, info);
+          ss << " \\\n";
+        }
+      }
+      for (const ShaderCreateInfo::Resource &res : info.batch_resources_) {
+        if (res.info_name == info_name) {
+          print_resource(ss, vk_interface, res, info);
+          ss << " \\\n";
+        }
+      }
+      for (const ShaderCreateInfo::Resource &res : info.geometry_resources_) {
+        if (res.info_name == info_name) {
+          print_resource(ss, vk_interface, res, info);
+          ss << " \\\n";
+        }
+      }
     }
     ss << "\n";
   }
   /* Push constants. */
-  const VKPushConstants::Layout &push_constants_layout = vk_interface.push_constants_layout_get();
-  const VKPushConstants::StorageType push_constants_storage =
-      push_constants_layout.storage_type_get();
-  if (push_constants_storage != VKPushConstants::StorageType::NONE) {
-    /* Push Constants. */
-    if (push_constants_storage == VKPushConstants::StorageType::PUSH_CONSTANTS) {
-      ss << "layout(push_constant, std430) uniform constants\n";
-    }
-    else if (push_constants_storage == VKPushConstants::StorageType::BUFFER) {
-      ss << "layout(binding = " << push_constants_layout.descriptor_set_location_get()
-         << ", std140) uniform constants\n";
-    }
-    ss << "{\n";
-    for (const ShaderCreateInfo::PushConst &uniform : info.push_constants_) {
-      ss << "  " << to_string(uniform.type) << " " << uniform.name;
-      if (uniform.array_size > 0) {
-        ss << "[" << uniform.array_size << "]";
-      }
-      ss << ";\n";
-    }
-    ss << "};\n";
-  }
+  ss << vk_interface.push_constants_layout_get().glsl_declare();
 
   ss << "\n";
   return ss.str();
@@ -923,6 +898,7 @@ std::string VKShader::vertex_interface_declare(const shader::ShaderCreateInfo &i
   return ss.str();
 }
 
+/* Returns the component type of a type. e.g. int2 -> int. */
 static Type to_component_type(const Type &type)
 {
   switch (type) {
@@ -1024,6 +1000,8 @@ std::string VKShader::fragment_interface_declare(const shader::ShaderCreateInfo 
   const bool use_local_read = extensions.dynamic_rendering_local_read;
 
   if (use_local_read) {
+    /* Bindings are allocated first in the descriptor set layout, so the binding index is the
+     * position within #info.subpass_inputs_. */
     uint32_t subpass_input_binding_index = 0;
     for (const ShaderCreateInfo::SubpassIn &input : info.subpass_inputs_) {
       std::string input_attachment_name = "gpu_input_attachment_";
@@ -1045,6 +1023,14 @@ std::string VKShader::fragment_interface_declare(const shader::ShaderCreateInfo 
           typePrefix = ' ';
           break;
       }
+      /* Note: a non arrayed subpassInput is used, even when the source declares a 2D array
+       * input; the spec requires this (VUID-StandaloneSpirv-OpTypeImage-06214) and the layer is
+       * implicit (the fragment's position). Some drivers ignore the layer and always read layer 0,
+       * see #framebuffer_subpass_input_layered.
+       *
+       * #input_attachment_index is the color attachment index, as
+       * #VkRenderingInputAttachmentIndexInfo is not set. The binding is the position within
+       * #info.subpass_inputs_. */
       ss << "layout(input_attachment_index = " << (input.index)
          << ", binding = " << (subpass_input_binding_index++) << ") uniform " << typePrefix
          << "subpassInput " << input_attachment_name << "; \n";
@@ -1396,7 +1382,6 @@ bool VKShader::ensure_graphics_pipelines(Span<shader::PipelineState> pipeline_st
     graphics_info.shaders.has_depth = pipeline_state.depth_format_ != TextureTargetFormat::Invalid;
     graphics_info.shaders.has_stencil = pipeline_state.stencil_format_ !=
                                         TextureTargetFormat::Invalid;
-    graphics_info.shaders.max_input_attachment_index = max_input_attachment_index_;
 
     /* Disable pipeline features that are dynamic to increase cache hits. */
     if (extensions.extended_dynamic_state) {
@@ -1411,8 +1396,6 @@ bool VKShader::ensure_graphics_pipelines(Span<shader::PipelineState> pipeline_st
       graphics_info.fragment_out.color_attachment_formats.append(to_vk_format(color_format));
     }
     graphics_info.fragment_out.state = pipeline_state.state_;
-    graphics_info.shaders.color_attachment_count = uint32_t(
-        graphics_info.fragment_out.color_attachment_formats.size());
 
     bool pipeline_created = false;
     VkPipeline vk_pipeline = device.pipelines.get_or_create_graphics_pipeline(
@@ -1474,7 +1457,6 @@ VkPipeline VKShader::ensure_and_get_graphics_pipeline(
   graphics_info.shaders.specialization_constants.extend(constants_state.values);
   graphics_info.shaders.has_depth = depth_attachment_format != VK_FORMAT_UNDEFINED;
   graphics_info.shaders.has_stencil = stencil_attachment_format != VK_FORMAT_UNDEFINED;
-  graphics_info.shaders.max_input_attachment_index = max_input_attachment_index_;
   /* Cleanup state to increase cache hits. */
   if (!graphics_info.shaders.has_stencil || state_manager.state.stencil_test == GPU_STENCIL_NONE) {
     graphics_info.shaders.state.stencil_test = GPU_STENCIL_NONE;
@@ -1489,8 +1471,6 @@ VkPipeline VKShader::ensure_and_get_graphics_pipeline(
   graphics_info.fragment_out.color_attachment_formats.extend(
       framebuffer.color_attachment_formats_get());
   graphics_info.fragment_out.state = graphics_info.shaders.state;
-  graphics_info.shaders.color_attachment_count = uint32_t(
-      graphics_info.fragment_out.color_attachment_formats.size());
 
   /* Pipelines with baked in viewports and scissors are unlikely to be reused, don't store them
    * in the static pipeline cache that is written to disk. */

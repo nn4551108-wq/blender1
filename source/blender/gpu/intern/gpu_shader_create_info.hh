@@ -166,6 +166,12 @@ namespace blender {
 #  define STORAGE_BUF_FREQ(slot, qualifiers, type_name, name, freq) \
     .storage_buf(slot, Qualifier::qualifiers, STRINGIFY(type_name), #name, Frequency::freq)
 
+#  define BUFFER_BINDING_ARRAY(slot, qualifiers, type_name, name) \
+    .buffer_binding_array(slot, Qualifier::qualifiers, STRINGIFY(type_name), #name)
+#  define BUFFER_BINDING_ARRAY_FREQ(slot, qualifiers, type_name, name, freq) \
+    .buffer_binding_array( \
+        slot, Qualifier::qualifiers, STRINGIFY(type_name), #name, Frequency::freq)
+
 #  define ACCELERATION_STRUCTURE(slot, name) .acceleration_structure(slot, #name)
 #  define ACCELERATION_STRUCTURE_FREQ(slot, name, freq) \
     .acceleration_structure(slot, #name, Frequency::freq)
@@ -213,6 +219,7 @@ namespace blender {
 
 #  define MTL_MAX_TOTAL_THREADS_PER_THREADGROUP(value) \
     .mtl_max_total_threads_per_threadgroup(value)
+#  define NO_FAST_MATH() .no_fast_math()
 
 #else
 
@@ -276,6 +283,14 @@ namespace blender {
 #  define STORAGE_BUF_FREQ(slot, qualifiers, type_name, name, freq) \
     extern _##qualifiers type_name name;
 
+#  define BUFFER_BINDING_ARRAY(slot, qualifiers, type_name, name) \
+    struct name##_ref_t { \
+      _##qualifiers type_name *_ptr; \
+    }; \
+    extern const name##_ref_t name[];
+#  define BUFFER_BINDING_ARRAY_FREQ(slot, qualifiers, type_name, name, freq) \
+    BUFFER_BINDING_ARRAY(slot, qualifiers, type_name, name)
+
 #  define ACCELERATION_STRUCTURE(slot, name) accelerationStructure name;
 #  define ACCELERATION_STRUCTURE_FREQ(slot, name, freq) accelerationStructure name;
 
@@ -316,6 +331,7 @@ namespace blender {
 #  define TYPEDEF_SOURCE(filename)
 
 #  define MTL_MAX_TOTAL_THREADS_PER_THREADGROUP(value)
+#  define NO_FAST_MATH()
 #endif
 
 #define _INFO_EXPAND2(a, b) ADDITIONAL_INFO(a) ADDITIONAL_INFO(b)
@@ -641,10 +657,13 @@ enum class Qualifier {
   no_restrict = (1 << 0),
   read = (1 << 1),
   write = (1 << 2),
+  coherent = (1 << 3),
+  /** Coherent is paired with read_write for simplification.  */
+  read_write_coherent = coherent | read | write,
   /** Shorthand version of combined flags. */
   read_write = read | write,
   read_no_restrict = read | no_restrict,
-  QUALIFIER_MAX = (write << 1) - 1,
+  QUALIFIER_MAX = (coherent << 1) - 1,
 };
 ENUM_OPERATORS(Qualifier);
 
@@ -1011,6 +1030,13 @@ struct ShaderCreateInfo {
     ResourceString name;
   };
 
+  /** Array of storage buffers, each one containing an unsized array of `type_name`. */
+  struct BufferBindingArray {
+    Qualifier qualifiers;
+    StringRefNull type_name;
+    StringRefNull name;
+  };
+
   struct AccelerationStructure {
     StringRefNull name;
   };
@@ -1022,6 +1048,7 @@ struct ShaderCreateInfo {
       SAMPLER,
       IMAGE,
       ACCELERATION_STRUCTURE,
+      BUFFER_BINDING_ARRAY,
     };
 
     /* Name of the create info that declared this resource. */
@@ -1035,6 +1062,7 @@ struct ShaderCreateInfo {
       UniformBuf uniformbuf;
       StorageBuf storagebuf;
       AccelerationStructure acceleration_structure;
+      BufferBindingArray buffer_binding_array;
     };
 
     Resource(const ShaderCreateInfo &info, BindType type, int _slot, ConditionFn cond)
@@ -1069,6 +1097,11 @@ struct ShaderCreateInfo {
           break;
         case ACCELERATION_STRUCTURE:
           TEST_EQUAL(*this, b, acceleration_structure.name);
+          break;
+        case BUFFER_BINDING_ARRAY:
+          TEST_EQUAL(*this, b, buffer_binding_array.qualifiers);
+          TEST_EQUAL(*this, b, buffer_binding_array.type_name);
+          TEST_EQUAL(*this, b, buffer_binding_array.name);
           break;
       }
       return true;
@@ -1184,6 +1217,8 @@ struct ShaderCreateInfo {
 #  ifdef WITH_METAL_BACKEND
   ushort mtl_max_threads_per_threadgroup_ = 0;
 #  endif
+
+  bool with_fast_math_ = true;
 
  public:
   ShaderCreateInfo(const char *name);
@@ -1434,6 +1469,22 @@ struct ShaderCreateInfo {
     return *static_cast<Self *>(this);
   }
 
+  Self &buffer_binding_array(int slot,
+                             Qualifier qualifiers,
+                             StringRefNull type_name,
+                             StringRefNull name,
+                             Frequency freq = Frequency::PASS,
+                             ConditionFn cond = nullptr)
+  {
+    Resource res(*this, Resource::BindType::BUFFER_BINDING_ARRAY, slot, cond);
+    res.buffer_binding_array.qualifiers = qualifiers;
+    res.buffer_binding_array.type_name = type_name;
+    res.buffer_binding_array.name = name;
+    resources_get_(freq).append(res);
+    interface_names_size_ += name.size() + 1;
+    return *static_cast<Self *>(this);
+  }
+
   Self &acceleration_structure(int slot,
                                StringRefNull name,
                                Frequency freq = Frequency::PASS,
@@ -1656,6 +1707,17 @@ struct ShaderCreateInfo {
     return *static_cast<Self *>(this);
   }
 
+  /**
+   * Allow to disable fast math for this shader.
+   * Might not be available on all platform or API.
+   * Will propagate to other create infos.
+   */
+  Self &no_fast_math()
+  {
+    with_fast_math_ = false;
+    return *static_cast<Self *>(this);
+  }
+
   /** \} */
 
   /* -------------------------------------------------------------------- */
@@ -1673,12 +1735,17 @@ struct ShaderCreateInfo {
   std::string resource_guard_defines(Span<CompilationConstant> constants) const;
   std::string iface_guard_defines() const;
 
-  void extend_predicate(Vector<Resource, 0> &resource_vector,
-                        ShaderCreateInfo::Resource res_copy,
-                        Span<ConditionFn> additional_conditions) const;
-  void extend_predicate(Vector<PushConst, 0> &resource_vector,
-                        ShaderCreateInfo::PushConst res_copy,
-                        Span<ConditionFn> additional_conditions) const;
+  /** Append #copy with #additional_conditions added to its own. */
+  template<typename T>
+  void extend_predicate(Vector<T, 0> &vector,
+                        T copy,
+                        Span<ConditionFn> additional_conditions) const
+  {
+    copy.conditions.extend(additional_conditions);
+    /* IMPORTANT: We keep duplicates until we evaluate the conditions. */
+    vector.append(copy);
+  }
+
   void assert_no_overlap(const ShaderCreateInfo &info,
                          const bool test,
                          const StringRefNull error) const;
@@ -1687,7 +1754,8 @@ struct ShaderCreateInfo {
                          int &samplers,
                          int &ubos,
                          int &ssbos,
-                         int &acceleration_structures) const;
+                         int &acceleration_structures,
+                         int &buffer_binding_arrays) const;
   std::string check_error() const;
   bool is_vulkan_compatible() const;
 
@@ -1756,6 +1824,10 @@ struct ShaderCreateInfo {
         case Resource::BindType::ACCELERATION_STRUCTURE:
           stream << "ACCELERATION_STRUCTURE(" << res.slot << ", "
                  << res.acceleration_structure.name << ")" << std::endl;
+          break;
+        case Resource::BindType::BUFFER_BINDING_ARRAY:
+          stream << "BUFFER_BINDING_ARRAY(" << res.slot << ", " << res.buffer_binding_array.name
+                 << ")" << std::endl;
           break;
       }
     };

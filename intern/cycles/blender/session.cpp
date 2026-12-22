@@ -225,7 +225,7 @@ void BlenderSession::reset_session(blender::Main &b_data, blender::Depsgraph &b_
   /* peak memory usage should show current render peak, not peak for all renders
    * made by this render session
    */
-  session->stats.mem_peak = session->stats.mem_used;
+  session->stats.mem_peak.store(session->stats.mem_used.load());
 
   if (is_new_session) {
     /* Sync object should be re-created for new scene. */
@@ -248,7 +248,7 @@ void BlenderSession::reset_session(blender::Main &b_data, blender::Depsgraph &b_
 
   {
     const thread_scoped_lock lock(draw_state_.mutex);
-    draw_state_.last_pass_index = -1;
+    draw_state_.last_pass_name.reset();
   }
 }
 
@@ -360,16 +360,16 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
       &b_engine, 0, 0, 1, 1, b_view_layer.name, nullptr);
   blender::RenderLayer *b_rlay = b_rr->layers.first();
 
+  /* Compute render passes and film settings. */
+  sync->sync_render_passes(*b_rlay, b_view_layer);
+
   {
     const thread_scoped_lock lock(draw_state_.mutex);
     b_rlay_name = b_view_layer.name;
 
     /* Signal that the display pass is to be updated. */
-    draw_state_.last_pass_index = -1;
+    draw_state_.last_pass_name.reset();
   }
-
-  /* Compute render passes and film settings. */
-  sync->sync_render_passes(*b_rlay, b_view_layer);
 
   const int num_views = b_rr->views.count();
 
@@ -858,14 +858,8 @@ void BlenderSession::draw(blender::bScreen &b_screen, blender::SpaceImage &space
 
   const thread_scoped_lock lock(draw_state_.mutex);
 
-  const int pass_index = space_image.iuser.pass;
-  if (pass_index != draw_state_.last_pass_index) {
-    blender::RenderPass *b_display_pass = RE_engine_pass_by_index_get(
-        &b_engine, b_rlay_name.c_str(), pass_index);
-    if (!b_display_pass) {
-      return;
-    }
-
+  const string pass_name = space_image.iuser.pass_name;
+  if (pass_name != draw_state_.last_pass_name) {
     Scene *scene = session->scene.get();
 
     /* Only try to lock, so the user interface stays responsive while
@@ -875,14 +869,23 @@ void BlenderSession::draw(blender::bScreen &b_screen, blender::SpaceImage &space
       return;
     }
 
-    const Pass *pass = Pass::find(scene->passes, b_display_pass->name);
+    const Pass *pass = pass_name.empty() ? nullptr : Pass::find(scene->passes, pass_name);
     if (!pass) {
-      return;
+      /* Fall back to displaying the first pass, like image editor drawing does too. */
+      const blender::RenderPass *b_first_pass = RE_engine_pass_by_index_get(
+          &b_engine, b_rlay_name.c_str(), 0);
+      if (!b_first_pass) {
+        return;
+      }
+      pass = Pass::find(scene->passes, b_first_pass->name);
+      if (!pass) {
+        return;
+      }
     }
 
     scene->film->set_display_pass(pass->get_type());
 
-    draw_state_.last_pass_index = pass_index;
+    draw_state_.last_pass_name = pass_name;
   }
 
   if (display_driver_) {
@@ -1011,8 +1014,8 @@ void BlenderSession::update_status_progress()
   double render_time;
   get_progress(progress, total_time, render_time);
 
-  const float mem_used = (float)session->stats.mem_used / 1024.0f / 1024.0f;
-  const float mem_peak = (float)session->stats.mem_peak / 1024.0f / 1024.0f;
+  const float mem_used = (float)session->stats.mem_used.load() / 1024.0f / 1024.0f;
+  const float mem_peak = (float)session->stats.mem_peak.load() / 1024.0f / 1024.0f;
   if (background) {
 
     if (progress > 0) {

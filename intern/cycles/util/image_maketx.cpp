@@ -34,10 +34,14 @@
 #include "util/log.h"
 #include "util/md5.h"
 #include "util/path.h"
+#include "util/task_limiter.h"
 #include "util/tbb.h"
 #include "util/types_image.h"
 
 CCL_NAMESPACE_BEGIN
+
+/* The two file formats we save as .tx files, same as OpenImageIO. */
+enum class TxFileFormat { OpenEXR, TIFF };
 
 static std::string datestring(time_t t)
 {
@@ -365,6 +369,7 @@ static std::string unique_filename_tx(const string &filepath,
                                       ustring colorspace,
                                       const ImageAlphaType alpha_type,
                                       const ImageFormatType format_type,
+                                      const string &subimage_name,
                                       const bool absolute_texture_cache)
 {
   /* NOTE: Be careful not to change existing hashes if at all possible, as this
@@ -383,6 +388,11 @@ static std::string unique_filename_tx(const string &filepath,
   md5.append("alpha:" + alpha_type_string(alpha_type));
 
   md5.append("format:" + format_type_string(format_type));
+
+  if (!subimage_name.empty()) {
+    /* Only when set, to keep existing hashes unchanged. */
+    md5.append("subimage:" + subimage_name);
+  }
 
   /* For absolute texture cache path, include the full file path. This requires
    * a matching directory structure though. */
@@ -403,6 +413,7 @@ bool resolve_tx(const string &filepath,
                 ustring colorspace,
                 const ImageAlphaType alpha_type,
                 const ImageFormatType format_type,
+                const string &subimage_name,
                 string &out_filepath,
                 ImageMetaData &out_metadata)
 {
@@ -417,8 +428,13 @@ bool resolve_tx(const string &filepath,
   /* Check the specified directory if one is given. */
   if (!texture_cache_path.empty()) {
     const bool absolute_cache_path = !path_is_relative(texture_cache_path);
-    const string tx_filename = unique_filename_tx(
-        filepath, texture_cache_path, colorspace, alpha_type, format_type, absolute_cache_path);
+    const string tx_filename = unique_filename_tx(filepath,
+                                                  texture_cache_path,
+                                                  colorspace,
+                                                  alpha_type,
+                                                  format_type,
+                                                  subimage_name,
+                                                  absolute_cache_path);
     const string tx_filepath = path_join(
         absolute_cache_path ? string(texture_cache_path) : path_join(filedir, texture_cache_path),
         tx_filename);
@@ -436,7 +452,7 @@ bool resolve_tx(const string &filepath,
   const char *default_texture_cache_dir = "blender_tx";
   if (texture_cache_path != default_texture_cache_dir) {
     const string tx_filename = unique_filename_tx(
-        filepath, texture_cache_path, colorspace, alpha_type, format_type, false);
+        filepath, texture_cache_path, colorspace, alpha_type, format_type, subimage_name, false);
     const string tx_default_filepath = path_join(path_join(filedir, default_texture_cache_dir),
                                                  tx_filename);
     if (!texture_cache_file_outdated(filepath, tx_default_filepath)) {
@@ -452,16 +468,19 @@ bool resolve_tx(const string &filepath,
   }
 
   /* If it's already a tx, tiff or exr file, we can use it directly as well. But it's
-   * preferable to use a Cycles native tx file for performance. */
-  if (out_metadata.oiio_load_metadata(filepath) && out_metadata.is_tx_file) {
-    out_filepath = filepath;
-    return true;
+   * preferable to use a Cycles native tx file for performance. Not for a subimage,
+   * which needs its own tx file. */
+  if (subimage_name.empty()) {
+    if (out_metadata.oiio_load_metadata(filepath) && out_metadata.is_tx_file) {
+      out_filepath = filepath;
+      return true;
+    }
   }
 
   return false;
 }
 
-static void write_stats_tx(OIIO::ImageBuf &buf, const bool use_openexr)
+static void write_stats_tx(OIIO::ImageBuf &buf, const TxFileFormat tx_file_format)
 {
   OIIO::ImageBufAlgo::PixelStats pixel_stats = OIIO::ImageBufAlgo::computePixelStats(buf);
 
@@ -507,16 +526,18 @@ static void write_stats_tx(OIIO::ImageBuf &buf, const bool use_openexr)
       OIIO::ImageBufAlgo::isMonochrome(buf))
   {
     LOG_INFO << "  Monochrome image detected. Converting to single channel texture.";
-    OIIO::ImageBuf new_buf(buf.spec());
-    OIIO::ImageBufAlgo::channels(new_buf,
-                                 buf,
-                                 1,
-                                 OIIO::cspan<int>(),
-                                 OIIO::cspan<float>(),
-                                 OIIO::cspan<std::string>(),
-                                 true);
-    new_buf.specmod().default_channel_names();
-    std::swap(buf, new_buf);
+    OIIO::ImageBuf new_buf;
+    if (OIIO::ImageBufAlgo::channels(new_buf,
+                                     buf,
+                                     1,
+                                     OIIO::cspan<int>(),
+                                     OIIO::cspan<float>(),
+                                     OIIO::cspan<std::string>(),
+                                     true))
+    {
+      new_buf.specmod().default_channel_names();
+      std::swap(buf, new_buf);
+    }
   }
 
   /* Image description for tiff, to store arbitrary metadata because it's not natively
@@ -529,7 +550,7 @@ static void write_stats_tx(OIIO::ImageBuf &buf, const bool use_openexr)
   std::string hash_digest = OIIO::ImageBufAlgo::computePixelHashSHA1(
       buf, extra_hash_data, OIIO::ROI::All(), sha1_blocksize);
   if (hash_digest.length()) {
-    if (use_openexr) {
+    if (tx_file_format == TxFileFormat::OpenEXR) {
       buf.specmod().attribute("oiio:SHA-1", hash_digest);
     }
     else {
@@ -545,7 +566,7 @@ static void write_stats_tx(OIIO::ImageBuf &buf, const bool use_openexr)
   /* Add constant color attribute. */
   if (is_constant_color) {
     std::string colstr = OIIO::Strutil::join(constant_color, ",", buf.spec().nchannels);
-    if (use_openexr) {
+    if (tx_file_format == TxFileFormat::OpenEXR) {
       buf.specmod().attribute("oiio:ConstantColor", colstr);
     }
     else {
@@ -556,7 +577,7 @@ static void write_stats_tx(OIIO::ImageBuf &buf, const bool use_openexr)
 
   /* Add average color attribute. */
   std::string avgstr = OIIO::Strutil::join(pixel_stats.avg, ",", buf.spec().nchannels);
-  if (use_openexr) {
+  if (tx_file_format == TxFileFormat::OpenEXR) {
     buf.specmod().attribute("oiio:AverageColor", avgstr);
   }
   else {
@@ -564,9 +585,18 @@ static void write_stats_tx(OIIO::ImageBuf &buf, const bool use_openexr)
   }
   LOG_DEBUG << "  AverageColor: " << avgstr;
 
-  if (!use_openexr) {
+  if (tx_file_format == TxFileFormat::TIFF) {
     buf.specmod().attribute("ImageDescription", desc);
   }
+}
+
+template<typename Func> static void parallel_for_pixels(const int64_t num, const Func &func)
+{
+  parallel_for(blocked_range<int64_t>(0, num, 65536), [&](const blocked_range<int64_t> &range) {
+    for (int64_t i = range.begin(); i < range.end(); i++) {
+      func(i);
+    }
+  });
 }
 
 static void clamp_half_tx(OIIO::ImageBuf &buf, const TypeDesc out_format)
@@ -580,12 +610,13 @@ static void clamp_half_tx(OIIO::ImageBuf &buf, const TypeDesc out_format)
 
   const int64_t num_values = int64_t(buf.spec().width) * buf.spec().height * buf.spec().nchannels;
   float *pixels = static_cast<float *>(buf.localpixels());
-  for (int64_t i = 0; i < num_values; i++) {
-    pixels[i] = clamp(pixels[i], -HALF_MAX, HALF_MAX);
-  }
+  parallel_for_pixels(num_values,
+                      [&](const int64_t i) { pixels[i] = clamp(pixels[i], -HALF_MAX, HALF_MAX); });
 }
 
-static void convert_srgb_tx(OIIO::ImageBuf &buf, const bool from_srgb)
+static void convert_srgb_tx(OIIO::ImageBuf &buf,
+                            const bool from_srgb,
+                            const bool unassociate_alpha)
 {
   assert(buf.spec().format == TypeFloat);
   assert(buf.spec().nchannels == 1 || buf.spec().nchannels == 4);
@@ -595,21 +626,19 @@ static void convert_srgb_tx(OIIO::ImageBuf &buf, const bool from_srgb)
   if (buf.spec().nchannels == 1) {
     float *pixels = static_cast<float *>(buf.localpixels());
     if (from_srgb) {
-      for (int64_t i = 0; i < num_pixels; i++) {
-        pixels[i] = color_srgb_to_linear(pixels[i]);
-      }
+      parallel_for_pixels(num_pixels,
+                          [&](const int64_t i) { pixels[i] = color_srgb_to_linear(pixels[i]); });
     }
     else {
-      for (int64_t i = 0; i < num_pixels; i++) {
-        pixels[i] = color_linear_to_srgb(pixels[i]);
-      }
+      parallel_for_pixels(num_pixels,
+                          [&](const int64_t i) { pixels[i] = color_linear_to_srgb(pixels[i]); });
     }
   }
   else {
     float4 *pixels = static_cast<float4 *>(buf.localpixels());
-    for (int64_t i = 0; i < num_pixels; i++) {
+    parallel_for_pixels(num_pixels, [&](const int64_t i) {
       float4 value = pixels[i];
-      const bool has_alpha = !(value.w <= 0.0f || value.w == 1.0f);
+      const bool has_alpha = unassociate_alpha && !(value.w <= 0.0f || value.w == 1.0f);
 
       if (has_alpha) {
         const float inv_alpha = 1.0f / value.w;
@@ -632,7 +661,7 @@ static void convert_srgb_tx(OIIO::ImageBuf &buf, const bool from_srgb)
       }
 
       pixels[i] = value;
-    }
+    });
   }
 }
 
@@ -641,6 +670,7 @@ static bool write_buf_tx(std::unique_ptr<ImageOutput> &out,
                          const TypeDesc out_format,
                          const ImageFormatType format_type,
                          const bool compress_as_srgb,
+                         const bool unassociate_alpha,
                          const OIIO::ImageOutput::OpenMode mode,
                          OIIO::ImageBuf &buf)
 {
@@ -651,8 +681,11 @@ static bool write_buf_tx(std::unique_ptr<ImageOutput> &out,
   }
   OIIO::ImageBuf srgb_buf;
   if (compress_as_srgb) {
-    srgb_buf.copy(buf);
-    convert_srgb_tx(srgb_buf, false);
+    if (!srgb_buf.copy(buf)) {
+      LOG_WARNING << "Failed to copy buffer: " << srgb_buf.geterror();
+      return false;
+    }
+    convert_srgb_tx(srgb_buf, false, unassociate_alpha);
   }
   clamp_half_tx(buf, out_format);
   OIIO::ImageBuf &write_buf = (compress_as_srgb) ? srgb_buf : buf;
@@ -674,25 +707,45 @@ static bool write_mipmap_tx(std::unique_ptr<ImageOutput> &out,
                             const TypeDesc out_format,
                             const ImageFormatType format_type,
                             const bool compress_as_srgb,
-                            OIIO::ImageBuf &large_buf)
+                            const bool unassociate_alpha,
+                            OIIO::ImageBuf &large_buf,
+                            const std::function<bool()> &cancel)
 {
   const bool envlatlmode = format_type == IMAGE_FORMAT_EQUIANGULAR;
   const ImageOutput::OpenMode append_mode = out->supports("mipmap") ? ImageOutput::AppendMIPLevel :
                                                                       ImageOutput::AppendSubimage;
 
   /* Write top level. */
-  write_buf_tx(
-      out, out_filepath, out_format, format_type, false, OIIO::ImageOutput::Create, large_buf);
+  if (!write_buf_tx(out,
+                    out_filepath,
+                    out_format,
+                    format_type,
+                    false,
+                    false,
+                    OIIO::ImageOutput::Create,
+                    large_buf))
+  {
+    return false;
+  }
 
   /* When using sRGB, convert to linear before resizing, and convert to sRGB again in write_buf_tx.
-   * for each mip level. */
+   * for each mip level.
+   *
+   * Pixels have associated alpha, which is unassociated for the conversion, matching the image
+   * texture node when the alpha output is used. Except for channel packed alpha, where alpha is
+   * unrelated to color and color can exceed alpha. */
   if (compress_as_srgb) {
-    convert_srgb_tx(large_buf, true);
+    convert_srgb_tx(large_buf, true, unassociate_alpha);
   }
 
   /* Write mip levels. */
   OIIO::ImageBuf small_buf;
   while (large_buf.spec().width > 1 || large_buf.spec().height > 1) {
+    if (cancel && cancel()) {
+      out->close();
+      return false;
+    }
+
     ImageSpec small_spec = large_buf.spec();
     small_spec.extra_attribs.free();
 
@@ -704,6 +757,11 @@ static bool write_mipmap_tx(std::unique_ptr<ImageOutput> &out,
       small_spec.height /= 2;
     }
     small_buf.reset(small_spec);
+    if (!small_buf.localpixels()) {
+      LOG_WARNING << "Failed to allocate mip level: " << small_buf.geterror();
+      out->close();
+      return false;
+    }
 
     /* TODO: Support other filters than box? If we do this, be sure to include them in the
      * hash like OIIO maketx does. */
@@ -718,8 +776,17 @@ static bool write_mipmap_tx(std::unique_ptr<ImageOutput> &out,
                    resize_block<float>(small_buf, large_buf, roi, envlatlmode);
                  });
 
-    write_buf_tx(
-        out, out_filepath, out_format, format_type, compress_as_srgb, append_mode, small_buf);
+    if (!write_buf_tx(out,
+                      out_filepath,
+                      out_format,
+                      format_type,
+                      compress_as_srgb,
+                      unassociate_alpha,
+                      append_mode,
+                      small_buf))
+    {
+      return false;
+    }
     std::swap(large_buf, small_buf);
   }
 
@@ -747,9 +814,11 @@ static bool make_tx(const string &filepath,
                     ImageMetaData &metadata,
                     const ImageAlphaType alpha_type,
                     const ImageFormatType format_type,
-                    const ImageSpec &in_spec)
+                    const ImageSpec &in_spec,
+                    const std::function<bool()> &cancel)
 {
-  const bool use_openexr = metadata.is_float();
+  const TxFileFormat tx_file_format = metadata.is_float() ? TxFileFormat::OpenEXR :
+                                                            TxFileFormat::TIFF;
   const TypeDesc out_format = metadata.typedesc();
 
   ImageSpec spec;
@@ -770,9 +839,11 @@ static bool make_tx(const string &filepath,
   /* Software info, version is used to detect if file format is known by old versions. */
   spec.attribute("Software", string_printf("Blender maketx v%d", TX_FILE_FORMAT_VERSION));
 
-  /* Compression. */
+  /* Compression is preserved for EXR to EXR, including lossy compression.
+   * Otherwise always use zip since it is parallelized and smaller than LZW or RLE. */
+  const bool is_openexr_source = strcmp(metadata.colorspace_file_format, "openexr") == 0;
   std::string in_compression = in_spec.get_string_attribute("compression", "none");
-  if (in_compression == "none") {
+  if (tx_file_format == TxFileFormat::TIFF || !is_openexr_source || in_compression == "none") {
     spec.attribute("compression", "zip");
   }
   spec.attribute("planarconfig", "contig");
@@ -798,7 +869,7 @@ static bool make_tx(const string &filepath,
   spec.attribute("oiio:UnassociatedAlpha", 0);
 
   /* Source image metadata. */
-  if (use_openexr) {
+  if (tx_file_format == TxFileFormat::OpenEXR) {
     spec.attribute("blender:SourceFile", filepath);
     spec.attribute("blender:SourceColorSpace", metadata.colorspace);
     spec.attribute("blender:SourceAlpha", alpha_type_string(alpha_type));
@@ -824,7 +895,7 @@ static bool make_tx(const string &filepath,
     case IMAGE_FORMAT_EQUIANGULAR:
       spec.attribute("textureformat", "LatLong Environment");
       spec.attribute("wrapmodes", "periodic,clamp");
-      if (use_openexr) {
+      if (tx_file_format == TxFileFormat::OpenEXR) {
         spec.attribute("oiio:updirection", "y");
         spec.attribute("oiio:sampleborder", 1);
       }
@@ -832,16 +903,24 @@ static bool make_tx(const string &filepath,
   }
 
   /* OpenEXR mipmap metadata. */
-  if (use_openexr) {
+  if (tx_file_format == TxFileFormat::OpenEXR) {
     spec.attribute("openexr:roundingmode", 0 /* ROUND_DOWN */);
     spec.erase_attribute("openexr:levelmode");
   }
 
   OIIO::ImageBuf buf(spec, OIIO::InitializePixels::No);
+  if (!buf.localpixels()) {
+    LOG_WARNING << "Failed to allocate pixels for " << filepath << ": " << buf.geterror();
+    return false;
+  }
   std::time_t in_time = OIIO::Filesystem::last_write_time(filepath);
 
   if (!metadata.oiio_load_pixels(filepath, buf.localpixels(), false)) {
     LOG_WARNING << "Failed to load pixels for " << filepath;
+    return false;
+  }
+
+  if (cancel && cancel()) {
     return false;
   }
 
@@ -852,6 +931,11 @@ static bool make_tx(const string &filepath,
   if (buf.spec().format != TypeFloat) {
     spec.set_format(TypeFloat);
     OIIO::ImageBuf float_buf(spec, OIIO::InitializePixels::No);
+    if (!float_buf.localpixels()) {
+      LOG_WARNING << "Failed to allocate float pixels for " << filepath << ": "
+                  << float_buf.geterror();
+      return false;
+    }
     OIIO::ImageBufAlgo::copy(float_buf, buf, TypeFloat);
     buf = std::move(float_buf);
   }
@@ -860,7 +944,7 @@ static bool make_tx(const string &filepath,
   buf.specmod().attribute("DateTime", datestring(in_time));
 
   /* Write pixel statistics. */
-  write_stats_tx(buf, use_openexr);
+  write_stats_tx(buf, tx_file_format);
 
   /* Write to temporary file, next to the final filepath for atomic rename. */
   /* TODO: Can we protect against leaving files on crashes? Two possibilities:
@@ -868,12 +952,28 @@ static bool make_tx(const string &filepath,
    *   the probability but does not eliminate it.
    * - Add an atexit handles that removes any temporary files we are writing. This
    *   does not help with a power outage or maybe some types of process killing. */
-  const char *tmp_extension = (use_openexr) ? ".%%%%%%%%.temp.exr" : ".%%%%%%%%.temp.tif";
+  const char *tmp_extension = (tx_file_format == TxFileFormat::OpenEXR) ? ".%%%%%%%%.temp.exr" :
+                                                                          ".%%%%%%%%.temp.tif";
   string tmp_filepath = OIIO::Filesystem::unique_path(out_filepath + tmp_extension);
 
   std::unique_ptr<ImageOutput> out = ImageOutput::create(tmp_filepath);
-  bool ok = write_mipmap_tx(
-      out, tmp_filepath, out_format, format_type, metadata.is_compressible_as_srgb, buf);
+  bool ok = false;
+  try {
+    ok = write_mipmap_tx(out,
+                         tmp_filepath,
+                         out_format,
+                         format_type,
+                         metadata.is_compressible_as_srgb,
+                         !metadata.is_channel_packed,
+                         buf,
+                         cancel);
+  }
+  catch (...) {
+    /* Don't leave temporary file behind, when e.g. out of memory. */
+    out.reset();
+    path_remove(tmp_filepath);
+    throw;
+  }
   out.reset();
 
   /* Stamp with same time as input image file to detect updates. */
@@ -890,8 +990,10 @@ static bool make_tx(const string &filepath,
   }
 
   path_remove(tmp_filepath);
-  assert(path_is_file(out_filepath));
-  LOG_INFO << "Wrote tx file: " << out_filepath;
+  if (ok) {
+    assert(path_is_file(out_filepath));
+    LOG_INFO << "Wrote tx file: " << out_filepath;
+  }
 
   return ok;
 }
@@ -900,7 +1002,9 @@ bool make_tx(const string &filepath,
              const string &out_filepath,
              ustring colorspace,
              const ImageAlphaType alpha_type,
-             const ImageFormatType format_type)
+             const ImageFormatType format_type,
+             const string &subimage_name,
+             const std::function<bool()> &cancel)
 {
   LOG_INFO << "Generating tx file for: " << filepath;
 
@@ -912,13 +1016,36 @@ bool make_tx(const string &filepath,
   ImageMetaData metadata;
   ImageSpec spec;
   metadata.colorspace = colorspace;
-  if (!metadata.oiio_load_metadata(filepath, &spec)) {
+  if (!metadata.oiio_load_metadata(filepath, subimage_name, &spec)) {
     LOG_WARNING << "Failed to load metadata for " << filepath;
     return false;
   }
   metadata.finalize(alpha_type);
 
-  if (!make_tx(filepath, out_filepath, metadata, alpha_type, format_type, spec)) {
+  /* Memory usage is approximately two float buffers, plus a temporary buffer
+   * for images with > 4 channels. Use limiter so we don't run out of memory
+   * handling many high res images at the same time. */
+  const size_t num_pixels = size_t(metadata.width) * size_t(metadata.height);
+  size_t estimated_memory_size = num_pixels * (metadata.is_rgba() ? 4 : 1) * sizeof(float) * 2;
+  if (metadata.channels > 4) {
+    estimated_memory_size += num_pixels * metadata.channels * sizeof(float);
+  }
+
+  bool ok = false;
+  const auto generate = [&]() {
+    ok = make_tx(filepath, out_filepath, metadata, alpha_type, format_type, spec, cancel);
+  };
+  try {
+    if (!TaskLimiter::execute(estimated_memory_size, generate, cancel)) {
+      return false;
+    }
+  }
+  catch (const std::bad_alloc &) {
+    LOG_WARNING << "Out of memory generating tx file for " << filepath;
+    return false;
+  }
+
+  if (!ok) {
     LOG_WARNING << "Failed to write tx file";
     return false;
   }

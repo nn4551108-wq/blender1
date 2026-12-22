@@ -19,8 +19,6 @@
 
 #include "BLI_enum_flags.hh"
 #include "BLI_ustring.hh"
-
-/** Workaround to forward-declare C++ type in C header. */
 #include "BLI_vector.hh"
 
 namespace blender {
@@ -61,6 +59,8 @@ struct ImBuf;
 struct Material;
 struct PreviewImage;
 struct Tex;
+struct ColorBand;
+struct CurveMapping;
 struct bGPdata;
 struct bNodeLink;
 struct bNode;
@@ -112,6 +112,7 @@ enum eNodeSocketDatatype : short {
   SOCK_MASK = 22,
   SOCK_SOUND = 23,
   SOCK_INT_VECTOR = 24,
+  SOCK_DYNAMIC = 25,
 };
 
 /** Socket shape. */
@@ -2100,6 +2101,10 @@ struct bNodeSocketValueFloat {
   int subtype = 0;
   float value = 0;
   float min = 0, max = 0;
+  /** Increment of the UI slider. */
+  float step = 0.1f;
+  /** Number of decimal places showing in the UI. */
+  int precision = 3;
 };
 
 struct bNodeSocketValueBoolean {
@@ -2191,6 +2196,21 @@ struct bNodeSocketValueMenu {
 #ifdef __cplusplus
   bool has_conflict() const;
 #endif
+};
+
+enum class ClosureSocketValueType : uint8_t {
+  None = 0,
+  FloatCurve = 1,
+  VectorCurves = 2,
+  RGBCurves = 3,
+  ColorRamp = 4,
+};
+
+struct bNodeSocketValueClosure {
+  ClosureSocketValueType type = ClosureSocketValueType::None;
+  char _pad[7] = {};
+  CurveMapping *curve_mapping = nullptr;
+  ColorBand *color_ramp = nullptr;
 };
 
 struct GeometryNodeAssetTraits {
@@ -3750,7 +3770,8 @@ struct NodeEvaluateClosure {
   NodeEvaluateClosureInputItems input_items;
   NodeEvaluateClosureOutputItems output_items;
   NodeEvaluateClosureFlag flag = {};
-  char _pad[7] = {};
+  ClosureSocketValueType closure_socket_type = ClosureSocketValueType::None;
+  char _pad[6] = {};
 };
 
 struct IndexSwitchItem {
@@ -4031,18 +4052,12 @@ struct NodeStoreBundleItem {
   char _pad = {};
 };
 
-enum class NodeCommentFlag : uint8_t {
-  /** Whether the text is being edited inside of the node. */
-  Edit = (1 << 0),
-};
-ENUM_OPERATORS(NodeCommentFlag)
-
 struct NodeComment {
   char *text = nullptr;
   TextboxState textbox_state_node;
   TextboxState textbox_state_panel;
-  NodeCommentFlag flag = {};
-  char _pad[7] = {};
+  /* NOTE: This had a "flag" property before, and the first bit may be set in older .blend files.
+   * Therefore, if a new flag is added, this might need to be zeroed in versioning. */
 };
 
 }  // namespace blender

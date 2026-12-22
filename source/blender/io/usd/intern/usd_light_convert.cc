@@ -21,6 +21,7 @@
 #include <pxr/usd/usdLux/tokens.h>
 
 #include "BKE_image.hh"
+#include "BKE_image_pack.hh"
 #include "BKE_library.hh"
 #include "BKE_main.hh"
 #include "BKE_node.hh"
@@ -110,7 +111,7 @@ static Image *load_image(std::string tex_path, Main *bmain, const USDImportParam
   if (import_textures && params.import_textures_mode == TexImportMode::Pack &&
       !BKE_image_has_packedfile(image))
   {
-    BKE_image_packfiles(nullptr, image, ID_BLEND_PATH(bmain, &image->id));
+    BKE_image_pack_files(nullptr, image, ID_BLEND_PATH(bmain, &image->id));
     if (BLI_is_dir(temp_textures_dir())) {
       BLI_delete(temp_textures_dir(), true, true);
     }
@@ -200,20 +201,20 @@ void world_material_to_dome_light(const USDExportParams &params,
     const std::string base_path = stage->GetRootLayer()->GetRealPath();
 
     char file_name[FILE_MAX];
-    BLI_path_split_file_part(source_path.c_str(), file_name, FILE_MAX);
+    BLI_path_split_file_part(source_path.c_str(), file_name);
     char dest_path[FILE_MAX];
-    BLI_path_split_dir_part(base_path.c_str(), dest_path, FILE_MAX);
+    BLI_path_split_dir_part(base_path.c_str(), dest_path);
 
-    BLI_path_append_dir(dest_path, FILE_MAX, "textures");
+    BLI_path_append_dir(dest_path, "textures");
     BLI_dir_create_recursive(dest_path);
 
-    BLI_path_append(dest_path, FILE_MAX, file_name);
+    BLI_path_append(dest_path, file_name);
 
     if (BLI_copy(source_path.c_str(), dest_path) != 0) {
       CLOG_WARN(&LOG, "USD Export: Couldn't write world color image to %s", dest_path);
     }
     else {
-      BLI_path_join(dest_path, FILE_MAX, ".", "textures", file_name);
+      BLI_path_join(dest_path, ".", "textures", file_name);
       BLI_string_replace_char(dest_path, '\\', '/');
       dome_light.CreateTextureFileAttr().Set(pxr::SdfAssetPath(dest_path));
     }

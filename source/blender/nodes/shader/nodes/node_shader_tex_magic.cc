@@ -24,10 +24,7 @@ static void sh_node_tex_magic_declare(NodeDeclarationBuilder &b)
 {
   b.is_function_node();
 
-  const bool is_compositor = b.tree_or_null() && b.tree_or_null()->type == NTREE_COMPOSIT;
-  const NodeDefaultInputType default_input_type =
-      is_compositor ? NODE_DEFAULT_INPUT_UNIFORM_IMAGE_COORDINATES :
-                      NODE_DEFAULT_INPUT_POSITION_FIELD;
+  const NodeDefaultInputType default_input_type = node_shader_texture_default_input(b);
   b.add_input<decl::Vector>("Vector"_ustr).default_input_type(default_input_type);
 
   b.add_input<decl::Float>("Scale"_ustr)
@@ -213,8 +210,10 @@ void register_node_type_sh_tex_magic()
   ntype.declare = file_ns::sh_node_tex_magic_declare;
   ntype.draw_buttons = file_ns::node_shader_buts_tex_magic;
   ntype.initfunc = file_ns::node_shader_init_tex_magic;
-  bke::node_type_storage(
-      ntype, "NodeTexMagic", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeTexMagic",
+                         node_free_standard_storage<NodeTexMagic>,
+                         node_copy_standard_storage<NodeTexMagic>);
   ntype.gpu_fn = file_ns::node_shader_gpu_tex_magic;
   ntype.build_multi_function = file_ns::sh_node_magic_tex_build_multi_function;
 

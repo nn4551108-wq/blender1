@@ -29,6 +29,7 @@
 #  include "BLI_path_utils.hh"
 #  include "BLI_string.hh"
 #  include "BLI_string_utf8.hh"
+#  include "BLI_string_utils.hh"
 #  include "BLI_system.hh"
 #  include "BLI_threads.hh"
 #  include "BLI_utildefines.hh"
@@ -42,6 +43,8 @@
 #  include "BKE_blender_version.h"
 #  include "BKE_blendfile.hh"
 #  include "BKE_context.hh"
+#  include "BKE_image.hh"
+#  include "BKE_image_render.hh"
 
 #  include "BKE_global.hh"
 #  include "BKE_image_format.hh"
@@ -103,7 +106,6 @@ struct BuildDefs {
   bool with_opengl_backend;
   bool with_renderdoc;
   bool with_input_ndof;
-  bool with_vulkan_backend;
   bool with_xr_openxr;
 };
 
@@ -145,9 +147,6 @@ static void build_defs_init(BuildDefs *build_defs, bool force_all)
 #  endif
 #  ifdef WITH_INPUT_NDOF
   build_defs->with_input_ndof = true;
-#  endif
-#  ifdef WITH_VULKAN_BACKEND
-  build_defs->with_vulkan_backend = true;
 #  endif
 #  ifdef WITH_XR_OPENXR
   build_defs->with_xr_openxr = true;
@@ -780,9 +779,6 @@ static void print_help(bArgs *ba, bool all)
   BLI_args_print_arg_doc(ba, "--debug-gpu-backend-no-fallback");
   if (defs.with_renderdoc) {
     BLI_args_print_arg_doc(ba, "--debug-gpu-renderdoc");
-  }
-  if (defs.with_vulkan_backend) {
-    BLI_args_print_arg_doc(ba, "--debug-gpu-vulkan-local-read");
   }
   BLI_args_print_arg_doc(ba, "--debug-gpu-no-hw-raytracing");
   BLI_args_print_arg_doc(ba, "--debug-wm");
@@ -1447,9 +1443,6 @@ static const char arg_handle_debug_mode_generic_set_doc_depsgraph_uid[] =
 static const char arg_handle_debug_mode_generic_set_doc_gpu_force_workarounds[] =
     "\n\t"
     "Enable workarounds for typical GPU issues and disable all GPU extensions.";
-static const char arg_handle_debug_mode_generic_set_doc_gpu_force_vulkan_local_read[] =
-    "\n\t"
-    "Force Vulkan dynamic rendering local read when supported by device.";
 static const char arg_handle_debug_mode_generic_set_doc_gpu_device_no_fallback[] =
     "\n\t"
     "Fail instead of falling back when '--gpu-device' does not match a usable Vulkan device.";
@@ -1579,7 +1572,7 @@ static const char arg_handle_debug_gpu_scope_capture_set_doc[] =
 static int arg_handle_debug_gpu_scope_capture_set(int argc, const char **argv, void * /*data*/)
 {
   if (argc > 1) {
-    STRNCPY(G.gpu_debug_scope_name, argv[1]);
+    STRNCPY_UTF8(G.gpu_debug_scope_name, argv[1]);
     return 1;
   }
   fprintf(stderr, "\nError: you must specify a scope name to capture.\n");
@@ -1594,7 +1587,7 @@ static const char arg_handle_debug_gpu_shader_source_doc[] =
 static int arg_handle_debug_gpu_shader_source(int argc, const char **argv, void * /*data*/)
 {
   if (argc > 1) {
-    STRNCPY(G.gpu_debug_shader_source_name, argv[1]);
+    STRNCPY_UTF8(G.gpu_debug_shader_source_name, argv[1]);
     return 1;
   }
   fprintf(stderr, "\nError: you must specify a shader name to capture.\n");
@@ -2553,6 +2546,7 @@ static int arg_handle_render_frame(int argc, const char **argv, void *data)
 
       re = RE_NewSceneRender(scene);
       RE_SetReports(re, &reports);
+      Image *render_image = BKE_image_scene_render_get(scene);
 
       for (int i = 0; i < frames_range_len; i++) {
         /* We could pass in frame ranges,
@@ -2565,6 +2559,7 @@ static int arg_handle_render_frame(int argc, const char **argv, void *data)
           RE_RenderAnim(re, bmain, scene, nullptr, nullptr, frame, frame, scene->r.frame_step);
         }
       }
+      BKE_image_free_old_render_layers(render_image);
       RE_SetReports(re, nullptr);
       BKE_reports_free(&reports);
       MEM_delete(frame_range_arr);
@@ -2604,9 +2599,11 @@ static int arg_handle_render_animation(int /*argc*/, const char ** /*argv*/, voi
 
     Render *re = RE_NewSceneRender(scene);
     RE_SetReports(re, &reports);
+    Image *render_image = BKE_image_scene_render_get(scene);
 
     RE_RenderAnim(
         re, bmain, scene, nullptr, nullptr, scene->r.sfra, scene->r.efra, scene->r.frame_step);
+    BKE_image_free_old_render_layers(render_image);
     RE_SetReports(re, nullptr);
     BKE_reports_free(&reports);
   }
@@ -2750,7 +2747,7 @@ static int arg_handle_python_file_run(int argc, const char **argv, void *data)
     /* Make the path absolute because its needed for relative linked blends to be found. */
     char filepath[FILE_MAX];
     STRNCPY(filepath, argv[1]);
-    BLI_path_canonicalize_native(filepath, sizeof(filepath));
+    BLI_path_canonicalize_native(filepath);
 
     bool ok;
     BPY_CTX_SETUP(ok = BPY_run_filepath(C, filepath, nullptr));
@@ -2920,17 +2917,14 @@ static int arg_handle_addons_set(int argc, const char **argv, void *data)
   /* Workaround for scripts not getting a `bpy.context.scene`, causes internal errors elsewhere. */
   if (argc > 1) {
 #  ifdef WITH_PYTHON
-    const char script_str[] =
+    char *str = BLI_string_joinN(
         "from _bpy_internal.addons.cli import set_from_cli\n"
-        "set_from_cli('%s')";
-    const int slen = strlen(argv[1]) + (sizeof(script_str) - 2);
-    char *str = static_cast<char *>(malloc(slen));
+        "set_from_cli('",
+        argv[1],
+        "')");
     bContext *C = static_cast<bContext *>(data);
-    BLI_snprintf(str, slen, script_str, argv[1]);
-
-    BLI_assert(strlen(str) + 1 == slen);
     BPY_CTX_SETUP(BPY_run_string_exec(C, nullptr, str));
-    free(str);
+    MEM_delete(str);
 #  else
     UNUSED_VARS(argv, data);
 #  endif /* WITH_PYTHON */
@@ -2959,7 +2953,7 @@ static bool handle_load_file(bContext *C, const char *filepath_arg, const bool l
   /* Make the path absolute because its needed for relative linked blends to be found. */
   char filepath[FILE_MAX];
   STRNCPY(filepath, filepath_arg);
-  BLI_path_canonicalize_native(filepath, sizeof(filepath));
+  BLI_path_canonicalize_native(filepath);
 
   const bool is_directory = BLI_is_dir(filepath);
 
@@ -3368,13 +3362,6 @@ void main_args_setup(bContext *C, bArgs *ba, bool all)
                "--debug-gpu-force-workarounds",
                CB_EX(arg_handle_debug_mode_generic_set, gpu_force_workarounds),
                reinterpret_cast<void *>(G_DEBUG_GPU_FORCE_WORKAROUNDS));
-  if (defs.with_vulkan_backend) {
-    BLI_args_add(ba,
-                 nullptr,
-                 "--debug-gpu-vulkan-local-read",
-                 CB_EX(arg_handle_debug_mode_generic_set, gpu_force_vulkan_local_read),
-                 reinterpret_cast<void *>(G_DEBUG_GPU_FORCE_VULKAN_LOCAL_READ));
-  }
   BLI_args_add(ba,
                nullptr,
                "--debug-gpu-no-hw-raytracing",

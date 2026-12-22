@@ -15,6 +15,7 @@
 #include "MEM_guardedalloc.h"
 
 #include "DNA_collection_types.h"
+#include "DNA_dynamic_override_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
@@ -316,8 +317,7 @@ static std::string ctx_result_brief_repr(const bContextDataResult &result)
           if (name_prop) {
             char name_buf[256];
             PointerRNA ptr_copy = result.ptr; /* Make a non-const copy. */
-            char *name = RNA_property_string_get_alloc(
-                &ptr_copy, name_prop, name_buf, sizeof(name_buf), nullptr);
+            char *name = RNA_property_string_get_alloc(&ptr_copy, name_prop, name_buf, nullptr);
             if (name && name[0] != '\0') {
               member_name = name;
               if (name != name_buf) {
@@ -803,7 +803,7 @@ ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext *C,
     iterprop = RNA_struct_iterator_property(ctx_ptr.type);
 
     RNA_PROP_BEGIN (&ctx_ptr, itemptr, iterprop) {
-      name = RNA_struct_name_get_alloc(&itemptr, name_buf, sizeof(name_buf), &namelen);
+      name = RNA_struct_name_get_alloc(&itemptr, name_buf, &namelen);
       data_dir_add(&lb, name, use_all);
       if (name != name_buf) {
         MEM_delete(name);
@@ -1347,6 +1347,17 @@ Scene *CTX_data_sequencer_scene(const bContext *C)
     return workspace->sequencer_scene;
   }
   return nullptr;
+}
+
+DynamicOverride *CTX_data_dynamic_override(const bContext *C)
+{
+  DynamicOverride *dynoverride;
+  if (ctx_data_pointer_verify(C, "dynamic_override", reinterpret_cast<void **>(&dynoverride))) {
+    return dynoverride;
+  }
+
+  /* TODO: Check active collection first, and active viewlayer, in the future (see #132565). */
+  return C->data.scene->dynamic_override;
 }
 
 ViewLayer *CTX_data_view_layer(const bContext *C)
