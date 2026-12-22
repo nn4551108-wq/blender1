@@ -19,6 +19,7 @@
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector.hh"
 #include "BLI_math_vector_c.hh"
 #include "BLI_polyfill_2d.hh"
 #include "BLI_polyfill_2d_beautify.hh"
@@ -152,6 +153,8 @@ enum PFaceFlag {
 struct PChartOrigBounds {
   Bounds<float2> bounds;
   float angle;
+  /** UVs of the chart's vertices, in the order of #PChart::verts. */
+  Array<float2> uvs;
 };
 
 struct PChart {
@@ -3120,6 +3123,46 @@ static void p_chart_orig_bounds_init(PChart *chart)
   chart->orig_bounds = MEM_new<PChartOrigBounds>("PChartOrigBounds");
   chart->orig_bounds->angle = p_chart_minimum_area_angle(chart);
   p_chart_uv_bbox(chart, chart->orig_bounds->bounds.min, chart->orig_bounds->bounds.max);
+  chart->orig_bounds->uvs.reinitialize(chart->nverts);
+  int vert_index = 0;
+  for (PVert *v = chart->verts; v; v = v->nextlink) {
+    chart->orig_bounds->uvs[vert_index++] = float2(v->uv);
+  }
+}
+
+/**
+ * The angle to rotate the chart by, to fit it into its original bounds facing the same way as its
+ * original UVs.
+ */
+static float p_chart_orig_bounds_angle(PChart *chart)
+{
+  const float angle_bounds = chart->orig_bounds->angle - p_chart_minimum_area_angle(chart);
+
+  const Span<float2> uvs_orig = chart->orig_bounds->uvs;
+
+  float2 center(0.0f);
+  float2 center_orig(0.0f);
+  int vert_index = 0;
+  for (const PVert *v = chart->verts; v; v = v->nextlink) {
+    center += float2(v->uv);
+    center_orig += uvs_orig[vert_index++];
+  }
+  center /= float(chart->nverts);
+  center_orig /= float(chart->nverts);
+
+  float dot = 0.0f;
+  float cross = 0.0f;
+  vert_index = 0;
+  for (const PVert *v = chart->verts; v; v = v->nextlink) {
+    const float2 offset = float2(v->uv) - center;
+    const float2 offset_orig = uvs_orig[vert_index++] - center_orig;
+    dot += math::dot(offset, offset_orig);
+    cross += math::cross(offset, offset_orig);
+  }
+  const float angle_fit = std::atan2(cross, dot);
+  constexpr float quarter_turn = float(std::numbers::pi / 2.0);
+  return angle_bounds +
+         (quarter_turn * std::round(angle_wrap_rad(angle_fit - angle_bounds) / quarter_turn));
 }
 
 static void p_chart_lscm_begin(PChart *chart, bool live, bool abf, const bool use_original_bounds)
@@ -4295,8 +4338,8 @@ void uv_parametrizer_original_bounds(ParamHandle *phandle)
     }
     /* Allocated when unwrapping with `use_original_bounds`. */
     BLI_assert(chart->orig_bounds != nullptr);
-    float new_angle = p_chart_minimum_area_angle(chart);
-    p_chart_uv_rotate(chart, chart->orig_bounds->angle - new_angle);
+    float new_angle = p_chart_orig_bounds_angle(chart);
+    p_chart_uv_rotate(chart, new_angle);
 
     p_chart_uv_bbox(chart, minv, maxv);
     sub_v2_v2v2(new_size, maxv, minv);
