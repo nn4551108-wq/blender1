@@ -1118,7 +1118,10 @@ static void renamebutton_cb(bContext &C, StringRefNull oldname)
        * This is used later to select and scroll to the file.
        */
       STRNCPY(params->renamefile, filename);
-      STRNCPY(params->file, filename);
+      const FileDirEntry *file = filelist_file(sfile->files, params->active_file);
+      if (!(file->typeflag & FILE_TYPE_DIR) && (oldname == params->file)) {
+        STRNCPY(params->file, filename);
+      }
     }
 
     /* Ensure we select and scroll to the renamed file.
