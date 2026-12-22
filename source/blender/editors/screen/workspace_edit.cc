@@ -178,7 +178,7 @@ static WorkSpaceLayout *workspace_change_get_new_layout(Main *bmain,
   }
 
   return ED_workspace_screen_change_ensure_unused_layout(
-      bmain, workspace_new, layout_new, layout_old, win);
+      bmain, workspace_new, layout_new, layout_new, win);
 }
 
 bool ED_workspace_change(WorkSpace *workspace_new, bContext *C, wmWindowManager *wm, wmWindow *win)
