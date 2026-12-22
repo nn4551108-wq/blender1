@@ -1800,6 +1800,7 @@ def brush_texture_settings(layout, brush, sculpt):
             col.active = tex_slot.map_mode == 'AREA_PLANE'
             col.prop(brush, "use_color_as_displacement", text="Vector Displacement")
 
+
 def brush_mask_texture_settings(layout, brush, sculpt=False):
     mask_tex_slot = brush.mask_texture_slot
 
@@ -1815,8 +1816,9 @@ def brush_mask_texture_settings(layout, brush, sculpt=False):
         layout.operator("brush.stencil_reset_transform").mask = True
         layout.prop(mask_tex_slot, "stencil_angle", text="Rotation")
 
-    col = layout.column()
-    col.prop(brush, "use_pressure_masking", text="Pressure Masking")
+    if not sculpt:
+        col = layout.column()
+        col.prop(brush, "use_pressure_masking", text="Pressure Masking")
 
     # scale and offset
     col.prop(mask_tex_slot, "offset")
