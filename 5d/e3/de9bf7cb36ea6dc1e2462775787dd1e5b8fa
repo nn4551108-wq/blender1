@@ -1,1 +1,2 @@
 Referenced by issue #126097, Regression: Object center and other stuff not updating in the viewport
+Referenced by issue #112369, Incorrect full data path copying viewport shading parameters ('Screen' object has no attribute 'shading')
