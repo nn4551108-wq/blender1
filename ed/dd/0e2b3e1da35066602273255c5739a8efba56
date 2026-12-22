@@ -1,2 +1,3 @@
 Referenced by issue #168412, Stereoscopic Rendering with Placeholders turned on creates extra 0 byte files
 Referenced by pull request #168488, Fix: 3D Texture Paint: Clone brush behaves incorrectly
+Referenced by commit a80a855e47b10ff79e3d0bfacb9edacad0137188, Fix: 3D Texture Paint: Clone brush behaves incorrectly
