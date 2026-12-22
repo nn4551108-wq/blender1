@@ -316,13 +316,12 @@ void bbox_draw_prepare_space_node(const bContext *C, wmGizmoGroup *gzgroup)
 void bbox_draw_prepare_space_image(const bContext *C, wmGizmoGroup *gzgroup)
 {
   ARegion *region = CTX_wm_region(C);
+  wmGizmo *gz = gzgroup->gizmos.first();
 
   SpaceImage *sima = CTX_wm_space_image(C);
   const float2 offset = float2{sima->xof, sima->yof} * sima->zoom;
 
-  for (wmGizmo &gz : gzgroup->gizmos) {
-    node_gizmo_calc_matrix_space(region, sima->zoom, offset, gz.matrix_space);
-  }
+  node_gizmo_calc_matrix_space(region, sima->zoom, offset, gz->matrix_space);
 }
 
 static void gizmo_node_box_mask_prop_matrix_get(const wmGizmo *gz,
@@ -1019,6 +1018,17 @@ static void gizmo_linear_widget_setup(wmGizmo *gz, GizmoLinearWidget *widget)
   fn_params.value_set_fn = gizmo_linear_value_set;
   fn_params.user_data = widget;
   WM_gizmo_target_property_def_func(gz, "offset", &fn_params);
+}
+
+void gizmo_linear_draw_prepare_space_image(const bContext *C, wmGizmoGroup *gzgroup)
+{
+  ARegion *region = CTX_wm_region(C);
+  SpaceImage *sima = CTX_wm_space_image(C);
+  const float2 offset = float2{sima->xof, sima->yof} * sima->zoom;
+
+  for (wmGizmo &gz : gzgroup->gizmos) {
+    node_gizmo_calc_matrix_space(region, sima->zoom, offset, gz.matrix_space);
+  }
 }
 
 void gizmo_linear_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)

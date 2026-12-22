@@ -681,7 +681,7 @@ static void IMAGE_GGT_compositor_gizmo_linear(wmGizmoGroupType *gzgt)
   gzgt->poll = nodes::gizmos::gizmo_linear_poll_space_image;
   gzgt->setup = nodes::gizmos::gizmo_linear_setup;
   gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
+  gzgt->draw_prepare = nodes::gizmos::gizmo_linear_draw_prepare_space_image;
   gzgt->refresh = nodes::gizmos::gizmo_linear_refresh;
 }
 
