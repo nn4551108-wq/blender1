@@ -546,7 +546,7 @@ static void set_panels_list_data_expand_flag(const bContext *C, const ARegion *r
 
     /* Check for #PANEL_ACTIVE so we only set the expand flag for active panels. */
     if (panel_type->flag & PANEL_TYPE_INSTANCED && panel.runtime_flag & PANEL_ACTIVE) {
-      short expand_flag;
+      short expand_flag = 0;
       short flag_index = 0;
       get_panel_expand_flag(&panel, &expand_flag, &flag_index);
       if (panel.type->set_list_data_expand_flag) {

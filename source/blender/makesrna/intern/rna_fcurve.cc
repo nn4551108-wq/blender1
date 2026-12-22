@@ -1897,7 +1897,7 @@ static void rna_def_fmodifier(BlenderRNA *brna)
   /* settings */
   srna.add_bool("show_expanded")
       .no_deg_update()
-      .sdna("ui_expand_flag")
+      .sdna("ui_expand_flag", UI_PANEL_DATA_EXPAND_ROOT)
       // .overridable_library()
       .funcs(nullptr, "rna_FModifier_show_expanded_set")
       .label("Expanded")

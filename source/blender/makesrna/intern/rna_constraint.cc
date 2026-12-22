@@ -3961,7 +3961,7 @@ void RNA_def_constraint(BlenderRNA *brna)
 
   srna.add_bool("show_expanded")
       .no_deg_update()
-      .sdna("ui_expand_flag")
+      .sdna("ui_expand_flag", UI_PANEL_DATA_EXPAND_ROOT)
       .label("Expanded")
       .description("Constraint's panel is expanded in UI")
       .icon(ICON_RIGHTARROW, 1);

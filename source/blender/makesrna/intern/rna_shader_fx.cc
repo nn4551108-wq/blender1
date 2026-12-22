@@ -752,7 +752,7 @@ void RNA_def_shader_fx(BlenderRNA *brna)
 
   srna.add_bool("show_expanded")
       .no_deg_update()
-      .sdna("ui_expand_flag")
+      .sdna("ui_expand_flag", UI_PANEL_DATA_EXPAND_ROOT)
       .overridable_library()
       .label("Expanded")
       .description("Set effect expansion in the user interface")
