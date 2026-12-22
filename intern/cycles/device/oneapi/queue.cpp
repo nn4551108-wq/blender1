@@ -172,7 +172,21 @@ void OneapiDeviceQueue::zero_to_device(device_memory &mem)
 
 void OneapiDeviceQueue::copy_to_device(device_memory &mem)
 {
-  oneapi_device_->mem_copy_to(mem);
+  if (mem.device == oneapi_device_) {
+    oneapi_device_->mem_copy_to(mem);
+    return;
+  }
+
+  if (mem.memory_size() == 0 || mem.host_pointer == nullptr) {
+    return;
+  }
+
+  device_ptr d_ptr = mem.device->mem_device_ptr(mem, oneapi_device_);
+  if (d_ptr == 0 || (mem.is_shared(oneapi_device_) && mem.host_pointer == mem.shared_pointer)) {
+    return;
+  }
+
+  oneapi_device_->copy_host_to_device((void *)d_ptr, mem.host_pointer, mem.memory_size());
 }
 
 void OneapiDeviceQueue::copy_from_device(device_memory &mem)
