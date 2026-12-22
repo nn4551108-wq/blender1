@@ -21,6 +21,7 @@
 
 #include "BLI_array.hh"
 #include "BLI_hash_c.hh"
+#include "BLI_map.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
@@ -102,6 +103,10 @@ struct DupliContext {
    * Top level geometry set that is previewed.
    */
   const GeometrySet *preview_base_geometry;
+  /**
+   * The previewed geometry should only be drawn by overlays, not by the regular render path.
+   */
+  bool preview_overlay_only;
 
   /**
    * A stack that contains all the "parent" objects of a particular instance when recursive
@@ -178,6 +183,7 @@ static void init_context(DupliContext *r_ctx,
 
   r_ctx->preview_instance_index = -1;
   r_ctx->preview_base_geometry = nullptr;
+  r_ctx->preview_overlay_only = false;
 
   r_ctx->include_objects = include_objects;
 }
@@ -274,6 +280,7 @@ static DupliObject *make_dupli(const DupliContext *ctx,
   dob->type = ctx->gen == nullptr ? 0 : ctx->dupli_gen_type_stack->last();
   dob->preview_base_geometry = ctx->preview_base_geometry;
   dob->preview_instance_index = ctx->preview_instance_index;
+  dob->preview_overlay_only = ctx->preview_overlay_only;
   dob->level = ctx->level;
 
   /* Set persistent id, which is an array with a persistent index for each level
@@ -475,7 +482,6 @@ static const Mesh *mesh_data_from_duplicator_object(Object *ob,
                                                     Span<float3> *r_vert_normals)
 {
   /* Gather mesh info. */
-  BMEditMesh *em = BKE_editmesh_from_object(ob);
   const Mesh *mesh_eval;
 
   *r_bm = nullptr;
@@ -488,15 +494,16 @@ static const Mesh *mesh_data_from_duplicator_object(Object *ob,
   /* NOTE: Do direct access to the evaluated mesh: this function is used
    * during meta balls evaluation. But even without those all the objects
    * which are needed for correct instancing are already evaluated. */
-  if (em != nullptr) {
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(DEG_get_original(ob))) {
     /* Note that this will only show deformation if #eModifierMode_OnCage is enabled.
      * We could change this but it matches 2.7x behavior. */
     mesh_eval = BKE_object_get_editmesh_eval_cage(ob);
     if ((mesh_eval == nullptr) || (mesh_eval->runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH)) {
-      bke::EditMeshData *emd = mesh_eval ? mesh_eval->runtime->edit_data.get() : nullptr;
+      bke::MeshWrapperCacheData *emd = mesh_eval ? mesh_eval->runtime->bmesh_wrapper_data.get() :
+                                                   nullptr;
 
       /* Only assign the bmesh in the case we can't use `mesh_eval`. */
-      *r_bm = BKE_editmesh_bmesh_get_for_write(ob);
+      *r_bm = const_cast<BMesh *>(bm);
       mesh_eval = nullptr;
 
       if ((emd != nullptr) && !emd->vert_positions.is_empty()) {
@@ -788,12 +795,9 @@ static const DupliGenerator gen_dupli_verts = {
  * \{ */
 
 static Object *find_family_object(
-    Main *bmain, const char *family, size_t family_len, uint ch, GHash *family_gh)
+    Main *bmain, const char *family, size_t family_len, uint ch, Map<uint, Object *> &family_map)
 {
-  void *ch_key = POINTER_FROM_UINT(ch);
-
-  Object **ob_pt = reinterpret_cast<Object **>(BLI_ghash_lookup_p(family_gh, ch_key));
-  if (ob_pt) {
+  if (Object **ob_pt = family_map.lookup_ptr(ch)) {
     return *ob_pt;
   }
 
@@ -807,8 +811,7 @@ static Object *find_family_object(
   for (Object &ob : bmain->objects) {
     if (STREQLEN(ob.id.name + 2 + family_len, ch_utf8, ch_utf8_len)) {
       if (STREQLEN(ob.id.name + 2, family, family_len)) {
-        /* Inserted value can be nullptr, just to save searches in future. */
-        BLI_ghash_insert(family_gh, ch_key, &ob);
+        family_map.add_new(ch, &ob);
         return &ob;
       }
     }
@@ -825,7 +828,6 @@ static void make_duplis_font(const DupliContext *ctx)
   }
 
   Object *par = ctx->object;
-  GHash *family_gh;
   Object *ob;
   Curve *cu = id_cast<Curve *>(par->data);
   CharTrans *ct, *chartransdata = nullptr;
@@ -853,7 +855,8 @@ static void make_duplis_font(const DupliContext *ctx)
 
   /* Cache result. */
   family_len = strlen(cu->family);
-  family_gh = BLI_ghash_int_new_ex(__func__, 256);
+  Map<uint, Object *> family_map;
+  family_map.reserve(256);
 
   /* Safety check even if it might fail badly when called for original object. */
   const bool is_eval_curve = DEG_is_evaluated(cu);
@@ -864,7 +867,7 @@ static void make_duplis_font(const DupliContext *ctx)
     /* XXX That G.main is *really* ugly, but not sure what to do here.
      * Definitively don't think it would be safe to put back `Main *bmain` pointer
      * in #DupliContext as done in 2.7x? */
-    ob = find_family_object(G.main, cu->family, family_len, uint(text[a]), family_gh);
+    ob = find_family_object(G.main, cu->family, family_len, uint(text[a]), family_map);
 
     if (is_eval_curve) {
       /* Workaround for the above hack. */
@@ -897,8 +900,6 @@ static void make_duplis_font(const DupliContext *ctx)
   if (text_free) {
     MEM_delete(text);
   }
-
-  BLI_ghash_free(family_gh, nullptr, nullptr);
 
   MEM_delete(chartransdata);
 }
@@ -1828,7 +1829,7 @@ void object_duplilist(Depsgraph *depsgraph,
   }
 }
 
-void object_duplilist_preview(Depsgraph *depsgraph,
+bool object_duplilist_preview(Depsgraph *depsgraph,
                               Object *ob_eval,
                               const ViewerPath *viewer_path,
                               DupliList &r_duplilist)
@@ -1861,14 +1862,23 @@ void object_duplilist_preview(Depsgraph *depsgraph,
     {
       if (const bke::GeometrySet *viewer_geometry = viewer_log->main_geometry()) {
         ctx.preview_base_geometry = &*viewer_geometry;
+        ctx.preview_overlay_only = false;
         make_duplis_geometry_set_impl(&ctx,
                                       *viewer_geometry,
                                       ob_eval->object_to_world().ptr(),
                                       true,
                                       ob_eval->type == OB_CURVES);
       }
+      if (const bke::GeometrySet *overlay_geometry = viewer_log->overlay_geometry()) {
+        ctx.preview_base_geometry = &*overlay_geometry;
+        ctx.preview_overlay_only = true;
+        make_duplis_geometry_set_impl(
+            &ctx, *overlay_geometry, ob_eval->object_to_world().ptr(), true, false);
+      }
     }
   }
+  /* The object's regular evaluated geometry is currently always replaced. */
+  return true;
 }
 
 bke::Instances object_duplilist_legacy_instances(Depsgraph &depsgraph, Object &ob)
@@ -1911,7 +1921,7 @@ bke::Instances object_duplilist_legacy_instances(Depsgraph &depsgraph, Object &o
   MutableSpan<float4x4> instances_transforms = top_level_instances.transforms_for_write();
   MutableSpan<int> instances_reference_handles = top_level_instances.reference_handles_for_write();
   bke::SpanAttributeWriter<int> instances_ids =
-      top_level_instances.attributes_for_write().lookup_or_add_for_write_only_span<int>(
+      top_level_instances.attributes_for_write().ensure_for_write_only_span<int>(
           "id", bke::AttrDomain::Instance);
   for (const int i : IndexRange(instances_num)) {
     DupliObject &dob = *top_level_duplis[i];

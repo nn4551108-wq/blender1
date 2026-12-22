@@ -37,10 +37,9 @@
 
 namespace blender {
 
-static void init_data(ModifierData *md)
+static ModifierData *new_data()
 {
-  CurveModifierData *cmd = reinterpret_cast<CurveModifierData *>(md);
-  INIT_DEFAULT_STRUCT_AFTER(cmd, modifier);
+  return &MEM_new<CurveModifierData>(__func__)->modifier;
 }
 
 static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
@@ -119,7 +118,8 @@ static void deform_verts_EM(ModifierData *md,
                             Mesh *mesh,
                             MutableSpan<float3> positions)
 {
-  if (mesh->runtime->wrapper_type == ME_WRAPPER_TYPE_MDATA) {
+  const BMesh *bm = BKE_editmesh_bmesh_get(mesh);
+  if (!bm) {
     deform_verts(md, ctx, mesh, positions);
     return;
   }
@@ -144,7 +144,7 @@ static void deform_verts_EM(ModifierData *md,
                                           defgrp_index,
                                           cmd->flag,
                                           defaxis,
-                                          *BKE_editmesh_bmesh_get(mesh));
+                                          *bm);
   }
   else {
     BKE_curve_deform_coords(cmd->object,
@@ -191,7 +191,9 @@ ModifierTypeInfo modifierType_Curve = {
         eModifierTypeFlag_SupportsEditmode,
     /*icon*/ ICON_MOD_CURVE,
 
-    /*copy_data*/ BKE_modifier_copydata_generic,
+    /*new_data*/ new_data,
+    /*copy_data*/ BKE_modifier_copy_data_default<CurveModifierData>,
+    /*free_data*/ BKE_modifier_free_data_default<CurveModifierData>,
 
     /*deform_verts*/ deform_verts,
     /*deform_matrices*/ nullptr,
@@ -200,9 +202,7 @@ ModifierTypeInfo modifierType_Curve = {
     /*modify_mesh*/ nullptr,
     /*modify_geometry_set*/ nullptr,
 
-    /*init_data*/ init_data,
     /*required_data_mask*/ required_data_mask,
-    /*free_data*/ nullptr,
     /*is_disabled*/ is_disabled,
     /*update_depsgraph*/ update_depsgraph,
     /*depends_on_time*/ nullptr,

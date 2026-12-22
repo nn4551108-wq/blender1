@@ -8,7 +8,7 @@
 
 #include "node_shader_util.hh"
 
-#include "BLI_noise.hh"
+#include "BLI_noise_varray.hh"
 
 #include "FN_multi_function.hh"
 
@@ -26,10 +26,8 @@ static void sh_node_tex_white_noise_declare(NodeDeclarationBuilder &b)
   b.is_function_node();
 
   const int dimensions = b.node_or_null() ? b.node_or_null()->custom1 : 3;
-  const bool is_compositor = b.tree_or_null() && b.tree_or_null()->type == NTREE_COMPOSIT;
-  const NodeDefaultInputType default_input_type =
-      is_compositor ? NODE_DEFAULT_INPUT_UNIFORM_IMAGE_COORDINATES :
-                      NODE_DEFAULT_INPUT_POSITION_FIELD;
+  const NodeDefaultInputType default_input_type = node_shader_texture_default_input(
+      b, NODE_DEFAULT_INPUT_AUTO);
   b.add_input<decl::Vector>("Vector"_ustr)
       .min(-10000.0f)
       .max(10000.0f)
@@ -76,7 +74,7 @@ static int gpu_shader_tex_white_noise(GPUMaterial *mat,
                                       GPUNodeStack *out)
 {
   const char *name = gpu_shader_get_name(node->custom1);
-  return GPU_stack_link(mat, node, name, in, out);
+  return GPU_node_graph_stack_link(GPU_material_node_graph(*mat), node, name, in, out);
 }
 
 class WhiteNoiseFunction : public mf::MultiFunction {
@@ -130,43 +128,30 @@ class WhiteNoiseFunction : public mf::MultiFunction {
       case 1: {
         const VArray<float> &w = params.readonly_single_input<float>(0, "W");
         if (compute_color) {
-          mask.foreach_index([&](const int64_t i) {
-            const float3 c = noise::hash_float_to_float3(w[i]);
-            r_color[i] = ColorGeometry4f(c[0], c[1], c[2], 1.0f);
-          });
+          noise::white_noise_color_1d(mask, w, r_color);
         }
         if (compute_value) {
-          mask.foreach_index(
-              [&](const int64_t i) { r_value[i] = noise::hash_float_to_float(w[i]); });
+          noise::white_noise_float_1d(mask, w, r_value);
         }
         break;
       }
       case 2: {
         const VArray<float3> &vector = params.readonly_single_input<float3>(0, "Vector");
         if (compute_color) {
-          mask.foreach_index([&](const int64_t i) {
-            const float3 c = noise::hash_float_to_float3(float2(vector[i].x, vector[i].y));
-            r_color[i] = ColorGeometry4f(c[0], c[1], c[2], 1.0f);
-          });
+          noise::white_noise_color_2d(mask, vector, r_color);
         }
         if (compute_value) {
-          mask.foreach_index([&](const int64_t i) {
-            r_value[i] = noise::hash_float_to_float(float2(vector[i].x, vector[i].y));
-          });
+          noise::white_noise_float_2d(mask, vector, r_value);
         }
         break;
       }
       case 3: {
         const VArray<float3> &vector = params.readonly_single_input<float3>(0, "Vector");
         if (compute_color) {
-          mask.foreach_index([&](const int64_t i) {
-            const float3 c = noise::hash_float_to_float3(vector[i]);
-            r_color[i] = ColorGeometry4f(c[0], c[1], c[2], 1.0f);
-          });
+          noise::white_noise_color_3d(mask, vector, r_color);
         }
         if (compute_value) {
-          mask.foreach_index(
-              [&](const int64_t i) { r_value[i] = noise::hash_float_to_float(vector[i]); });
+          noise::white_noise_float_3d(mask, vector, r_value);
         }
         break;
       }
@@ -174,17 +159,10 @@ class WhiteNoiseFunction : public mf::MultiFunction {
         const VArray<float3> &vector = params.readonly_single_input<float3>(0, "Vector");
         const VArray<float> &w = params.readonly_single_input<float>(1, "W");
         if (compute_color) {
-          mask.foreach_index([&](const int64_t i) {
-            const float3 c = noise::hash_float_to_float3(
-                float4(vector[i].x, vector[i].y, vector[i].z, w[i]));
-            r_color[i] = ColorGeometry4f(c[0], c[1], c[2], 1.0f);
-          });
+          noise::white_noise_color_4d(mask, vector, w, r_color);
         }
         if (compute_value) {
-          mask.foreach_index([&](const int64_t i) {
-            r_value[i] = noise::hash_float_to_float(
-                float4(vector[i].x, vector[i].y, vector[i].z, w[i]));
-          });
+          noise::white_noise_float_4d(mask, vector, w, r_value);
         }
         break;
       }

@@ -10,6 +10,7 @@
 
 #include "BLI_fileops.hh"
 #include "BLI_path_utils.hh"
+#include "BLI_simd.hh"
 #ifdef _WIN32
 #  include "BLI_winstuff.hh"
 #endif
@@ -373,6 +374,18 @@ static bool compile_ex(shaderc::Compiler &compiler,
   if (GPU_type_matches(GPU_DEVICE_QUALCOMM, GPU_OS_ANY, GPU_DRIVER_ANY)) {
     do_optimize = false;
   }
+  /* SpirV optimizer (redundancy-elimination) uses a lot of memory. Upstream this has been fixed
+   * (https://github.com/KhronosGroup/SPIRV-Tools/pull/6962v). But isn't part of the SpirV version
+   * we are targeting for 5.4. For now we work around this issue by disabling optimizations for
+   * large shaders.
+   */
+  if (shader_module.combined_sources.size() > 128000) {
+    CLOG_INFO(&LOG,
+              "Disabling shader optimization steps, source of %s source is %d bytes",
+              full_name.c_str(),
+              int32_t(shader_module.combined_sources.size()));
+    do_optimize = false;
+  }
   options.SetOptimizationLevel(do_optimize ? shaderc_optimization_level_performance :
                                              shaderc_optimization_level_zero);
 
@@ -403,8 +416,15 @@ static bool compile_ex(shaderc::Compiler &compiler,
   /* Removes line directive. */
   std::string sources = patch_line_directives(shader_module.combined_sources);
 
-  shader_module.compilation_result = compiler.CompileGlslToSpv(
-      sources, stage, full_name.c_str(), options);
+  /* The task scheduler enables flush-to-zero. Some platforms convert floating point literals using
+   * floating point instructions, which would then turn denormal literals into zero. That happens
+   * for example with the `1.17549435e-38` guard inside OCIO generated for the Filmic view
+   * transform. */
+  {
+    ScopedNoFlushToZero scoped_no_flush_to_zero;
+    shader_module.compilation_result = compiler.CompileGlslToSpv(
+        sources, stage, full_name.c_str(), options);
+  }
   bool compilation_succeeded = shader_module.compilation_result.GetCompilationStatus() ==
                                shaderc_compilation_status_success;
   if (compilation_succeeded) {

@@ -219,15 +219,20 @@ static int gpu_shader_map_range(GPUMaterial *mat,
   float clamp = storage.clamp ? 1.0f : 0.0f;
   int ret = 0;
   if (name != nullptr) {
-    ret = GPU_stack_link(mat, node, name, in, out, GPU_constant(&clamp));
+    ret = GPU_node_graph_stack_link(
+        GPU_material_node_graph(*mat), node, name, in, out, {GPU_constant(clamp)});
   }
   else {
-    ret = GPU_stack_link(mat, node, "map_range_linear", in, out, GPU_constant(&clamp));
+    ret = GPU_node_graph_stack_link(
+        GPU_material_node_graph(*mat), node, "map_range_linear", in, out, {GPU_constant(clamp)});
   }
   if (ret && storage.clamp && !use_vector &&
       !ELEM(storage.interpolation_type, NODE_MAP_RANGE_SMOOTHSTEP, NODE_MAP_RANGE_SMOOTHERSTEP))
   {
-    GPU_link(mat, "clamp_range", out[0].link, in[3].link, in[4].link, &out[0].link);
+    GPU_node_graph_link(GPU_material_node_graph(*mat),
+                        "clamp_range",
+                        {out[0].link, in[3].link, in[4].link},
+                        {&out[0].link});
   }
   return ret;
 }
@@ -535,8 +540,10 @@ void register_node_type_sh_map_range()
   ntype.draw_buttons = file_ns::node_shader_buts_map_range;
   ntype.ui_class = file_ns::node_shader_map_range_ui_class;
   ntype.initfunc = file_ns::node_shader_init_map_range;
-  bke::node_type_storage(
-      ntype, "NodeMapRange", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeMapRange",
+                         node_free_standard_storage<NodeMapRange>,
+                         node_copy_standard_storage<NodeMapRange>);
   ntype.updatefunc = file_ns::node_shader_update_map_range;
   ntype.gpu_fn = file_ns::gpu_shader_map_range;
   ntype.build_multi_function = file_ns::sh_node_map_range_build_multi_function;

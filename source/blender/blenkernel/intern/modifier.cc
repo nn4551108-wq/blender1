@@ -145,24 +145,19 @@ void BKE_modifier_panel_expand(ModifierData *md)
 static ModifierData *modifier_allocate_and_init(ModifierType type)
 {
   const ModifierTypeInfo *mti = BKE_modifier_get_info(type);
-  ModifierData *md = static_cast<ModifierData *>(
-      MEM_new_zeroed(mti->struct_size, mti->struct_name));
+  ModifierData *md = mti->new_data();
 
   /* NOTE: this name must be made unique later. */
   STRNCPY_UTF8(md->name, DATA_(mti->name));
 
   md->type = type;
-  md->mode = eModifierMode_Realtime | eModifierMode_Render;
+  md->mode |= eModifierMode_Realtime | eModifierMode_Render;
   md->flag = eModifierFlag_OverrideLibrary_Local;
   /* Only open the main panel at the beginning, not the sub-panels. */
-  md->ui_expand_flag = UI_PANEL_DATA_EXPAND_ROOT;
+  md->ui_expand_flag |= UI_PANEL_DATA_EXPAND_ROOT;
 
   if (mti->flags & eModifierTypeFlag_EnableInEditmode) {
     md->mode |= eModifierMode_Editmode;
-  }
-
-  if (mti->init_data) {
-    mti->init_data(md);
   }
 
   return md;
@@ -195,9 +190,6 @@ void BKE_modifier_free_ex(ModifierData *md, const int flag)
     }
   }
 
-  if (mti->free_data) {
-    mti->free_data(md);
-  }
   if (md->error) {
     MEM_delete(md->error);
   }
@@ -205,7 +197,7 @@ void BKE_modifier_free_ex(ModifierData *md, const int flag)
     IDP_FreeProperty_ex(md->system_properties, false);
   }
 
-  MEM_delete(md);
+  mti->free_data(md);
 }
 
 void BKE_modifier_free(ModifierData *md)
@@ -314,38 +306,6 @@ void BKE_modifiers_foreach_tex_link(Object *ob, TexWalkFunc walk, void *user_dat
   }
 }
 
-ModifierData *BKE_modifier_copy_ex(const ModifierData *md, int flag)
-{
-  ModifierData *md_dst = modifier_allocate_and_init(md->type);
-
-  STRNCPY_UTF8(md_dst->name, md->name);
-  BKE_modifier_copydata_ex(md, md_dst, flag);
-
-  return md_dst;
-}
-
-void BKE_modifier_copydata_generic(const ModifierData *md_src,
-                                   ModifierData *md_dst,
-                                   const int /*flag*/)
-{
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(md_src->type);
-
-  /* `md_dst` may have already be fully initialized with some extra allocated data,
-   * we need to free it now to avoid a memory leak. */
-  if (mti->free_data) {
-    mti->free_data(md_dst);
-  }
-
-  const size_t data_size = sizeof(ModifierData);
-  const char *md_src_data = (reinterpret_cast<const char *>(md_src)) + data_size;
-  char *md_dst_data = (reinterpret_cast<char *>(md_dst)) + data_size;
-  BLI_assert(data_size <= size_t(mti->struct_size));
-  memcpy(md_dst_data, md_src_data, size_t(mti->struct_size) - data_size);
-
-  /* Runtime fields are never to be preserved. */
-  md_dst->runtime = nullptr;
-}
-
 static void modifier_copy_data_id_us_cb(void * /*user_data*/,
                                         Object * /*ob*/,
                                         ID **idpoin,
@@ -357,33 +317,27 @@ static void modifier_copy_data_id_us_cb(void * /*user_data*/,
   }
 }
 
-void BKE_modifier_copydata_ex(const ModifierData *md, ModifierData *target, const int flag)
+ModifierData *BKE_modifier_copy_ex(const ModifierData *md, const int flag)
 {
   const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
-  target->mode = md->mode;
-  target->flag = md->flag;
-  target->ui_expand_flag = md->ui_expand_flag;
-  target->persistent_uid = md->persistent_uid;
-
-  if (mti->copy_data) {
-    mti->copy_data(md, target, flag);
-  }
+  ModifierData *md_dst = mti->copy_data(md, flag);
+  md_dst->next = nullptr;
+  md_dst->prev = nullptr;
+  md_dst->execution_time = 0.0f;
+  md_dst->error = nullptr;
+  md_dst->runtime = nullptr;
+  md_dst->system_properties = md->system_properties ?
+                                  IDP_CopyProperty_ex(md->system_properties, flag) :
+                                  nullptr;
 
   if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
     if (mti->foreach_ID_link) {
-      mti->foreach_ID_link(target, nullptr, modifier_copy_data_id_us_cb, nullptr);
+      mti->foreach_ID_link(md_dst, nullptr, modifier_copy_data_id_us_cb, nullptr);
     }
   }
 
-  if (md->system_properties) {
-    target->system_properties = IDP_CopyProperty_ex(md->system_properties, flag);
-  }
-}
-
-void BKE_modifier_copydata(const ModifierData *md, ModifierData *target)
-{
-  BKE_modifier_copydata_ex(md, target, 0);
+  return md_dst;
 }
 
 bool BKE_modifier_supports_cage(Scene *scene, ModifierData *md)
@@ -933,22 +887,21 @@ void BKE_modifier_path_init(MutableCStr path, const char *name)
 
 /**
  * Call when #ModifierTypeInfo.depends_on_normals callback requests normals.
- * Necessary for BMesh normals when there is no separate #EditMeshData positions array,
+ * Necessary for BMesh normals when there is no separate #MeshWrapperCacheData positions array,
  * since they cannot be calculated lazily.
  */
 static void ensure_non_lazy_normals(Mesh *mesh)
 {
   switch (mesh->runtime->wrapper_type) {
     case ME_WRAPPER_TYPE_BMESH: {
-      bke::EditMeshData &edit_data = *mesh->runtime->edit_data;
+      bke::MeshWrapperCacheData &edit_data = *mesh->runtime->bmesh_wrapper_data;
       if (!edit_data.vert_positions.is_empty()) {
-        /* Note that 'ensure' is acceptable here since these values aren't modified in-place.
-         * If that changes we'll need to recalculate. */
-        BKE_editmesh_cache_ensure_vert_normals(*BKE_editmesh_bmesh_get_for_write(mesh), edit_data);
+        BKE_editmesh_cache_ensure_vert_normals(const_cast<BMesh &>(*BKE_editmesh_bmesh_get(mesh)),
+                                               edit_data);
       }
       else {
-        BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh);
-        BM_mesh_normals_update(bm);
+        /* Normals are derived data, so updating them doesn't change the #BMesh's state. */
+        BM_mesh_normals_update(const_cast<BMesh *>(BKE_editmesh_bmesh_get(mesh)));
       }
       break;
     }
@@ -1048,8 +1001,8 @@ Mesh *BKE_modifier_get_evaluated_mesh_from_evaluated_object(Object *ob_eval)
   Mesh *mesh = nullptr;
 
   if ((ob_eval->type == OB_MESH) && (ob_eval->mode & OB_MODE_EDIT)) {
-    /* In EditMode, evaluated mesh is stored in BMEditMesh, not the object... */
-    const BMEditMesh *em = BKE_editmesh_from_object(DEG_get_original(ob_eval));
+    /* In EditMode, evaluated mesh is stored in EditMesh, not the object... */
+    const EditMesh *em = BKE_editmesh_from_object(DEG_get_original(ob_eval));
     /* 'em' might not exist yet in some cases, just after loading a .blend file, see #57878. */
     if (em != nullptr) {
       mesh = const_cast<Mesh *>(BKE_object_get_editmesh_eval_final(ob_eval));
@@ -1357,7 +1310,7 @@ static ModifierData *modifier_replace_with_fluid(BlendDataReader *reader,
 static size_t modifier_struct_size(const ModifierType type)
 {
   switch (type) {
-    /* Deprecated modifier types without typeinfo, still needed for versioning. */
+    /* Deprecated modifier types without type-info, still needed for versioning. */
     case eModifierType_Fluidsim:
       return sizeof(FluidsimModifierData);
     case eModifierType_Smoke:
@@ -1511,7 +1464,7 @@ void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBaseT<ModifierDat
           fmd->flow->mesh = nullptr;
           fmd->flow->verts_old = nullptr;
           fmd->flow->numverts = 0;
-          BLO_read_struct(reader, ParticleSystem, &fmd->flow->psys);
+          BLO_read_struct_multi_users(reader, ParticleSystem, &fmd->flow->psys);
 
           fmd->flow->flags &= ~FLUID_FLOW_NEEDS_UPDATE;
         }
@@ -1559,7 +1512,7 @@ void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBaseT<ModifierDat
       }
       if (BLO_read_struct_nonnull(reader, DynamicPaintBrushSettings, &pmd->brush)) {
         pmd->brush->pmd = pmd;
-        BLO_read_struct(reader, ParticleSystem, &pmd->brush->psys);
+        BLO_read_struct_multi_users(reader, ParticleSystem, &pmd->brush->psys);
         BLO_read_struct(reader, ColorBand, &pmd->brush->paint_ramp);
         BLO_read_struct(reader, ColorBand, &pmd->brush->vel_ramp);
       }

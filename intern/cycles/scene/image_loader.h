@@ -26,6 +26,9 @@ struct ImageLoaderParams {
   /* Error reporting. */
   std::atomic<int> &load_failure_num;
   std::atomic<int> &tx_failure_num;
+
+  /* Set when cancelled before metadata was complete. */
+  bool &metadata_incomplete;
 };
 
 /* Image loader base class, that can be subclassed to load image data
@@ -55,7 +58,8 @@ class ImageLoader {
                                 const int64_t /*x_stride*/,
                                 const int64_t /*y_stride*/,
                                 const int64_t /*padding*/,
-                                const ExtensionType /*extension*/,
+                                const ExtensionType /*extension_s*/,
+                                const ExtensionType /*extension_t*/,
                                 uint8_t * /*pixels*/)
   {
     return false;

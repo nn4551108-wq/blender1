@@ -20,7 +20,7 @@ namespace nodes::node_shader_ies_light_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Vector>("Vector"_ustr).hide_value();
+  b.add_input<decl::Vector>("Vector"_ustr).default_input_type(NODE_DEFAULT_INPUT_AUTO);
   b.add_input<decl::Float>("Strength"_ustr)
       .default_value(1.0f)
       .min(0.0f)
@@ -74,8 +74,10 @@ void register_node_type_sh_tex_ies()
   ntype.declare = file_ns::node_declare;
   ntype.draw_buttons = file_ns::node_shader_buts_ies;
   ntype.initfunc = file_ns::node_shader_init_tex_ies;
-  bke::node_type_storage(
-      ntype, "NodeShaderTexIES", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeShaderTexIES",
+                         node_free_standard_storage<NodeShaderTexIES>,
+                         node_copy_standard_storage<NodeShaderTexIES>);
 
   bke::node_register_type(ntype);
 }

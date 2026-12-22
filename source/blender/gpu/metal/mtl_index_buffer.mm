@@ -6,9 +6,13 @@
  * \ingroup gpu
  */
 
-#include "mtl_index_buffer.hh"
+#include "BKE_global.hh"
+
+#include "gpu_validation.hh"
+
 #include "mtl_context.hh"
 #include "mtl_debug.hh"
+#include "mtl_index_buffer.hh"
 #include "mtl_storage_buffer.hh"
 
 #include "BLI_span.hh"
@@ -149,96 +153,96 @@ void MTLIndexBuf::upload_data()
   }
 }
 
-void MTLIndexBuf::update_sub(uint32_t start, uint32_t len, const void *data)
+void MTLIndexBuf::update_sub(Span<IndexBufUpdateRange> ranges, const void *data)
 {
   BLI_assert(!is_subrange_);
 
-  /* If host-side data still exists, modify and upload as normal */
-  if (data_ != nullptr) {
+  if (G.debug & G_DEBUG_GPU) {
+    gpu_indexbuf_validate_non_overlapping_update_ranges(ranges);
+  }
 
-    /* Free index buffer if one exists. */
-    if (ibo_ != nullptr && !this->is_subrange_) {
-      ibo_->free();
-      ibo_ = nullptr;
+  for (const IndexBufUpdateRange &range : ranges) {
+    const uint32_t start = range.dest_start;
+    const uint32_t len = range.size;
+    const void *range_data = static_cast<const uint8_t *>(data) + range.source_start;
+
+    /* If host-side data still exists, modify and upload as normal */
+    if (data_ != nullptr) {
+
+      /* Free index buffer if one exists. */
+      if (ibo_ != nullptr && !this->is_subrange_) {
+        ibo_->free();
+        ibo_ = nullptr;
+      }
+
+      BLI_assert(start + len < this->size_get());
+
+      /* Apply start byte offset to data pointer. */
+      void *modified_base_ptr = data_;
+      uint8_t *ptr = static_cast<uint8_t *>(modified_base_ptr);
+      ptr += start;
+      modified_base_ptr = static_cast<void *>(ptr);
+
+      /* Modify host-side data. */
+      memcpy(modified_base_ptr, range_data, len);
+      continue;
     }
 
-    BLI_assert(start + len < this->size_get());
+    /* Staging buffer. */
+    BLI_assert(ibo_ != nullptr);
+    MTLContext *ctx = MTLContext::get();
+    BLI_assert(ctx);
+    MTLTemporaryBuffer range_staging =
+        ctx->get_scratch_buffer_manager().scratch_buffer_allocate_range(len);
+    memcpy(range_staging.data, range_data, len);
 
-    /* Apply start byte offset to data pointer. */
-    void *modified_base_ptr = data_;
-    uint8_t *ptr = static_cast<uint8_t *>(modified_base_ptr);
-    ptr += start;
-    modified_base_ptr = static_cast<void *>(ptr);
+    /* Copy updated contents into primary buffer. */
+    id<MTLBuffer> dest_buffer = ibo_->get_metal_buffer();
+    BLI_assert(dest_buffer != nil);
 
-    /* Modify host-side data. */
-    memcpy(modified_base_ptr, data, len);
-    return;
+    id<MTLBlitCommandEncoder> enc = ctx->main_command_buffer.ensure_begin_blit_encoder();
+    [enc copyFromBuffer:range_staging.metal_buffer
+             sourceOffset:(uint32_t)range_staging.buffer_offset
+                 toBuffer:dest_buffer
+        destinationOffset:start
+                     size:len];
+
+    /* Synchronize changes back to host to ensure CPU-side data is up-to-date. */
+    if (dest_buffer.storageMode == MTLStorageModeManaged) {
+      [enc synchronizeResource:dest_buffer];
+    }
+
+    /* Invalidate patched/optimized buffers. */
+    this->free_optimized_buffer();
+
+    /* Flag buffer as incompatible with optimized/patched buffers as contents
+     * have partial modifications. */
+    this->flag_can_optimize(false);
   }
-
-  /* Verify buffer. */
-  BLI_assert(ibo_ != nullptr);
-
-  /* Otherwise, we will inject a data update, using staged data, into the command stream.
-   * Stage update contents in temporary buffer. */
-  MTLContext *ctx = MTLContext::get();
-  BLI_assert(ctx);
-  MTLTemporaryBuffer range = ctx->get_scratch_buffer_manager().scratch_buffer_allocate_range(len);
-  memcpy(range.data, data, len);
-
-  /* Copy updated contents into primary buffer.
-   * These changes need to be uploaded via blit to ensure the data copies happen in-order. */
-  id<MTLBuffer> dest_buffer = ibo_->get_metal_buffer();
-  BLI_assert(dest_buffer != nil);
-
-  id<MTLBlitCommandEncoder> enc = ctx->main_command_buffer.ensure_begin_blit_encoder();
-  [enc copyFromBuffer:range.metal_buffer
-           sourceOffset:(uint32_t)range.buffer_offset
-               toBuffer:dest_buffer
-      destinationOffset:start
-                   size:len];
-
-  /* Synchronize changes back to host to ensure CPU-side data is up-to-date for non
-   * Shared buffers. */
-  if (dest_buffer.storageMode == MTLStorageModeManaged) {
-    [enc synchronizeResource:dest_buffer];
-  }
-
-  /* Invalidate patched/optimized buffers. */
-  this->free_optimized_buffer();
-
-  /* Flag buffer as incompatible with optimized/patched buffers as contents
-   * have partial modifications. */
-  this->flag_can_optimize(false);
 }
 
-void MTLIndexBuf::copy_sub(IndexBuf &source_buf,
-                           uint source_first_index,
-                           uint dest_first_index,
-                           uint index_len)
+void MTLIndexBuf::copy_sub(IndexBuf &source_buf, Span<IndexBufCopyRange> ranges)
 {
   MTLIndexBuf &src = static_cast<MTLIndexBuf &>(source_buf);
-  BLI_assert(!is_subrange_);
-  BLI_assert(!src.is_subrange_);
-  BLI_assert_msg(src.index_type_ == index_type_,
-                 "Index type mismatch between source and destination");
-  BLI_assert_msg(size_t(source_first_index) + index_len <= src.index_len_,
-                 "Copy source range exceeds the source index buffer bounds");
-  BLI_assert_msg(size_t(dest_first_index) + index_len <= index_len_,
-                 "Copy destination range exceeds the destination index buffer bounds");
+#ifndef NDEBUG
+  for (const IndexBufCopyRange &range : ranges) {
+    BLI_assert(!is_subrange_);
+    BLI_assert(!src.is_subrange_);
+    BLI_assert_msg(src.index_type_ == index_type_,
+                   "Index type mismatch between source and destination");
+    BLI_assert_msg(size_t(range.source_first_index) + range.index_len <= src.index_len_,
+                   "Copy source range exceeds the source index buffer bounds");
+    BLI_assert_msg(size_t(range.dest_first_index) + range.index_len <= index_len_,
+                   "Copy destination range exceeds the destination index buffer bounds");
+  }
+#endif
 
-  if (index_len == 0) {
-    return;
+  if (G.debug & G_DEBUG_GPU) {
+    gpu_indexbuf_validate_non_overlapping_copy_ranges(*this, source_buf, ranges);
   }
 
   BLI_assert(src.ibo_ != nullptr);
   BLI_assert(ibo_ != nullptr);
-
-  const size_t src_offset = size_t(source_first_index) * to_bytesize(src.index_type_);
-  const size_t dst_offset = size_t(dest_first_index) * to_bytesize(index_type_);
-  const size_t copy_size = size_t(index_len) * to_bytesize(index_type_);
-
-  BLI_assert(src_offset + copy_size <= src.ibo_->get_size());
-  BLI_assert(dst_offset + copy_size <= ibo_->get_size());
 
   MTLContext *ctx = MTLContext::get();
   BLI_assert(ctx);
@@ -248,12 +252,33 @@ void MTLIndexBuf::copy_sub(IndexBuf &source_buf,
   BLI_assert(src_buf != nil);
   BLI_assert(dst_buf != nil);
 
-  id<MTLBlitCommandEncoder> enc = ctx->main_command_buffer.ensure_begin_blit_encoder();
-  [enc copyFromBuffer:src_buf
-           sourceOffset:src_offset
-               toBuffer:dst_buf
-      destinationOffset:dst_offset
-                   size:copy_size];
+  id<MTLBlitCommandEncoder> enc = nil;
+  for (const IndexBufCopyRange &range : ranges) {
+    const size_t src_offset = size_t(range.source_first_index) * to_bytesize(src.index_type_);
+    const size_t dst_offset = size_t(range.dest_first_index) * to_bytesize(index_type_);
+    const size_t copy_size = size_t(range.index_len) * to_bytesize(index_type_);
+
+    if (copy_size == 0) {
+      continue;
+    }
+
+    BLI_assert(src_offset + copy_size <= src.ibo_->get_size());
+    BLI_assert(dst_offset + copy_size <= ibo_->get_size());
+
+    if (enc == nil) {
+      enc = ctx->main_command_buffer.ensure_begin_blit_encoder();
+    }
+    [enc copyFromBuffer:src_buf
+             sourceOffset:src_offset
+                 toBuffer:dst_buf
+        destinationOffset:dst_offset
+                     size:copy_size];
+  }
+
+  if (enc == nil) {
+    /* No non-empty range to copy. */
+    return;
+  }
 
   if (dst_buf.storageMode == MTLStorageModeManaged) {
     [enc synchronizeResource:dst_buf];

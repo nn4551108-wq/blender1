@@ -16,6 +16,7 @@
 #include "util/colorspace.h"
 #include "util/debug.h"
 #include "util/log.h"
+#include "util/path.h"
 #include "util/progress.h"
 #include "util/task.h"
 #include "util/types_image.h"
@@ -117,6 +118,7 @@ ImageMetaData ImageHandle::metadata(Progress &progress)
     if (image_texture->type == ImageTexture::SINGLE) {
       ImageSingle *img = static_cast<ImageSingle *>(image_texture);
       manager->load_image_metadata(img, progress);
+      const thread_scoped_lock image_lock(img->mutex);
       return img->metadata;
     }
     if (image_texture->type == ImageTexture::UDIM) {
@@ -261,13 +263,15 @@ void ImageManager::load_image_metadata(ImageSingle *img, Progress &progress)
    * application processing. */
   isolate_task([&]() {
     /* Change image to use tx file if supported. */
+    bool metadata_incomplete = false;
     const ImageLoaderParams params = {.use_texture_cache = use_texture_cache,
                                       .auto_texture_cache = auto_texture_cache,
                                       .texture_cache_path = texture_cache_path,
                                       .colorspace = img->params.colorspace,
                                       .alpha_type = img->params.alpha_type,
                                       .load_failure_num = load_failure_num,
-                                      .tx_failure_num = tx_failure_num};
+                                      .tx_failure_num = tx_failure_num,
+                                      .metadata_incomplete = metadata_incomplete};
 
     ImageMetaData &metadata = img->metadata;
     metadata = ImageMetaData();
@@ -282,22 +286,84 @@ void ImageManager::load_image_metadata(ImageSingle *img, Progress &progress)
 
     metadata.finalize(img->params.alpha_type);
 
-    img->need_metadata = false;
+    /* Load again next update if cancelled, tx generation might be incomplete. */
+    if (!metadata_incomplete) {
+      img->need_metadata = false;
+    }
   });
 }
 
-ImageHandle ImageManager::add_image(const string &filename, const ImageParams &params)
+/* Find UDIM tile numbers on disk matching a <UDIM> filename. */
+static array<int> image_udim_tiles(const string &filename)
 {
-  ImageSingle *image = add_image_texture(make_unique<OIIOImageLoader>(filename), params, false);
+  array<int> tiles;
+
+  const int num_udim_digits = 4;
+  const char *udim_token = "<UDIM>";
+
+  const string name = path_filename(filename);
+  const size_t token_pos = name.find(udim_token);
+  if (token_pos == string::npos) {
+    return tiles;
+  }
+
+  const string prefix = name.substr(0, token_pos);
+  const string suffix = name.substr(token_pos + strlen(udim_token));
+
+  auto safe_isdigit = [](const char c) { return c >= '0' && c <= '9'; };
+
+  string dirname = path_dirname(filename);
+  if (dirname.empty()) {
+    dirname = ".";
+  }
+
+  path_files_in_directory_foreach(dirname, [&](const string &file) {
+    if (file.size() != prefix.size() + num_udim_digits + suffix.size() ||
+        !string_startswith(file, prefix) || !string_endswith(file, suffix))
+    {
+      return;
+    }
+
+    const string number = file.substr(prefix.size(), num_udim_digits);
+    if (!std::all_of(number.begin(), number.end(), safe_isdigit)) {
+      return;
+    }
+
+    const int tile = atoi(number.c_str());
+    if (tile >= 1001 && tile <= 2000) {
+      tiles.push_back_slow(tile);
+    }
+  });
+
+  std::sort(tiles.begin(), tiles.end());
+  return tiles;
+}
+
+ImageHandle ImageManager::add_image(const string &filename,
+                                    const ImageParams &params,
+                                    const string &subimage_name)
+{
+  if (path_filename(filename).find("<UDIM>") != string::npos) {
+    const array<int> tiles = image_udim_tiles(filename);
+    if (!tiles.empty()) {
+      return add_image(filename, params, tiles, subimage_name);
+    }
+  }
+  ImageSingle *image = add_image_texture(
+      make_unique<OIIOImageLoader>(filename, subimage_name), params, false);
   return ImageHandle(image, this);
 }
 
 ImageHandle ImageManager::add_image(const string &filename,
                                     const ImageParams &params,
-                                    const array<int> &tiles)
+                                    const array<int> &tiles,
+                                    const string &subimage_name)
 {
   if (tiles.empty()) {
-    return add_image(filename, params);
+    /* Don't do tile auto detection if explicitly provided with an empty array. */
+    ImageSingle *image = add_image_texture(
+        make_unique<OIIOImageLoader>(filename, subimage_name), params, false);
+    return ImageHandle(image, this);
   }
 
   vector<std::pair<int, ImageHandle>> udim_tiles;
@@ -313,7 +379,7 @@ ImageHandle ImageManager::add_image(const string &filename,
     string_replace(tile_filename, "<UVTILE>", string_printf("u%d_v%d", u + 1, v + 1));
 
     ImageSingle *image = add_image_texture(
-        make_unique<OIIOImageLoader>(tile_filename), params, false);
+        make_unique<OIIOImageLoader>(tile_filename, subimage_name), params, false);
     udim_tiles.emplace_back(tile, ImageHandle(image, this));
   }
 
@@ -479,14 +545,21 @@ void ImageManager::device_load_image(Device *device,
 
   load_image_metadata(img, progress);
 
+  /* Metadata may be incomplete if cancelled, don't load pixels then. */
+  if (progress.get_cancel()) {
+    return;
+  }
+
   KernelImageTexture tex;
   tex.width = img->metadata.width;
   tex.height = img->metadata.height;
   tex.interpolation = img->params.interpolation;
-  tex.extension = img->params.extension;
+  tex.extension_s = img->params.extension_s;
+  tex.extension_t = img->params.extension_t;
   tex.use_transform_3d = img->metadata.use_transform_3d;
   tex.transform_3d = img->metadata.transform_3d;
   tex.average_color = img->metadata.average_color;
+  tex.channels = image_data_type_channels(img->metadata.type);
 
   int max_dim = std::max(img->metadata.width, img->metadata.height);
 
@@ -675,7 +748,10 @@ void ImageManager::device_update(Device *device, Scene *scene, Progress &progres
   /* Copy device arrays. */
   device_copy_image_textures(device, scene);
 
-  need_update_ = false;
+  /* Load remaining images next update if cancelled. */
+  if (!progress.get_cancel()) {
+    need_update_ = false;
+  }
 }
 
 void ImageManager::device_load_images(Device *device,

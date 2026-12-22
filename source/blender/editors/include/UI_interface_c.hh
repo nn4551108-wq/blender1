@@ -36,6 +36,8 @@ namespace blender {
 /* Struct Declarations */
 
 struct ARegion;
+struct BLFStyle;
+enum class BLFWrapMode : int;
 struct Depsgraph;
 struct EnumPropertyItem;
 struct FileSelectParams;
@@ -396,20 +398,23 @@ enum ButtonFlag : int64_t {
   /** RNA property of the button is overridden from linked reference data. */
   BUT_OVERRIDDEN = int64_t(1) << 31,
 
+  /** Property has some dynamic overrides applied to it. */
+  BUT_DYNAMIC_OVERRIDDEN = int64_t(1) << 32,
+
   /**
    * This is used when `BUT_ACTIVATE_ON_INIT` is used, which is used to activate e.g. a search
    * box as soon as a popup opens. Usually, the text in the search box is selected by default.
    * However, sometimes this behavior is not desired, so it can be disabled with this flag.
    */
-  BUT_ACTIVATE_ON_INIT_NO_SELECT = int64_t(1) << 32,
+  BUT_ACTIVATE_ON_INIT_NO_SELECT = int64_t(1) << 33,
   /**
    * Force the button as active in a semi-modal state. For example, text buttons can continuously
    * capture text input, while leaving the remaining UI interactive. Only supported well for text
    * buttons currently.
    */
-  BUT_FORCE_SEMI_MODAL_ACTIVE = int64_t(1) << 33,
+  BUT_FORCE_SEMI_MODAL_ACTIVE = int64_t(1) << 34,
   /** On a full Tab auto-complete match, apply the value & keep editing (cursor at the end). */
-  BUT_TEXTEDIT_AUTOCOMPLETE_KEEP_ACTIVE = int64_t(1) << 34,
+  BUT_TEXTEDIT_AUTOCOMPLETE_KEEP_ACTIVE = int64_t(1) << 35,
 };
 
 /** #Button.dragflag */
@@ -852,13 +857,12 @@ struct BlockInteraction_Params {
    * When true, this interaction is not modal
    * (user clicking on a number button arrows or pasting a value for example).
    */
-  bool is_click;
+  bool is_click = false;
   /**
    * Array of unique event ID's (values from #Button.retval).
    * There may be more than one for multi-button editing (see #BUT_DRAG_MULTI).
    */
-  int *unique_retval_ids;
-  uint unique_retval_ids_len;
+  Span<int> unique_retval_ids;
 };
 
 /** Returns 'user_data', freed by #uiBlockInteractionEndFn. */
@@ -1087,6 +1091,8 @@ void uiPupBlockOperator(bContext *C,
 void popup_block_close(bContext *C, wmWindow *win, Block *block);
 
 bool popup_block_name_exists(const bScreen *screen, StringRef name);
+
+bool popup_region_from_operator(const bScreen *screen, const ARegion *region);
 
 /* Blocks
  *
@@ -2255,7 +2261,7 @@ struct AutoComplete;
 #define AUTOCOMPLETE_FULL_MATCH 1
 #define AUTOCOMPLETE_PARTIAL_MATCH 2
 
-AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy);
+AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy, bool is_utf8);
 void autocomplete_update_name(AutoComplete *autocpl, StringRef name);
 int autocomplete_end(AutoComplete *autocpl, char *autoname);
 
@@ -2709,6 +2715,10 @@ void template_preview(Layout *layout,
                       MTex *slot,
                       const char *preview_id);
 void template_color_ramp(Layout *layout, PointerRNA *ptr, StringRefNull propname, bool expand);
+void template_color_ramp_preview(Layout *layout,
+                                 PointerRNA *ptr,
+                                 StringRefNull propname,
+                                 std::function<void(bContext &)> on_click = {});
 /**
  * \param icon_scale: Scale of the icon, 1x == button height.
  */
@@ -2725,15 +2735,33 @@ void template_icon_view(Layout *layout,
 void template_histogram(Layout *layout, PointerRNA *ptr, StringRefNull propname);
 void template_waveform(Layout *layout, PointerRNA *ptr, StringRefNull propname);
 void template_vectorscope(Layout *layout, PointerRNA *ptr, StringRefNull propname);
+
+/**
+ * Determines how the curve mapping is drawn:
+ * - Whether or not a RGB/XYZ selection is drawn.
+ * - What the exact labels of the curve selector are.
+ * - How many curve mappings are editable from this UI.
+ */
+enum class CurveMappingLabels : int8_t {
+  None,
+  XYZ,
+  CRGB,
+  HSV,
+};
 void template_curve_mapping(Layout *layout,
                             PointerRNA *ptr,
                             StringRefNull propname,
-                            int type,
+                            CurveMappingLabels labels,
                             bool levels,
                             bool brush,
                             bool neg_slope,
                             bool tone,
                             bool presets);
+void template_curve_mapping_preview(Layout *layout,
+                                    PointerRNA *ptr,
+                                    StringRefNull propname,
+                                    CurveMappingLabels labels,
+                                    std::function<void(bContext &)> on_click = {});
 /**
  * Template for a path creation widget intended for custom bevel profiles.
  * This section is quite similar to #template_curve_mapping, but with reduced complexity.
@@ -2811,12 +2839,12 @@ bool template_event_from_keymap_item(Layout *layout,
                                      const wmKeyMapItem *kmi,
                                      bool text_fallback);
 
-/* Draw keymap item for status bar. Returns number of items consumed,
+/* Draw keymap item for status bar, the first of \a items. Returns number of items consumed,
  * as X/Y/Z items may get merged to use less space. */
 int template_status_bar_modal_item(Layout *layout,
                                    wmOperator *op,
                                    const wmKeyMap *keymap,
-                                   const EnumPropertyItem *item);
+                                   Span<EnumPropertyItem> items);
 
 void template_component_menu(Layout *layout,
                              PointerRNA *ptr,
@@ -2937,7 +2965,10 @@ void template_light_linking_collection(
     Layout *layout, bContext *C, Layout *context_layout, PointerRNA *ptr, StringRefNull propname);
 
 void template_bone_collection_tree(Layout *layout, bContext *C);
+void template_dynamic_override_tree(Layout *layout, bContext *C, Layout *context_layout);
 void template_grease_pencil_layer_tree(Layout *layout, bContext *C);
+
+void template_project_asset_libraries_tree(Layout *layout, bContext *C);
 
 void template_tree_interface(Layout *layout, const bContext *C, PointerRNA *ptr);
 /**
@@ -2973,6 +3004,7 @@ struct DragColorHandle {
 };
 
 void operatortypes_ui();
+void menutypes_ui();
 /**
  * \brief User Interface Keymap
  */
@@ -3014,6 +3046,16 @@ Button *context_active_but_prop_get(const bContext *C,
                                     PointerRNA *r_ptr,
                                     PropertyRNA **r_prop,
                                     int *r_index);
+/**
+ * Similar to #context_active_but_get, but returns the original target data for dynamically
+ * overridden data.
+ *
+ * \return active button, NULL if none found or if it doesn't contain valid RNA data.
+ */
+Button *context_active_but_dynoverride_target_prop_get(const bContext *C,
+                                                       PointerRNA *r_ptr,
+                                                       PropertyRNA **r_prop,
+                                                       int *r_index);
 
 /**
  * As above, but for a specified region.
@@ -3024,6 +3066,15 @@ Button *region_active_but_prop_get(const ARegion *region,
                                    PointerRNA *r_ptr,
                                    PropertyRNA **r_prop,
                                    int *r_index);
+/**
+ * As above, but for a specified region.
+ *
+ * \return active button, NULL if none found or if it doesn't contain valid RNA data.
+ */
+Button *region_active_but_dynoverride_target_prop_get(const ARegion *region,
+                                                      PointerRNA *r_ptr,
+                                                      PropertyRNA **r_prop,
+                                                      int *r_index);
 
 void context_active_but_prop_handle(bContext *C, bool handle_undo);
 void context_active_but_clear(bContext *C, wmWindow *win, ARegion *region);
@@ -3060,10 +3111,26 @@ struct FontStyleDrawParams {
   FontStyleAlign align;
   uint word_wrap : 1;
   bool word_clip = true;
+  /** Draw the theme text shadow, disabled for hint text for example. */
+  bool use_shadow = true;
+  /**
+   * Draw an outline using the theme text shadow color, ignoring the theme shadow type and offset.
+   * Used to override outlines for example on text drawn over icons.
+   */
+  bool use_outline = false;
+  /** Use the monospaced interface font. */
+  bool use_mono = false;
+  /** Wrap width in pixels with #word_wrap, -1 for no limit. */
+  int wrap_width = -1;
+  BLFWrapMode wrap_mode = BLFWrapMode(0);
 };
 
+/**
+ * Text style for measuring and drawing with the BLF API, with interface scale applied.
+ */
+BLFStyle fontstyle_blf(const uiFontStyle *fs);
+
 /* Styled text draw */
-void fontstyle_set(const uiFontStyle *fs);
 void fontstyle_draw_ex(const uiFontStyle *fs,
                        const rcti *rect,
                        const char *str,
@@ -3250,6 +3317,9 @@ ARegion *tooltip_create_from_search_item_generic(bContext *C,
 /* For float buttons the 'step', is scaled */
 #define UI_PRECISION_FLOAT_SCALE 0.01f
 
+#define UI_PRECISION_FLOAT_STEP_MIN 0.000001f
+#define UI_PRECISION_FLOAT_STEP_MAX 10.0f
+
 /* Typical UI text */
 #define UI_FSTYLE_WIDGET (const uiFontStyle *)&(ui::style_get()->widget)
 #define UI_FSTYLE_TOOLTIP (const uiFontStyle *)&(ui::style_get()->tooltip)
@@ -3277,8 +3347,6 @@ namespace theme {
 void init_default();
 
 }  // namespace theme
-
-void style_init_default();
 
 void interface_tag_script_reload();
 

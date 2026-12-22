@@ -27,7 +27,7 @@ using namespace blender::bke::mesh_surface_sample;
 
 NODE_STORAGE_FUNCS(NodeGeometryRaycast)
 
-static EnumPropertyItem interpolation_items[] = {
+static const EnumPropertyItem interpolation_items[] = {
     {GEO_NODE_RAYCAST_INTERPOLATED,
      "INTERPOLATED",
      0,
@@ -38,7 +38,6 @@ static EnumPropertyItem interpolation_items[] = {
      0,
      N_("Nearest"),
      N_("Use the attribute value of the closest mesh element")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -397,8 +396,10 @@ static void node_register()
   ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.default_width = bke::NodeWidth::_160;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeGeometryRaycast", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryRaycast",
+                         node_free_standard_storage<NodeGeometryRaycast>,
+                         node_copy_standard_storage<NodeGeometryRaycast>);
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.draw_buttons = node_layout;

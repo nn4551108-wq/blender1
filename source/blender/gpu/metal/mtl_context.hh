@@ -476,6 +476,9 @@ class MTLCommandBufferManager {
   id<MTLCommandBuffer> active_command_buffer_ = nil;
   id<MTLCommandBuffer> last_submitted_command_buffer_ = nil;
   volatile std::atomic<int> num_active_cmd_bufs = 0;
+  /* Safe free list referenced by the active command buffer from its creation until it has
+   * completed, so that buffers freed while it is encoded aren't reused before it is executed. */
+  MTLSafeFreeList *active_safe_free_list_ = nullptr;
 
   /* Active MTLCommandEncoders. */
   enum {
@@ -519,6 +522,11 @@ class MTLCommandBufferManager {
 
   /* If wait is true, CPU will stall until GPU work has completed. */
   bool submit(bool wait);
+  /**
+   * Whether the last submitted command buffer completed with an error. Only meaningful after
+   * #submit waited for it.
+   */
+  bool last_submission_failed() const;
 
   /* Fetch/query current encoder. */
   bool is_inside_render_pass();
@@ -629,6 +637,73 @@ class MTLContext : public Context {
   /* Shaders and Pipeline state. */
   MTLContextGlobalShaderPipelineState pipeline_state;
 
+  /** Bitmask of UBO slots with a bound UBO, bit #slot set when the slot is bound. */
+  uint16_t bound_ubo_mask_get() const
+  {
+    uint16_t mask = 0;
+    for (int slot = 0; slot < MTL_MAX_UBO; slot++) {
+      if (pipeline_state.ubo_bindings[slot].bound) {
+        mask |= 1u << slot;
+      }
+    }
+    return mask;
+  }
+
+  /** Bitmask of SSBO slots with a bound SSBO, bit #slot set when the slot is bound. */
+  uint16_t bound_ssbo_mask_get() const
+  {
+    uint16_t mask = 0;
+    for (int slot = 0; slot < MTL_MAX_SSBO; slot++) {
+      if (pipeline_state.ssbo_bindings[slot].bound) {
+        mask |= 1u << slot;
+      }
+    }
+    /* The texture-atomic workaround buffers are bound while the command encoder is set up
+     * (see bind_atomic_workaround_buffer), so they cannot be in the binding state yet when
+     * validation runs before drawing/dispatching. The encoder binds each one whenever its
+     * atomic texture is bound; a missing texture bind is validated separately. */
+    if (MTLShader *active = pipeline_state.active_shader) {
+      mask |= active->atomic_workaround_ssbo_mask();
+    }
+    return mask;
+  }
+
+  /** Bitmask of texture slots with a bound texture, bit #slot set when the slot is bound. */
+  uint64_t bound_texture_mask_get() const
+  {
+    uint64_t mask = 0;
+    for (int slot = 0; slot < MTL_MAX_SAMPLER_SLOTS; slot++) {
+      if (pipeline_state.texture_bindings[slot].texture_resource != nullptr) {
+        mask |= 1ull << slot;
+      }
+    }
+    return mask;
+  }
+
+  /** Bitmask of image slots with a bound image, bit #slot set when the slot is bound. */
+  uint8_t bound_image_mask_get() const
+  {
+    uint8_t mask = 0;
+    for (int slot = 0; slot < MTL_MAX_IMAGE_SLOTS; slot++) {
+      if (pipeline_state.image_bindings[slot].texture_resource != nullptr) {
+        mask |= 1u << slot;
+      }
+    }
+    return mask;
+  }
+
+  /** Bitmask of TLAS slots with a bound TLAS, bit #slot set when the slot is bound. */
+  uint16_t bound_tlas_mask_get() const
+  {
+    uint16_t mask = 0;
+    for (int slot = 0; slot < int(pipeline_state.acceleration_structure_bindings.size()); slot++) {
+      if (pipeline_state.acceleration_structure_bindings[slot].bound) {
+        mask |= 1u << slot;
+      }
+    }
+    return mask;
+  }
+
   /* Metal API Resource Handles. */
   id<MTLCommandQueue> queue = nil;
   id<MTLDevice> device = nil;
@@ -689,7 +764,7 @@ class MTLContext : public Context {
 
   /* Null buffers for empty/uninitialized bindings.
    * Null attribute buffer follows default attribute format of OpenGL Backend. */
-  id<MTLBuffer> null_buffer_;           /* All zero's. */
+  id<MTLBuffer> null_buffer_;           /* All zeros. */
   id<MTLBuffer> null_attribute_buffer_; /* Value float4(0.0,0.0,0.0,1.0). */
 
   /** Dummy Resources */

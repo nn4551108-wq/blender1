@@ -49,7 +49,6 @@ static const EnumPropertyItem rna_node_geometry_string_to_curves_overflow_items[
      N_("Truncate"),
      N_("Only output curves that fit within the width and height. Output the remainder to the "
         "\"Remainder\" output.")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem rna_node_geometry_string_to_curves_align_x_items[] = {
@@ -78,7 +77,6 @@ static const EnumPropertyItem rna_node_geometry_string_to_curves_align_x_items[]
      ICON_ALIGN_FLUSH,
      N_("Flush"),
      N_("Align text to the left and the right, with equal character spacing")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem rna_node_geometry_string_to_curves_align_y_items[] = {
@@ -107,7 +105,6 @@ static const EnumPropertyItem rna_node_geometry_string_to_curves_align_y_items[]
      ICON_ALIGN_BOTTOM,
      N_("Bottom"),
      N_("Align text to the bottom")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem rna_node_geometry_string_to_curves_pivot_mode[] = {
@@ -146,7 +143,6 @@ static const EnumPropertyItem rna_node_geometry_string_to_curves_pivot_mode[] = 
      0,
      N_("Bottom Right"),
      N_("Set the pivot point for each character at its bottom right")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -482,31 +478,37 @@ static void create_attributes(GeoNodeExecParams &params,
   if (std::optional<std::string> line_id = params.get_output_anonymous_attribute_id_if_needed(
           "Line"_ustr))
   {
-    SpanAttributeWriter<int> line_attribute = attributes.lookup_or_add_for_write_only_span<int>(
-        *line_id, AttrDomain::Instance);
-    line_attribute.span.copy_from(layout.line_numbers);
-    line_attribute.finish();
+    if (SpanAttributeWriter<int> line_attribute =
+            attributes.lookup_or_add_for_write_only_span<int>(*line_id, AttrDomain::Instance))
+    {
+      line_attribute.span.copy_from(layout.line_numbers);
+      line_attribute.finish();
+    }
   }
   if (std::optional<std::string> line_id = params.get_output_anonymous_attribute_id_if_needed(
           "Word"_ustr))
   {
-    SpanAttributeWriter<int> word_attribute = attributes.lookup_or_add_for_write_only_span<int>(
-        *line_id, AttrDomain::Instance);
-    word_attribute.span.copy_from(layout.word_numbers);
-    word_attribute.finish();
+    if (SpanAttributeWriter<int> word_attribute =
+            attributes.lookup_or_add_for_write_only_span<int>(*line_id, AttrDomain::Instance))
+    {
+      word_attribute.span.copy_from(layout.word_numbers);
+      word_attribute.finish();
+    }
   }
 
   if (std::optional<std::string> pivot_id = params.get_output_anonymous_attribute_id_if_needed(
           "Pivot Point"_ustr))
   {
-    SpanAttributeWriter<float3> pivot_attribute =
-        attributes.lookup_or_add_for_write_only_span<float3>(*pivot_id, AttrDomain::Instance);
+    if (SpanAttributeWriter<float3> pivot_attribute =
+            attributes.lookup_or_add_for_write_only_span<float3>(*pivot_id, AttrDomain::Instance))
+    {
 
-    for (const int i : layout.char_codes.index_range()) {
-      pivot_attribute.span[i] = layout.pivot_points.lookup(layout.char_codes[i]);
+      for (const int i : layout.char_codes.index_range()) {
+        pivot_attribute.span[i] = layout.pivot_points.lookup(layout.char_codes[i]);
+      }
+
+      pivot_attribute.finish();
     }
-
-    pivot_attribute.finish();
   }
 }
 
@@ -553,8 +555,10 @@ static void node_register()
   ntype.geometry_node_execute = node_geo_exec;
   ntype.initfunc = node_init;
   ntype.default_width = bke::NodeWidth::_200;
-  bke::node_type_storage(
-      ntype, "NodeGeometryStringToCurves", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryStringToCurves",
+                         node_free_standard_storage<NodeGeometryStringToCurves>,
+                         node_copy_standard_storage<NodeGeometryStringToCurves>);
   bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)

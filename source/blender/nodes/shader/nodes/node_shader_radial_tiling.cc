@@ -99,16 +99,16 @@ static int node_shader_gpu_radial_tiling(GPUMaterial *mat,
 
   const char *name = gpu_shader_get_name();
 
-  return GPU_stack_link(mat,
-                        node,
-                        name,
-                        in,
-                        out,
-                        GPU_constant(&normalize_r_gon_parameter),
-                        GPU_constant(&calculate_r_gon_parameter_field),
-                        GPU_constant(&calculate_segment_id),
-                        GPU_constant(&calculate_max_unit_parameter),
-                        GPU_constant(&calculate_x_axis_A_angle_bisector));
+  return GPU_node_graph_stack_link(GPU_material_node_graph(*mat),
+                                   node,
+                                   name,
+                                   in,
+                                   out,
+                                   {GPU_constant(normalize_r_gon_parameter),
+                                    GPU_constant(calculate_r_gon_parameter_field),
+                                    GPU_constant(calculate_segment_id),
+                                    GPU_constant(calculate_max_unit_parameter),
+                                    GPU_constant(calculate_x_axis_A_angle_bisector)});
 }
 
 class RoundedPolygonFunction : public mf::MultiFunction {
@@ -233,8 +233,10 @@ void register_node_type_sh_radial_tiling()
   ntype.declare = file_ns::sh_node_radial_tiling_declare;
   ntype.draw_buttons = file_ns::node_shader_buts_radial_tiling;
   ntype.initfunc = file_ns::node_shader_init_radial_tiling;
-  bke::node_type_storage(
-      ntype, "NodeRadialTiling", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeRadialTiling",
+                         node_free_standard_storage<NodeRadialTiling>,
+                         node_copy_standard_storage<NodeRadialTiling>);
   ntype.gpu_fn = file_ns::node_shader_gpu_radial_tiling;
   ntype.build_multi_function = file_ns::sh_node_radial_tiling_build_multi_function;
 

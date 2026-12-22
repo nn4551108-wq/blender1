@@ -81,6 +81,7 @@
 #include "UI_resources.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -135,9 +136,9 @@ static wmOperatorStatus vertex_parent_set_exec(bContext *C, wmOperator *op)
 
     DEG_id_tag_update(obedit->data, 0);
 
-    BMEditMesh *em = mesh->runtime->edit_mesh.get();
+    EditMesh *em = mesh->runtime->edit_mesh.get();
 
-    BKE_editmesh_looptris_and_normals_calc(em, BKE_editmesh_bmesh_get_for_write(mesh));
+    BKE_editmesh_looptris_and_normals_calc(em, BKE_editmesh_bmesh_ensure(mesh));
 
     /* Make sure the evaluated mesh is updated.
      *
@@ -149,7 +150,7 @@ static wmOperatorStatus vertex_parent_set_exec(bContext *C, wmOperator *op)
     BMVert *eve;
     BMIter iter;
     int curr_index;
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, curr_index) {
       if (BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
         if (par1 == INDEX_UNSET) {
@@ -316,7 +317,7 @@ void OBJECT_OT_vertex_parent_set(wmOperatorType *ot)
 /** \name Clear Parent Operator
  * \{ */
 
-const EnumPropertyItem prop_clear_parent_types[] = {
+static const EnumPropertyItem prop_clear_parent_types_data[] = {
     {CLEAR_PARENT_ALL,
      "CLEAR",
      0,
@@ -333,8 +334,9 @@ const EnumPropertyItem prop_clear_parent_types[] = {
      "Clear Parent Inverse",
      "Reset the transform corrections applied to the parenting relationship, does not remove "
      "parenting itself"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
+
+const Span<EnumPropertyItem> prop_clear_parent_types = prop_clear_parent_types_data;
 
 /* Helper for parent_clear() - Remove deform-modifiers associated with parent */
 static void object_remove_parent_deform_modifiers(Object *ob, const Object *par)
@@ -462,7 +464,11 @@ void OBJECT_OT_parent_clear(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_clear_parent_types, CLEAR_PARENT_ALL, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(prop_clear_parent_types)
+                 .default_value(CLEAR_PARENT_ALL);
 }
 
 /** \} */
@@ -492,7 +498,17 @@ void parent_set(Object *ob, Object *par, const eObject_Partype type, const char 
   STRNCPY_UTF8(ob->parsubstr, substr);
 }
 
-const EnumPropertyItem prop_make_parent_types[] = {
+/**
+ * Vertex group names can be added to library override data, but the weights live in the
+ * (non-overridable) geometry, so nothing would be saved. Same condition as
+ * vertex_group_supported_poll_ex in object_vgroup.cc.
+ */
+static bool parent_set_armature_vgroups_supported(const Main *bmain, const ID *data)
+{
+  return BKE_id_is_editable(bmain, data) && !ID_IS_OVERRIDE_LIBRARY(data);
+}
+
+static const EnumPropertyItem prop_make_parent_types_data[] = {
     {PAR_OBJECT, "OBJECT", 0, "Object", ""},
     {PAR_ARMATURE, "ARMATURE", 0, "Armature Deform", ""},
     {PAR_ARMATURE_NAME, "ARMATURE_NAME", 0, "   With Empty Groups", ""},
@@ -506,8 +522,9 @@ const EnumPropertyItem prop_make_parent_types[] = {
     {PAR_LATTICE, "LATTICE", 0, "Lattice Deform", ""},
     {PAR_VERTEX, "VERTEX", 0, "Vertex", ""},
     {PAR_VERTEX_TRI, "VERTEX_TRI", 0, "Vertex (Triangle)", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
+
+const Span<EnumPropertyItem> prop_make_parent_types = prop_make_parent_types_data;
 
 static bool parent_set_with_depsgraph(ReportList *reports,
                                       const bContext *C,
@@ -555,7 +572,7 @@ static bool parent_set_with_depsgraph(ReportList *reports,
         cu_eval->flag |= CU_FOLLOW;
       }
 
-      /* if follow, add F-Curve for ctime (i.e. "eval_time") so that path-follow works */
+      /* if follow, add F-Curve for `ctime` (i.e. "eval_time") so that path-follow works */
       if (partype == PAR_FOLLOW) {
         /* get or create F-Curve */
         bAction *act = animrig::id_action_ensure(bmain, &cu->id);
@@ -741,11 +758,25 @@ static bool parent_set_with_depsgraph(ReportList *reports,
   else if (is_armature_parent && (ob->type == OB_LATTICE) && (par->type == OB_ARMATURE) &&
            (partype == PAR_ARMATURE_NAME))
   {
-    ED_object_vgroup_calc_from_armature(
-        reports, depsgraph, scene, ob, par, ARM_GROUPS_NAME, false);
+    if (!parent_set_armature_vgroups_supported(bmain, ob->data)) {
+      BKE_reportf(reports,
+                  RPT_WARNING,
+                  "Cannot create vertex groups on '%s', the lattice data is not editable",
+                  ob->id.name + 2);
+    }
+    else {
+      ED_object_vgroup_calc_from_armature(
+          reports, depsgraph, scene, ob, par, ARM_GROUPS_NAME, false);
+    }
   }
   else if (is_armature_parent && (ob->type == OB_MESH) && (par->type == OB_ARMATURE)) {
-    if (partype == PAR_ARMATURE_NAME) {
+    if (!parent_set_armature_vgroups_supported(bmain, ob->data)) {
+      BKE_reportf(reports,
+                  RPT_WARNING,
+                  "Cannot create vertex groups on '%s', the mesh data is not editable",
+                  ob->id.name + 2);
+    }
+    else if (partype == PAR_ARMATURE_NAME) {
       ED_object_vgroup_calc_from_armature(
           reports, depsgraph, scene, ob, par, ARM_GROUPS_NAME, false);
     }
@@ -765,7 +796,13 @@ static bool parent_set_with_depsgraph(ReportList *reports,
     invert_m4_m4(ob->parentinv, BKE_object_calc_parent(depsgraph, scene, ob).ptr());
   }
   else if (is_armature_parent && (ob->type == OB_GREASE_PENCIL) && (par->type == OB_ARMATURE)) {
-    if (partype == PAR_ARMATURE_NAME) {
+    if (!parent_set_armature_vgroups_supported(bmain, ob->data)) {
+      BKE_reportf(reports,
+                  RPT_WARNING,
+                  "Cannot create vertex groups on '%s', the grease pencil data is not editable",
+                  ob->id.name + 2);
+    }
+    else if (partype == PAR_ARMATURE_NAME) {
       ed::greasepencil::add_armature_vertex_groups(*ob, *par);
     }
     else if (partype == PAR_ARMATURE_ENVELOPE) {
@@ -827,7 +864,7 @@ static void parent_set_vert_find(const KDTree<float3> &tree,
   const float3 co_find = child->object_to_world().location();
   if (is_tri) {
     std::array<KDTree<float3>::Nearest, 3> nearest;
-    const int tot = tree.find_nearest_n(co_find, nearest);
+    const int tot = tree.find_nearest_n(co_find, std::numeric_limits<float>::max(), nearest);
     BLI_assert(tot == 3);
     UNUSED_VARS_NDEBUG(tot);
 
@@ -1124,18 +1161,16 @@ void OBJECT_OT_parent_set(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_make_parent_types, 0, "Type", "");
-  RNA_def_boolean(
-      ot->srna,
-      "xmirror",
-      false,
-      "X Mirror",
-      "Apply weights symmetrically along X axis, for Envelope/Automatic vertex groups creation");
-  RNA_def_boolean(ot->srna,
-                  "keep_transform",
-                  false,
-                  "Keep Transform",
-                  "Apply transformation before parenting");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(prop_make_parent_types);
+  srna.add_bool("xmirror")
+      .label("X Mirror")
+      .description(
+          "Apply weights symmetrically along X axis, for Envelope/Automatic vertex groups "
+          "creation");
+  srna.add_bool("keep_transform")
+      .label("Keep Transform")
+      .description("Apply transformation before parenting");
 }
 
 /** \} */
@@ -1196,16 +1231,17 @@ void OBJECT_OT_parent_no_inverse_set(wmOperatorType *ot)
 
   /* API callbacks. */
   ot->exec = parent_noinv_set_exec;
-  ot->poll = ED_operator_object_active_editable;
+  /* The active object [which will become the parent] does not need to be editable, only other
+   * selected object(s) [which will become the child(ren)] do. */
+  ot->poll = ED_operator_object_active;
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "keep_transform",
-                  false,
-                  "Keep Transform",
-                  "Preserve the world transform throughout parenting");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("keep_transform")
+      .label("Keep Transform")
+      .description("Preserve the world transform throughout parenting");
 }
 
 /** \} */
@@ -1226,7 +1262,6 @@ static const EnumPropertyItem prop_clear_track_types[] = {
      0,
      "Clear and Keep Transformation (Clear Track)",
      ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* NOTE: poll should check for editable scene. */
@@ -1286,7 +1321,8 @@ void OBJECT_OT_track_clear(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_clear_track_types, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(prop_clear_track_types);
 }
 
 /** \} */
@@ -1305,7 +1341,6 @@ static const EnumPropertyItem prop_make_track_types[] = {
     {CREATE_TRACK_DAMPTRACK, "DAMPTRACK", 0, "Damped Track Constraint", ""},
     {CREATE_TRACK_TRACKTO, "TRACKTO", 0, "Track to Constraint", ""},
     {CREATE_TRACK_LOCKTRACK, "LOCKTRACK", 0, "Lock Track Constraint", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus track_set_exec(bContext *C, wmOperator *op)
@@ -1409,7 +1444,8 @@ void OBJECT_OT_track_set(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_make_track_types, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(prop_make_track_types);
 }
 
 /** \} */
@@ -1525,7 +1561,10 @@ static bool allow_make_links_data(const int type, Object *ob_src, Object *ob_dst
 {
   switch (type) {
     case MAKE_LINKS_OBDATA:
-      if (ob_src->type == ob_dst->type && ob_src->type != OB_EMPTY) {
+      /* Replacing data of an object in edit-mode is not supported, see #160956. */
+      if (ob_src->type == ob_dst->type && ob_src->type != OB_EMPTY &&
+          (ob_dst->mode & OB_MODE_EDIT) == 0)
+      {
         return true;
       }
       break;
@@ -1765,9 +1804,12 @@ void OBJECT_OT_make_links_scene(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  prop = RNA_def_enum(ot->srna, "scene", rna_enum_dummy_NULL_items, 0, "Scene", "");
-  RNA_def_enum_funcs(prop, RNA_scene_local_itemf);
-  RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("scene")
+             .label("Scene")
+             .items(rna_enum_dummy_NULL_items)
+             .items_func(RNA_scene_local_itemf)
+             .enum_no_translate();
   ot->prop = prop;
 }
 
@@ -1806,7 +1848,6 @@ void OBJECT_OT_make_links_data(wmOperatorType *ot)
        0,
        "Copy Shadow Linking",
        "Replace assigned Shadow Linking collection"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -1824,7 +1865,8 @@ void OBJECT_OT_make_links_data(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", make_links_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(make_links_items);
 }
 
 /** \} */
@@ -2409,7 +2451,6 @@ void OBJECT_OT_make_local(wmOperatorType *ot)
        "Selected Objects, Data and Materials",
        ""},
       {MAKE_LOCAL_ALL, "ALL", 0, "All", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -2426,7 +2467,8 @@ void OBJECT_OT_make_local(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", type_items, 0, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(type_items);
 }
 
 /** \} */
@@ -2776,17 +2818,16 @@ void OBJECT_OT_make_override_library(wmOperatorType *ot)
 
   /* properties */
   PropertyRNA *prop;
-  prop = RNA_def_int(ot->srna,
-                     "collection",
-                     MAIN_ID_SESSION_UID_UNSET,
-                     INT_MIN,
-                     INT_MAX,
-                     "Override Collection",
-                     "Session UID of the directly linked collection containing the selected "
-                     "object, to make an override from",
-                     INT_MIN,
-                     INT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_int("collection")
+             .label("Override Collection")
+             .description(
+                 "Session UID of the directly linked collection containing the selected "
+                 "object, to make an override from")
+             .default_value(MAIN_ID_SESSION_UID_UNSET)
+             .range(INT_MIN, INT_MAX)
+             .hidden()
+             .skip_save();
   ot->prop = prop;
 }
 
@@ -2997,7 +3038,6 @@ void OBJECT_OT_make_single_user(wmOperatorType *ot)
   static const EnumPropertyItem type_items[] = {
       {MAKE_SINGLE_USER_SELECTED, "SELECTED_OBJECTS", 0, "Selected Objects", ""},
       {MAKE_SINGLE_USER_ALL, "ALL", 0, "All", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -3017,22 +3057,23 @@ void OBJECT_OT_make_single_user(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", type_items, MAKE_SINGLE_USER_SELECTED, "Type", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(type_items)
+                 .default_value(MAKE_SINGLE_USER_SELECTED);
 
-  RNA_def_boolean(ot->srna, "object", false, "Object", "Make single user objects");
-  RNA_def_boolean(ot->srna, "obdata", false, "Object Data", "Make single user object data");
-  RNA_def_boolean(
-      ot->srna, "material", false, "Materials", "Make materials local to each data-block");
-  RNA_def_boolean(ot->srna,
-                  "animation",
-                  false,
-                  "Object Animation",
-                  "Make object animation data local to each object");
-  RNA_def_boolean(ot->srna,
-                  "obdata_animation",
-                  false,
-                  "Object Data Animation",
-                  "Make object data (mesh, curve etc.) animation data local to each object");
+  srna.add_bool("object").label("Object").description("Make single user objects");
+  srna.add_bool("obdata").label("Object Data").description("Make single user object data");
+  srna.add_bool("material")
+      .label("Materials")
+      .description("Make materials local to each data-block");
+  srna.add_bool("animation")
+      .label("Object Animation")
+      .description("Make object animation data local to each object");
+  srna.add_bool("obdata_animation")
+      .label("Object Data Animation")
+      .description("Make object data (mesh, curve etc.) animation data local to each object");
 }
 
 /** \} */
@@ -3146,9 +3187,7 @@ static bool check_geometry_node_group_sockets(wmOperator *op, const bNodeTree *t
       BKE_report(op->reports, RPT_ERROR, "The node group must have a geometry output socket");
       return false;
     }
-    const bke::bNodeSocketType *typeinfo = first_output->socket_typeinfo();
-    const eNodeSocketDatatype type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
-    if (type != SOCK_GEOMETRY) {
+    if (first_output->socket_typeinfo().type != SOCK_GEOMETRY) {
       BKE_report(op->reports, RPT_ERROR, "The first output must be a geometry socket");
       return false;
     }
@@ -3218,21 +3257,16 @@ void OBJECT_OT_drop_geometry_nodes(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  PropertyRNA *prop = RNA_def_int(ot->srna,
-                                  "session_uid",
-                                  0,
-                                  INT32_MIN,
-                                  INT32_MAX,
-                                  "Session UID",
-                                  "Session UID of the geometry node group being dropped",
-                                  INT32_MIN,
-                                  INT32_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-  RNA_def_boolean(ot->srna,
-                  "show_datablock_in_modifier",
-                  true,
-                  "Show the data-block selector in the modifier",
-                  "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("session_uid")
+      .label("Session UID")
+      .description("Session UID of the geometry node group being dropped")
+      .range(INT32_MIN, INT32_MAX)
+      .hidden()
+      .skip_save();
+  srna.add_bool("show_datablock_in_modifier")
+      .label("Show the data-block selector in the modifier")
+      .default_value(true);
 }
 
 /** \} */

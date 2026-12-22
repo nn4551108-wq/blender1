@@ -1030,9 +1030,7 @@ static void view3d_main_region_cursor(wmWindow *win, ScrArea *area, ARegion *reg
 
   Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  /* FIXME: Probably need to pass Main to this callback? For now though, using G_MAIN should be
-   * fine here.*/
-  BKE_view_layer_synced_ensure(*G_MAIN, scene, view_layer);
+  BKE_view_layer_synced_ensure(*scene->id.owner_bmain(), scene, view_layer);
   Object *obedit = BKE_view_layer_edit_object_get(view_layer);
   if (obedit) {
     WM_cursor_set(win, WM_CURSOR_EDIT);
@@ -1444,8 +1442,14 @@ static void view3d_buttons_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_WM:
-      if (wmn->data == ND_XR_DATA_CHANGED) {
-        ED_region_tag_redraw(region);
+      switch (wmn->data) {
+        case ND_DYN_OVERRIDE_CHANGED: {
+          ED_region_tag_redraw(region);
+          break;
+        }
+        case ND_XR_DATA_CHANGED: {
+          ED_region_tag_redraw(region);
+        } break;
       }
       break;
   }
@@ -1651,8 +1655,9 @@ static void view3d_space_blend_read_data(BlendDataReader *reader, SpaceLink *sl)
   BKE_viewer_path_blend_read_data(reader, &v3d->viewer_path);
 }
 
-static void view3d_space_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void view3d_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
+  BlendWriter *writer = screen_writer.writer;
   View3D *v3d = reinterpret_cast<View3D *>(sl);
   writer->write_struct(v3d, [](BlendStructWriter<View3D> &struct_writer) {
     struct_writer.shallow_data.runtime = {};

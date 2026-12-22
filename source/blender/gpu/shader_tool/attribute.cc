@@ -211,6 +211,7 @@ void SourceProcessor::lint_attributes_ast(Parser &parser)
       {"no_perspective", ArgCount(0, 0)},
       {"node", ArgCount(0, 0)},
       {"nodiscard", ArgCount(0, 0)},
+      {"no_fast_math", ArgCount(0, 0)},
       {"num_work_groups", ArgCount(0, 0)},
       {"out", ArgCount(0, 0)},
       {"point_coord", ArgCount(0, 0)},
@@ -268,7 +269,7 @@ void SourceProcessor::lint_attributes_ast(Parser &parser)
 
     int arg_count = param.child_count();
     if (param_range.size == 1 && arg_count != param_range.start) {
-      report_error(param,
+      report_error(attr,
                    "This attribute requires " + to_string(param_range.start) + " argument(s)");
       continue;
     }

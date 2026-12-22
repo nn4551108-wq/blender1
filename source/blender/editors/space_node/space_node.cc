@@ -40,6 +40,7 @@
 #include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_node_tree_zones.hh"
+#include "BKE_scene.hh"
 #include "BKE_screen.hh"
 
 #include "BLT_translation.hh"
@@ -1352,7 +1353,11 @@ static void node_region_listener(const wmRegionListenerParams *params)
           bke::compositor::is_compositor_viewer_visible(*params->area))
       {
         Scene *scene = WM_window_get_active_scene(params->window);
-        DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
+        ViewLayer *view_layer = WM_window_get_active_view_layer(params->window);
+        Depsgraph *depsgraph = BKE_scene_get_depsgraph(scene, view_layer);
+        if (depsgraph) {
+          DEG_id_tag_update_for_side_effect_request(depsgraph, &scene->id, ID_RECALC_COMPOSITOR);
+        }
       }
       switch (wmn->data) {
         case ND_ANIMPLAY:
@@ -1714,14 +1719,10 @@ static void node_space_subtype_set(ScrArea *area, int value)
   ED_node_set_tree_type(snode, rna_node_tree_type_from_enum(value));
 }
 
-static void node_space_subtype_item_extend(bContext *C, EnumPropertyItem **item, int *totitem)
+static void node_space_subtype_item_extend(bContext *C, Vector<EnumPropertyItem> &item)
 {
-  bool free;
-  const EnumPropertyItem *item_src = RNA_enum_node_tree_types_itemf_impl(C, &free);
-  RNA_enum_items_add(item, totitem, item_src);
-  if (free) {
-    MEM_delete(item_src);
-  }
+  Vector<EnumPropertyItem> items_buffer;
+  item.extend(RNA_enum_node_tree_types_itemf_impl(C, items_buffer));
 }
 
 static StringRefNull node_space_name_get(const ScrArea *area)
@@ -1758,8 +1759,9 @@ static void node_space_blend_read_data(BlendDataReader *reader, SpaceLink *sl)
   snode->runtime = MEM_new<SpaceNode_Runtime>(__func__);
 }
 
-static void node_space_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void node_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
+  BlendWriter *writer = screen_writer.writer;
   SpaceNode *snode = reinterpret_cast<SpaceNode *>(sl);
   writer->write_struct_cast<SpaceNode>(snode, [](BlendStructWriter<SpaceNode> &struct_writer) {
     struct_writer.shallow_data.runtime = nullptr;

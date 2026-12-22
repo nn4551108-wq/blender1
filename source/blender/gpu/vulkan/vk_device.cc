@@ -88,10 +88,12 @@ void VKWorkarounds::log() const
              "Activated workarounds\n"
              " - [%c] Not 16/32 bit aligned image formats\n"
              " - [%c] Static viewport & scissor state\n"
-             " - [%c] No texture pool",
+             " - [%c] No texture pool\n"
+             " - [%c] Missing sRGB clear conversions",
              not_aligned_pixel_formats ? 'X' : ' ',
              static_viewport_scissor ? 'X' : ' ',
-             GCaps.texture_pool_workaround ? 'X' : ' ');
+             GCaps.texture_pool_workaround ? 'X' : ' ',
+             missing_srgb_clear_conversion ? 'X' : ' ');
 }
 
 void VKDevice::reinit()
@@ -119,7 +121,6 @@ void VKDevice::deinit()
         resources.pop_discardable_resources();
     orphaned_data.discard_resources(discardable, UINT64_MAX);
   }
-  orphaned_data_render.deinit(*this);
   orphaned_data.deinit(*this);
   descriptor_pools.deinit(*this);
   pipelines.write_to_disk();
@@ -180,7 +181,6 @@ void VKDevice::init(GHOST_IContext *ghost_context)
   debug::object_label(vk_handle(), "LogicalDevice");
   debug::object_label(vk_queue_, "GenericQueue");
 
-  resources.use_dynamic_rendering_local_read = extensions_.dynamic_rendering_local_read;
   orphaned_data.timeline_ = 0;
 
   init_submission_thread();
@@ -300,6 +300,9 @@ shader::GeneratedSource VKDevice::extensions_define(StringRefNull stage_define,
   ss << "#define gl_InstanceID (gpu_InstanceIndex)\n";
 
   ss << "#extension GL_ARB_shader_viewport_layer_array: enable\n";
+
+  ss << "#extension GL_EXT_buffer_reference : require\n";
+  ss << "#extension GL_EXT_scalar_block_layout : require\n";
   if (GPU_stencil_export_support()) {
     ss << "#extension GL_ARB_shader_stencil_export: enable\n";
     ss << "#define GPU_ARB_shader_stencil_export 1\n";
@@ -537,8 +540,6 @@ void VKDevice::debug_print() const
   os << " VkDescriptorSetLayouts: " << descriptor_set_layouts_.size() << "\n";
   os << "Discard pool\n";
   os << orphaned_data << "\n";
-  os << "Discard pool (render)\n";
-  os << orphaned_data_render << "\n";
   os << "\n";
 
   for (const std::reference_wrapper<VKContext> &context : contexts_) {

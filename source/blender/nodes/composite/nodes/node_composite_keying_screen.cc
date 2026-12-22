@@ -99,21 +99,25 @@ class KeyingScreenOperation : public NodeOperation {
       return;
     }
 
+    const Domain domain = this->compute_domain();
     Result &cached_keying_screen = context().cache_manager().keying_screens.get(
-        context(), get_movie_clip(), movie_tracking_object, get_smoothness());
+        context(), get_movie_clip(), movie_tracking_object, get_smoothness(), domain.pixel_size);
 
     if (!cached_keying_screen.is_allocated()) {
       this->allocate_default_remaining_outputs();
       return;
     }
 
-    Result &keying_screen = get_result("Screen");
+    Result &keying_screen = get_result("Screen"_ustr);
     keying_screen.share_data(cached_keying_screen);
   }
 
   Domain compute_domain() override
   {
-    return Domain(get_size());
+    const float2 pixel_size = this->context().get_compositing_domain().pixel_size;
+    Domain domain = Domain(this->get_size());
+    domain.pixel_size = pixel_size;
+    return domain;
   }
 
   MovieTrackingObject *get_movie_tracking_object()
@@ -159,7 +163,8 @@ class KeyingScreenOperation : public NodeOperation {
     return math::interpolate(
         0.15f,
         1.0f,
-        math::clamp(this->get_input("Smoothness").get_single_value_default<float>(), 0.0f, 1.0f));
+        math::clamp(
+            this->get_input("Smoothness"_ustr).get_single_value_default<float>(), 0.0f, 1.0f));
   }
 
   MovieClip *get_movie_clip()
@@ -191,8 +196,10 @@ static void node_register()
   ntype.draw_buttons = node_draw_buttons;
   ntype.initfunc = node_init;
   ntype.initfunc_api = node_init_api;
-  bke::node_type_storage(
-      ntype, "NodeKeyingScreenData", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeKeyingScreenData",
+                         node_free_standard_storage<NodeKeyingScreenData>,
+                         node_copy_standard_storage<NodeKeyingScreenData>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

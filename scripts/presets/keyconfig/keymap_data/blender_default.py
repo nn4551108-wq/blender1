@@ -1432,7 +1432,7 @@ def km_outliner(params):
         ("anim.keyframe_delete", {"type": 'I', "value": 'PRESS', "alt": True}, None),
         ("outliner.drivers_add_selected", {"type": 'D', "value": 'PRESS', "ctrl": True}, None),
         ("outliner.drivers_delete_selected", {"type": 'D', "value": 'PRESS', "ctrl": True, "alt": True}, None),
-        ("outliner.collection_new", {"type": 'C', "value": 'PRESS'}, None),
+        ("outliner.collection_new", {"type": 'C', "value": 'PRESS'}, {"properties": [("rename", False)]}),
         ("outliner.delete", {"type": 'X', "value": 'PRESS'}, None),
         ("outliner.delete", {"type": 'DEL', "value": 'PRESS'}, None),
         op_menu("OBJECT_MT_move_to_collection", {"type": 'M', "value": 'PRESS'}),
@@ -2445,6 +2445,10 @@ def km_node_editor(params):
          {"properties": [("data_path", 'tool_settings.use_snap_node')]}),
         ("wm.context_toggle", {"type": 'Z', "value": 'PRESS', "alt": True, "shift": True},
          {"properties": [("data_path", "space_data.overlay.show_overlays")]}),
+        *([] if params.context_menu_event["type"] != 'RIGHTMOUSE' else (
+            ("node.select", {"type": 'RIGHTMOUSE', "value": 'PRESS'},
+             {"properties": [("select_passthrough", True)]}),
+        )),
         *_template_items_context_menu("NODE_MT_context_menu", params.context_menu_event),
         # Viewer shortcuts.
         *(
@@ -3826,9 +3830,9 @@ def km_frames(params):
     items.extend([
         # Frame offsets
         ("screen.frame_offset", {"type": 'LEFT_ARROW', "value": 'PRESS', "repeat": True},
-         {"properties": [("delta", -1)]}),
+         {"properties": [("delta", -1), ("stop_playback", True)]}),
         ("screen.frame_offset", {"type": 'RIGHT_ARROW', "value": 'PRESS', "repeat": True},
-         {"properties": [("delta", 1)]}),
+         {"properties": [("delta", 1), ("stop_playback", True)]}),
         ("screen.frame_jump", {"type": 'RIGHT_ARROW', "value": 'PRESS', "shift": True, "repeat": True},
          {"properties": [("end", True)]}),
         ("screen.frame_jump", {"type": 'LEFT_ARROW', "value": 'PRESS', "shift": True, "repeat": True},
@@ -3846,9 +3850,9 @@ def km_frames(params):
         ("screen.keyframe_jump", {"type": 'MEDIA_FIRST', "value": 'PRESS'},
          {"properties": [("next", False)]}),
         ("screen.frame_offset", {"type": 'WHEELDOWNMOUSE', "value": 'PRESS', "alt": True},
-         {"properties": [("delta", 1)]}),
+         {"properties": [("delta", 1), ("stop_playback", True)]}),
         ("screen.frame_offset", {"type": 'WHEELUPMOUSE', "value": 'PRESS', "alt": True},
-         {"properties": [("delta", -1)]}),
+         {"properties": [("delta", -1), ("stop_playback", True)]}),
     ])
 
     if not params.legacy:
@@ -3872,9 +3876,9 @@ def km_frames(params):
         # Old playback
         items.extend([
             ("screen.frame_offset", {"type": 'UP_ARROW', "value": 'PRESS', "shift": True, "repeat": True},
-             {"properties": [("delta", 10)]}),
+             {"properties": [("delta", 10), ("stop_playback", True)]}),
             ("screen.frame_offset", {"type": 'DOWN_ARROW', "value": 'PRESS', "shift": True, "repeat": True},
-             {"properties": [("delta", -10)]}),
+             {"properties": [("delta", -10), ("stop_playback", True)]}),
             ("screen.frame_jump", {"type": 'UP_ARROW', "value": 'PRESS', "shift": True, "ctrl": True, "repeat": True},
              {"properties": [("end", True)]}),
             ("screen.frame_jump", {"type": 'DOWN_ARROW', "value": 'PRESS', "shift": True, "ctrl": True, "repeat": True},
@@ -4041,10 +4045,11 @@ def km_grease_pencil_selection(params):
         # Select All
         *_template_items_select_actions(params, "grease_pencil.select_all"),
         # Select fill
-        ("grease_pencil.select_fill", {"type": 'L', "value": 'PRESS', "ctrl": True}, None),
+        ("grease_pencil.select_fill", {"type": 'L', "value": 'PRESS', "alt": True}, None),
         # Select linked
-        ("grease_pencil.select_linked", {"type": 'L', "value": 'PRESS'}, None),
-        ("grease_pencil.select_linked", {"type": 'L', "value": 'PRESS', "shift": True},
+        ("grease_pencil.select_linked", {"type": 'L', "value": 'PRESS', "ctrl": True}, None),
+        ("grease_pencil.select_linked_pick", {"type": 'L', "value": 'PRESS'}, {"properties": [("deselect", False)]}),
+        ("grease_pencil.select_linked_pick", {"type": 'L', "value": 'PRESS', "shift": True},
          {"properties": [("deselect", True)]}),
         # Select more/less
         ("grease_pencil.select_more", {"type": 'NUMPAD_PLUS', "value": 'PRESS', "ctrl": True, "repeat": True}, None),
@@ -4853,7 +4858,7 @@ def radial_control_properties(
 ):
     brush_path = "tool_settings.{:s}.brush".format(paint)
     unified_path = "tool_settings.{:s}.unified_paint_settings".format(paint)
-    rotation = "mask_texture_slot.angle" if secondary_rotation else "texture_slot.angle"
+    rotation = "tip_settings.angle"
     return {
         "properties": [
             ("data_path_primary", "{:s}.{:s}".format(brush_path, prop)),
@@ -4898,7 +4903,7 @@ def _template_paint_radial_control(paint, rotation=False, secondary_rotation=Fal
         items.extend([
             ("wm.radial_control", {"type": 'F', "value": 'PRESS', "ctrl": True},
              radial_control_properties(
-                 paint, "texture_slot.angle",
+                 paint, "tip_settings.angle",
                  secondary_prop=None,
                  color=color,
             )),
@@ -4908,7 +4913,7 @@ def _template_paint_radial_control(paint, rotation=False, secondary_rotation=Fal
         items.extend([
             ("wm.radial_control", {"type": 'F', "value": 'PRESS', "ctrl": True, "alt": True},
              radial_control_properties(
-                 paint, "mask_texture_slot.angle",
+                 paint, "tip_settings.angle",
                  secondary_prop=None,
                  secondary_rotation=secondary_rotation,
                  color=color,
@@ -5115,6 +5120,7 @@ def km_image_paint(params):
          {"properties": [("brush_toggle", 'SMOOTH')]}),
         ("paint.brush_colors_flip", {"type": 'X', "value": 'PRESS'}, None),
         ("paint.grab_clone", {"type": 'RIGHTMOUSE', "value": 'PRESS'}, None),
+        ("paint.clone_source_set", {"type": 'X', "value": 'PRESS', "shift": True}, None),
         ("paint.sample_color",
          {"type": 'X', "value": 'PRESS', "shift": True},
          {"properties": [("merged", False)]}),
@@ -5147,6 +5153,8 @@ def km_image_paint(params):
         *_template_items_context_panel("VIEW3D_PT_paint_texture_context_menu", params.context_menu_event),
         *_template_asset_shelf_popup("VIEW3D_AST_brush_texture_paint", params.spacebar_action),
         *_template_asset_shelf_popup("IMAGE_AST_brush_paint", params.spacebar_action),
+        # Pie Menu
+        op_menu_pie("VIEW3D_MT_mesh_paint_automasking_pie", {"type": 'A', "alt": True, "value": 'PRESS'}),
     ])
 
     if params.legacy:
@@ -6976,16 +6984,6 @@ def km_generic_gizmo(_params):
         "Generic Gizmo",
         {"space_type": 'EMPTY', "region_type": 'WINDOW'},
         {"items": _template_items_gizmo_tweak_value()},
-    )
-
-    return keymap
-
-
-def km_generic_gizmo_drag(_params):
-    keymap = (
-        "Generic Gizmo Drag",
-        {"space_type": 'EMPTY', "region_type": 'WINDOW'},
-        {"items": _template_items_gizmo_tweak_value_drag()},
     )
 
     return keymap
@@ -9233,7 +9231,6 @@ def generate_keymaps(params=None):
 
         # Gizmos.
         km_generic_gizmo(params),
-        km_generic_gizmo_drag(params),
         km_generic_gizmo_maybe_drag(params),
         km_generic_gizmo_click_drag(params),
         km_generic_gizmo_select(params),

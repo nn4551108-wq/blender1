@@ -116,6 +116,11 @@ double BKE_unit_base_scalar(int system, int type);
 bool BKE_unit_is_valid(int system, int type);
 
 /**
+ * \return true if the unit system has units for this type.
+ */
+bool BKE_unit_system_has_type(int system, int type);
+
+/**
  * Apply the needed correction factor to value, based on unit_type
  * (only length-related are affected currently) and `unit->scale_length`.
  */
@@ -142,6 +147,22 @@ double BKE_unit_scalar_get(const void *usys_pt, int index);
 bool BKE_unit_is_suppressed(const void *usys_pt, int index);
 bool BKE_unit_is_adaptive(const UnitSettings &settings, int type);
 
+/**
+ * The linear coefficients that convert between raw values and the unit `settings` prefer for
+ * `unit_type`, i.e. `raw = (value + bias) * scalar`.
+ */
+class UnitConversion final {
+ public:
+  double scalar = 1.0;
+  double bias = 0.0;
+};
+
+/**
+ * Get the linear coefficients that convert between raw values and the unit `settings` prefer for
+ * `unit_type`. When the preferred unit is adaptive, the unit system's base unit is used.
+ */
+UnitConversion BKE_unit_preferred_conversion_get(const UnitSettings &settings, int unit_type);
+
 /** Aligned with #PropertyUnit and `bpyunits_ucategories_items` in `bpy_utils_units.cc`. */
 enum {
   B_UNIT_NONE = 0,
@@ -160,7 +181,9 @@ enum {
   B_UNIT_WAVELENGTH = 13,
   B_UNIT_COLOR_TEMPERATURE = 14,
   B_UNIT_FREQUENCY = 15,
-  B_UNIT_TYPE_TOT = 16,
+  B_UNIT_WAVELENGTH_UM = 16,
+  B_UNIT_AUDIO_LEVEL = 17,
+  B_UNIT_TYPE_TOT = 18,
 };
 
 }  // namespace blender

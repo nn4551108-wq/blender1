@@ -45,7 +45,10 @@ struct VKExtensions {
   bool wide_lines = false;
 
   /**
-   * Does the device support VK_KHR_dynamic_rendering_local_read enabled.
+   * Does the device support VK_KHR_dynamic_rendering_local_read.
+   *
+   * When available, sub-pass inputs are read as input attachments (#subpassLoad) within a single
+   * rendering scope instead of being emulated by sampling the attachment outside of it.
    */
   bool dynamic_rendering_local_read = false;
 
@@ -145,6 +148,11 @@ struct VKWorkarounds {
    */
   bool static_viewport_scissor = false;
 
+  /**
+   * Legacy AMD drivers do not perform sRGB conversions when clearing attachments.
+   */
+  bool missing_srgb_clear_conversion = false;
+
   /** Log enabled workarounds. */
   void log() const;
 };
@@ -239,8 +247,6 @@ class VKDevice : public NonCopyable {
  public:
   render_graph::VKResourceStateTracker resources;
   VKDiscardPool orphaned_data;
-  /** Discard pool for resources that could still be used during rendering. */
-  VKDiscardPool orphaned_data_render;
   VKDescriptorPools descriptor_pools;
   VKPipelinePool pipelines;
   VKVertexInputDescriptionPool vertex_input_descriptions;
@@ -393,7 +399,7 @@ class VKDevice : public NonCopyable {
                                     VkSemaphore wait_semaphore,
                                     VkSemaphore signal_semaphore,
                                     VkFence signal_fence);
-  void wait_for_timeline(TimelineValue timeline);
+  bool wait_for_timeline(TimelineValue timeline);
   void wait_queue_idle();
 
   /**

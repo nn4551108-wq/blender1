@@ -234,7 +234,7 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
 
   /* Grease Pencil editing context. */
   if (t->obedit_type == OB_GREASE_PENCIL &&
-      (object_mode == OB_MODE_EDIT || object_mode == OB_MODE_PAINT_GREASE_PENCIL) &&
+      (ELEM(object_mode, OB_MODE_EDIT, OB_MODE_PAINT_GREASE_PENCIL)) &&
       ((area == nullptr) || (area->spacetype == SPACE_VIEW3D)))
   {
     t->options |= CTX_GPENCIL_STROKES;
@@ -505,7 +505,8 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
     }
 
     BLI_assert(!ELEM(-1, orient_type_default, orient_type_set));
-    if (orient_type_matrix_set == orient_type_set) {
+    const bool use_orient_matrix = (orient_type_matrix_set == orient_type_set);
+    if (use_orient_matrix) {
       /* Constraints are forced to use the custom matrix when redoing. */
       orient_type_set = V3D_ORIENT_CUSTOM_MATRIX;
     }
@@ -527,6 +528,13 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
         t->orient[i].type = transform_orientation_matrix_get(
             C, t, orient_types[i], custom_matrix, t->orient[i].matrix);
       }
+    }
+
+    /* `orient_type_set` was set to #V3D_ORIENT_CUSTOM_MATRIX to reuse the orientation
+     * matrix for redo. At this point, the orientation type needs to be restored to the
+     * original. */
+    if (use_orient_matrix) {
+      t->orient[O_SET].type = orient_type_matrix_set;
     }
 
     t->orient_type_mask = 0;
@@ -772,7 +780,7 @@ void postTrans(bContext *C, TransInfo *t)
     ED_region_draw_cb_exit(t->region->runtime->type, t->draw_handle_pixel);
   }
   if (t->draw_handle_cursor) {
-    WM_paint_cursor_end(static_cast<wmPaintCursor *>(t->draw_handle_cursor));
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(t->draw_handle_cursor));
   }
 
   if (t->flag & T_MODAL_CURSOR_SET) {
@@ -821,10 +829,6 @@ void postTrans(bContext *C, TransInfo *t)
         ED_uvedit_live_unwrap_end(t->state == TRANS_CANCEL);
       }
     }
-  }
-
-  if (t->mouse.data) {
-    MEM_delete_void(t->mouse.data);
   }
 
   if (t->rng != nullptr) {
@@ -983,7 +987,7 @@ void calculateCenterCursor2D(TransInfo *t, float r_center[2])
 
       if (t->spacetype == SPACE_IMAGE) {
         SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
-        BKE_mask_coord_from_image(sima->image, &sima->iuser, co, cursor);
+        BKE_mask_coord_from_image(ED_space_image(sima), &sima->iuser, co, cursor);
       }
       else if (t->spacetype == SPACE_CLIP) {
         SpaceClip *space_clip = t->area->spacedata.first_as<SpaceClip>();

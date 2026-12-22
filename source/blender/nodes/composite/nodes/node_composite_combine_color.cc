@@ -104,25 +104,49 @@ static int node_gpu_material(GPUMaterial *material,
 {
   switch (node_storage(*node).mode) {
     case CMP_NODE_COMBSEP_COLOR_RGB:
-      return GPU_stack_link(material, node, "node_composite_combine_rgba", inputs, outputs);
+      return GPU_node_graph_stack_link(GPU_material_node_graph(*material),
+                                       node,
+                                       "node_composite_combine_rgba",
+                                       inputs,
+                                       outputs);
     case CMP_NODE_COMBSEP_COLOR_HSV:
-      return GPU_stack_link(material, node, "node_composite_combine_hsva", inputs, outputs);
+      return GPU_node_graph_stack_link(GPU_material_node_graph(*material),
+                                       node,
+                                       "node_composite_combine_hsva",
+                                       inputs,
+                                       outputs);
     case CMP_NODE_COMBSEP_COLOR_HSL:
-      return GPU_stack_link(material, node, "node_composite_combine_hsla", inputs, outputs);
+      return GPU_node_graph_stack_link(GPU_material_node_graph(*material),
+                                       node,
+                                       "node_composite_combine_hsla",
+                                       inputs,
+                                       outputs);
     case CMP_NODE_COMBSEP_COLOR_YUV:
-      return GPU_stack_link(
-          material, node, "node_composite_combine_yuva_itu_709", inputs, outputs);
+      return GPU_node_graph_stack_link(GPU_material_node_graph(*material),
+                                       node,
+                                       "node_composite_combine_yuva_itu_709",
+                                       inputs,
+                                       outputs);
     case CMP_NODE_COMBSEP_COLOR_YCC:
       switch (node_storage(*node).ycc_mode) {
         case BLI_YCC_ITU_BT601:
-          return GPU_stack_link(
-              material, node, "node_composite_combine_ycca_itu_601", inputs, outputs);
+          return GPU_node_graph_stack_link(GPU_material_node_graph(*material),
+                                           node,
+                                           "node_composite_combine_ycca_itu_601",
+                                           inputs,
+                                           outputs);
         case BLI_YCC_ITU_BT709:
-          return GPU_stack_link(
-              material, node, "node_composite_combine_ycca_itu_709", inputs, outputs);
+          return GPU_node_graph_stack_link(GPU_material_node_graph(*material),
+                                           node,
+                                           "node_composite_combine_ycca_itu_709",
+                                           inputs,
+                                           outputs);
         case BLI_YCC_JFIF_0_255:
-          return GPU_stack_link(
-              material, node, "node_composite_combine_ycca_jpeg", inputs, outputs);
+          return GPU_node_graph_stack_link(GPU_material_node_graph(*material),
+                                           node,
+                                           "node_composite_combine_ycca_jpeg",
+                                           inputs,
+                                           outputs);
       }
   }
 
@@ -257,8 +281,10 @@ static void node_register()
   ntype.nclass = NODE_CLASS_CONVERTER;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeCMPCombSepColor", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeCMPCombSepColor",
+                         node_free_standard_storage<NodeCMPCombSepColor>,
+                         node_copy_standard_storage<NodeCMPCombSepColor>);
   ntype.gpu_fn = node_gpu_material;
   ntype.build_multi_function = node_build_multi_function;
 

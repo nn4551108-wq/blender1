@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Beta (b'f0219159730a')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'6bf655861a99')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-26 10:44+0000\n"
+"POT-Creation-Date: 2026-12-21 00:00+0000\n"
 "PO-Revision-Date: 2026-07-22 11:12+0000\n"
 "Last-Translator: Gamfid <gamfid@users.noreply.translate.blender.org>\n"
 "Language-Team: Ukrainian <https://translate.blender.org/projects/blender-ui/ui/uk/>\n"
@@ -2739,14 +2739,6 @@ msgid "Collection of worlds"
 msgstr "Колекція світів"
 
 
-msgid "Project"
-msgstr "Проєктування"
-
-
-msgid "Blender"
-msgstr "Blender"
-
-
 msgctxt "ID"
 msgid "ID Type"
 msgstr "Тип ID"
@@ -2754,6 +2746,10 @@ msgstr "Тип ID"
 
 msgid "Dirty"
 msgstr "Брудно"
+
+
+msgid "Blender"
+msgstr "Blender"
 
 
 msgid "Path"
@@ -4292,24 +4288,16 @@ msgid "Factor used to mix vertex color to get final color"
 msgstr "Фактор, що використовується для змішування кольору вершин для отримання остаточного кольору"
 
 
-msgid "Mode Type"
-msgstr "Тип Режиму"
-
-
 msgid "Defines how vertex color affect to the strokes"
 msgstr "Визначає, як колір вершин впливає на штрихи"
 
 
-msgid "Stroke"
-msgstr "Штрих"
+msgid "Random Angle"
+msgstr "Випадковість кута"
 
 
-msgid "Fill"
-msgstr "Заповнення"
-
-
-msgid "Both"
-msgstr "Обидва"
+msgid "Rake"
+msgstr "Граблі"
 
 
 msgid "Byte Color Attribute Value"
@@ -4458,6 +4446,10 @@ msgstr "Джерело даних для фону"
 
 msgid "Movie Clip"
 msgstr "Відеокліп"
+
+
+msgid "Render Result"
+msgstr "Результат Рендера"
 
 
 msgid "Camera Clip"
@@ -7258,6 +7250,10 @@ msgid "Shrink the location to the nearest target surface"
 msgstr "Змістити положення до найближчої цільової поверхні"
 
 
+msgid "Project"
+msgstr "Проєктування"
+
+
 msgid "Shrink the location to the nearest target surface along a given axis"
 msgstr "Змістити положення до найближчої цільової поверхні уздовж заданої осі"
 
@@ -8922,6 +8918,14 @@ msgid "Distance between two bones or objects"
 msgstr "Відстань між двома кістками або об'єктами"
 
 
+msgid "Muted"
+msgstr "Приглушено"
+
+
+msgid "RNA Path"
+msgstr "Шлях RNA"
+
+
 msgid "Brush Settings"
 msgstr "Параметри пензля"
 
@@ -9882,10 +9886,6 @@ msgid "True if the curve contributes no animation due to lack of keyframes or us
 msgstr "Вірно, якщо крива не бере участь в анімації через відсутність ключкадрів або корисних модифікаторів, і повинна бути видалена"
 
 
-msgid "False when F-Curve could not be evaluated in past, so should be skipped when evaluating"
-msgstr "Хибність, коли Ф-Крива не може бути розрахована у минулому, тому має бути пропущена при розрахунку"
-
-
 msgid "Keyframes"
 msgstr "Ключкадри"
 
@@ -9904,10 +9904,6 @@ msgstr "Модифікатори"
 
 msgid "Modifiers affecting the shape of the F-Curve"
 msgstr "Модифікатори, що впливають на форму Ф-Кривої"
-
-
-msgid "Muted"
-msgstr "Приглушено"
 
 
 msgid "Sampled Points"
@@ -13120,6 +13116,10 @@ msgid "Sound"
 msgstr "Звук"
 
 
+msgid "Dynamic"
+msgstr "Динамічно"
+
+
 msgid "Freestyle Line Set"
 msgstr "Набір ліній Freestyle"
 
@@ -13770,10 +13770,6 @@ msgstr "Вжити Криву"
 
 msgid "Use curve to define primitive stroke thickness"
 msgstr "Використати криву для визначення товщини штриха примітива"
-
-
-msgid "Dynamic"
-msgstr "Динамічно"
 
 
 msgid "Single"
@@ -15204,10 +15200,6 @@ msgstr "Повтори згладження, застосовувані післ
 
 msgid "Plane Normal"
 msgstr "Нормаль площини"
-
-
-msgid "Rake"
-msgstr "Граблі"
 
 
 msgid "How much grab will follow cursor rotation"
@@ -17807,10 +17799,6 @@ msgstr "Багатошаровий"
 
 msgid "UV Test"
 msgstr "Перевірка UV"
-
-
-msgid "Render Result"
-msgstr "Результат Рендера"
 
 
 msgid "Compositing"
@@ -22646,10 +22634,6 @@ msgid "List of overriding operations for a property"
 msgstr "Список операцій заміщення для властивості"
 
 
-msgid "RNA Path"
-msgstr "Шлях RNA"
-
-
 msgid "RNA path leading to that property, from owning ID"
 msgstr "Шлях RNA, що веде до такої властивості, від ідентифікатора володільця"
 
@@ -22934,14 +22918,6 @@ msgid "Color Management"
 msgstr "Керування кольором"
 
 
-msgid "Choose BW for saving grayscale images, RGB for saving red, green and blue channels, and RGBA for saving red, green, blue and alpha channels"
-msgstr "Виберіть BW для збереження зображення у відтінках сірого, RGB для збереження червоного, зеленого і синього каналів або RGBA для збереження червоного, зеленого, синього та альфа-каналу"
-
-
-msgid "Images get saved in 8-bit grayscale (only PNG, JPEG, TGA, TIF)"
-msgstr "Зображення зберігаються у 8-біт градацій сірого (лише PNG, JPEG, TGA, TIF)"
-
-
 msgid "Images are saved with RGB (color) data"
 msgstr "Зображення зберігаються з RGB-даними кольору"
 
@@ -23040,6 +23016,14 @@ msgstr "Формат багатовиглядних медіаданих"
 
 msgid "Multi-View"
 msgstr "Багато-вигляд"
+
+
+msgid "Name of the layer"
+msgstr "Назва шару"
+
+
+msgid "Passes"
+msgstr "Проходи"
 
 
 msgid "Image Preview"
@@ -26352,108 +26336,24 @@ msgid "Material slot name"
 msgstr "Назва гнізда матеріалу"
 
 
-msgid "Pivot Point"
-msgstr "Точка Опертя"
-
-
-msgid "Snap"
-msgstr "Підхоп"
-
-
-msgid "Proportional Editing Falloff"
-msgstr "Спад Пропорційного Редагування"
-
-
-msgid "Mask Edit"
-msgstr "Редагування Маски"
-
-
-msgid "Automasking"
-msgstr "Автомаскування"
-
-
-msgid "Face Sets Edit"
-msgstr "Редагування Наборів Граней"
-
-
-msgid "Vertex Group Locks"
-msgstr "Блокування Груп Вершин"
-
-
-msgid "Mirror"
-msgstr "Дзеркалення"
-
-
-msgid "UV Mapping"
-msgstr "Розкладання UV"
-
-
-msgid "Local View"
-msgstr "Огляд Локально"
-
-
-msgid "Viewpoint"
-msgstr "Точка зору"
-
-
-msgid "Navigation"
-msgstr "Навігація"
-
-
-msgid "Align View"
-msgstr "Вирівняти Огляд"
-
-
-msgid "Align View to Active"
-msgstr "Вирівняти Огляд за Активним"
-
-
-msgid "View Regions"
-msgstr "Регіони Огляду"
-
-
-msgid "Math"
-msgstr "Математика"
+msgid "Assign Material"
+msgstr "Призначити Матеріал"
 
 
 msgid "Select More/Less"
 msgstr "Вибрати більше/менше"
 
 
-msgid "Utilities"
-msgstr "Утиліти"
-
-
-msgid "Select Similar"
-msgstr "Вибрати подібні"
-
-
-msgid "Select All by Trait"
-msgstr "Вибрати все за рисою"
-
-
-msgid "Select Linked"
-msgstr "Виділити пов'язане"
-
-
-msgid "Select Loops"
-msgstr "Виділити петлі"
+msgid "Metaball"
+msgstr "Метакуля"
 
 
 msgid "Sample"
 msgstr "Вибірка"
 
 
-msgid "Assign Material"
-msgstr "Призначити Матеріал"
-
-
 msgid "Primitives"
 msgstr "Примітиви"
-
-
-msgid "Metaball"
-msgstr "Метакуля"
 
 
 msgid "Light"
@@ -26472,10 +26372,6 @@ msgid "Relations"
 msgstr "Зв'язки"
 
 
-msgid "Import"
-msgstr "Імпортувати"
-
-
 msgid "Rigid Body"
 msgstr "Тверде тіло"
 
@@ -26486,6 +26382,10 @@ msgstr "Застосувати"
 
 msgid "Track"
 msgstr "Стеження"
+
+
+msgid "Import"
+msgstr "Імпортувати"
 
 
 msgid "Quick Effects"
@@ -26512,16 +26412,28 @@ msgid "Convert"
 msgstr "Конвертування"
 
 
-msgid "UV"
-msgstr "UV"
-
-
 msgid "Link/Transfer Data"
 msgstr "Пов'язати/Перенести Дані"
 
 
+msgid "Utilities"
+msgstr "Утиліти"
+
+
 msgid "Hooks"
 msgstr "Гачки"
+
+
+msgid "Vertex Group Locks"
+msgstr "Блокування Груп Вершин"
+
+
+msgid "Math"
+msgstr "Математика"
+
+
+msgid "UV"
+msgstr "UV"
 
 
 msgid "Sculpt Set Pivot"
@@ -26600,12 +26512,88 @@ msgid "Bone Roll"
 msgstr "Прокручення Кістки"
 
 
+msgid "Stroke"
+msgstr "Штрих"
+
+
 msgid "Keying"
 msgstr "Ключування"
 
 
 msgid "Tracking"
 msgstr "Стеження"
+
+
+msgid "Pivot Point"
+msgstr "Точка Опертя"
+
+
+msgid "Snap"
+msgstr "Підхоп"
+
+
+msgid "Proportional Editing Falloff"
+msgstr "Спад Пропорційного Редагування"
+
+
+msgid "Mask Edit"
+msgstr "Редагування Маски"
+
+
+msgid "Automasking"
+msgstr "Автомаскування"
+
+
+msgid "Face Sets Edit"
+msgstr "Редагування Наборів Граней"
+
+
+msgid "Mirror"
+msgstr "Дзеркалення"
+
+
+msgid "UV Mapping"
+msgstr "Розкладання UV"
+
+
+msgid "Local View"
+msgstr "Огляд Локально"
+
+
+msgid "Viewpoint"
+msgstr "Точка зору"
+
+
+msgid "Navigation"
+msgstr "Навігація"
+
+
+msgid "Align View"
+msgstr "Вирівняти Огляд"
+
+
+msgid "Align View to Active"
+msgstr "Вирівняти Огляд за Активним"
+
+
+msgid "View Regions"
+msgstr "Регіони Огляду"
+
+
+msgid "Select Similar"
+msgstr "Вибрати подібні"
+
+
+msgid "Select All by Trait"
+msgstr "Вибрати все за рисою"
+
+
+msgid "Select Linked"
+msgstr "Виділити пов'язане"
+
+
+msgid "Select Loops"
+msgstr "Виділити петлі"
 
 
 msgid "Basic"
@@ -29499,6 +29487,10 @@ msgstr "Модифікує кольори заповнення та штриха
 
 msgid "Modify stroke color only"
 msgstr "Модифікує лише колір штриха"
+
+
+msgid "Fill"
+msgstr "Заповнення"
 
 
 msgid "Modify fill color only"
@@ -34482,6 +34474,10 @@ msgid "Element of the target geometry to calculate the distance from"
 msgstr "Елемент цільової геометрії для розрахування відстані від нього"
 
 
+msgid "Both"
+msgstr "Обидва"
+
+
 msgid "Tangent Space"
 msgstr "Простір Тангенса"
 
@@ -34540,6 +34536,10 @@ msgstr "Попередження"
 
 msgid "Comment"
 msgstr "Коментар"
+
+
+msgid "Vector Curves"
+msgstr "Векторні криві"
 
 
 msgctxt "NodeTree"
@@ -35544,10 +35544,6 @@ msgid "UV coordinates to be used for mapping"
 msgstr "UV-координати для розкладання"
 
 
-msgid "Vector Curves"
-msgstr "Векторні криві"
-
-
 msgid "Tangent space vector displacement mapping"
 msgstr "Розкладання зміщення вектора простору тангенса"
 
@@ -36030,6 +36026,10 @@ msgstr "Віртуальний вузловий роз'єм"
 
 msgid "Default Value"
 msgstr "Стандартне значення"
+
+
+msgid "Generated"
+msgstr "Генероване"
 
 
 msgid "Hide the socket input value even when the socket is not connected"
@@ -36992,11 +36992,6 @@ msgid "Install Theme..."
 msgstr "Інсталювати Тему..."
 
 
-msgctxt "Operator"
-msgid "Add Asset Library"
-msgstr "Додати Бібліотеку Активів"
-
-
 msgid "Add an Integrator Preset"
 msgstr "Додати передустановку інтегратора"
 
@@ -37859,10 +37854,6 @@ msgstr "Екстремально"
 
 msgid "Jitter"
 msgstr "Тремтіння"
-
-
-msgid "Generated"
-msgstr "Генероване"
 
 
 msgctxt "Operator"
@@ -43872,10 +43863,6 @@ msgid "Add new layer as masking"
 msgstr "Додати новий шар як маскування"
 
 
-msgid "Name of the layer"
-msgstr "Назва шару"
-
-
 msgctxt "Operator"
 msgid "Remove Mask Layer"
 msgstr "Вилучити маскувальний шар"
@@ -44076,6 +44063,11 @@ msgid "(De)select All Strokes"
 msgstr "(Зне)Вибрати всі штрихи"
 
 
+msgctxt "Operator"
+msgid "Select Linked Pick"
+msgstr "Вибрати пов'язані з підбором"
+
+
 msgid "Select all strokes with similar characteristics"
 msgstr "Вибрати всі штрихи зі схожими характеристиками"
 
@@ -44229,6 +44221,10 @@ msgid "Y Start"
 msgstr "Початок Y"
 
 
+msgid "Alpha Threshold"
+msgstr "Поріг прозорості"
+
+
 msgid "New Object"
 msgstr "Новий Об'єкт"
 
@@ -44328,15 +44324,6 @@ msgstr "Увійти/Вийти з режиму малювання вагомо�
 
 
 msgctxt "Operator"
-msgid "Add Render Slot"
-msgstr "Додати Гніздо Рендера"
-
-
-msgid "Add a new render slot"
-msgstr "Додати нове гніздо рендера"
-
-
-msgctxt "Operator"
 msgid "Clear Render Region"
 msgstr "Зчистити Регіон Рендера"
 
@@ -44382,10 +44369,6 @@ msgstr "Розмір вибірки"
 msgctxt "Operator"
 msgid "Cycle Render Slot"
 msgstr "Обхід Гнізд Рендера"
-
-
-msgid "Cycle through all non-void render slots"
-msgstr "Обхід непорожніх гнізд рендера"
 
 
 msgid "Cycle in Reverse"
@@ -44547,10 +44530,6 @@ msgstr "Перезавантажити поточне зображення з д
 msgctxt "Operator"
 msgid "Remove Render Slot"
 msgstr "Вилучити Гніздо Рендера"
-
-
-msgid "Remove the current render slot"
-msgstr "Вилучити поточне гніздо рендера"
 
 
 msgctxt "Operator"
@@ -51577,16 +51556,12 @@ msgid "New Collection"
 msgstr "Нова Колекція"
 
 
-msgid "Add a new collection inside selected collection"
-msgstr "Додати нову колекцію всередину вибраної колекції"
-
-
 msgid "Nested"
 msgstr "Вкладене"
 
 
-msgid "Add as child of selected collection"
-msgstr "Додати як нащадок вибраної колекції"
+msgid "Rename"
+msgstr "Перейменування"
 
 
 msgctxt "Operator"
@@ -51762,10 +51737,6 @@ msgstr "Забезпечити збереження цього блока дан
 
 msgid "Clear Fake User"
 msgstr "Зчистити фіктивного користувача «Псевдо»"
-
-
-msgid "Rename"
-msgstr "Перейменування"
 
 
 msgctxt "Operator"
@@ -52206,11 +52177,6 @@ msgstr "Приховати вибрані грані"
 
 msgid "Select linked faces"
 msgstr "Вибрати пов'язані грані"
-
-
-msgctxt "Operator"
-msgid "Select Linked Pick"
-msgstr "Вибрати пов'язані з підбором"
 
 
 msgid "Select linked faces under the cursor"
@@ -53306,10 +53272,6 @@ msgid "Select Constraint Target"
 msgstr "Вибрати ціль примусу"
 
 
-msgid "Select bones used as targets for the currently selected bones"
-msgstr "Виберіть кістки, що будуть цільовими для вибраних кісток"
-
-
 msgid "Select all visible bones grouped by similar properties"
 msgstr "Вибрати всі видимі ​​кістки, згруповані за подібними властивостями"
 
@@ -53385,6 +53347,11 @@ msgstr "Назва модуля додатку для вилучення"
 
 msgid "Remove existing template with the same ID"
 msgstr "Вилучити наявний шаблон з таким самим ID"
+
+
+msgctxt "Operator"
+msgid "Add Asset Library"
+msgstr "Додати Бібліотеку Активів"
 
 
 msgid "Identifier (not necessarily unique) for the asset library"
@@ -53481,6 +53448,10 @@ msgstr "Інсталювати власні студійні освітлюва�
 
 msgid "Remove existing theme file if exists"
 msgstr "Вилучити файл теми, якщо існує"
+
+
+msgid "Factory Startup"
+msgstr "Заводський Запуск"
 
 
 msgctxt "Operator"
@@ -53623,20 +53594,6 @@ msgstr "Лінія"
 msgctxt "Curve"
 msgid "Round"
 msgstr "Округлення"
-
-
-msgctxt "Operator"
-msgid "Cancel Render View"
-msgstr "Скасувати Огляд Рендера"
-
-
-msgctxt "Operator"
-msgid "Show/Hide Render View"
-msgstr "Показ/Схов Огляду Рендера"
-
-
-msgid "Toggle show render view"
-msgstr "Перемкнути показ огляду рендера"
 
 
 msgid "Type of generated constraint"
@@ -59060,14 +59017,6 @@ msgid "Set \"Fake User\" for appended items (except objects and collections)"
 msgstr "Задати фейковий користувач \"Fake User\" для прилучених елементів (окрім об'єктів і колекцій)"
 
 
-msgid "Localize All"
-msgstr "Локалізувати все"
-
-
-msgid "Localize all appended data, including those indirectly linked from other libraries"
-msgstr "Локалізувати усі прилучені дані, включно з тими, що непрямо прив'язані з інших бібліотек"
-
-
 msgid "Type of data to rename"
 msgstr "Тип даних для перейменування"
 
@@ -59594,10 +59543,6 @@ msgstr "Шлях то альтернативного  стартового фа�
 
 msgid "Load user interface setup from the .blend file"
 msgstr "Завантажити параметри користувацького інтерфейсу з .blend-файлу"
-
-
-msgid "Factory Startup"
-msgstr "Заводський Запуск"
 
 
 msgctxt "Operator"
@@ -60564,6 +60509,14 @@ msgid "Panel containing UI elements"
 msgstr "Панель, що містить елементи Інтерфейсу Користувача"
 
 
+msgid "Auto-Masking"
+msgstr "Авто-Маскування"
+
+
+msgid "VR"
+msgstr "ВР"
+
+
 msgid "Active Tool"
 msgstr "Активний Засіб"
 
@@ -60638,14 +60591,6 @@ msgstr "Стереоскопія"
 
 msgid "Multi Frame"
 msgstr "Багато Кадр"
-
-
-msgid "Auto-Masking"
-msgstr "Авто-Маскування"
-
-
-msgid "VR"
-msgstr "ВР"
 
 
 msgid "Chain Scaling"
@@ -60810,10 +60755,6 @@ msgstr "Макс. відбиттів"
 
 msgid "Shutter Curve"
 msgstr "Крива затвора"
-
-
-msgid "Passes"
-msgstr "Проходи"
 
 
 msgid "Performance"
@@ -61430,6 +61371,10 @@ msgid "Text Rendering"
 msgstr "Рендеринг Тексту"
 
 
+msgid "Font Style"
+msgstr "Стиль шрифту"
+
+
 msgid "Preferences Navigation"
 msgstr "Навігація Уподобань"
 
@@ -61540,10 +61485,6 @@ msgstr "Вкладка"
 
 msgid "Toolbar Item"
 msgstr "Елемент Смуги засобів"
-
-
-msgid "Text Style"
-msgstr "Стиль тексту"
 
 
 msgid "User Interface"
@@ -63121,6 +63062,10 @@ msgstr "Авто-зсув"
 
 msgid "Automatically offset the following or previous nodes in a chain when inserting a new node"
 msgstr "Автоматично зсувати наступні або попередні вузли у ланцюгу, мережі при вставці між ними нового вузла"
+
+
+msgid "Noodle Curving"
+msgstr "Вигинання З'єднань"
 
 
 msgid "Align Object To"
@@ -66595,10 +66540,6 @@ msgid "Parameters defining the render slot"
 msgstr "Параметри, що визначають гніздо рендера"
 
 
-msgid "Render slot name"
-msgstr "Назва гнізда рендера"
-
-
 msgid "Collection of render layers"
 msgstr "Колекція шарів рендера"
 
@@ -67435,6 +67376,14 @@ msgid "Method of anti-aliasing when rendering 3d viewport"
 msgstr "Метод загладжування при рендерингу вікна 3D-огляду"
 
 
+msgid "Wireframe Threshold"
+msgstr "Поріг каркаса"
+
+
+msgid "Adjust the angle threshold for displaying edges (1.0 for all)"
+msgstr "Наладнати поріг кута для показування країв (1.0 для всіх)"
+
+
 msgid "Max Size"
 msgstr "Макс розмір"
 
@@ -67853,10 +67802,6 @@ msgstr "Показати область титрів та область сюж�
 
 msgid "Show F-Curves"
 msgstr "Показ Ф-Кривих"
-
-
-msgid "Display strip opacity/volume curve"
-msgstr "Показувати криву безпрозорості/гучності на смужці"
 
 
 msgid "Show Grid"
@@ -71350,6 +71295,10 @@ msgid "Multiply the intensity of each pixel"
 msgstr "Помножити інтенсивність кожного пікселя"
 
 
+msgid "Release"
+msgstr "Відпущення"
+
+
 msgid "RGB curves modifier for sequence strip"
 msgstr "Модифікатор RGB-кривих для смужки послідовності"
 
@@ -71662,10 +71611,6 @@ msgid "Stencil"
 msgstr "Візерунок"
 
 
-msgid "Random Angle"
-msgstr "Випадковість кута"
-
-
 msgid "Brush texture random angle"
 msgstr "Випадковість кута текстури пензля"
 
@@ -71948,6 +71893,10 @@ msgstr "Назва теми"
 
 msgid "Active Theme Area"
 msgstr "Область активної теми"
+
+
+msgid "Text Style"
+msgstr "Стиль тексту"
 
 
 msgid "Theme Bone Color Set"
@@ -72282,44 +72231,12 @@ msgid "Overlay color on every other row"
 msgstr "Колір накладання на кожен інший ряд"
 
 
-msgid "Font Style"
-msgstr "Стиль шрифту"
-
-
 msgid "Theme settings for Font"
 msgstr "Параметри теми для шрифту"
 
 
 msgid "Font size in points"
 msgstr "Розмір шрифту в точках"
-
-
-msgid "Shadow Size"
-msgstr "Розмір тіні"
-
-
-msgid "Shadow Alpha"
-msgstr "Альфа тіні"
-
-
-msgid "Shadow X Offset"
-msgstr "Зсув тіні вздовж X"
-
-
-msgid "Shadow offset in pixels"
-msgstr "Зсув тіні у пікселях"
-
-
-msgid "Shadow Y Offset"
-msgstr "Зсув тіні вздовж Y"
-
-
-msgid "Shadow Brightness"
-msgstr "Яскравість тіні"
-
-
-msgid "Shadow color in gray value"
-msgstr "Колір тіні у значенні сірого"
 
 
 msgid "Theme Background Color"
@@ -72686,14 +72603,6 @@ msgid "Node Selected"
 msgstr "Вибраний вузол"
 
 
-msgid "Noodle Curving"
-msgstr "Вигинання З'єднань"
-
-
-msgid "Curving of the noodle"
-msgstr "Викривлення зв'язків"
-
-
 msgid "Script Node"
 msgstr "Вузол скрипту"
 
@@ -72804,10 +72713,6 @@ msgstr "Тема Смуги Статусу"
 
 msgid "Theme settings for the Status Bar"
 msgstr "Устави теми для Смуги Статусу"
-
-
-msgid "Theme settings for style sets"
-msgstr "Параметри теми для наборів стилів"
 
 
 msgid "Panel Title Font"
@@ -72940,6 +72845,10 @@ msgstr "Насиченість іконок в інтерфейсі"
 
 msgid "Panel Title"
 msgstr "Назва Панелі"
+
+
+msgid "Shadow offset in pixels"
+msgstr "Зсув тіні у пікселях"
 
 
 msgid "Primary Color"
@@ -74595,14 +74504,6 @@ msgid "Opacity of the displayed edges (1.0 for opaque)"
 msgstr "Безпрозорість показуваних ребер (1.0 для безпрозорого показу)"
 
 
-msgid "Wireframe Threshold"
-msgstr "Поріг каркаса"
-
-
-msgid "Adjust the angle threshold for displaying edges (1.0 for all)"
-msgstr "Наладнати поріг кута для показування країв (1.0 для всіх)"
-
-
 msgid "Opacity to use for bone selection"
 msgstr "Безпрозорість для використання для вибору кістки"
 
@@ -74885,10 +74786,6 @@ msgstr "Матеріал для заміщення усіх інших мате�
 
 msgid "All the objects in this layer"
 msgstr "Всі об'єкти в цьому шарі"
-
-
-msgid "Alpha Threshold"
-msgstr "Поріг прозорості"
 
 
 msgid "Z, Index, normal, UV and vector passes are only affected by surfaces with alpha transparency equal to or higher than this threshold"
@@ -75237,10 +75134,6 @@ msgstr "Закрити об'єкти кольором навколишнього
 
 msgid "Press"
 msgstr "Натискання"
-
-
-msgid "Release"
-msgstr "Відпущення"
 
 
 msgid "Operator Properties"
@@ -75818,6 +75711,10 @@ msgstr "Узагальнений Засіб: Багатобічник Аноту
 msgctxt "WindowManager"
 msgid "Generic Tool: Annotate Eraser"
 msgstr "Узагальнений Засіб: Стирач Анотування"
+
+
+msgid "Close"
+msgstr "Закриття"
 
 
 msgid "Multiple add-ons with the same name found!"
@@ -78368,8 +78265,8 @@ msgstr "Режим Інтерполяції"
 
 
 msgctxt "Operator"
-msgid "Easing Mode"
-msgstr "Режим Полегшування"
+msgid "Easing Type"
+msgstr "Тип Полегшування"
 
 
 msgctxt "Operator"
@@ -78498,11 +78395,6 @@ msgid "Folders"
 msgstr "Теки"
 
 
-msgctxt "Operator"
-msgid "Cleanup"
-msgstr "Вичищення"
-
-
 msgid "Source List"
 msgstr "Список джерел"
 
@@ -78598,11 +78490,6 @@ msgstr "Вибір Коробкою (Включно Держаки)"
 
 
 msgctxt "Operator"
-msgid "Easing Type"
-msgstr "Тип Полегшування"
-
-
-msgctxt "Operator"
 msgid "Cursor to Selection"
 msgstr "Курсора до Вибрання"
 
@@ -78692,6 +78579,11 @@ msgstr "Показ Такого ж Матеріалу"
 msgctxt "Operator"
 msgid "Box Select Pinned"
 msgstr "Вибір Коробкою Пришпилено"
+
+
+msgctxt "Operator"
+msgid "Replace..."
+msgstr "Заміна..."
 
 
 msgctxt "Operator"
@@ -78794,16 +78686,6 @@ msgstr "Попереднє По колу Гніздо Рендера"
 
 
 msgctxt "Operator"
-msgid "Replace..."
-msgstr "Заміна..."
-
-
-msgctxt "Operator"
-msgid "Save a Copy..."
-msgstr "Зберегти Копію..."
-
-
-msgctxt "Operator"
 msgid "Pack"
 msgstr "Упакування"
 
@@ -78816,6 +78698,11 @@ msgstr "Вісь X"
 msgctxt "Operator"
 msgid "Y Axis"
 msgstr "Вісь Y"
+
+
+msgctxt "Operator"
+msgid "Save a Copy..."
+msgstr "Зберегти Копію..."
 
 
 msgctxt "Operator"
@@ -78851,11 +78738,6 @@ msgstr "Вертикальне Розділення"
 msgctxt "Operator"
 msgid "Sound"
 msgstr "Звук"
-
-
-msgctxt "Operator"
-msgid "Rename..."
-msgstr "Перейменування..."
 
 
 msgctxt "Operator"
@@ -79147,13 +79029,13 @@ msgstr "Інтерактивне Дзеркалення"
 
 
 msgctxt "Operator"
-msgid "Change Path/Files"
-msgstr "Змінити Шлях/Файли"
+msgid "Swap Data"
+msgstr "Обміняти Дані"
 
 
 msgctxt "Operator"
-msgid "Swap Data"
-msgstr "Обміняти Дані"
+msgid "Rename..."
+msgstr "Перейменування..."
 
 
 msgid "Raw"
@@ -79306,13 +79188,13 @@ msgid "Move/Extend from Current Frame"
 msgstr "Перемістити/Розширити з Поточного Кадру"
 
 
-msgid "Add Transition"
-msgstr "Додати Перехід"
-
-
 msgctxt "Operator"
 msgid "Toggle Meta"
 msgstr "Перемкнути Мета"
+
+
+msgid "Add Transition"
+msgstr "Додати Перехід"
 
 
 msgid "Custom Proxy"
@@ -79823,10 +79705,6 @@ msgid "B"
 msgstr "B"
 
 
-msgid "Shadow Offset X"
-msgstr "Зсув Тіні по X"
-
-
 msgid "Temporary Files"
 msgstr "Тимчасові Файли"
 
@@ -79985,11 +79863,6 @@ msgstr "Вибрати Активну Камеру"
 msgctxt "Operator"
 msgid "Select Pattern..."
 msgstr "Патерн Вибору..."
-
-
-msgctxt "Operator"
-msgid "Constraint Target"
-msgstr "Ціль Примусу"
 
 
 msgctxt "Operator"
@@ -80977,16 +80850,6 @@ msgstr "Гострі Вершини"
 
 
 msgctxt "Operator"
-msgid "Delete Segment"
-msgstr "Видалити Сегмент"
-
-
-msgctxt "Operator"
-msgid "Delete Point"
-msgstr "Видалити Точку"
-
-
-msgctxt "Operator"
 msgid "Decrease Kerning"
 msgstr "Зменшити Кернинг"
 
@@ -81196,11 +81059,6 @@ msgstr "Видалити Ребра"
 
 
 msgctxt "Operator"
-msgid "Bridge Faces"
-msgstr "Міст між Гранями"
-
-
-msgctxt "Operator"
 msgid "Delete Faces"
 msgstr "Видалити Грані"
 
@@ -81274,11 +81132,6 @@ msgstr "Масштаб Відстані Оболонки"
 msgctxt "Operator"
 msgid "Scale Radius"
 msgstr "Масштаб Радіусу"
-
-
-msgctxt "Operator"
-msgid "DOF Distance (Pick)"
-msgstr "Відстань ГР (Підбір)"
 
 
 msgctxt "Operator"
@@ -81633,10 +81486,6 @@ msgstr "Без назви"
 
 msgid "True Normal"
 msgstr "Справжня нормаль"
-
-
-msgid "Slot %d"
-msgstr "Гніздо %d"
 
 
 msgid "Cannot pack multiview images from raw data currently..."
@@ -83420,10 +83269,6 @@ msgid "No intersections found"
 msgstr "Перетинів не знайдено"
 
 
-msgid "Close"
-msgstr "Закриття"
-
-
 msgid "Selected faces required"
 msgstr "Слід вибрати грані"
 
@@ -83606,14 +83451,6 @@ msgstr "Неможливо вилучати полігони у режимі р�
 
 msgid "Cannot remove more polys than the mesh contains"
 msgstr "Неможливо вилучити більше полігонів, ніж має сіть"
-
-
-msgid "%d %s mirrored, %d failed"
-msgstr "%d %s віддзеркалено, %d невдало"
-
-
-msgid "%d %s mirrored"
-msgstr "%d %s віддзеркалено"
 
 
 msgid "Cannot join while in edit mode"
@@ -84059,6 +83896,10 @@ msgid "Modifier is disabled"
 msgstr "Модифікатор вимкнено"
 
 
+msgid "No frames to bake"
+msgstr "Немає кадрів для запікання"
+
+
 msgid "Modifiers cannot be added to object '%s'"
 msgstr "Неможливо додати модифікатори до об'єкта '%s'"
 
@@ -84301,10 +84142,6 @@ msgstr "Об'єм \"%s\" не вдалося завантажити: %s"
 
 msgid "Volume \"%s\" contains points, only voxel grids are supported"
 msgstr "Об'єм \"%s\" містить точки, лише сітки вокселів підтримуються"
-
-
-msgid "No frames to bake"
-msgstr "Немає кадрів для запікання"
 
 
 msgid "Bake failed: no Dynamic Paint modifier found"
@@ -85413,16 +85250,8 @@ msgid "All %d rotation channels were filtered"
 msgstr "Усі %d каналів обертання було фільтровано"
 
 
-msgid "Composite"
-msgstr "Композиція"
-
-
 msgid "Discard"
 msgstr "Відкидання"
-
-
-msgid "Select Slot"
-msgstr "Виберіть гніздо"
 
 
 msgid "Select Layer"
@@ -85743,10 +85572,6 @@ msgstr "Шлях бібліотеки '%s' не є вірним, будь лас
 
 msgid "No active item to rename"
 msgstr "Немає активного елемента для перейменування"
-
-
-msgid "No selected data-blocks to copy"
-msgstr "Нема вибраних блоків даних для копіювання"
 
 
 msgid "Operation requires an active keying set"
@@ -86191,14 +86016,6 @@ msgstr "Користувач Перспектива"
 
 msgid " (Local)"
 msgstr " (Локально)"
-
-
-msgid "fps: %.2f"
-msgstr "к/сек: %.2f"
-
-
-msgid "fps: %i"
-msgstr "к/сек: %i"
 
 
 msgid "Create object instance from object-data"
@@ -86648,10 +86465,6 @@ msgstr "Freestyle: Створення карти вигляду"
 
 msgid "Freestyle: Stroke rendering"
 msgstr "Freestyle: Рендеринг штриха"
-
-
-msgid "Error writing frame"
-msgstr "Помилка запису кадру"
 
 
 msgid "No valid formats found"
@@ -87752,16 +87565,20 @@ msgid "Random Roughness"
 msgstr "Випадкова Шорсткість"
 
 
+msgid "Transmission Depth"
+msgstr "Глибина пропускання"
+
+
 msgid "Subsurface Radius"
 msgstr "Радіус Підповерхні"
 
 
-msgid "Anisotropic Rotation"
-msgstr "Анізотропне обертання"
-
-
 msgid "Emission Color"
 msgstr "Колір випромінювання"
+
+
+msgid "Anisotropic Rotation"
+msgstr "Анізотропне обертання"
 
 
 msgid "View Vector"
@@ -87874,10 +87691,6 @@ msgstr "Глибина глянцю"
 
 msgid "Transparent Depth"
 msgstr "Глибина прозорості"
-
-
-msgid "Transmission Depth"
-msgstr "Глибина пропускання"
 
 
 msgid "Color1"

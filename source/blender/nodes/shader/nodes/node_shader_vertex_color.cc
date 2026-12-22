@@ -24,6 +24,8 @@ namespace blender {
 
 namespace nodes::node_shader_vertex_color_cc {
 
+NODE_STORAGE_FUNCS(NodeShaderVertexColor)
+
 static void node_declare(NodeDeclarationBuilder &b)
 {
   b.add_output<decl::Color>("Color"_ustr);
@@ -75,13 +77,28 @@ static int node_shader_gpu_vertex_color(GPUMaterial *mat,
     vertexColorLink = GPU_attribute_default_color(mat);
   }
 
-  GPU_stack_link(mat, node, "node_vertex_color", in, out, vertexColorLink);
+  GPU_node_graph_stack_link(
+      GPU_material_node_graph(*mat), node, "node_vertex_color", in, out, {vertexColorLink});
 
   for (const auto [i, sock] : node->outputs.enumerate()) {
     node_shader_gpu_bump_tex_coord(mat, node, &out[i].link);
   }
 
   return 1;
+}
+
+static bool node_deduplicate_equal(const bNode &node_a, const bNode &node_b)
+{
+  if (!bke::node_equal_no_storage(node_a, node_b)) {
+    return false;
+  }
+  return STREQ(node_storage(node_a).layer_name, node_storage(node_b).layer_name);
+}
+
+static uint64_t node_deduplicate_hash(const bNode &node)
+{
+  return get_default_hash(bke::node_hash_no_storage(node),
+                          StringRef(node_storage(node).layer_name));
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -111,10 +128,14 @@ void register_node_type_sh_vertex_color()
   ntype.declare = file_ns::node_declare;
   ntype.draw_buttons = file_ns::node_shader_buts_vertex_color;
   ntype.initfunc = file_ns::node_shader_init_vertex_color;
-  bke::node_type_storage(
-      ntype, "NodeShaderVertexColor", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeShaderVertexColor",
+                         node_free_standard_storage<NodeShaderVertexColor>,
+                         node_copy_standard_storage<NodeShaderVertexColor>);
   ntype.gpu_fn = file_ns::node_shader_gpu_vertex_color;
   ntype.materialx_fn = file_ns::node_shader_materialx;
+  ntype.deduplicate_equal = file_ns::node_deduplicate_equal;
+  ntype.deduplicate_hash = file_ns::node_deduplicate_hash;
 
   bke::node_register_type(ntype);
 }

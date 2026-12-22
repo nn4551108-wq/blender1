@@ -28,9 +28,9 @@
 
 namespace blender::seq {
 
-static void hue_correct_init_data(StripModifierData *smd)
+static StripModifierData *hue_correct_new_data()
 {
-  HueCorrectModifierData *hcmd = reinterpret_cast<HueCorrectModifierData *>(smd);
+  HueCorrectModifierData *hcmd = MEM_new<HueCorrectModifierData>(__func__);
   int c;
 
   BKE_curvemapping_set_defaults(&hcmd->curve_mapping, 1, 0.0f, 0.0f, 1.0f, 1.0f, HD_AUTO);
@@ -45,6 +45,7 @@ static void hue_correct_init_data(StripModifierData *smd)
   hcmd->curve_mapping.flag |= CUMA_USE_WRAPPING;
   /* default to showing Saturation */
   hcmd->curve_mapping.cur = 1;
+  return &hcmd->modifier;
 }
 
 static void hue_correct_free_data(StripModifierData *smd)
@@ -54,12 +55,13 @@ static void hue_correct_free_data(StripModifierData *smd)
   BKE_curvemapping_free_data(&hcmd->curve_mapping);
 }
 
-static void hue_correct_copy_data(StripModifierData *target, StripModifierData *smd)
+static StripModifierData *hue_correct_copy_data(const StripModifierData *smd)
 {
-  HueCorrectModifierData *hcmd = reinterpret_cast<HueCorrectModifierData *>(smd);
-  HueCorrectModifierData *hcmd_target = reinterpret_cast<HueCorrectModifierData *>(target);
+  const HueCorrectModifierData *hcmd = reinterpret_cast<const HueCorrectModifierData *>(smd);
+  HueCorrectModifierData *hcmd_target = MEM_dupalloc(hcmd);
 
   BKE_curvemapping_copy_data(&hcmd_target->curve_mapping, &hcmd->curve_mapping);
+  return &hcmd_target->modifier;
 }
 
 struct HueCorrectApplyOp {
@@ -131,7 +133,15 @@ static void hue_correct_panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
   PointerRNA *ptr = ui::panel_custom_data_get(panel);
 
-  template_curve_mapping(&layout, ptr, "curve_mapping", 'h', false, false, false, false, false);
+  template_curve_mapping(&layout,
+                         ptr,
+                         "curve_mapping",
+                         ui::CurveMappingLabels::HSV,
+                         false,
+                         false,
+                         false,
+                         false,
+                         false);
 
   if (ui::Layout *mask_input_layout = layout.panel_prop(
           C, ptr, "open_mask_input_panel", IFACE_("Mask Input")))
@@ -162,7 +172,7 @@ StripModifierTypeInfo seqModifierType_HueCorrect = {
     /*name*/ CTX_N_(BLT_I18NCONTEXT_ID_SEQUENCE, "Hue Correct"),
     /*struct_name*/ "HueCorrectModifierData",
     /*struct_size*/ sizeof(HueCorrectModifierData),
-    /*init_data*/ hue_correct_init_data,
+    /*new_data*/ hue_correct_new_data,
     /*free_data*/ hue_correct_free_data,
     /*copy_data*/ hue_correct_copy_data,
     /*apply*/ hue_correct_apply,

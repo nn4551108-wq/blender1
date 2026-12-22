@@ -20,12 +20,11 @@ static void node_declare(NodeDeclarationBuilder &b)
   const bNodeTree *ntree = b.tree_or_null();
   const bool is_gpu_internal = ntree && (ntree->flag & NTREE_IS_GPU_SHADER_INTERNAL);
 
-  b.add_input<decl::Int>("LightIndex"_ustr).available(is_gpu_internal);
   b.add_input<decl::Vector>("Position"_ustr)
-      .hide_value()
+      .default_input_type(NODE_DEFAULT_INPUT_AUTO)
       .description("Evaluation position. Surface position by default");
   b.add_input<decl::Vector>("Normal"_ustr)
-      .hide_value()
+      .default_input_type(NODE_DEFAULT_INPUT_AUTO)
       .description("Evaluation normal. Surface normal by default");
   b.add_input<decl::Float>("Roughness"_ustr)
       .default_value(0.5f)
@@ -34,6 +33,8 @@ static void node_declare(NodeDeclarationBuilder &b)
       .subtype(PROP_FACTOR)
       .description("Evaluation roughness. Used for reflection factor")
       .make_available([](bNode &node) { node.custom1 = SHD_LIGHT_EVAL_GLOSSY; });
+
+  b.add_input<decl::Int>("LightIndex"_ustr).available(is_gpu_internal);
 
   b.add_output<decl::Float>("Factor"_ustr).description("Shading reflection factor, scaled by PI");
   b.add_output<decl::Float>("Mask"_ustr)
@@ -75,49 +76,45 @@ static int node_shader_gpu_light_evaluation(GPUMaterial *mat,
 {
   const int mode = node->custom1;
 
-  if (!in[0].link) {
+  if (!in[3].link) {
     /* Error: not linked to a light accumulation zone. */
     BLI_assert_unreachable();
     return false;
   }
 
-  if (!in[1].link) {
-    GPU_link(mat, "world_position_get", GPU_shading_data(), &in[1].link);
+  if (!in[0].link) {
+    GPU_node_graph_link(
+        GPU_material_node_graph(*mat), "world_position_get", {GPU_shading_data()}, {&in[0].link});
   }
-  if (!in[2].link) {
-    GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[2].link);
+  if (!in[1].link) {
+    GPU_node_graph_link(
+        GPU_material_node_graph(*mat), "world_normals_get", {GPU_shading_data()}, {&in[1].link});
   }
 
   if (out[0].hasoutput) {
     if (mode == SHD_LIGHT_EVAL_GLOSSY) {
-      GPU_stack_link(mat,
-                     node,
-                     "node_light_evaluation_glossy",
-                     in,
-                     out,
-                     GPU_kernel_globals(),
-                     GPU_shading_data());
+      GPU_node_graph_stack_link(GPU_material_node_graph(*mat),
+                                node,
+                                "node_light_evaluation_glossy",
+                                in,
+                                out,
+                                {GPU_kernel_globals(), GPU_shading_data()});
     }
     else {
-      GPU_stack_link(mat,
-                     node,
-                     "node_light_evaluation_diffuse",
-                     in,
-                     out,
-                     GPU_kernel_globals(),
-                     GPU_shading_data());
+      GPU_node_graph_stack_link(GPU_material_node_graph(*mat),
+                                node,
+                                "node_light_evaluation_diffuse",
+                                in,
+                                out,
+                                {GPU_kernel_globals(), GPU_shading_data()});
     }
   }
   else {
     /* Simple path that doesn't compute LTC. */
-    GPU_link(mat,
-             "node_light_evaluation_common",
-             in[0].link,
-             in[1].link,
-             GPU_kernel_globals(),
-             &out[1].link,
-             &out[2].link,
-             &out[3].link);
+    GPU_node_graph_link(GPU_material_node_graph(*mat),
+                        "node_light_evaluation_common",
+                        {in[3].link, in[0].link, GPU_kernel_globals()},
+                        {&out[1].link, &out[2].link, &out[3].link});
   }
 
   return true;
@@ -135,6 +132,7 @@ void register_node_type_sh_light_evaluation()
   sh_node_type_base(&ntype, "ShaderNodeLightEvaluation"_ustr, SH_NODE_LIGHT_EVALUATION);
   ntype.ui_name = "Light Evaluation";
   ntype.ui_description = "Light Evaluation";
+  ntype.enum_name_legacy = "LIGHT_EVALUATION";
   ntype.nclass = NODE_CLASS_INPUT;
   ntype.declare = file_ns::node_declare;
   ntype.draw_buttons = file_ns::node_shader_buts_light_evaluation;

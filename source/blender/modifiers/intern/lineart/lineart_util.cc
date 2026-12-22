@@ -76,17 +76,6 @@ void *lineart_list_append_pointer_pool_sized_thread(ListBase *h,
   return lip;
 }
 
-void *lineart_list_pop_pointer_no_free(ListBase *h)
-{
-  LinkData *lip;
-  void *rev = nullptr;
-  if (h == nullptr) {
-    return nullptr;
-  }
-  lip = static_cast<LinkData *>(BLI_pophead(h));
-  rev = lip ? lip->data : nullptr;
-  return rev;
-}
 void lineart_list_remove_pointer_item_no_free(ListBase *h, LinkData *lip)
 {
   BLI_remlink(h, static_cast<void *>(lip));
@@ -143,9 +132,7 @@ void *lineart_mem_acquire_thread(LineartStaticMemPool *smp, size_t size)
 }
 void lineart_mem_destroy(LineartStaticMemPool *smp)
 {
-  while (LineartStaticMemPoolNode *smpn = static_cast<LineartStaticMemPoolNode *>(
-             BLI_pophead(&smp->pools)))
-  {
+  while (LineartStaticMemPoolNode *smpn = BLI_pophead(&smp->pools)) {
     MEM_delete(smpn);
   }
 }
@@ -233,7 +220,7 @@ void lineart_count_and_print_render_buffer_memory(LineartData *ld)
 
   for (LineartElementLinkNode &reln : ld->geom.triangle_buffer_pointers) {
     count_this++;
-    sum_this += reln.element_count * ld->sizeof_triangle;
+    sum_this += reln.element_count * sizeof(LineartTriangle);
   }
   printf("             allocated %zu triangle blocks, total %zu Bytes.\n", count_this, sum_this);
   total += sum_this;

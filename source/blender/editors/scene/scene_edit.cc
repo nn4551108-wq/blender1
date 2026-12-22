@@ -10,8 +10,10 @@
 #include <cstring>
 
 #include "BLI_listbase.hh"
+#include "BLI_math_base_c.hh"
 #include "BLI_string_utf8.hh"
 
+#include "DNA_dynamic_override_types.h"
 #include "DNA_sequence_types.h"
 
 #include "BKE_context.hh"
@@ -31,14 +33,19 @@
 #include "ED_render.hh"
 #include "ED_scene.hh"
 #include "ED_screen.hh"
+#include "ED_sequencer.hh"
 #include "ED_util.hh"
+
+#include "UI_interface_c.hh"
 
 #include "SEQ_relations.hh"
 #include "SEQ_select.hh"
 #include "SEQ_sequencer.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
+#include "RNA_prototypes.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
@@ -110,8 +117,13 @@ bool ED_scene_replace_active_for_deletion(bContext &C, Main &bmain, Scene &scene
   /* NOTE: Usages of BPy_..._ALLOW_THREADS macros below are necessary because this code is also
    * called from RNA (and therefore BPY). */
 
-  /* Cancel animation playback. */
-  if (bScreen *screen = ED_screen_animation_playing(CTX_wm_manager(&C))) {
+  /* Cancel animation playback.
+   *
+   * Note that #ED_screen_animation_playing will also return a valid
+   * screen when user is scrubbing, in which case `bScreen::animtimer` is `nullptr`.
+   */
+  bScreen *screen = ED_screen_animation_playing(CTX_wm_manager(&C));
+  if (screen && screen->animtimer) {
     ScreenAnimData *sad = static_cast<ScreenAnimData *>(screen->animtimer->customdata);
     if (sad->scene == &scene) {
 #ifdef WITH_PYTHON
@@ -298,7 +310,7 @@ static wmOperatorStatus scene_new_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static EnumPropertyItem scene_new_items[] = {
+static const EnumPropertyItem scene_new_items[] = {
     {SCE_COPY_NEW, "NEW", 0, "New", "Add a new, empty scene with default settings"},
     {SCE_COPY_EMPTY,
      "EMPTY",
@@ -311,7 +323,6 @@ static EnumPropertyItem scene_new_items[] = {
      "Linked Copy",
      "Link in the collections from the current scene (shallow copy)"},
     {SCE_COPY_FULL, "FULL_COPY", 0, "Full Copy", "Make a full copy of the current scene"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void SCENE_OT_new(wmOperatorType *ot)
@@ -331,8 +342,76 @@ static void SCENE_OT_new(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", scene_new_items, SCE_COPY_NEW, "Type", "");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_SCENE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(scene_new_items)
+                 .default_value(SCE_COPY_NEW)
+                 .translation_context(BLT_I18NCONTEXT_ID_SCENE);
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name New dynamic override Operator
+ * \{ */
+
+static wmOperatorStatus new_dynamic_override_exec(bContext *C, wmOperator * /*op*/)
+{
+  Main *bmain = CTX_data_main(C);
+  PointerRNA ptr;
+  PropertyRNA *prop;
+
+  /* Hook into UI. */
+  ui::context_active_but_prop_get_templateID(C, &ptr, &prop);
+
+  Scene *scene = static_cast<Scene *>((prop && RNA_struct_is_a(ptr.type, RNA_Scene)) ? ptr.data :
+                                                                                       nullptr);
+  DynamicOverride *dynamic_override = scene ? scene->dynamic_override : nullptr;
+
+  /* add or copy material */
+  if (dynamic_override) {
+    DynamicOverride *new_dynamic_override = id_cast<DynamicOverride *>(BKE_id_copy_ex(
+        bmain, &dynamic_override->id, nullptr, LIB_ID_COPY_DEFAULT | LIB_ID_COPY_ACTIONS));
+    dynamic_override = new_dynamic_override;
+  }
+  else {
+    const StringRefNull name = DATA_("Dynamic Override");
+    dynamic_override = BKE_id_new<DynamicOverride>(bmain, name.c_str());
+  }
+
+  if (prop) {
+    /* when creating new ID blocks, use is already 1, but RNA
+     * pointer use also increases user, so this compensates it */
+    id_us_min(&dynamic_override->id);
+
+    if (ptr.owner_id) {
+      BKE_id_move_to_same_lib(*bmain, dynamic_override->id, *ptr.owner_id);
+    }
+
+    PointerRNA idptr = RNA_id_pointer_create(&dynamic_override->id);
+    RNA_property_pointer_set(&ptr, prop, idptr, nullptr);
+    RNA_property_update(C, &ptr, prop);
+  }
+
+  WM_event_add_notifier(C, NC_ID | NA_ADDED, dynamic_override);
+
+  return OPERATOR_FINISHED;
+}
+
+static void DYNAMIC_OVERRIDE_OT_new(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "New Dynamic Override";
+  ot->idname = "DYNAMIC_OVERRIDE_OT_new";
+  ot->description = "Add a new dynamic override";
+
+  /* API callbacks. */
+  ot->exec = new_dynamic_override_exec;
+  ot->poll = WM_operator_winactive;
+
+  /* flags */
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 }
 
 /** \} */
@@ -372,17 +451,15 @@ static bool scene_new_sequencer_poll(bContext *C)
   return (strip && (strip->type == STRIP_TYPE_SCENE));
 }
 
-static const EnumPropertyItem *scene_new_sequencer_enum_itemf(bContext *C,
-                                                              PointerRNA * /*ptr*/,
-                                                              PropertyRNA * /*prop*/,
-                                                              bool *r_free)
+static Span<EnumPropertyItem> scene_new_sequencer_enum_itemf(bContext *C,
+                                                             PointerRNA * /*ptr*/,
+                                                             PropertyRNA * /*prop*/,
+                                                             Vector<EnumPropertyItem> &r_items)
 {
-  EnumPropertyItem *item = nullptr;
-  int totitem = 0;
   uint item_index;
 
   item_index = RNA_enum_from_value(scene_new_items, SCE_COPY_NEW);
-  RNA_enum_item_add(&item, &totitem, &scene_new_items[item_index]);
+  r_items.append(scene_new_items[item_index]);
 
   bool has_scene_or_no_context = false;
   if (C == nullptr) {
@@ -401,13 +478,11 @@ static const EnumPropertyItem *scene_new_sequencer_enum_itemf(bContext *C,
     int values[] = {SCE_COPY_EMPTY, SCE_COPY_LINK_COLLECTION, SCE_COPY_FULL};
     for (int i = 0; i < ARRAY_SIZE(values); i++) {
       item_index = RNA_enum_from_value(scene_new_items, values[i]);
-      RNA_enum_item_add(&item, &totitem, &scene_new_items[item_index]);
+      r_items.append(scene_new_items[item_index]);
     }
   }
 
-  RNA_enum_item_end(&item, &totitem);
-  *r_free = true;
-  return item;
+  return r_items;
 }
 
 static void SCENE_OT_new_sequencer(wmOperatorType *ot)
@@ -427,9 +502,13 @@ static void SCENE_OT_new_sequencer(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", scene_new_items, SCE_COPY_NEW, "Type", "");
-  RNA_def_enum_funcs(ot->prop, scene_new_sequencer_enum_itemf);
-  RNA_def_property_flag(ot->prop, PROP_ENUM_NO_TRANSLATE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(scene_new_items)
+                 .default_value(SCE_COPY_NEW)
+                 .items_func(scene_new_sequencer_enum_itemf)
+                 .enum_no_translate();
 }
 
 /** \} */
@@ -444,7 +523,7 @@ static wmOperatorStatus new_sequencer_scene_exec(bContext *C, wmOperator *op)
   wmWindow *win = CTX_wm_window(C);
   WorkSpace *workspace = CTX_wm_workspace(C);
   Scene *scene_old = CTX_data_sequencer_scene(C);
-  eSceneCopyMethod type = eSceneCopyMethod(RNA_enum_get(op->ptr, "type"));
+  eSceneCopyMethod type = RNA_enum_get<eSceneCopyMethod>(op->ptr, "type");
   /* When there is no scene to copy from, force new. */
   if (scene_old == nullptr) {
     type = SCE_COPY_NEW;
@@ -499,15 +578,19 @@ static void SCENE_OT_new_sequencer_scene(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", scene_new_items, SCE_COPY_NEW, "Type", "");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_SCENE);
-  RNA_def_property_flag(ot->prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .items(scene_new_items)
+                 .default_value(SCE_COPY_NEW)
+                 .translation_context(BLT_I18NCONTEXT_ID_SCENE)
+                 .skip_save();
 }
 
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Scene Delete Operator
+/** \name Dynamic override delete Operator.
  * \{ */
 
 static bool scene_delete_poll(bContext *C)
@@ -601,7 +684,49 @@ void ED_operatortypes_scene()
   WM_operatortype_append(SCENE_OT_new_sequencer);
   WM_operatortype_append(SCENE_OT_new_sequencer_scene);
 
+  WM_operatortype_append(DYNAMIC_OVERRIDE_OT_new);
+
   WM_operatortype_append(SCENE_OT_drop_scene_asset);
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Effective Playback Range
+ * \{ */
+
+ScenePlaybackRange ED_scene_get_effective_playback_range(const bContext &C, const Scene *scene)
+{
+  if (scene->r.flag & SCER_PRV_RANGE) {
+    return {scene->r.psfra, scene->r.pefra};
+  }
+
+  if (ed::vse::is_scene_frame_range_from_strip_needed(C)) {
+    if (const std::optional<ScenePlaybackRange> range = ed::vse::get_scene_strip_frame_range(C)) {
+      return *range;
+    }
+  }
+  return BKE_scene_get_playback_range(scene);
+}
+
+void ED_scene_frame_clamp_for_playback(const bContext &C,
+                                       Scene *scene,
+                                       const bool is_playing_forward)
+{
+  const ScenePlaybackRange range = ED_scene_get_effective_playback_range(C, scene);
+  if (is_playing_forward) {
+    if (scene->r.cfra > range.end_frame) {
+      scene->r.cfra = range.start_frame;
+    }
+  }
+  else {
+    if (scene->r.cfra < range.start_frame) {
+      scene->r.cfra = range.end_frame;
+    }
+  }
+  if (!(scene->r.flag & SCER_ALLOW_PREROLL)) {
+    scene->r.cfra = clamp_i(scene->r.cfra, range.start_frame, range.end_frame);
+  }
 }
 
 /** \} */

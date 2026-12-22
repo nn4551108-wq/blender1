@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Beta (b'f0219159730a')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'6bf655861a99')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-26 10:44+0000\n"
+"POT-Creation-Date: 2026-12-21 00:00+0000\n"
 "PO-Revision-Date: 2026-03-19 19:12+0000\n"
 "Last-Translator: Tamás Máté <royalpython132@gmail.com>\n"
 "Language-Team: Hungarian <https://translate.blender.org/projects/blender-ui/ui/hu/>\n"
@@ -1124,10 +1124,6 @@ msgid "Collection of window managers"
 msgstr "Ablakkezelők gyűjteménye"
 
 
-msgid "Project"
-msgstr "Vetítés"
-
-
 msgid "Path"
 msgstr "Útvonal"
 
@@ -1293,10 +1289,6 @@ msgstr "Az ecsethez rendelt anyag megtartása"
 
 msgid "Outline"
 msgstr "Körvonal"
-
-
-msgid "Both"
-msgstr "Mindkettő"
 
 
 msgid "Stretch"
@@ -2636,6 +2628,10 @@ msgid "Shrink the location to the nearest target surface"
 msgstr "A helyzet simítása a legközelebbi célfelülethez"
 
 
+msgid "Project"
+msgstr "Vetítés"
+
+
 msgid "Shrink the location to the nearest target surface along a given axis"
 msgstr "A helyzet simítása a legközelebbi célfelülethez egy megadott tengely mentén"
 
@@ -3646,6 +3642,10 @@ msgid "Sound"
 msgstr "Hang"
 
 
+msgid "Dynamic"
+msgstr "Dinamikus"
+
+
 msgid "Freestyle Line Set"
 msgstr "Freestyle vonalkészlet"
 
@@ -3988,10 +3988,6 @@ msgstr "Rács"
 
 msgid "General properties for Grease Pencil stroke sculpting tools"
 msgstr "A zsírkréta vonású szobrászeszközök általános tulajdonságai"
-
-
-msgid "Dynamic"
-msgstr "Dinamikus"
 
 
 msgid "Window"
@@ -5569,10 +5565,6 @@ msgid "Color Management"
 msgstr "Színkezelés"
 
 
-msgid "Choose BW for saving grayscale images, RGB for saving red, green and blue channels, and RGBA for saving red, green, blue and alpha channels"
-msgstr "BW választása szürkeárnyalatos kép mentéséhez, RGB a vörös, zöld és kék színcsatorában való mentéshez és RGBA a vörös, zöld, kék és alfa csatorában való mentéshez"
-
-
 msgid "Images are saved with RGB (color) data"
 msgstr "Képek mentése RGB szín adattal"
 
@@ -5607,6 +5599,10 @@ msgstr "Log"
 
 msgid "Convert to logarithmic color space"
 msgstr "Konvertálás logaritmikus színtérbe"
+
+
+msgid "Passes"
+msgstr "Vezetékek"
 
 
 msgid "Auto Refresh"
@@ -6586,22 +6582,6 @@ msgid "Use Material Mask"
 msgstr "Anyagmaszk használata"
 
 
-msgid "Mirror"
-msgstr "Tükrözés"
-
-
-msgid "Local View"
-msgstr "Helyi nézet"
-
-
-msgid "Navigation"
-msgstr "Navigáció"
-
-
-msgid "Align View"
-msgstr "Nézet igazítása"
-
-
 msgid "Metaball"
 msgstr "Meta test"
 
@@ -6614,10 +6594,6 @@ msgid "Relations"
 msgstr "Kapcsolatok"
 
 
-msgid "Import"
-msgstr "Importálás"
-
-
 msgid "Rigid Body"
 msgstr "Szilárd test"
 
@@ -6628,6 +6604,10 @@ msgstr "Elfogadás"
 
 msgid "Track"
 msgstr "Nyom"
+
+
+msgid "Import"
+msgstr "Importálás"
 
 
 msgid "Show/Hide"
@@ -6652,6 +6632,22 @@ msgstr "Kulcsozás"
 
 msgid "Tracking"
 msgstr "Követés"
+
+
+msgid "Mirror"
+msgstr "Tükrözés"
+
+
+msgid "Local View"
+msgstr "Helyi nézet"
+
+
+msgid "Navigation"
+msgstr "Navigáció"
+
+
+msgid "Align View"
+msgstr "Nézet igazítása"
 
 
 msgctxt "MovieClip"
@@ -9272,6 +9268,10 @@ msgid "Repeat Output"
 msgstr "Kimenet ismétlése"
 
 
+msgid "Both"
+msgstr "Mindkettő"
+
+
 msgid "Set Material"
 msgstr "Anyag beállítása"
 
@@ -9362,6 +9362,10 @@ msgstr "Z tengely"
 
 msgid "Tooltip"
 msgstr "Helyi súgó"
+
+
+msgid "Generated"
+msgstr "Generált"
 
 
 msgid "Object Constraints"
@@ -9586,10 +9590,6 @@ msgstr "Csak a kiválasztott csatornák"
 
 msgid "Jitter"
 msgstr "Elszórás"
-
-
-msgid "Generated"
-msgstr "Generált"
 
 
 msgctxt "Operator"
@@ -11455,20 +11455,6 @@ msgid "Line"
 msgstr "Vonal"
 
 
-msgctxt "Operator"
-msgid "Cancel Render View"
-msgstr "Render nézet visszavonása"
-
-
-msgctxt "Operator"
-msgid "Show/Hide Render View"
-msgstr "Render nézet megjelenítése/elrejtése"
-
-
-msgid "Toggle show render view"
-msgstr "Rendernézet ki- bekapcsolása"
-
-
 msgid "Hinge"
 msgstr "Zsanér"
 
@@ -12775,10 +12761,6 @@ msgid "Transparent"
 msgstr "Átlátszó"
 
 
-msgid "Passes"
-msgstr "Vezetékek"
-
-
 msgid "Performance"
 msgstr "Teljesítmény"
 
@@ -12897,10 +12879,6 @@ msgstr "Választógombok"
 
 msgid "Scroll Bar"
 msgstr "Görgetősáv"
-
-
-msgid "Text Style"
-msgstr "Szöveg stílus"
 
 
 msgid "User Interface"
@@ -14370,6 +14348,10 @@ msgid "Curves"
 msgstr "Görbék"
 
 
+msgid "Release"
+msgstr "Felengedés"
+
+
 msgid "Translate X"
 msgstr "Áthelyezés X (irányba)"
 
@@ -14380,6 +14362,10 @@ msgstr "Áthelyezés Y (irányba)"
 
 msgid "Force Field"
 msgstr "Erőtér"
+
+
+msgid "Text Style"
+msgstr "Szöveg stílus"
 
 
 msgid "Color used for the surface of bones"
@@ -14498,34 +14484,6 @@ msgid "Summary"
 msgstr "Összegzés"
 
 
-msgid "Shadow Size"
-msgstr "Árnyék méret"
-
-
-msgid "Shadow Alpha"
-msgstr "Árnyék alfa"
-
-
-msgid "Shadow X Offset"
-msgstr "Árnyék X eltolása"
-
-
-msgid "Shadow offset in pixels"
-msgstr "Árnyék eltolása pixelben"
-
-
-msgid "Shadow Y Offset"
-msgstr "Árnyék Y eltolása"
-
-
-msgid "Shadow Brightness"
-msgstr "Árnyék fényerő"
-
-
-msgid "Shadow color in gray value"
-msgstr "Árnyék színe szürkeértékben"
-
-
 msgid "Theme Background Color"
 msgstr "Ablak háttere"
 
@@ -14592,6 +14550,10 @@ msgstr "Ikonok átlátszósága a kezelőfelületen, a kontraszt csökkentéséh
 
 msgid "Panel Title"
 msgstr "Panel cím"
+
+
+msgid "Shadow offset in pixels"
+msgstr "Árnyék eltolása pixelben"
 
 
 msgid "Tooltip Colors"
@@ -14844,10 +14806,6 @@ msgstr "Objektumok elnyelése a környezeti szín által, minnél távolabb vann
 
 msgid "Press"
 msgstr "Lenyomás"
-
-
-msgid "Release"
-msgstr "Felengedés"
 
 
 msgid "XR Data for Window Manager Event"
@@ -15447,11 +15405,6 @@ msgid "Slide"
 msgstr "Csúszás"
 
 
-msgctxt "Operator"
-msgid "Cleanup"
-msgstr "Tisztítás"
-
-
 msgid "Source List"
 msgstr "Forráslista"
 
@@ -15469,6 +15422,11 @@ msgstr "Linkelt"
 msgctxt "Operator"
 msgid "Invert Image Colors"
 msgstr "A kép színeinek invertálása"
+
+
+msgctxt "Operator"
+msgid "Replace..."
+msgstr "Csere..."
 
 
 msgctxt "Operator"
@@ -15509,11 +15467,6 @@ msgstr "Csúcspont"
 msgctxt "Operator"
 msgid "Face"
 msgstr "Oldallap"
-
-
-msgctxt "Operator"
-msgid "Replace..."
-msgstr "Csere..."
 
 
 msgctxt "Operator"

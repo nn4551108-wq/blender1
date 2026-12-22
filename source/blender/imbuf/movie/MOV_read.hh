@@ -28,7 +28,7 @@ struct MovieProxyBuilder;
 
 /**
  * Opens a movie file for reading / playback.
- * From ib_flags only ImBufFlags::Deinterlace is taken into account.
+ * From ib_flags, ImBufFlags::Deinterlace and ImBufFlags::PoolPixels are taken into account.
  * streamindex is for multi-track movie files.
  *
  * Returned MovieReader object can be used in other playback related functions.
@@ -43,6 +43,16 @@ MovieReader *MOV_open_file(const char *filepath,
                            int streamindex,
                            bool keep_original_colorspace,
                            ColorManagedColorspaceSettings *colorspace_settings);
+
+/**
+ * Open a movie file like #MOV_open_file, and check that it is valid by decoding its first frame.
+ * Returns null if it is not.
+ */
+MovieReader *MOV_open_valid_file(const char *filepath,
+                                 ImBufFlags ib_flags,
+                                 int streamindex,
+                                 bool keep_original_colorspace,
+                                 ColorManagedColorspaceSettings *colorspace_settings);
 
 /**
  * Release memory and other resources associated with movie playback.

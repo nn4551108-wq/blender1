@@ -12,12 +12,14 @@
 
 #include "BLI_array.hh"
 #include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BKE_context.hh"
 #include "BKE_global.hh"
 #include "BKE_layer.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh" /* Own include. */
@@ -139,7 +141,7 @@ static bool interactive_value_update(ValueInteraction *inter,
   if (changed) {
     /* Set the property for the operator and call its modal function. */
     char str[64];
-    SNPRINTF(str, "%.4f", value_final);
+    SNPRINTF_UTF8(str, "%.4f", value_final);
     ED_area_status_text(inter->context_vars.area, str);
   }
 
@@ -322,8 +324,6 @@ static wmOperatorStatus op_generic_value_modal(bContext *C, wmOperator *op, cons
 
 void WM_operator_type_modal_from_exec_for_object_edit_coords(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   BLI_assert(ot->modal == nullptr);
   BLI_assert(ot->invoke == nullptr);
   BLI_assert(ot->cancel == nullptr);
@@ -333,8 +333,8 @@ void WM_operator_type_modal_from_exec_for_object_edit_coords(wmOperatorType *ot)
   ot->modal = op_generic_value_modal;
   ot->cancel = op_generic_value_cancel;
 
-  prop = RNA_def_boolean(ot->srna, "wait_for_input", true, "Wait for Input", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("wait_for_input").label("Wait for Input").default_value(true).hidden().skip_save();
 }
 
 /** \} */

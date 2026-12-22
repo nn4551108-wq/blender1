@@ -33,7 +33,8 @@ static int gpu_shader_int(GPUMaterial *mat,
 {
   NodeInputInt *node_storage = static_cast<NodeInputInt *>(node->storage);
   int integer = node_storage->integer;
-  return GPU_link(mat, "set_int", GPU_uniform(&integer), &out->link);
+  return GPU_node_graph_link(
+      GPU_material_node_graph(*mat), "set_int", {GPU_uniform(integer)}, {&out->link});
 }
 
 static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
@@ -71,8 +72,10 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
   ntype.gpu_fn = gpu_shader_int;
-  bke::node_type_storage(
-      ntype, "NodeInputInt", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeInputInt",
+                         node_free_standard_storage<NodeInputInt>,
+                         node_copy_standard_storage<NodeInputInt>);
   ntype.build_multi_function = node_build_multi_function;
   ntype.materialx_fn = node_shader_materialx;
 

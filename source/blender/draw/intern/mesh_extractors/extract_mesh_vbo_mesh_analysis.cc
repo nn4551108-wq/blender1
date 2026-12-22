@@ -23,7 +23,9 @@
 #include "BKE_editmesh.hh"
 #include "BKE_editmesh_bvh.hh"
 #include "BKE_editmesh_cache.hh"
+#include "BKE_mesh_wrapper.hh"
 
+#include "draw_subdivision.hh"
 #include "extract_mesh.hh"
 
 namespace blender::draw {
@@ -152,7 +154,7 @@ static void statvis_calc_thickness(const MeshRenderData &mr,
   }
 
   if (mr.extract_type == MeshExtractType::BMesh) {
-    BMEditMesh *em = mr.edit_bmesh;
+    EditMesh *em = mr.edit_mesh;
     BMesh *bm = mr.bm;
     BM_mesh_elem_index_ensure(bm, BM_FACE);
 
@@ -292,7 +294,7 @@ static void statvis_calc_intersect(const MeshRenderData &mr, MutableSpan<float> 
   }
 
   if (mr.extract_type == MeshExtractType::BMesh) {
-    BMEditMesh *em = mr.edit_bmesh;
+    EditMesh *em = mr.edit_mesh;
     uint overlap_len;
     BMesh *bm = mr.bm;
 
@@ -588,6 +590,27 @@ gpu::VertBufPtr extract_mesh_analysis(const MeshRenderData &mr, const float4x4 &
       statvis_calc_sharp(mr, vbo_data);
       break;
   }
+  return vbo;
+}
+
+gpu::VertBufPtr extract_mesh_analysis_subdiv(const MeshRenderData &mr,
+                                             const DRWSubdivCache &subdiv_cache,
+                                             const float4x4 &object_to_world)
+{
+  /* Not supported by GPU subdivision, compute on the CPU subdivided mesh instead. */
+  if (mr.extract_type == MeshExtractType::Mesh) {
+    const Mesh &subdiv_mesh = *BKE_mesh_wrapper_ensure_subdivision(mr.mesh);
+    if (subdiv_mesh.corners_num == subdiv_cache.num_subdiv_loops) {
+      const MeshRenderData subdiv_mr = mesh_render_data_create_subdiv_cpu(mr, subdiv_mesh);
+      return extract_mesh_analysis(subdiv_mr, object_to_world);
+    }
+  }
+
+  static const GPUVertFormat format = GPU_vertformat_from_attribute("weight",
+                                                                    gpu::VertAttrType::SFLOAT_32);
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+  GPU_vertbuf_data_alloc(*vbo, subdiv_cache.num_subdiv_loops);
+  vbo->data<float>().fill(-1.0f);
   return vbo;
 }
 

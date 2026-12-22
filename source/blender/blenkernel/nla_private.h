@@ -8,12 +8,15 @@
 
 #pragma once
 
-#include "BLI_bitmap.hh"
+#include "BLI_array.hh"
+#include "BLI_bit_vector.hh"
 #include "BLI_ghash.hh"
+#include "BLI_set.hh"
 
 #include "DNA_anim_types.h"
 #include "DNA_listBase.h"
 
+#include "RNA_path_fwd.hh"
 #include "RNA_types.hh"
 
 namespace blender {
@@ -71,30 +74,23 @@ struct NlaEvalChannelKey {
   }
 };
 
-/** Bitmask of array indices touched by actions. */
-struct NlaValidMask {
-  BLI_bitmap *ptr;
-  BLI_bitmap buffer[sizeof(uint64_t) / sizeof(BLI_bitmap)];
-};
-
 /** Set of property values for blending. */
 struct NlaEvalChannelSnapshot {
-  struct NlaEvalChannel *channel;
+  struct NlaEvalChannel *channel = nullptr;
 
   /** For an upper snapshot channel, marks values that should be blended. */
-  NlaValidMask blend_domain;
+  BitVector<> blend_domain;
 
   /**
    * Only used for keyframe remapping.
    * Any values not in the \a remap_domain will not be used for keyframe remapping.
    */
-  NlaValidMask remap_domain;
+  BitVector<> remap_domain;
 
-  int length;   /* Number of values in the property. */
-  bool is_base; /* Base snapshot of the channel. */
+  int length = 0;       /* Number of values in the property. */
+  bool is_base = false; /* Base snapshot of the channel. */
 
-  float values[]; /* Item values. */
-  /* Memory over-allocated to provide space for values. */
+  Array<float> values; /* Item values. */
 };
 
 /** #NlaEvalChannel::mix_mode */
@@ -110,23 +106,22 @@ enum eNlaEvalChannel_MixMode {
  * Handles array properties as a unit to allow intelligent blending.
  */
 struct NlaEvalChannel {
-  struct NlaEvalChannel *next, *prev;
-  struct NlaEvalData *owner;
+  struct NlaEvalChannel *next = nullptr, *prev = nullptr;
+  struct NlaEvalData *owner = nullptr;
 
   /* Original RNA path string and property key. */
-  const char *rna_path;
-  NlaEvalChannelKey key;
+  const char *rna_path = nullptr;
+  NlaEvalChannelKey key = {};
 
-  int index;
-  bool is_array;
-  char mix_mode;
+  int index = 0;
+  bool is_array = false;
+  char mix_mode = 0;
 
   /* Associated with the RNA property's value(s), marks which elements are affected by NLA. */
-  NlaValidMask domain;
+  BitVector<> domain;
 
   /* Base set of values. */
   NlaEvalChannelSnapshot base_snapshot;
-  /* Memory over-allocated to provide space for base_snapshot.values. */
 };
 
 /** Set of values for all channels. */
@@ -152,6 +147,9 @@ struct NlaEvalData {
 
   /* Evaluation result snapshot. */
   NlaEvalSnapshot eval_snapshot;
+
+  /* When set, channels are only created for these RNA paths. */
+  const Set<ParsedRNAPathRef> *rna_path_filter;
 };
 
 /** Information about the currently edited strip and ones below it for keyframing. */

@@ -11,6 +11,7 @@
 #include "NOD_geometry_nodes_closure.hh"
 #include "NOD_geometry_nodes_lazy_function.hh"
 #include "NOD_geometry_nodes_list.hh"
+#include "NOD_geometry_nodes_viewer_bundles.hh"
 
 #include "BLI_listbase.hh"
 #include "BLI_stack.hh"
@@ -21,19 +22,25 @@
 #include "IMB_imbuf.hh"
 
 #include "BKE_anonymous_attribute_id.hh"
+#include "BKE_attribute_filters.hh"
 #include "BKE_compute_context_cache.hh"
 #include "BKE_compute_contexts.hh"
+#include "BKE_curve_to_mesh.hh"
 #include "BKE_curves.hh"
+#include "BKE_geometry_fields.hh"
 #include "BKE_geometry_nodes_gizmos_transforms.hh"
 #include "BKE_grease_pencil.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_query.hh"
+#include "BKE_mesh.hh"
 #include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_node_socket_value.hh"
+#include "BKE_pointcloud.hh"
 #include "BKE_report.hh"
 #include "BKE_scene_runtime.hh"
 #include "BKE_type_conversions.hh"
+#include "BKE_view3d_runtime.hh"
 #include "BKE_volume.hh"
 #include "BKE_volume_grid.hh"
 #include "BKE_volume_openvdb.hh"
@@ -41,12 +48,21 @@
 #include "DNA_grease_pencil_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_space_types.h"
+#include "DNA_windowmanager_types.h"
+
+#include "WM_api.hh"
 
 #include "ED_geometry.hh"
 #include "ED_node.hh"
 #include "ED_viewer_path.hh"
 
+#include "GEO_foreach_geometry.hh"
+#include "GEO_join_geometries.hh"
+#include "GEO_mesh_copy_selection.hh"
+
 #include "MOD_nodes.hh"
+
+#include "WM_api.hh"
 
 #include "UI_resources.hh"
 
@@ -435,6 +451,273 @@ const bke::GeometrySet *ViewerNodeLog::main_geometry() const
     }
   });
   return main_geometry_cache_ ? &*main_geometry_cache_ : nullptr;
+}
+
+namespace {
+struct GeometryOverlay {
+  bke::GeometrySet geometry;
+  /** Only used for lines, other overlays don't contain loose edges. */
+  float line_width;
+};
+}  // namespace
+
+/** Retrieve a field from the bundle, converting single values and other types if necessary. */
+template<typename T>
+static fn::Field<T> lookup_overlay_field(const Bundle &bundle,
+                                         const StringRef key,
+                                         const T &default_value)
+{
+  /* Don't use #BundleItemValue::as_socket_value because it converts fields to single values. */
+  if (std::optional<bke::SocketValueVariant> value = bundle.lookup<bke::SocketValueVariant>(
+          *BundleKey::from_str(key)))
+  {
+    if (const fn::Field<T> *field = value->try_convert<fn::Field<T>>()) {
+      return *field;
+    }
+  }
+  return fn::Field<T>(default_value);
+}
+
+/** Avoid propagating attributes that aren't used for drawing the overlay. */
+static auto overlay_attribute_filter()
+{
+  return bke::AttributeFilterFromFunc([](const StringRef name) {
+    if (ELEM(name, "position", ".edge_verts", ".viewer")) {
+      return bke::AttributeFilter::Result::Process;
+    }
+    return bke::AttributeFilter::Result::AllowSkip;
+  });
+}
+
+/** Keep only mesh faces, with the color stored in the ".viewer" attribute. */
+static void prepare_faces_overlay(bke::GeometrySet &geometry,
+                                  const fn::Field<ColorGeometry4f> &color)
+{
+  const auto attribute_filter = overlay_attribute_filter();
+  geometry::foreach_real_geometry(geometry, [&](bke::GeometrySet &geometry) {
+    geometry.keep_only({bke::GeometryComponent::Type::Mesh});
+    if (!geometry.has_mesh()) {
+      return;
+    }
+    bke::MeshComponent &component = geometry.get_component_for_write<bke::MeshComponent>();
+    const bke::AttrDomain domain =
+        bke::try_detect_field_domain(component, color).value_or(bke::AttrDomain::Point);
+    bke::try_capture_field_on_geometry(component, ".viewer", domain, color);
+
+    const Mesh &mesh = *component.get();
+    const IndexMask &loose_edges = mesh.loose_edges();
+    if (loose_edges.is_empty()) {
+      return;
+    }
+    /* Remove loose edges so that they aren't drawn as lines. */
+    Array<bool> selection(mesh.edges_num, true);
+    index_mask::masked_fill(selection.as_mutable_span(), false, loose_edges);
+    const std::optional<Mesh *> result = geometry::mesh_copy_selection(
+        mesh, VArray<bool>::from_span(selection), bke::AttrDomain::Edge, attribute_filter);
+    if (!result) {
+      return;
+    }
+    geometry.replace_mesh(*result);
+  });
+}
+
+/**
+ * Convert mesh edges and curves to a mesh with only loose edges, with the color stored in the
+ * ".viewer" attribute.
+ */
+static void prepare_lines_overlay(bke::GeometrySet &geometry,
+                                  const fn::Field<ColorGeometry4f> &color)
+{
+  const auto attribute_filter = overlay_attribute_filter();
+  geometry::foreach_real_geometry(geometry, [&](bke::GeometrySet &geometry) {
+    if (geometry.has_mesh()) {
+      bke::MeshComponent &component = geometry.get_component_for_write<bke::MeshComponent>();
+      /* Face and corner values are interpolated to edges before the faces are removed. */
+      const bke::AttrDomain domain = bke::try_detect_field_domain(component, color) ==
+                                             bke::AttrDomain::Point ?
+                                         bke::AttrDomain::Point :
+                                         bke::AttrDomain::Edge;
+      bke::try_capture_field_on_geometry(component, ".viewer", domain, color);
+      const Mesh &mesh = *component.get();
+      if (const std::optional<Mesh *> wire_mesh = geometry::mesh_copy_selection_keep_edges(
+              mesh,
+              VArray<bool>::from_single(false, mesh.faces_num),
+              bke::AttrDomain::Face,
+              attribute_filter))
+      {
+        geometry.replace_mesh(*wire_mesh);
+      }
+    }
+    if (geometry.has_curves()) {
+      bke::CurveComponent &component = geometry.get_component_for_write<bke::CurveComponent>();
+      const bke::AttrDomain domain = bke::try_detect_field_domain(component, color) ==
+                                             bke::AttrDomain::Curve ?
+                                         bke::AttrDomain::Curve :
+                                         bke::AttrDomain::Point;
+      bke::try_capture_field_on_geometry(component, ".viewer", domain, color);
+      /* Convert curves to loose edges as a simple way to share the mesh shader without the
+       * complexity of GPU evaluated curves, etc. That could be supported eventually though. */
+      Mesh *wire_mesh = bke::curve_to_wire_mesh(component.get()->geometry.wrap(),
+                                                attribute_filter);
+      if (geometry.has_mesh()) {
+        bke::GeometrySet mesh_geometry = geometry;
+        mesh_geometry.keep_only({bke::GeometryComponent::Type::Mesh});
+        bke::GeometrySet joined = geometry::join_geometries(
+            {std::move(mesh_geometry), bke::GeometrySet::from_mesh(wire_mesh)}, attribute_filter);
+        geometry.replace_mesh(joined.get_component_for_write<bke::MeshComponent>().release());
+      }
+      else {
+        geometry.replace_mesh(wire_mesh);
+      }
+    }
+    geometry.keep_only({bke::GeometryComponent::Type::Mesh});
+  });
+}
+
+/**
+ * Create a point cloud with the component's point positions, with the color stored in the
+ * ".viewer" attribute and the radius in pixels in the ".viewer_radius" attribute.
+ */
+static PointCloud *overlay_points_from_component(const bke::GeometryComponent &component,
+                                                 const fn::Field<ColorGeometry4f> &color,
+                                                 const fn::Field<float> &radius)
+{
+  const auto attribute_filter = overlay_attribute_filter();
+  const bke::AttributeAccessor src_attributes = *component.attributes();
+  const int points_num = src_attributes.domain_size(bke::AttrDomain::Point);
+  if (points_num == 0) {
+    return nullptr;
+  }
+  PointCloud *pointcloud = bke::pointcloud_new_no_attributes(PointCloudType::Points, points_num);
+  bke::MutableAttributeAccessor dst_attributes = pointcloud->attributes_for_write();
+  /* Share the positions with the source geometry. */
+  bke::copy_attributes(src_attributes,
+                       bke::AttrDomain::Point,
+                       bke::AttrDomain::Point,
+                       attribute_filter,
+                       dst_attributes);
+
+  bke::try_capture_fields_on_geometry(dst_attributes,
+                                      bke::PointCloudFieldContext{*pointcloud},
+                                      {".viewer", ".viewer_radius"},
+                                      bke::AttrDomain::Point,
+                                      fn::Field<bool>(true),
+                                      {color, radius});
+  return pointcloud;
+}
+
+/** Convert the points of meshes, curves and point clouds to point clouds. */
+static void prepare_points_overlay(bke::GeometrySet &geometry,
+                                   const fn::Field<ColorGeometry4f> &color,
+                                   const fn::Field<float> &radius)
+{
+  const auto attribute_filter = overlay_attribute_filter();
+  geometry::foreach_real_geometry(geometry, [&](bke::GeometrySet &geometry) {
+    Vector<bke::GeometrySet> point_geometries;
+    for (const bke::GeometryComponent::Type type : {bke::GeometryComponent::Type::Mesh,
+                                                    bke::GeometryComponent::Type::Curve,
+                                                    bke::GeometryComponent::Type::PointCloud})
+    {
+      if (const bke::GeometryComponent *component = geometry.get_component(type)) {
+        if (PointCloud *pointcloud = overlay_points_from_component(*component, color, radius)) {
+          point_geometries.append(bke::GeometrySet::from_pointcloud(pointcloud));
+        }
+      }
+    }
+    geometry = geometry::join_geometries(point_geometries, attribute_filter);
+  });
+}
+
+static bool is_geometry_overlay_bundle_type(const StringRef type)
+{
+  using namespace viewer_bundles;
+  return ELEM(type,
+              View3DFacesOverlayBundle::name,
+              View3DLinesOverlayBundle::name,
+              View3DPointsOverlayBundle::name);
+}
+
+static void add_geometry_overlay(const Bundle &bundle, Vector<GeometryOverlay> &r_overlays)
+{
+  using namespace viewer_bundles;
+  const bke::GeometrySet *geometry = bundle.lookup_ptr<bke::GeometrySet>(
+      *BundleKey::from_str("geometry"));
+  if (!geometry) {
+    return;
+  }
+  bke::GeometrySet overlay_geometry = *geometry;
+  float line_width = 0.0f;
+  if (bundle.type() == View3DFacesOverlayBundle::name) {
+    prepare_faces_overlay(
+        overlay_geometry,
+        lookup_overlay_field(bundle, "color", View3DFacesOverlayBundle::default_color));
+  }
+  else if (bundle.type() == View3DLinesOverlayBundle::name) {
+    prepare_lines_overlay(
+        overlay_geometry,
+        lookup_overlay_field(bundle, "color", View3DLinesOverlayBundle::default_color));
+    line_width = bundle.lookup<float>(*BundleKey::from_str("width"))
+                     .value_or(View3DLinesOverlayBundle::default_line_width);
+  }
+  else if (bundle.type() == View3DPointsOverlayBundle::name) {
+    prepare_points_overlay(
+        overlay_geometry,
+        lookup_overlay_field(bundle, "color", View3DPointsOverlayBundle::default_color),
+        lookup_overlay_field(bundle, "radius", View3DPointsOverlayBundle::default_radius));
+  }
+  r_overlays.append({std::move(overlay_geometry), line_width});
+}
+
+static void gather_geometry_overlays(const Bundle &bundle, Vector<GeometryOverlay> &r_overlays)
+{
+  if (const std::optional<StringRef> type = bundle.type()) {
+    if (is_geometry_overlay_bundle_type(*type)) {
+      add_geometry_overlay(bundle, r_overlays);
+    }
+    return;
+  }
+  for (const StringRef path :
+       gather_bundle_paths_by_bundle_type(bundle, is_geometry_overlay_bundle_type))
+  {
+    add_geometry_overlay(**bundle.lookup_path_ptr<BundlePtr>(path), r_overlays);
+  }
+}
+
+const bke::GeometrySet *ViewerNodeLog::overlay_geometry() const
+{
+  overlay_geometry_cache_mutex_.ensure([&]() {
+    Vector<GeometryOverlay> overlays;
+    for (const Item &item : this->items) {
+      if (const BundlePtr *bundle = item.value.get_if<BundlePtr>()) {
+        if (*bundle) {
+          gather_geometry_overlays(**bundle, overlays);
+        }
+      }
+    }
+    if (overlays.is_empty()) {
+      return;
+    }
+    /* Always use a separate instance for each bundle, so that the overlay engine can retrieve the
+     * bundle's settings from instance attributes with #DupliObject::preview_instance_index. */
+    bke::Instances *instances = new bke::Instances();
+    instances->resize(overlays.size());
+    MutableSpan<int> handles = instances->reference_handles_for_write();
+    instances->transforms_for_write().fill(float4x4::identity());
+    for (const int i : overlays.index_range()) {
+      handles[i] = instances->add_new_reference(
+          bke::InstanceReference(std::move(overlays[i].geometry)));
+    }
+    bke::MutableAttributeAccessor attributes = instances->attributes_for_write();
+    bke::SpanAttributeWriter line_widths = attributes.lookup_or_add_for_write_only_span<float>(
+        viewer_bundles::View3DLinesOverlayBundle::line_width_instance_attribute_name,
+        bke::AttrDomain::Instance);
+    for (const int i : overlays.index_range()) {
+      line_widths.span[i] = overlays[i].line_width;
+    }
+    line_widths.finish();
+    overlay_geometry_cache_ = bke::GeometrySet::from_instances(instances);
+  });
+  return overlay_geometry_cache_ ? &*overlay_geometry_cache_ : nullptr;
 }
 
 void NodeTreeLog::ensure_node_warnings(const NodesModifierData &nmd)
@@ -1016,49 +1299,103 @@ static NodesEvalLog *get_geometry_nodes_root_log(const SpaceNode &snode)
   return nullptr;
 }
 
-static NodesEvalLog *get_compositor_root_log(const SpaceNode &space_node)
+/* Stores a nodes evaluation log as well as the node editor it corresponds to. */
+struct LogWithNodeEditor {
+  NodesEvalLog *log;
+  const SpaceNode *space_node;
+};
+
+static LogWithNodeEditor get_root_log(const bContext &C)
 {
-  switch (SpaceNodeCompositorNodesType(space_node.node_tree_sub_type)) {
-    case SNODE_COMPOSITOR_SCENE: {
-      const Scene *scene = reinterpret_cast<Scene *>(space_node.id);
-      if (!scene) {
-        return nullptr;
+  const SpaceNode *snode = CTX_wm_space_node(&C);
+  if (snode && ED_node_is_geometry(snode)) {
+    return {get_geometry_nodes_root_log(*snode), snode};
+  }
+
+  if (snode && !ED_node_is_compositor(snode)) {
+    return {nullptr, nullptr};
+  }
+
+  /* First, check if an interactive compositor log corresponds to the active region. */
+  ScrArea *area = CTX_wm_area(&C);
+  if (area && bke::compositor::is_compositor_viewer_visible(*area)) {
+    const Scene *scene = CTX_data_scene(&C);
+    if (snode && ED_node_is_compositor(snode)) {
+      return {scene->runtime->compositor.nodes_evaluation_log.get(), snode};
+    }
+    const SpaceNode *space_node = bke::compositor::get_active_compositor_node_editor(C);
+    return {scene->runtime->compositor.nodes_evaluation_log.get(), space_node};
+  }
+
+  /* If not, check if a viewport compositor log corresponds to the active region. */
+  if (area && area->spacedata.first()->spacetype == SPACE_VIEW3D) {
+    const ARegion *region = CTX_wm_region(&C);
+    if (region && region->regiontype == RGN_TYPE_WINDOW) {
+      const View3D *view_3d = reinterpret_cast<const View3D *>(area->spacedata.first());
+      const RegionView3D *region_view_3d = static_cast<RegionView3D *>(CTX_wm_region_data(&C));
+      if (bke::compositor::is_viewport_compositor_enabled(*view_3d, *region_view_3d)) {
+        const SpaceNode *space_node = bke::compositor::get_active_compositor_node_editor(C);
+        return {region_view_3d->runtime->nodes_evaluation_log.get(), space_node};
       }
-      return scene->runtime->compositor.nodes_evaluation_log.get();
-    }
-    case SNODE_COMPOSITOR_SEQUENCER: {
-      return nullptr;
     }
   }
 
-  return nullptr;
-}
-
-static NodesEvalLog *get_root_log(const SpaceNode &snode)
-{
-  if (ED_node_is_geometry(&snode)) {
-    return get_geometry_nodes_root_log(snode);
+  /* If not, check if an interactive compositor log exist for any arbitrary region. */
+  wmWindowManager *window_manager = CTX_wm_manager(&C);
+  for (const wmWindow &window : window_manager->windows) {
+    const bScreen *screen = WM_window_get_active_screen(&window);
+    for (const ScrArea &area : screen->areabase) {
+      if (bke::compositor::is_compositor_viewer_visible(area)) {
+        const Scene *scene = CTX_data_scene(&C);
+        NodesEvalLog *log = scene->runtime->compositor.nodes_evaluation_log.get();
+        if (log) {
+          const SpaceNode *space_node = bke::compositor::get_active_compositor_node_editor(C);
+          return {log, space_node};
+        }
+      }
+    }
   }
 
-  if (ED_node_is_compositor(&snode)) {
-    return get_compositor_root_log(snode);
+  /* If not, check if a viewport compositor log exist for any arbitrary region. */
+  for (const wmWindow &window : window_manager->windows) {
+    const bScreen *screen = WM_window_get_active_screen(&window);
+    for (const ScrArea &area : screen->areabase) {
+      const SpaceLink &space = *area.spacedata.first();
+      if (space.spacetype == SPACE_VIEW3D) {
+        const View3D &view_3d = reinterpret_cast<const View3D &>(space);
+        for (ARegion &region : area.regionbase) {
+          if (region.regiontype == RGN_TYPE_WINDOW) {
+            const RegionView3D &region_view_3d = *static_cast<RegionView3D *>(region.regiondata);
+            if (bke::compositor::is_viewport_compositor_enabled(view_3d, region_view_3d)) {
+              NodesEvalLog *log = region_view_3d.runtime->nodes_evaluation_log.get();
+              if (log) {
+                const SpaceNode *space_node = bke::compositor::get_active_compositor_node_editor(
+                    C);
+                return {log, space_node};
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
-  return nullptr;
+  return {nullptr, nullptr};
 }
 
-ContextualNodeTreeLogs NodesEvalLog::get_contextual_tree_logs(const SpaceNode &snode)
+ContextualNodeTreeLogs NodesEvalLog::get_contextual_tree_logs(const bContext &C)
 {
-  NodesEvalLog *log = get_root_log(snode);
-  if (!log) {
+  const LogWithNodeEditor log_with_node_editor = get_root_log(C);
+  if (!log_with_node_editor.log || !log_with_node_editor.space_node) {
     return {};
   }
   bke::ComputeContextCache compute_context_cache;
   const Map<const bNodeTreeZone *, ComputeContextHash> hash_by_zone =
-      NodesEvalLog::get_context_hash_by_zone_for_node_editor(snode, compute_context_cache);
+      NodesEvalLog::get_context_hash_by_zone_for_node_editor(*log_with_node_editor.space_node,
+                                                             compute_context_cache);
   Map<const bke::bNodeTreeZone *, NodeTreeLog *> tree_logs_by_zone;
   for (const auto item : hash_by_zone.items()) {
-    NodeTreeLog &tree_log = log->get_tree_log(item.value);
+    NodeTreeLog &tree_log = log_with_node_editor.log->get_tree_log(item.value);
     tree_logs_by_zone.add(item.key, &tree_log);
   }
   return {tree_logs_by_zone};

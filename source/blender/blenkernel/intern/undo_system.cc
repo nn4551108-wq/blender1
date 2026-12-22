@@ -235,17 +235,25 @@ static void undosys_step_free_and_unlink(UndoStack *ustack, UndoStep *us)
 {
   CLOG_DEBUG(&LOG, "addr=%p, name='%s', type='%s'", us, us->name, us->type->identifier);
   UNDO_NESTED_CHECK_BEGIN;
-  us->type->step_free(us);
+  if (us->type->step_free) {
+    us->type->step_free(us);
+  }
   UNDO_NESTED_CHECK_END;
 
   BLI_remlink(&ustack->steps, us);
-  MEM_delete(us);
 
 #ifdef WITH_GLOBAL_UNDO_CORRECT_ORDER
   if (ustack->step_active_memfile == us) {
     ustack->step_active_memfile = nullptr;
+    /* The memfile holding the current state of main is gone, so the next push must write a new
+     * one, see #WITH_GLOBAL_UNDO_ENSURE_UPDATED. */
+    if (G_MAIN) {
+      G_MAIN->is_memfile_undo_written = false;
+    }
   }
 #endif
+
+  us->type->step_delete(us);
 }
 
 /** \} */
@@ -500,7 +508,7 @@ UndoStep *BKE_undosys_step_push_init_with_type(UndoStack *ustack,
       undosys_stack_clear_all_last(ustack, ustack->step_active->next);
     }
 
-    UndoStep *us = static_cast<UndoStep *>(MEM_new_zeroed(ut->step_size, __func__));
+    UndoStep *us = ut->step_new();
     if (name != nullptr) {
       STRNCPY(us->name, name);
     }
@@ -589,9 +597,7 @@ eUndoPushReturn BKE_undosys_step_push_with_type(UndoStack *ustack,
 
   bool use_memfile_step = false;
   {
-    UndoStep *us = ustack->step_init ?
-                       ustack->step_init :
-                       static_cast<UndoStep *>(MEM_new_zeroed(ut->step_size, __func__));
+    UndoStep *us = ustack->step_init ? ustack->step_init : ut->step_new();
     ustack->step_init = nullptr;
     if (us->name[0] == '\0') {
       STRNCPY(us->name, name);
@@ -616,7 +622,7 @@ eUndoPushReturn BKE_undosys_step_push_with_type(UndoStack *ustack,
      * so for now keep this as a TODO. See: !161566. */
 
     if (!undosys_step_encode(C, G_MAIN, ustack, us)) {
-      MEM_delete(us);
+      ut->step_delete(us);
       undosys_stack_validate(ustack, true);
       return retval;
     }
@@ -951,7 +957,7 @@ UndoType *BKE_undosys_type_append(void (*undosys_fn)(UndoType *))
 
 void BKE_undosys_type_free_all()
 {
-  while (UndoType *ut = static_cast<UndoType *>(BLI_pophead(&g_undo_types))) {
+  while (UndoType *ut = BLI_pophead(&g_undo_types)) {
     MEM_delete(ut);
   }
 }
