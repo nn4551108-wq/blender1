@@ -18,6 +18,7 @@
 #include "DNA_brush_types.h"
 #include "DNA_mesh_types.h"
 
+#include "BKE_brush.hh"
 #include "BKE_colortools.hh"
 #include "BKE_object_types.hh"
 #include "BKE_paint.hh"
@@ -140,45 +141,6 @@ static float normal_calc(const float3 &compare_normal,
   return 1.0f;
 }
 
-/**
- * Whether topology auto-masking only includes the vertices that are connected to the active vertex
- * within the brush radius at the start of the stroke, instead of the whole mesh island.
- *
- * This is only used for brushes that move the vertices which are under the brush when the stroke
- * starts. Other brushes would be affected badly by a mask that is computed once at the start:
- * - Brushes that affect new vertices as the stroke moves over the surface (like Draw) would stop
- *   having any effect outside of the brush radius at the start of the stroke.
- * - Brushes that deform the mesh beyond the brush radius (like the elastic deformation) would
- *   create a hard step in the surface at the brush radius.
- */
-static bool is_constrained_by_radius(const Brush *br)
-{
-  if (br == nullptr) {
-    return false;
-  }
-
-  /* 2D falloff is not constrained by radius. */
-  if (br->falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
-    return false;
-  }
-
-  if (ELEM(br->sculpt_brush_type,
-           SCULPT_BRUSH_TYPE_GRAB,
-           SCULPT_BRUSH_TYPE_THUMB,
-           SCULPT_BRUSH_TYPE_ROTATE))
-  {
-    return true;
-  }
-
-  /* The elastic deformation of snake hook affects vertices beyond the brush radius. */
-  if (br->sculpt_brush_type == SCULPT_BRUSH_TYPE_SNAKE_HOOK &&
-      br->snake_hook_deform_type == BRUSH_SNAKE_HOOK_DEFORM_FALLOFF)
-  {
-    return true;
-  }
-  return false;
-}
-
 /* Fetch the propagation_steps value, preferring the brush level value over the global sculpt tool
  * value. */
 static int boundary_propagation_steps(const Paint &paint, const Brush *brush)
@@ -197,7 +159,7 @@ static bool needs_factors_cache(const Paint &paint, const Brush *brush)
   const eAutomasking_flag automasking_flags = calc_effective_bits(paint, brush);
 
   if (flag_is_set(automasking_flags, BRUSH_AUTOMASKING_TOPOLOGY) && brush &&
-      is_constrained_by_radius(brush))
+      bke::brush::is_constrained_by_radius(*brush))
   {
     return true;
   }
@@ -1648,11 +1610,9 @@ std::unique_ptr<Cache> cache_init(const Depsgraph &depsgraph,
 
   /* Topology builds up the mask from zero which other modes can subtract from.
    * If it isn't enabled, initialize to 1. */
-  const bool use_constrained_topology_automasking = mode_enabled(paint,
-                                                                 brush,
-                                                                 BRUSH_AUTOMASKING_TOPOLOGY) &&
-                                                    brush && is_constrained_by_radius(brush) &&
-                                                    ss.cache;
+  const bool use_constrained_topology_automasking =
+      mode_enabled(paint, brush, BRUSH_AUTOMASKING_TOPOLOGY) && brush &&
+      bke::brush::is_constrained_by_radius(*brush) && ss.cache;
   const float initial_value = !use_constrained_topology_automasking ? 1.0f : 0.0f;
   automasking->factor = Array<float>(verts_num, initial_value);
   MutableSpan<float> factors = automasking->factor;

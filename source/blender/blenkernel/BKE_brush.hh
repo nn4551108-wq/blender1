@@ -251,7 +251,15 @@ void BKE_brush_debug_print_state(Brush *br);
 
 namespace bke::brush {
 bool implements_3d_texture_paint(const Brush &brush);
-}
+
+/**
+ * Whether the brush's effect is constrained to vertices within the brush radius at the start of
+ * the stroke.
+ *
+ * This is only used for anchored brushes that have a local area of influence.
+ */
+bool is_constrained_by_radius(const Brush &brush);
+}  // namespace bke::brush
 
 /* -------------------------------------------------------------------- */
 /** \name Brush Capabilities

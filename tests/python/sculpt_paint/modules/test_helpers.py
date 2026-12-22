@@ -213,7 +213,7 @@ def generate_stroke(context, start_percent=(0.0, 0.0), end_percent=(1.0, 1.0)):
 
     num_steps = 50
 
-    start = Vector((0 * start_percent[0], 0 * start_percent[1]))
+    start = Vector((context['area'].width * start_percent[0], context['area'].height * start_percent[1]))
     end = Vector((context['area'].width * end_percent[0], context['area'].height * end_percent[1]))
     delta = (end - start) / (num_steps - 1)
 

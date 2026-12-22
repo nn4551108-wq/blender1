@@ -1917,6 +1917,30 @@ bool implements_3d_texture_paint(const Brush &brush)
       return false;
   }
 }
+
+bool is_constrained_by_radius(const Brush &brush)
+{
+  /* 2D falloff is not constrained by radius. */
+  if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
+    return false;
+  }
+
+  if (ELEM(brush.sculpt_brush_type,
+           SCULPT_BRUSH_TYPE_GRAB,
+           SCULPT_BRUSH_TYPE_THUMB,
+           SCULPT_BRUSH_TYPE_ROTATE))
+  {
+    return true;
+  }
+
+  /* The elastic deformation of snake hook affects vertices beyond the brush radius. */
+  if (brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_SNAKE_HOOK &&
+      brush.snake_hook_deform_type == BRUSH_SNAKE_HOOK_DEFORM_FALLOFF)
+  {
+    return true;
+  }
+  return false;
+}
 }  // namespace bke::brush
 
 /* -------------------------------------------------------------------- */
