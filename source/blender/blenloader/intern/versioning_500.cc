@@ -3483,7 +3483,7 @@ void blo_do_versions_500(FileData *fd, Library * /*lib*/, Main *bmain)
             continue;
           }
           SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&sl);
-          if (sfile->browse_mode != FILE_BROWSE_MODE_ASSETS) {
+          if (sfile->browse_mode != FILE_BROWSE_MODE_ASSETS || sfile->asset_params == nullptr) {
             continue;
           }
           sfile->asset_params->base_params.filter_id |= FILTER_ID_SCE;

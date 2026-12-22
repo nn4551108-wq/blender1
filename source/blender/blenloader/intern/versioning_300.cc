@@ -2409,7 +2409,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
           for (SpaceLink &space : area.spacedata) {
             if (space.spacetype == SPACE_FILE) {
               SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&space);
-              if (sfile->browse_mode != FILE_BROWSE_MODE_ASSETS) {
+              if (sfile->browse_mode != FILE_BROWSE_MODE_ASSETS || sfile->asset_params == nullptr)
+              {
                 continue;
               }
               BKE_asset_library_reference_init_default(&sfile->asset_params->asset_library_ref);
@@ -2539,7 +2540,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
             }
 
             SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&space);
-            if (sfile->browse_mode != FILE_BROWSE_MODE_ASSETS) {
+            if (sfile->browse_mode != FILE_BROWSE_MODE_ASSETS || sfile->asset_params == nullptr) {
               continue;
             }
             BKE_asset_library_reference_init_default(&sfile->asset_params->asset_library_ref);
