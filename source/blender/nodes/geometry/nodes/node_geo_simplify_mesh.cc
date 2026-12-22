@@ -110,7 +110,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 struct CornerFans {
   /** The corner fan of every corner. */
   Array<int> corner_to_fan;
-  /** One corner of every corner fan, the source of its values. */
+  /** The corner every corner fan gets its values from, of a selected face when it has one. */
   Vector<int> fan_to_corner;
 };
 
@@ -153,8 +153,14 @@ static Array<int> calc_corner_fans(const Mesh &mesh, const Span<bool> edge_prote
   return corner_fans;
 }
 
-/** Without protected edges, all corners of a vertex share a corner fan. */
-static CornerFans build_corner_fans(const Mesh &mesh, const Span<int> protected_fans)
+/**
+ * Without protected edges, all corners of a vertex share a corner fan. Result corners and the UVs
+ * that meshoptimizer gets come from selected faces, so corner fans at the selection border use a
+ * corner of a selected face.
+ */
+static CornerFans build_corner_fans(const Mesh &mesh,
+                                    const Span<int> protected_fans,
+                                    const Span<bool> corner_selected)
 {
   const GroupedSpan<int> vert_to_corner = mesh.vert_to_corner_map();
   CornerFans fans;
@@ -174,6 +180,9 @@ static CornerFans build_corner_fans(const Mesh &mesh, const Span<int> protected_
       }
       if (fan == fans.fan_to_corner.size()) {
         fans.fan_to_corner.append(corner);
+      }
+      else if (!corner_selected[fans.fan_to_corner[fan]] && corner_selected[corner]) {
+        fans.fan_to_corner[fan] = corner;
       }
       fans.corner_to_fan[corner] = fan;
     }
@@ -797,7 +806,11 @@ static Mesh *simplify_mesh(const Mesh &src_mesh,
       vert_protected_edges[edges[edge][1]]++;
     });
   }
-  const CornerFans fans = build_corner_fans(src_mesh, corner_fans);
+  Array<bool> corner_selected(src_mesh.corners_num, false);
+  selection.foreach_index(
+      [&](const int face) { corner_selected.as_mutable_span().slice(src_faces[face]).fill(true); },
+      exec_mode::grain_size(4096));
+  const CornerFans fans = build_corner_fans(src_mesh, corner_fans, corner_selected);
   const int fans_num = fans.fan_to_corner.size();
 
   Array<float3> fan_positions(fans_num);
