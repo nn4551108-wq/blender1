@@ -302,7 +302,7 @@ struct Image {
   int lastframe = 0;
 
   /* Number of iterations to perform when extracting mask for uv seam fixing. */
-  short seam_margin = 8;
+  short seam_margin = 16;
 
   char _pad2[6] = {};
 
