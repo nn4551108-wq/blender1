@@ -1,2 +1,3 @@
 Referenced by issue #168490, Freeze when adding or removing asset libraries from Python
 Referenced by issue #168507, Tools: transform_orientation_slots are shared between tools and object gizmos
+Referenced by issue #168486, Windows: process memory grows by one subdivided mesh per worker thread on frame change (Subdivision + custom normals + many vertex weights)
