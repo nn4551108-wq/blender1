@@ -900,7 +900,9 @@ BLI_INLINE bool brush_type_is_attribute_only(const int tool)
 
 inline bool brush_uses_vector_displacement(const Brush &brush)
 {
-  return brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_DRAW && brush.mtex.tex != nullptr;
+  return brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_DRAW &&
+         brush.flag2 & BRUSH_USE_COLOR_AS_DISPLACEMENT &&
+         brush.mtex.brush_map_mode == MTEX_MAP_MODE_AREA;
 }
 
 /** Retrieve or calculate the object space radius depending on brush settings. */

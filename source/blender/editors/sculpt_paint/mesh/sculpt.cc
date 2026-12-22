@@ -2312,8 +2312,7 @@ TextureSampleResult apply_brush_texture(const SculptSession &ss,
   const float2 point_2d = ED_view3d_project_float_v2_m4(
       cache.vc->region, symm_point, cache.projection_mat);
   const float point_3d[3] = {point_2d[0], point_2d[1], 0.0f};
-  return BKE_brush_sample_tex_3d(
-      *cache.paint, brush, slot, point_3d, thread_id, ss.tex_pool);
+  return BKE_brush_sample_tex_3d(*cache.paint, brush, slot, point_3d, thread_id, ss.tex_pool);
 }
 
 bool node_fully_masked_or_hidden(const bke::pbvh::Node &node)
@@ -4801,7 +4800,7 @@ static void brush_stroke_init(bContext *C, const wmOperator *op)
   Brush *brush = BKE_paint_brush(&sd.paint);
   /* Draw brush only uses color texture for VDM, which only supports area mapping. */
   if (brush->sculpt_brush_type == SCULPT_BRUSH_TYPE_DRAW) {
-    brush->mtex.brush_map_mode = MTEX_MAP_MODE_AREA;
+    BLI_assert(brush->mtex.brush_map_mode == MTEX_MAP_MODE_AREA);
   }
   bke::brush::common_pressure_curves_init(*brush);
   brush_init_tex(sd, ss);

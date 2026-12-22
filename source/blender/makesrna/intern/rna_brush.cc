@@ -1155,10 +1155,7 @@ static void rna_BrushCurvesSculptSettings_update(Main * /*bmain*/,
 }
 
 static Span<EnumPropertyItem> rna_BrushTextureSlot_map_mode_itemf(
-    bContext *C,
-    PointerRNA * /*ptr*/,
-    PropertyRNA * /*prop*/,
-    Vector<EnumPropertyItem> & /*r_items*/)
+    bContext *C, PointerRNA *ptr, PropertyRNA * /*prop*/, Vector<EnumPropertyItem> & /*r_items*/)
 {
   static const EnumPropertyItem rna_enum_brush_texture_slot_map_texture_mode_items[] = {
       {MTEX_MAP_MODE_VIEW, "VIEW_PLANE", 0, "View Plane", ""},
@@ -1167,21 +1164,36 @@ static Span<EnumPropertyItem> rna_BrushTextureSlot_map_mode_itemf(
       {MTEX_MAP_MODE_RANDOM, "RANDOM", 0, "Random", ""},
       {MTEX_MAP_MODE_STENCIL, "STENCIL", 0, "Stencil", ""},
   };
+  static const EnumPropertyItem rna_enum_brush_texture_slot_map_sculpt_color_mode_items[] = {
+      {MTEX_MAP_MODE_AREA, "AREA_PLANE", 0, "Area Plane", ""},
+  };
 
   if (C == nullptr) {
     return rna_enum_brush_texture_slot_map_all_mode_items;
   }
 
-#  define rna_enum_brush_texture_slot_map_sculpt_mode_items \
-    rna_enum_brush_texture_slot_map_all_mode_items;
-
   const PaintMode mode = BKE_paintmode_get_active_from_context(C);
   if (mode == PaintMode::Sculpt) {
-    return rna_enum_brush_texture_slot_map_sculpt_mode_items;
+    /* Sculpt draw brush's color texture slot uses VDM, which only supports area mapping. */
+    const Brush *brush = reinterpret_cast<const Brush *>(ptr->owner_id);
+    if (brush && brush->sculpt_brush_type == SCULPT_BRUSH_TYPE_DRAW) {
+      return rna_enum_brush_texture_slot_map_sculpt_color_mode_items;
+    }
+    return rna_enum_brush_texture_slot_map_all_mode_items;
   }
   return rna_enum_brush_texture_slot_map_texture_mode_items;
+}
 
-#  undef rna_enum_brush_texture_slot_map_sculpt_mode_items
+static void rna_BrushTextureSlot_map_mode_update(bContext *C, PointerRNA *ptr)
+{
+  Brush *brush = reinterpret_cast<Brush *>(ptr->owner_id);
+  MTex *mtex = static_cast<MTex *>(ptr->data);
+  if (brush && mtex == &brush->mtex && C &&
+      BKE_paintmode_get_active_from_context(C) == PaintMode::Sculpt)
+  {
+    mtex->brush_map_mode = MTEX_MAP_MODE_AREA;
+  }
+  rna_TextureSlot_update(C, ptr);
 }
 
 static Span<EnumPropertyItem> rna_BrushMaskTextureSlot_map_mode_itemf(
@@ -1266,7 +1278,7 @@ static void rna_def_brush_texture_slot(BlenderRNA *brna)
       .funcs(nullptr, nullptr, "rna_BrushTextureSlot_map_mode_itemf")
       .label("Mode")
       .context_update()
-      .update("rna_TextureSlot_update");
+      .update("rna_BrushTextureSlot_map_mode_update");
 
   srna.add_enum("mask_map_mode")
       .sdna("brush_map_mode")
@@ -3543,17 +3555,12 @@ static void rna_def_brush(BlenderRNA *brna)
       .update("rna_Brush_update");
 
   srna.add_bool("use_color_as_displacement")
-      .sdna("flag2", BRUSH_UNUSED_9)
+      .sdna("flag2", BRUSH_USE_COLOR_AS_DISPLACEMENT)
       .label("Vector Displacement")
       .description(
           "Handle each pixel color as individual vector for displacement (area plane mapping "
           "only)")
-      .update("rna_Brush_update")
-      .deprecated(
-          "After moving mask texture to mask texture slot, vector "
-          "displacement is always enabled for the Draw brush's color texture",
-          504,
-          600);
+      .update("rna_Brush_update");
 
   srna.add_float("normal_weight", PROP_FACTOR)
       .sdna("normal_weight")

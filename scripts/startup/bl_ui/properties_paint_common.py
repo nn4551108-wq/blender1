@@ -539,7 +539,7 @@ class TextureMaskPanel(BrushPanel):
 
         col.template_ID_preview(mask_tex_slot, "texture", new="texture.new", rows=3, cols=8)
 
-        brush_mask_texture_settings(col, brush, bool(context.sculpt_object))
+        brush_mask_texture_settings(col, brush, context.sculpt_object)
 
 
 class StrokePanel(BrushPanel):
@@ -1792,6 +1792,13 @@ def brush_texture_settings(layout, brush, sculpt):
     layout.prop(tex_slot, "offset")
     layout.prop(tex_slot, "scale")
 
+    if sculpt:
+        layout.prop(brush, "texture_sample_bias", slider=True, text="Sample Bias")
+
+        if brush.sculpt_brush_type == 'DRAW':
+            col = layout.column()
+            col.active = tex_slot.map_mode == 'AREA_PLANE'
+            col.prop(brush, "use_color_as_displacement", text="Vector Displacement")
 
 def brush_mask_texture_settings(layout, brush, sculpt=False):
     mask_tex_slot = brush.mask_texture_slot

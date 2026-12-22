@@ -504,13 +504,14 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
       }
 
       const bool was_vdm = brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_DRAW &&
-                           (brush.flag2 & BRUSH_UNUSED_9) &&
+                           (brush.flag2 & BRUSH_USE_COLOR_AS_DISPLACEMENT) &&
                            brush.mtex.brush_map_mode == MTEX_MAP_MODE_AREA;
 
       /* If the mask texture was used as VDM on draw brush, then it should stay in the color
-       * texture slot.
+       * texture slot and have its mapping mode changed to area mapping.
        */
       if (was_vdm) {
+        brush.mtex.brush_map_mode = MTEX_MAP_MODE_AREA;
         continue;
       }
 
