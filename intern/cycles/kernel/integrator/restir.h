@@ -437,9 +437,9 @@ if (has_volume) {
   uint32_t exit_pixel = pixel_index;
 
   if (RESTIR_SSS_EXIT_REUSE && restir_sss_entry_unpack(own_record, &own_entry) &&
-      own_record[RESTIR_SSS_EXIT_SOURCE] > 0.0f)
+      own_record[RESTIR_SSS_EXIT_SOURCE] != 0.0f)
   {
-    exit_pixel = (uint32_t)own_record[RESTIR_SSS_EXIT_SOURCE] - 1;
+    exit_pixel = (uint32_t)((int)pixel_index + (int)own_record[RESTIR_SSS_EXIT_SOURCE]);
   }
 
   /* Record of the exit shaded at: the adopted one, or this pixel's own. */
@@ -490,6 +490,7 @@ if (has_volume) {
     if (exit_pixel != pixel_index) {
       RestirSssEntry source_entry;
       if (restir_sss_entry_unpack(exit_record, &source_entry)) {
+        /* Weight is multiplied back since spatial divided it out of the stored reservoir w. */
         exit_throughput = restir_sss_exit_contribution(own_entry, current.sd.P, current.sd.Ng) *
                           restir_sss_exit_weight(
                               kg, source_entry, exit_record, current.sd.P, current.sd.Ng);

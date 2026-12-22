@@ -310,7 +310,10 @@ if (debug) { ccl_debug_printf("streaming_di_samples() reached execution!\n"); }
         &neighbor.reservoir.light);
 
     radiance_eval(
-        kg, state, &current->sd, &neighbor.reservoir.light, &neighbor.reservoir.radiance, nullptr, visibility);
+        kg, state, &current->sd,
+        &neighbor.reservoir.light, &neighbor.reservoir.radiance,
+        nullptr, visibility);
+
     const float neighbor_at_canonical = compute_luminance(kg, neighbor.reservoir.radiance);
 
     if (copy_direction) { // !!!
@@ -360,6 +363,7 @@ ccl_debug_printf( // !!!: Doesn't print
 }
 
 #ifdef __SUBSURFACE__
+// !!!: No balanced variant is offered in the paper
 /* Pairwise spatial reuse of (exit point, light) pairs for a pixel whose visible point is a disk
  * SSS exit. The receiver adopts a neighbor's exit & light unchanged, and only its own entry
  * decides how much that exit is worth.
@@ -526,8 +530,7 @@ ccl_device_noinline bool streaming_di_samples_sss(KernelGlobals kg,
   /* Tell the final evaluation which exit to shade at (0 = the pixel's own). */
   film_overwrite_pass_float(pixel_render_buffer(kg, pixel, render_buffer) +
                                 kernel_data.film.pass_restir_sss_exit + RESTIR_SSS_EXIT_SOURCE,
-                            (selected_exit_pixel == pixel) ? 0.0f :
-                                                             (float)(selected_exit_pixel + 1));
+                            (float)((int)selected_exit_pixel - (int)pixel));
 
 // if (pixel != selected_exit_pixel) { // Only print neighbor adopted pixels; add  && current->reservoir.total_weight > 0.0f as well?
   ccl_debug_printf(
