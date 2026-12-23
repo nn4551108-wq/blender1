@@ -45,3 +45,4 @@ Referenced by issue #168256, "eevee_shader.cc:1536: Error: 'tmp97' : undeclared 
 Referenced by issue #168109, Blender não Abre
 Referenced by issue #168523, Bézier curves: `snap point` leaves one handle per point behind
 Referenced by issue #168049, blender stopped working while baking the fire-smoke effect.
+Referenced by issue #168526, Baking particles is causing this crash.
