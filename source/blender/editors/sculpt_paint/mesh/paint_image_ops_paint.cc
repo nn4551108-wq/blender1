@@ -53,8 +53,6 @@
 
 #include "../paint_intern.hh"
 
-#include <iostream>
-
 namespace blender {
 
 namespace ed::sculpt_paint::image::ops::paint {

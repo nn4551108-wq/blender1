@@ -33,9 +33,7 @@
 #include "BLI_task.hh"
 #include "BLI_task_c.hh"
 #include "BLI_vector_set.hh"
-#include "editors/sculpt_paint/paint_intern.hh"
 
-#include <iostream>
 #ifdef DEBUG_PIXEL_NODES
 #  include "BLI_hash_c.hh"
 #endif
@@ -68,6 +66,8 @@
 #include "mesh_brush_common.hh"
 #include "sculpt_automask.hh"
 #include "sculpt_intern.hh"
+
+#include "../paint_intern.hh"
 
 #include <atomic>
 
@@ -2197,24 +2197,6 @@ static SourceTexture blur_source_texture(const SourceTexture &texture,
   return SourceTexture(std::nullopt, texture.size(), std::move(new_colors));
 }
 
-static std::optional<float2> project_to_region(const ARegion &region,
-                                               const float4x4 &projection_mat,
-                                               const float3 &position)
-{
-  float2 region_coord;
-  if (ED_view3d_project_float_ex(&region,
-                                 const_cast<float (*)[4]>(projection_mat.ptr()),
-                                 true,
-                                 position,
-                                 region_coord,
-                                 eV3DProjTest(V3D_PROJ_RET_CLIP_NEAR | V3D_PROJ_RET_CLIP_ZERO)) ==
-      V3D_PROJ_RET_OK)
-  {
-    return region_coord;
-  }
-  return std::nullopt;
-}
-
 static float2 calc_local_normalized(const StrokeCache &cache, const float3 position)
 {
   const float3 non_tiled = position - cache.plane_offset;
@@ -2524,9 +2506,17 @@ static std::optional<SourceTexture> sample_source_texture_from_area(
 
   const float4x4 brush_local_mat_inv = math::invert(cache.brush_local_mat);
   /* Calculate the min and max */
-  const float3 min = math::transform_point(brush_local_mat_inv, float3(-1.0f, -1.0f, 0.0f));
-  const float3 x_max = math::transform_point(brush_local_mat_inv, float3(1.0f, -1.0f, 0.0f));
-  const float3 y_max = math::transform_point(brush_local_mat_inv, float3(-1.0f, 1.0f, 0.0f));
+  const float3 min_orig = math::transform_point(brush_local_mat_inv, float3(-1.0f, -1.0f, 0.0f));
+  const float3 x_max_orig = math::transform_point(brush_local_mat_inv, float3(1.0f, -1.0f, 0.0f));
+  const float3 y_max_orig = math::transform_point(brush_local_mat_inv, float3(-1.0f, 1.0f, 0.0f));
+
+  float3 min = symmetry_flip(min_orig, cache.mirror_symmetry_pass);
+  float3 x_max = symmetry_flip(x_max_orig, cache.mirror_symmetry_pass);
+  float3 y_max = symmetry_flip(y_max_orig, cache.mirror_symmetry_pass);
+
+  min = math::transform_point(cache.symm_rot_mat, min);
+  x_max = math::transform_point(cache.symm_rot_mat, x_max);
+  y_max = math::transform_point(cache.symm_rot_mat, y_max);
 
   /* Calculate the x_delta and y_delta */
   const float3 x_delta = (x_max - min) / (cache.paint->runtime->pixel_radius);
@@ -2668,6 +2658,25 @@ static std::optional<SourceTexture> sample_source_texture(
                                  source_bounds.max - float2(offset));
   return SourceTexture(uv_bounds, size, std::move(colors));
 }
+
+static std::optional<float2> project_to_region(const ARegion &region,
+                                               const float4x4 &projection_mat,
+                                               const float3 &position)
+{
+  float2 region_coord;
+  if (ED_view3d_project_float_ex(&region,
+                                 const_cast<float (*)[4]>(projection_mat.ptr()),
+                                 true,
+                                 position,
+                                 region_coord,
+                                 eV3DProjTest(V3D_PROJ_RET_CLIP_NEAR | V3D_PROJ_RET_CLIP_ZERO)) ==
+      V3D_PROJ_RET_OK)
+  {
+    return region_coord;
+  }
+  return std::nullopt;
+}
+
 
 /**
  * Projection of positions painted by the current symmetry pass to where the original,
