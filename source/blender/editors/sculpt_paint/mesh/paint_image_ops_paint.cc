@@ -53,6 +53,8 @@
 
 #include "../paint_intern.hh"
 
+#include <iostream>
+
 namespace blender {
 
 namespace ed::sculpt_paint::image::ops::paint {
@@ -725,7 +727,7 @@ static void update_sculpt_normal(const Depsgraph &depsgraph,
       stroke_is_first_brush_step_of_symmetry_pass(cache))
   {
     cache.sculpt_normal =
-        sample_plane_normal(depsgraph, brush, ob, node_mask).value_or(float3(0.0f));
+        sample_plane_normal(depsgraph, brush, ob, node_mask).value_or(float3(ss.cursor_normal));
     if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
       project_plane_v3_v3v3(cache.sculpt_normal, cache.sculpt_normal, cache.view_normal_symm);
       cache.sculpt_normal = math::normalize(cache.sculpt_normal);

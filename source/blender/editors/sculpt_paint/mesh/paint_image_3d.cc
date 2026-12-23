@@ -33,6 +33,9 @@
 #include "BLI_task.hh"
 #include "BLI_task_c.hh"
 #include "BLI_vector_set.hh"
+#include "editors/sculpt_paint/paint_intern.hh"
+
+#include <iostream>
 #ifdef DEBUG_PIXEL_NODES
 #  include "BLI_hash_c.hh"
 #endif
@@ -2191,7 +2194,7 @@ static SourceTexture blur_source_texture(const SourceTexture &texture,
     }
   });
 
-  return SourceTexture(texture.texture_bounds(), texture.size(), std::move(new_colors));
+  return SourceTexture(std::nullopt, texture.size(), std::move(new_colors));
 }
 
 static std::optional<float2> project_to_region(const ARegion &region,
@@ -2212,6 +2215,21 @@ static std::optional<float2> project_to_region(const ARegion &region,
   return std::nullopt;
 }
 
+static float2 calc_local_normalized(const StrokeCache &cache, const float3 position)
+{
+  const float3 non_tiled = position - cache.plane_offset;
+  float3 non_radial = non_tiled;
+  if (cache.mirror_symmetry_pass) {
+    non_radial = math::transform_point(cache.symm_rot_mat_inv, non_tiled);
+  }
+  else {
+    non_radial = non_tiled;
+  }
+  const float3 original = symmetry_flip(non_radial, cache.mirror_symmetry_pass);
+  float3 local_point = math::transform_point(cache.brush_local_mat, original);
+  return local_point.xy();
+}
+
 static void do_paint_pixels_from_blurred_texture(const PaintStepContext &ctx,
                                                  const PaintBlendSettings &blend_settings,
                                                  const SourceTexture &source,
@@ -2221,7 +2239,6 @@ static void do_paint_pixels_from_blurred_texture(const PaintStepContext &ctx,
 {
   PRF_scope(ProfileCategory::Editor);
 
-  const ARegion &region = *ctx.cache.vc->region;
   foreach_run(ctx,
               image_data,
               node,
@@ -2232,11 +2249,10 @@ static void do_paint_pixels_from_blurred_texture(const PaintStepContext &ctx,
                   if (run.factors[i] == 0.0f) {
                     continue;
                   }
-                  if (const std::optional<float2> target = project_to_region(
-                          region, ctx.cache.projection_mat, run.positions[i]))
-                  {
-                    tls.texture_colors[i] = source.sample(*target);
-                  }
+                  const float2 normalized = calc_local_normalized(ctx.cache, run.positions[i]);
+                  // const float2 uv = math::clamp((normalized + float2(1.0f)) / 2.0f, 0.0f, 1.0f);
+                  const float2 uv = (normalized + float2(1.0f)) / 2.0f;
+                  tls.texture_colors[i] = source.sample(uv);
                 }
                 paint_blend_stroke_pixels(blend_settings,
                                           TexturePaintColor{tls.texture_colors},
@@ -2386,8 +2402,13 @@ static void paint_constant_color(const Depsgraph &depsgraph,
 
 float4 SourceTexture::sample(const float2 &uv) const
 {
-  const float2 source_position = texture_bounds_.min +
-                                 uv * (texture_bounds_.max - texture_bounds_.min);
+  float2 source_position;
+  if (texture_bounds_) {
+    source_position = texture_bounds_->min + uv * (texture_bounds_->max - texture_bounds_->min);
+  }
+  else {
+    source_position = uv * float2(size_);
+  }
   const int2 src = int2(math::floor(source_position));
   const float2 frac = source_position - float2(src);
   const auto texel = [&](const int x, const int y) -> float4 {
@@ -2453,6 +2474,102 @@ static float4 sample_canvas_image(const ImageData &image_data, const float2 &uv)
   }
   /* Byte buffers store straight alpha. */
   return float4(color.xyz() * color.w, color.w);
+}
+
+std::optional<bke::bvh::Ray> calc_ray(const int2 &xy,
+                                      const float3 &start,
+                                      const float3 &x_delta,
+                                      const float3 &y_delta,
+                                      const float3 &offset,
+                                      const float3 &dir)
+{
+  const float3 ray_start = start + x_delta * xy.x + y_delta * xy.y + offset;
+  return bke::bvh::Ray(ray_start, dir, 1.0f);
+}
+
+/**
+ * Sample the canvas image as seen from the view into a temporary texture, by ray casting the
+ * evaluated mesh below every region pixel within the bounds.
+ *
+ * \param pad Optional padding for the sampled region, in region space pixels
+ * \param start_pos Initial position to measure distance to for filtering pixels
+ * \param max_distance_sq Hits beyond this distance are ignored
+ */
+static std::optional<SourceTexture> sample_source_texture_from_area(
+    const Depsgraph &depsgraph,
+    Object &ob,
+    const ImageData &image_data,
+    const int pad = 0,
+    const std::optional<float3> start_pos = std::nullopt,
+    const float max_distance_sq = FLT_MAX)
+{
+  PRF_scope(ProfileCategory::Editor);
+
+  const Object &ob_eval = *DEG_get_evaluated(&depsgraph, &ob);
+  const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(&ob_eval);
+  if (mesh_eval == nullptr || mesh_eval->faces_num == 0) {
+    return std::nullopt;
+  }
+  const StringRef active_uv_name = mesh_eval->active_uv_map_name();
+  const bke::AttributeAccessor attributes = mesh_eval->attributes();
+  const VArraySpan uv_map = *attributes.lookup<float2>(active_uv_name, bke::AttrDomain::Corner);
+  if (uv_map.is_empty()) {
+    return std::nullopt;
+  }
+  const Span<int3> corner_tris = mesh_eval->corner_tris();
+  const bke::bvh::Tree &bvh = mesh_eval->bvh_tris();
+
+  const StrokeCache &cache = *ob.runtime->sculpt_session->cache;
+  int2 size = int2(cache.paint->runtime->pixel_radius);
+
+  const float4x4 brush_local_mat_inv = math::invert(cache.brush_local_mat);
+  /* Calculate the min and max */
+  const float3 min = math::transform_point(brush_local_mat_inv, float3(-1.0f, -1.0f, 0.0f));
+  const float3 x_max = math::transform_point(brush_local_mat_inv, float3(1.0f, -1.0f, 0.0f));
+  const float3 y_max = math::transform_point(brush_local_mat_inv, float3(-1.0f, 1.0f, 0.0f));
+
+  /* Calculate the x_delta and y_delta */
+  const float3 x_delta = (x_max - min) / (cache.paint->runtime->pixel_radius);
+  const float3 y_delta = (y_max - min) / (cache.paint->runtime->pixel_radius);
+
+  const float3 offset = cache.sculpt_normal_symm * cache.radius;
+
+  Array<float4, 0> colors(int64_t(size.x) * int64_t(size.y));
+  threading::parallel_for(IndexRange(size.y), 1, [&](const IndexRange rows) {
+    for (const int y : rows) {
+      threading::parallel_for(IndexRange(size.x), 256, [&](const IndexRange columns) {
+        for (const int x : columns) {
+          const int index = y * size.x + x;
+          std::optional<bke::bvh::Ray> ray = calc_ray(
+              int2(x, y), min, x_delta, y_delta, offset, -cache.sculpt_normal_symm);
+          if (!ray) {
+            colors[index] = float4(0.0f);
+            continue;
+          }
+
+          const std::optional<bke::bvh::RayHit> hit = bvh.ray_intersect(*ray);
+          if (!hit) {
+            colors[index] = float4(0.0f);
+            continue;
+          }
+
+          if (start_pos) {
+            if (math::distance_squared(*start_pos, hit->position(*ray)) > max_distance_sq) {
+              colors[index] = float4(0.0f);
+              continue;
+            }
+          }
+
+          const float2 uv = bke::mesh_surface_sample::sample_corner_attribute_with_bary_coords(
+              hit->bary_coord, corner_tris[hit->index], uv_map);
+          const float4 color = sample_canvas_image(image_data, uv);
+          colors[index] = color;
+        }
+      });
+    }
+  });
+
+  return SourceTexture(std::nullopt, size, std::move(colors));
 }
 
 /**
@@ -2822,16 +2939,13 @@ void do_3d_image_blur_brush(const Depsgraph &depsgraph,
     fetch_image_buffers(image_data, mask_data, nodes[i], pixel_nodes[i]);
   }
 
-  /* Sample the source before painting, as the source and target regions can overlap. When the
-   * target bounds are unknown, sample the whole region. The sampling is clamped to the region. */
-  const std::optional<Bounds<float2>> target_bounds = calc_clone_target_bounds(cache, ob);
-  const std::optional<SourceTexture> source = sample_source_texture(depsgraph,
-                                                                    ob,
-                                                                    image_data,
-                                                                    *target_bounds,
-                                                                    brush.blur_kernel_radius,
-                                                                    cache.location_symm,
-                                                                    cache.radius_squared);
+  const std::optional<SourceTexture> source = sample_source_texture_from_area(
+      depsgraph,
+      ob,
+      image_data,
+      brush.blur_kernel_radius,
+      cache.location_symm,
+      cache.radius_squared);
   if (!source) {
     return;
   }
@@ -2848,7 +2962,6 @@ void do_3d_image_blur_brush(const Depsgraph &depsgraph,
       },
       exec_mode::grain_size(1));
 
-  finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
   finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
 }
 

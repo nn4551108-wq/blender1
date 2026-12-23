@@ -156,20 +156,15 @@ struct ImageData : NonCopyable {
 class SourceTexture {
  private:
   /** Texture-space positions that (0, 0) and (1, 1) map to. May be negative. */
-  Bounds<float2> texture_bounds_;
+  std::optional<Bounds<float2>> texture_bounds_;
   int2 size_ = int2(0);
   /** Premultiplied scene linear colors, transparent where no visible surface was hit. */
   Array<float4, 0> colors_ = {};
 
  public:
-  SourceTexture(const Bounds<float2> &texture_bounds, const int2 &size, Array<float4, 0> colors)
+  SourceTexture(const std::optional<Bounds<float2>> &texture_bounds, const int2 &size, Array<float4, 0> colors)
       : texture_bounds_(texture_bounds), size_(size), colors_(std::move(colors))
   {
-  }
-
-  const Bounds<float2> texture_bounds() const
-  {
-    return texture_bounds_;
   }
 
   const Span<float4> colors() const
