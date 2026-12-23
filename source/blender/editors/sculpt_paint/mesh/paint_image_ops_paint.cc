@@ -703,6 +703,63 @@ static void stroke_cache_update(ViewContext & /*vc*/,
   /* TODO: Brush delta */
 }
 
+/* TODO: This should be deduplicated with the other implementations */
+static void update_sculpt_normal(const Depsgraph &depsgraph,
+                                 const Brush &brush,
+                                 Object &ob,
+                                 const IndexMask &node_mask)
+{
+  SculptSession &ss = *ob.runtime->sculpt_session;
+  StrokeCache &cache = *ss.cache;
+
+  /* TOOD: Add area normal automasking support */
+  const bool use_normal = brush.image_brush_type == IMAGE_PAINT_BRUSH_TYPE_SOFTEN;
+
+  if (!use_normal) {
+    cache.sculpt_normal = float3(0);
+    cache.sculpt_normal_symm = float3(0);
+    return;
+  }
+
+  if (cache.mirror_symmetry_pass == 0 && cache.radial_symmetry_pass == 0 &&
+      stroke_is_first_brush_step_of_symmetry_pass(cache))
+  {
+    cache.sculpt_normal =
+        sample_plane_normal(depsgraph, brush, ob, node_mask).value_or(float3(0.0f));
+    if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
+      project_plane_v3_v3v3(cache.sculpt_normal, cache.sculpt_normal, cache.view_normal_symm);
+      cache.sculpt_normal = math::normalize(cache.sculpt_normal);
+    }
+    cache.sculpt_normal_symm = cache.sculpt_normal;
+  }
+  else {
+    cache.sculpt_normal_symm = math::transform_direction(
+        cache.symm_rot_mat, symmetry_flip(cache.sculpt_normal, cache.mirror_symmetry_pass));
+  }
+}
+
+static void update_brush_texture_local_mat(const Paint &paint, const Brush &brush, Object &ob)
+{
+  PRF_scope(ProfileCategory::Editor);
+  StrokeCache &cache = *ob.runtime->sculpt_session->cache;
+
+  if (cache.mirror_symmetry_pass == 0 && cache.radial_symmetry_pass == 0) {
+    const float3 tip_normal = eBrushFalloffShape(brush.falloff_shape) ==
+                                      PAINT_FALLOFF_SHAPE_SPHERE ?
+                                  cache.sculpt_normal_symm :
+                                  cache.view_normal_symm;
+    const float3 motion_normal = calc_motion_normal_from_angle(
+        *cache.vc, cache.location_symm, bke::brush::tip_rotation_get(paint, brush));
+    float4x4 unused;
+    calc_brush_local_mat(tip_normal,
+                         motion_normal,
+                         cache.location_symm,
+                         cache.radius,
+                         cache.brush_local_mat.ptr(),
+                         unused.ptr());
+  }
+}
+
 static void do_brush_action(const Depsgraph &depsgraph,
                             const Scene &scene,
                             const Brush &brush,
@@ -741,8 +798,8 @@ static void do_brush_action(const Depsgraph &depsgraph,
     }
   }
 
-  /* TODO: Sculpt normal */
-  /* TODO: Brush local mat */
+  update_sculpt_normal(depsgraph, brush, ob, node_mask);
+  update_brush_texture_local_mat(image_paint_settings.paint, brush, ob);
   /* TODO: Cube tip */
 
   /* Main brush action */
