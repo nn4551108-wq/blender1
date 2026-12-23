@@ -477,7 +477,7 @@ AdaptiveSampling Integrator::get_adaptive_sampling() const
   adaptive_sampling.use = use_adaptive_sampling;
 
   /* Disable sample count pass with upscaling. */
-  if (use_denoise && (denoiser_upscale_factor != 1.0f || denoiser_type == DENOISER_DLSS)) {
+  if (use_denoise && (denoiser_upscale_factor != 1.0f || (denoiser_type == DENOISER_DLSS || denoiser_type == DENOISER_MTLFX))) {
     adaptive_sampling.use = false;
   }
 

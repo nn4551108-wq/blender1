@@ -174,6 +174,7 @@ if (WITH_METALFX)
     string(APPEND PLATFORM_LINKFLAGS " -framework MetalFX")
   else()
     message(STATUS "MetalFX denoising is not available in this SDK version")
+    set(WITH_METALFX OFF)
   endif()
 endif()
 
